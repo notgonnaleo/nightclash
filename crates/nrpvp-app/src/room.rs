@@ -109,7 +109,7 @@ pub fn write(toml: &str, code: &str) -> String {
 mod tests {
     use super::*;
 
-    const RELEASE: &str = "# Nightreign PvP settings.\nteam_size = 1\nmatchmaking = true\nmm_max_players = 2\n\n# Hawk crossing. Keep this table last.\n[hawk]\nenabled = true\n";
+    const RELEASE: &str = "# Nightclash settings. You do not need to change anything here.\nteam_size = 1\nmatchmaking = true\nmm_max_players = 2\n\n# Hawk crossing. Keep this table last.\n[hawk]\nenabled = true\n";
 
     #[test]
     fn a_code_is_normalised_like_the_mod_does() {

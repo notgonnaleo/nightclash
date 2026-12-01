@@ -28,7 +28,7 @@
           <a href="#modes">Modes</a><a href="#start">How to start</a>
           <a class="nav-icon" href="https://discord.gg/FFpqzcZxJJ" rel="noopener" aria-label="Discord"><i class="bi bi-discord" aria-hidden="true"></i></a>
           <a class="nav-icon" href="https://www.youtube.com/@nightreignpvp" rel="noopener" aria-label="YouTube"><i class="bi bi-youtube" aria-hidden="true"></i></a>
-          <a class="btn btn-night-outline btn-sm" data-download href="https://github.com/notgonnaleo/nightclash/releases/latest/download/NightreignPvP-Launcher.exe">Download</a>
+          <a class="btn btn-night-outline btn-sm" data-download href="https://github.com/notgonnaleo/nightclash/releases/latest/download/Nightclash-Launcher.exe">Download</a>
         </nav>
       </header>
       <div class="hero-content">
@@ -36,7 +36,7 @@
         <h1>Hunt <em>each other.</em></h1>
         <p class="hero-copy">Battle Royale and Arena for NIGHTREIGN. Drop into Limveld against up to five rival players, or settle it in a best-of-three duel. Same Nightfarers, same night, but now the other players are the threat.</p>
         <div class="hero-actions d-flex align-items-center gap-4 flex-wrap">
-          <a class="btn btn-night btn-lg" data-download href="https://github.com/notgonnaleo/nightclash/releases/latest/download/NightreignPvP-Launcher.exe"><i class="bi bi-download" aria-hidden="true"></i>Download the launcher</a>
+          <a class="btn btn-night btn-lg" data-download href="https://github.com/notgonnaleo/nightclash/releases/latest/download/Nightclash-Launcher.exe"><i class="bi bi-download" aria-hidden="true"></i>Download the launcher</a>
           <a class="text-link" href="#modes">See the modes&nbsp; ↓</a>
         </div>
         <p class="release-meta" data-release-meta>Free · Windows</p>
@@ -110,7 +110,7 @@
       <div class="night-eyebrow">Your rivals are waiting</div>
       <h2>Ready to fight?</h2>
       <p>Free, for Windows. Everyone in a match needs the same mod version, and the launcher keeps you on the latest one.</p>
-      <a class="btn btn-night btn-lg" data-download href="https://github.com/notgonnaleo/nightclash/releases/latest/download/NightreignPvP-Launcher.exe"><i class="bi bi-download" aria-hidden="true"></i>Download the launcher</a>
+      <a class="btn btn-night btn-lg" data-download href="https://github.com/notgonnaleo/nightclash/releases/latest/download/Nightclash-Launcher.exe"><i class="bi bi-download" aria-hidden="true"></i>Download the launcher</a>
       <p class="release-meta" data-release-meta></p>
       <div class="community">
         <p>Find rivals, report bugs and watch the fights.</p>
@@ -135,13 +135,20 @@
   <script>
   (function () {
     var REPO = "notgonnaleo/nightclash";
-    var LAUNCHER = "NightreignPvP-Launcher.exe";
+    // The launcher asset's name, newest first: releases before the Nightclash file names still carry the old one.
+    var LAUNCHERS = ["Nightclash-Launcher.exe", "NightreignPvP-Launcher.exe"];
+    var DOWNLOAD_PREFIX = "https://github.com/" + REPO + "/releases/download/";
     function el(tag, text) { var e = document.createElement(tag); e.textContent = text; return e; }
 
     fetch("https://api.github.com/repos/" + REPO + "/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (rel) {
-        var asset = (rel.assets || []).filter(function (a) { return a.name === LAUNCHER; })[0];
+        var asset = LAUNCHERS.map(function (n) { return (rel.assets || []).filter(function (a) { return a.name === n; })[0]; })
+          .filter(Boolean)[0];
+        // Point the buttons at the file the latest release really has (the static links name the new file).
+        if (asset && typeof asset.browser_download_url === "string" && asset.browser_download_url.indexOf(DOWNLOAD_PREFIX) === 0) {
+          document.querySelectorAll("[data-download]").forEach(function (a) { a.href = asset.browser_download_url; });
+        }
         var date = new Date(rel.published_at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
         var line = rel.tag_name + " · " + date + (asset ? " · " + Math.round(asset.size / 1048576) + " MB" : "") + " · Windows";
         document.querySelectorAll("[data-release-meta]").forEach(function (m) { m.textContent = line; });

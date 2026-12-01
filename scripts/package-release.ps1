@@ -1,4 +1,4 @@
-# Builds dist\NightreignPvP.zip: the drag-and-drop install for players who already have Seamless Co-op.
+# Builds dist\Nightclash.zip: the drag-and-drop install for players who already have Seamless Co-op.
 # Contents (to be dropped into the game folder, next to nightreign.exe and nrsc_launcher.exe):
 #   nrpvp_launcher.exe            double-click to play
 #   NightreignPvP\nrpvp.dll       the mod
@@ -132,7 +132,7 @@ if (-not $repoSlug) {
 $sourceLine = "source https://github.com/$repoSlug (GPL-3.0-or-later, see LICENSE.txt; the commit above is this build)"
 [IO.File]::WriteAllText((Join-Path $mod 'VERSION.txt'), $versionLine + "`r`n" + $ver + "`r`n" + $sourceLine + "`r`n", $ascii)
 
-$zipName = 'NightreignPvP.zip'
+$zipName = 'Nightclash.zip'
 $zip = Join-Path $dist $zipName
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip

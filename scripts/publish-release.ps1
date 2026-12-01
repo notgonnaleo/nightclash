@@ -41,7 +41,7 @@ $nrscSha = Pin 'SeamlessCoop/nrsc.dll'
 
 # 1. The player zip.
 & (Join-Path $PSScriptRoot 'package-release.ps1') -MatchPlayers $MatchPlayers -MinPlayers $MinPlayers -Me3Dir $Me3Dir -Version $Version
-$zip = Join-Path $dist 'NightreignPvP.zip'
+$zip = Join-Path $dist 'Nightclash.zip'
 
 # 2. The launcher app.
 $cargo = (Get-Command cargo -ErrorAction SilentlyContinue).Source
@@ -61,8 +61,8 @@ if ([IO.Path]::GetFullPath($out) -ne $expectedOut) { throw 'Release output is ou
 if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
 New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item -LiteralPath $zip -Destination $out
-$launcher = Join-Path $out 'NightreignPvP-Launcher.exe'
-Copy-Item -LiteralPath (Join-Path $repoRoot 'target\release\NightreignPvP.exe') -Destination $launcher
+$launcher = Join-Path $out 'Nightclash-Launcher.exe'
+Copy-Item -LiteralPath (Join-Path $repoRoot 'target\release\Nightclash.exe') -Destination $launcher
 
 function Asset([string]$path) {
     [ordered]@{ name = (Split-Path $path -Leaf); sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash; size = (Get-Item -LiteralPath $path).Length }
@@ -73,7 +73,7 @@ $manifest = [ordered]@{
     tag            = $tag
     published      = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
     notes          = ((Get-Content -LiteralPath $NotesFile -Raw) -replace "`r`n", "`n").Trim()
-    zip            = Asset (Join-Path $out 'NightreignPvP.zip')
+    zip            = Asset (Join-Path $out 'Nightclash.zip')
     launcher       = Asset $launcher
     game           = [ordered]@{ version = $GameVersion; exe_sha256 = $gameSha }
     seamless_coop  = [ordered]@{ version = $ScVersion; nrsc_sha256 = $nrscSha }
@@ -89,6 +89,6 @@ if ($DryRun) {
     Write-Output "Dry run: nothing uploaded. Test it with:  `$env:NRPVP_RELEASE_DIR = '$out'; & '$launcher'"
     return
 }
-& gh release create $tag -R $Repo --title "Nightreign PvP $tag" --notes-file $NotesFile (Join-Path $out 'NightreignPvP.zip') $launcher $json
+& gh release create $tag -R $Repo --title "Nightclash $tag" --notes-file $NotesFile (Join-Path $out 'Nightclash.zip') $launcher $json
 if ($LASTEXITCODE -ne 0) { throw "gh release create failed ($LASTEXITCODE)" }
 Write-Output "Published: https://github.com/$Repo/releases/tag/$tag"

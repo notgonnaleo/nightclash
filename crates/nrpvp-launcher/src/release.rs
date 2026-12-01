@@ -105,7 +105,7 @@ pub fn download_page() -> String {
 fn client(total: Option<Duration>) -> Result<reqwest::blocking::Client, String> {
     reqwest::blocking::Client::builder()
         .user_agent(concat!(
-            "NightreignPvP-Launcher/",
+            "Nightclash-Launcher/",
             env!("CARGO_PKG_VERSION")
         ))
         .connect_timeout(Duration::from_secs(8))
@@ -399,7 +399,7 @@ mod tests {
     const SAMPLE: &str = r#"{
       "schema": 1, "version": "0.2.0", "tag": "v0.2.0", "published": "2026-11-06",
       "notes": "First public build.\n\n- Solo Battle Royale",
-      "zip": { "name": "NightreignPvP.zip", "sha256": "AB", "size": 10 },
+      "zip": { "name": "Nightclash.zip", "sha256": "AB", "size": 10 },
       "game": { "version": "1.03.3", "exe_sha256": "95" },
       "seamless_coop": { "version": "1.1.3", "nrsc_sha256": "24" },
       "match_players": 2
