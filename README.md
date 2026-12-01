@@ -7,8 +7,6 @@
 
 # NIGHTCLASH
 
-*Formerly Nightreign PvP.*
-
 A PvP mod for **ELDEN RING NIGHTREIGN** with two modes: **Battle Royale**, where players land on Limveld as rivals, fight each other
 and the map's enemies, and the last player or team standing wins; and **Arena**, a best-of-three duel in Heolstor's arena. Players
 queue from the game's own expedition menu.
