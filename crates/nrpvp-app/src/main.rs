@@ -1,4 +1,5 @@
-//! NightreignPvP.exe: the launcher app. A first-run wizard (game folder, Seamless Co-op, the mod), updates from GitHub releases,
+//! Nightclash.exe (NightreignPvP.exe in older releases; the self-update keeps a player's file name): the launcher app. A first-run
+//! wizard (game folder, Seamless Co-op, the mod), updates from GitHub releases,
 //! and Play, which starts the game exactly like nrpvp_launcher.exe (shared code in crates/nrpvp-launcher) and then closes the app so
 //! it uses no memory while the game runs. The window is the HTML in ui\ (Tauri 2, WebView2).
 #![windows_subsystem = "windows"]

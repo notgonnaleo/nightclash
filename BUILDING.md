@@ -9,7 +9,7 @@ and initialize the installed Visual Studio x64 tools automatically. Close the pa
 
 | Batch file | Builds / output | Extra requirements |
 |---|---|---|
-| `build-launcher.bat` | `dist/NightreignPvP-Launcher.exe` and the game-folder helper `dist/nrpvp_launcher.exe` | Rust + C++ tools only |
+| `build-launcher.bat` | `dist/Nightclash-Launcher.exe` and the game-folder helper `dist/nrpvp_launcher.exe` | Rust + C++ tools only |
 | `build-mod.bat` | Player DLL without developer tooling: `dist/nrpvp.dll` | Rust + C++ tools only (Battle Royale and Arena are always both in) |
 | `build-all.bat` | Entire developer workspace: launcher, developer DLL, console and orchestrator binaries in `dist/` | Rust + C++ tools; use `build-mod.bat` for the player DLL |
 | `build-gamedata.bat` | `dist/gamedata/` (Battle Royale + Arena + saved loadouts, one package), including the title background | Pinned game unpack, WitchyBND, Smithbox 2.2.6, ESDLang 0.5.1, Python 3, .NET 10 SDK and .NET 6 runtime |

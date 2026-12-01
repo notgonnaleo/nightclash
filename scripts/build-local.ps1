@@ -147,7 +147,7 @@ try {
     switch ($Task) {
         'Launcher' {
             Invoke-Cargo -CargoArguments @('build', '--locked', '--release', '-p', 'nrpvp-app', '-p', 'nrpvp-launcher')
-            Copy-BuildOutput 'target/release/NightreignPvP.exe' 'NightreignPvP-Launcher.exe'
+            Copy-BuildOutput 'target/release/Nightclash.exe' 'Nightclash-Launcher.exe'
             Copy-BuildOutput 'target/release/nrpvp_launcher.exe' 'nrpvp_launcher.exe'
         }
         'Mod' {
@@ -157,7 +157,7 @@ try {
         }
         'All' {
             Invoke-Cargo -CargoArguments @('build', '--locked', '--release', '--workspace')
-            foreach ($file in 'NightreignPvP.exe', 'nrpvp_launcher.exe', 'nrpvp.dll', 'nrcon.exe', 'nro.exe', 'nro-mcp.exe') {
+            foreach ($file in 'Nightclash.exe', 'nrpvp_launcher.exe', 'nrpvp.dll', 'nrcon.exe', 'nro.exe', 'nro-mcp.exe') {
                 Copy-BuildOutput "target/release/$file" $file
             }
         }

@@ -3,7 +3,7 @@
 Owner doc for: the build chain, the settings that matter for a release, the packaging command, and what to hand to the other players.
 Short checklist for agents: the `release-zip` skill (`.claude/skills/release-zip/SKILL.md`). Tools overview: [TOOLS.md](TOOLS.md).
 
-The product of a release is **one file, `dist\NightreignPvP.zip`**. Players drop two things into their game folder and start the game with
+The product of a release is **one file, `dist\Nightclash.zip`**. Players drop two things into their game folder and start the game with
 `nrpvp_launcher.exe`. They need the game (Steam) and Seamless Co-op v1.1.3 already installed. Nothing else is required: me3 is bundled.
 Never use the Steam Play button with the mod, and never start `start_protected_game.exe` (CLAUDE.md hard rule 2).
 
@@ -73,7 +73,7 @@ takes it; there is no separate BR-only package or `-Arena` switch any more (DECI
 
 `package-release.ps1` builds the **player** DLL itself (`--no-default-features`, into `target\player\`) and the launcher, then packs. `scripts/build.ps1` is only for developer launches, not for the zip.
 
-It prints `OK: ...\dist\NightreignPvP.zip (N MB)` and the two `VERSION.txt` lines, for example `version local` and
+It prints `OK: ...\dist\Nightclash.zip (N MB)` and the two `VERSION.txt` lines, for example `version local` and
 `built 2026-11-01 18:30 UTC, commit abc1234 (clean), nrpvp.dll 1A2B3C4D5E6F7788, gamedata emevd ..., hawk routes ..., me3 0.11.0`.
 The first line is what the version gate (§5c) reads: `version X.Y.Z` when `-Version X.Y.Z` is given (`publish-release.ps1` and CI
 always pass it), else `version local`, a test zip the gate never blocks.
@@ -119,16 +119,21 @@ If the game crashes on quit (0xC0000374) it is the known bug; note the time and 
 
 ## 5b. Publish for the launcher app (LAUNCH-1)
 
-The launcher app (`crates/nrpvp-app`, `NightreignPvP.exe`) installs and updates the mod from GitHub releases of **this public
+The launcher app (`crates/nrpvp-app`, `Nightclash.exe`) installs and updates the mod from GitHub releases of **this public
 repository**, `notgonnaleo/nightclash` (since 2026-11-23; named `nightreign-pvp` until the 2026-11-24 rename, DECISIONS). CI builds
 the launcher with this repository's name (`NRPVP_RELEASES_REPO` = `github.repository`); launchers built before the rename ask for
 `notgonnaleo/nightreign-pvp` and reach this repository through GitHub's redirect. Each release holds `release.json`,
-`NightreignPvP.zip` and `NightreignPvP-Launcher.exe` (plus GitHub's source archives, harmless now that the source is public).
+`Nightclash.zip` and `Nightclash-Launcher.exe` (plus GitHub's source archives, harmless now that the source is public).
+Releases up to v0.4.3 named them `NightreignPvP.zip` and `NightreignPvP-Launcher.exe` (app exe `NightreignPvP.exe`). The rename
+needs nothing from players: launchers take the asset names from `release.json`, and the self-update replaces the running exe in
+place, so an existing install keeps its old file name. The install folder `NightreignPvP\` and `%APPDATA%\NightreignPvP\` keep
+their names (renaming them would need a migration; DECISIONS 2026-11-24 keeps internal names).
 
 **Download page** in `docs/` here (moved from the legacy repository on 2026-11-23): static `index.html` + `site.css` on Bootstrap
 5, theme tokens in `design/tokens.json` → `node design/build-tokens.mjs` → `docs/ui/tokens.css`; GitHub Pages from `main` `/docs`,
 https://notgonnaleo.github.io/nightclash/ (no game art; the copy sells Battle Royale and Arena as PvP). Its buttons link
-`releases/latest/download/NightreignPvP-Launcher.exe`, so a new release needs no page edit; the version line and "What's new" come
+`releases/latest/download/Nightclash-Launcher.exe`, and its script points them at whichever launcher name the latest release
+really has (the old name until the first release with the new one), so a new release needs no page edit; the version line and "What's new" come
 from the GitHub API in the browser (with no release yet they fall back to "Free · Windows"). Pushes that only touch `docs/` or
 `design/` never build a release (`paths-ignore`). Preview locally: `.claude/launch.json` config `download-page`.
 
@@ -141,7 +146,7 @@ builds the zip, the launcher and `release.json`, and uploads them:
 
 ```powershell
 ./scripts/publish-release.ps1 -Version 0.2.0 -NotesFile notes.txt -MatchPlayers 2 -DryRun   # stage in dist\release\, upload nothing
-$env:NRPVP_RELEASE_DIR = "$PWD\dist\release"; .\dist\release\NightreignPvP-Launcher.exe     # try the staged release locally
+$env:NRPVP_RELEASE_DIR = "$PWD\dist\release"; .\dist\release\Nightclash-Launcher.exe     # try the staged release locally
 ./scripts/publish-release.ps1 -Version 0.2.0 -NotesFile notes.txt -MatchPlayers 2           # publish (gh auth login once)
 ```
 
@@ -149,7 +154,7 @@ $env:NRPVP_RELEASE_DIR = "$PWD\dist\release"; .\dist\release\NightreignPvP-Launc
 - The newest non-draft release is what every launcher installs: publishing is the release. Never reuse a version number.
 - `release.json` pins the game exe and `nrsc.dll` hashes from `pins/nightreign.toml`: the launcher warns a player whose game or Seamless
   Co-op differs. Update the pins when the game or SC changes.
-- Players download `NightreignPvP-Launcher.exe` once. On startup, with the game closed, the launcher installs newer published launcher and mod versions. A manually installed mod without version metadata adopts the latest published release once. Downloads are checked against `release.json`; the launcher update helper waits for the old process to exit, replaces it beside a backup, and restarts. Version comparison prevents downgrades of versioned installations and repeat updates. `--skip-auto-update` disables automatic updates for troubleshooting.
+- Players download `Nightclash-Launcher.exe` once. On startup, with the game closed, the launcher installs newer published launcher and mod versions. A manually installed mod without version metadata adopts the latest published release once. Downloads are checked against `release.json`; the launcher update helper waits for the old process to exit, replaces it beside a backup, and restarts. Version comparison prevents downgrades of versioned installations and repeat updates. `--skip-auto-update` disables automatic updates for troubleshooting.
 - Testing without GitHub: `NRPVP_RELEASE_DIR=<folder with release.json + assets>`; another repository: `NRPVP_RELEASES_REPO=owner/name`.
 - **Private room** (RW-6): the launcher's Private room tab writes `private_code` into the installed `nrpvp.toml` (before the first table); an update keeps it. Friends save the same code, then queue as usual. Mock: `?room=night-owls`.
 - The launcher warns (Install tab and the bottom bar, red) when files of another tool sit in the game folder and make the game load other code: `winmm.dll`, `dlllist.txt`, `OnlineFix*`, `steam_emu.ini`, `ColdClientLoader.ini`, `steam_settings` (an OnlineFix package broke every run on 2026-11-08, TRAPS). It removes nothing. Mock: `?foreign`.
@@ -165,7 +170,7 @@ installed mod is older than the latest published release** (both run the same co
   in `NightreignPvP\release.json`. **Latest:** the newest stable release's `release.json` (GitHub, no token; `NRPVP_RELEASE_DIR` /
   `NRPVP_RELEASES_REPO` work here too).
 - **Older, or no version at all** (a zip from before the gate): blocked. `nrpvp_launcher.exe` shows a box: "Your Nightclash version is
-  vA, but vB is out ... open the launcher app (it updates by itself) or download the new NightreignPvP.zip from
+  vA, but vB is out ... open the launcher app (it updates by itself) or download the new Nightclash.zip from
   `https://github.com/<releases repo>/releases/latest` and replace the files", with **Yes** = open that page. The app
   shows **Update required: vB** in red at the bottom with the Update button (the old "Play without updating" link is gone); if Play
   is pressed with a stale page, it shows the same message and turns to Update.
@@ -191,7 +196,7 @@ one, so it could come back); run `cargo test` / `cargo clippy` locally before me
 One job, in order: tests and clippy in the **debug** profile (the release profile's thin LTO with one codegen unit is slow and only
 needed for shipped binaries); a release build of the launcher, helper and player DLL (no developer features) in one shared `target`
 folder (`NRPVP_PLAYER_TARGET_DIR`), so dependencies compile once; the pinned build inputs; `publish-release.ps1 -DryRun` packages
-`NightreignPvP.zip`, `NightreignPvP-Launcher.exe` and the SHA-256 `release.json`; `publish-ci-release.ps1` uploads them to a
+`Nightclash.zip`, `Nightclash-Launcher.exe` and the SHA-256 `release.json`; `publish-ci-release.ps1` uploads them to a
 temporary **draft** in this repository (built-in `GITHUB_TOKEN`) and publishes it as the latest stable release only after every
 upload succeeds. `Swatinem/rust-cache` keeps
 compiled dependencies between runs. No workflow artifact is uploaded: the release holds the files. A manual run can keep the release
