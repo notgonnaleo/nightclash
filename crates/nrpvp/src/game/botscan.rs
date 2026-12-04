@@ -151,18 +151,18 @@ pub(crate) fn gate_cmd(args: &[String]) -> Result<String, String> {
     }
 }
 
-/// `bots_kill [n|all] [mob]` (test aid, BOT-2): HP 0 on living rival bot `n` (1-based, in bot-set order) or on all of them (the bot
-/// tables' Nightfarers that are not on the ally team 2), with the bot's last attacker written as LOCAL (a rival kill: out) or, with
-/// `mob`, as a made-up enemy handle (a mob kill: the fill replaces it). The game then kills the bot as it would after a hit.
-pub(crate) fn kill_cmd(args: &[String]) -> Result<String, String> {
-    let which = args.first().map(String::as_str).unwrap_or("all");
-    let by_mob = args.get(1).is_some_and(|a| a == "mob");
+fn base_wcm() -> Result<(usize, usize), String> {
     let b = base()?;
     let wcm = mem::read::<usize>(b + RVA_WCM_SLOT)
         .filter(|&w| w != 0)
         .ok_or("no WorldChrMan")?;
+    Ok((b, wcm))
+}
+
+/// The living rival bots (the bot tables' Nightfarers that are not on the ally team 2), in bot-set order.
+fn living_rival_bots(wcm: usize) -> Vec<usize> {
     let rm = super::gamemem::RealMem;
-    let bots: Vec<usize> = super::views::bot_set_chrs(&rm, wcm)
+    super::views::bot_set_chrs(&rm, wcm)
         .into_iter()
         .filter(|&c| {
             let v = super::views::ChrIns::new(&rm, c);
@@ -170,7 +170,70 @@ pub(crate) fn kill_cmd(args: &[String]) -> Result<String, String> {
                 && !matches!(v.team(), Some(0 | 2) | None)
                 && v.hp().is_some_and(|h| h > 0)
         })
-        .collect();
+        .collect()
+}
+
+/// `bots_bring [me|boss] [n]` (test aid): put every living rival bot on a ring of [`BRING_RADIUS`] m around LOCAL (`me`, the default)
+/// or around boss n of `boss_list` (`boss`, strongest first), [`BRING_LIFT`] m up so they land on the ground. The physics position
+/// write the BOT-1 spread and BOT-2 hunt use (`spawn::teleport_other`). Dev only.
+pub(crate) fn bring_cmd(args: &[String]) -> Result<String, String> {
+    const BRING_RADIUS: f32 = 6.0;
+    const BRING_LIFT: f32 = 1.5;
+    let (b, wcm) = base_wcm()?;
+    let local = mem::read::<usize>(wcm + super::layout::WCM_CHRSET + CHRSET_ENTRIES)
+        .and_then(mem::read::<usize>)
+        .filter(|&l| l != 0)
+        .ok_or("LOCAL unreadable")?;
+    let (center, what) = match args.first().map(String::as_str).unwrap_or("me") {
+        "me" => (
+            super::spawn::world_position(local, b).ok_or("LOCAL position unreadable")?.0,
+            "LOCAL".to_string(),
+        ),
+        "boss" => {
+            let (chr, label) = super::teleport::boss_chr(args.get(1))?;
+            (
+                super::spawn::world_position_of(chr, local, b).ok_or("boss position unreadable")?,
+                label,
+            )
+        }
+        _ => return Err("usage: bots_bring [me|boss] [n]".into()),
+    };
+    let bots = living_rival_bots(wcm);
+    if bots.is_empty() {
+        return Err("no living rival bot".into());
+    }
+    let mut moved = 0;
+    for (i, chr) in bots.iter().enumerate() {
+        let a = i as f32 / bots.len() as f32 * std::f32::consts::TAU;
+        let to = [
+            center[0] + BRING_RADIUS * a.cos(),
+            center[1] + BRING_LIFT,
+            center[2] + BRING_RADIUS * a.sin(),
+        ];
+        match super::spawn::teleport_other(*chr, local, b, to) {
+            Ok(_) => moved += 1,
+            Err(e) => tracing::warn!("botscan: bots_bring: bot 0x{chr:X}: {e}"),
+        }
+    }
+    let line = format!(
+        "botscan: bots_bring: {moved} of {} living rival bot(s) put {BRING_RADIUS} m around {what} at ({:.0}, {:.0}, {:.0})",
+        bots.len(),
+        center[0],
+        center[1],
+        center[2]
+    );
+    tracing::info!("{line}");
+    Ok(line)
+}
+
+/// `bots_kill [n|all] [mob]` (test aid, BOT-2): HP 0 on living rival bot `n` (1-based, in bot-set order) or on all of them (the bot
+/// tables' Nightfarers that are not on the ally team 2), with the bot's last attacker written as LOCAL (a rival kill: out) or, with
+/// `mob`, as a made-up enemy handle (a mob kill: the fill replaces it). The game then kills the bot as it would after a hit.
+pub(crate) fn kill_cmd(args: &[String]) -> Result<String, String> {
+    let which = args.first().map(String::as_str).unwrap_or("all");
+    let by_mob = args.get(1).is_some_and(|a| a == "mob");
+    let (_, wcm) = base_wcm()?;
+    let bots = living_rival_bots(wcm);
     let chosen: Vec<usize> = if which == "all" {
         bots.clone()
     } else {

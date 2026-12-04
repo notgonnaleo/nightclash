@@ -5,8 +5,9 @@ One line per decision with date and who decided. Product intent: `re/PROJECT_SCO
 - Stack: Rust DLL loaded through me3 next to Seamless Co-op; nothing in Seamless Co-op is modified.
 - **The table offers only Solo / Duo / Trio Battle Royale** (Leonardo, 2026-10-19): no normal expedition while the mod is installed. The
   choice opens the stock boss menu; pressing start begins our matchmaking; the game's own "Cancel matchmaking" stops it (no Leave entry). UI-1.
-- **No ImGui for players in the final product** (Leonardo, 2026-10-19): menus and status messages must be the game's own UI. The
-  Insert panel was a stop-gap; **removed from the player build on 2026-10-20** (the overlay is a developer tool only).
+- **ImGui is allowed for players when it is the right tool** (Leonardo, 2026-12-01; **replaces** "No ImGui for players", 2026-10-19):
+  native game UI comes first (GFx menus, MENU-0 route A); where that cannot do something we need, an ImGui screen styled like the game
+  is fine. "No useless rules for something that works." The 2026-10-20 removal of the old Insert debug panel from the player build stands.
 - **Every match has 6 players** (Seamless Co-op's limit; Leonardo, 2026-10-19): Solo 6 × 1, Duo 3 × 2, Squad 2 × 3. Pre-release zips use 2 for testing.
 - PvP is always on for rivals; players cannot switch it off. Launching with `nrpvp_launcher.exe` is the mode, until a menu entry exists.
 - Hostility: each game keeps itself and teammates on the normal value and marks only rivals (value 29).
@@ -295,3 +296,13 @@ Replaces "built first as a sideline seat" of "Arena Duo / Trio rules" above (TAS
   "Ultrawide"): no 16:9 bars on a wider screen, nothing changes on a 16:9 one. A wider screen sees more to the sides, which Elden Ring
   PvP accepts, so no 21:9 cap and no Arena exception. `ultrawide = false` in `nrpvp.toml` stays as the off switch; no launcher checkbox.
   Our own one-byte patch, not the community DLLs (one has no licence, the other no source; both need their own loader).
+
+## 2026-11-26 — Cloud database stays Postgres; no database on the player's PC (Claude, Leonardo agreed)
+SQLite was weighed after reading Twelve Weeks (its server keeps everything in one SQLite file). Kept **Postgres**: Leonardo has a
+server for it and already runs Postgres with EF Core + Npgsql in his other projects, so SQLite's one advantage (nothing extra to run)
+does not apply to us. Several programs will read the data (the API, the website, a Discord bot, an admin page), the website needs a
+`SELECT`-only role (CLOUD §6), and `extra` fields are `jsonb`. Twelve Weeks' lessons that still apply are rules in CLOUD §2: one API
+service, Postgres on the same server as the API, EF migrations from the first table, a nightly `pg_dump` copied off the server and
+restored once before the open release, integration tests on a real Postgres. This unblocks CLOUD-1. On the player's PC: no
+database in the DLL or the launcher; small versioned files written atomically (ARCHITECTURE §4) and an append-only local match
+history that is also what CLOUD-3 sends (CLOUD §8, card CLOUD-3a).
