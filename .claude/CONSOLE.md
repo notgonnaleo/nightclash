@@ -81,6 +81,7 @@ The source of truth is the registry in `crates/nrpvp/src/console/mod.rs` (`help`
 | `team_persist` | `0\|1 [target]` | Keep re-writing the last written team_type on the target's players (1), or stop (0) |
 | `pvp` | `0\|1` | Resume (1), or pause and put back every player's captured original (0; the old F12) |
 | `mm_queue_solo` / `mm_queue_duo` / `mm_queue_squad` | | Join that matchmaking queue |
+| `mm_queue_arena` / `mm_queue_arena_duo` / `mm_queue_arena_squad` / `mm_queue_ffa` | | Join that Arena queue (1v1 / 2v2 / 3v3), or Free-for-All (ARENA-FFA: 3 to 6 players, lobby kind `ffa`; the log line `queue requested` shows `kind`, `need`, `min` and `fill_wait`) |
 | `mm_leave` | | Leave the queue or the ready match |
 | `mm_status` | | The matchmaking status line |
 | `mm_join` | `link\|invite\|direct\|unlock_public\|unlock_invisible\|relock` | One join-method attempt for the ready match (dev, `mm_join = true`) |
@@ -141,7 +142,7 @@ The source of truth is the registry in `crates/nrpvp/src/console/mod.rs` (`help`
 | `players_pos` | | HM-0 research: world position of every character in the player list, to compare what two games see. Read-only, dev only |
 | `mm_open_lobby` | | MM-3g: the game makes its multiplayer lobby now, as Invite Members does, with no menu and no Steam window (next frame, game thread). Dev only |
 | `expedition_start` | `[leader] [players byte] [target]` | MM-7: this player is ready, as Commence does in a party; with `leader` it sends the settings first. Players byte 0 by default, target row, negative for none. Dev only |
-| `br_card` | | UI-3 test aid: whether the Battle Royale card is the chosen target of the expedition menu, and its Number of Players byte (needs `br_menu`). Dev only |
+| `br_card` | | UI-3 test aid: whether the Battle Royale card is the chosen target of the expedition menu, and its Number of Players byte (needs `br_menu`); also `arena yes/no` and `ffa yes/no` (the Arena and Free-for-All cards). Dev only |
 | `exec_trace` | `<slot 1..3> <rva hex\|0>` | research: log every run of `exe+rva` with registers, the code addresses on its stack and the memory `rdx` points at (hardware execute breakpoint, one slot; check the slot is free); 0 frees it. Logs `exec_trace:`. Dev only |
 | `rawcall <rva hex> [arg1..arg4]` | | NET-5 / ARENA-3 research: call `exe+rva(args)` once on the game thread (up to 4 integer arguments: decimal, `0x` hex, or `pgd` = LOCAL's `PlayerGameData`), reply with rax. `rawcall 209E20 pgd 15` = SetLevel (MEMORY_MAP §29). Dev only |
 | `puppet_think`, `puppet_forget`, `puppet_session`, `puppet_watch`, `peek` | | ORCH-2 research: NpcThink id for new puppets (default -1, no AI); bot manager forget; the session-field experiment; a write watch / execute trace; a read-only hex dump (`peek wcm+0x9A40 0x40`). Dev only |

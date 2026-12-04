@@ -600,6 +600,13 @@ Acceptance:
    slot 1`, the ally fights the enemies and never LOCAL, the two enemies do not fight each other, `hp_set 1` on LOCAL = watching the
    ally, rounds and WIN / LOSE as in Solo. Then Trio.
 
+### ARENA-FFA — Arena Free-for-All, 3 to 6 players (Leonardo 2026-12-04, first priority; rules PROJECT_SCOPE §Arena 1b, DECISIONS of that date)
+Owner: OPUS | Status: **built (branch `arena-ffa`, unit tests only); not seen in game** | Depends on: ARENA-5 / ARENA-6 (team rounds, spectate)
+Built: NightBossMenuParam row 19 "Free-for-All" (texts 131156 / 131157, sortId 3) listed by the card hook's second step (`arenacard::hook::next_position`, MEMORY_MAP §28 `[HYPOTHESIS]`); `menuflow::decide_ffa`: the card's Commence queues `Mode::Ffa` (Solo / Duo / Trio ignored; Bots On = a "no bots yet" dialog); the machine: lobby kind `ffa`, need 6 / min 3, the countdown only from 3 in the lobby, a party of 3 = need 3 (starts at once, `match_shape` private), a private code = 15 s fill wait, parties up to 3 split into rivals (`ffa_fit`, `ffa_roster`: one roster team per player, sorted by id); a follower takes `arena` from the lobby kind (a latent bug for Arena parties too). `arenarounds::step_ffa`: the round ends when one player stands (Won / a rival won / draw), a beaten player watches the others, the match goes to the first with 2 rounds, the host's overtime verdict carries the winner's roster team (`ffa_wire`). Spawns on a 15 m circle facing the centre (`arenacard::ffa_spawn`, camera flag by yaw). End summary: rounds won per player (`scoreboard::ffa_summary`). Console `mm_queue_ffa`, `br_card` shows `ffa`.
+Acceptance:
+1. **One PC, three instances:** `scenarios/mi-arena-ffa.toml` PASS (written, NOT RUN): the card's row (`br_card` = `ffa yes` on the third card), three singles with one private code start after 15 s (two alone do not), teams 0/1/2 on the circle, spectate, rounds 1-0 / 1-1 / 2-1, WIN / LOSE, back at the Roundtable.
+2. **By eye on one instance:** the card shows third in the expedition list with its texts; Bots On shows the "no bots yet" dialog.
+3. **Real Steam (next session with 3+ players):** a public FFA of 3 (90 s countdown) and a party of 3 (at once); the spawns do not face a wall; the end summary lists everyone.
 ### ARENA-ULT-DMG — Some ultimates deal no damage to a rival player (Leonardo, 2026-11-17)
 Owner: OPUS | Status: **open: which ultimates is UNKNOWN** (ask Leonardo) | Depends on: nothing
 Static check done (2026-11-17, regulation 1.03.3 + Smithbox 2.2.6 defs and row names, read-only exporter in the scratchpad): the

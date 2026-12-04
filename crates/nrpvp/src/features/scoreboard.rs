@@ -232,6 +232,34 @@ fn count_rounds(n: u8) -> String {
     format!("{n} round{} won", if n == 1 { "" } else { "s" })
 }
 
+/// ARENA-FFA: one player of a Free-for-All summary: name, rounds won, LOCAL, left before the end.
+pub(crate) type FfaLine = (String, u8, bool, bool);
+
+/// ARENA-FFA: the end of a Free-for-All (pure): every player's rounds, the most first (LOCAL first on a tie), the winner named in
+/// the title.
+pub(crate) fn ffa_summary(players: &[FfaLine]) -> String {
+    let to_win = ARENA_ROUNDS_TO_WIN;
+    let mut p = players.to_vec();
+    p.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.cmp(&a.2)));
+    let title = match p.first() {
+        Some((_, r, true, _)) if *r >= to_win => "Free-for-All results: you won".to_string(),
+        Some((name, r, false, _)) if *r >= to_win => format!("Free-for-All results: {name} won"),
+        _ => "Free-for-All results: not finished".to_string(),
+    };
+    let mut out = title;
+    for (i, (name, rounds, me, left)) in p.iter().enumerate() {
+        out.push_str(&format!(
+            "\n{}.  {name}:  {}{}{}{}",
+            i + 1,
+            count_rounds(*rounds),
+            if *rounds >= to_win { "  - Winner" } else { "" },
+            if *me { "  (you)" } else { "" },
+            if *left { "  (left)" } else { "" }
+        ));
+    }
+    out
+}
+
 /// SB-ARENA: the own-score message in an Arena match (pure).
 pub(crate) fn arena_message(won: u8, lost: u8) -> String {
     format!("Rounds won: {won}   |   Rounds lost: {lost}")
@@ -511,6 +539,35 @@ mod tests {
              \n1.  Bob:  1 kill, 0 deaths  - Winner\
              \n1.  Leo:  0 kills, 0 deaths  - Winner  (left)  (you)\
              \n2.  Ana:  0 kills, 1 death"
+        );
+    }
+
+    #[test]
+    fn the_free_for_all_summary_ranks_every_player_and_names_the_winner() {
+        let s = ffa_summary(&[
+            ("Leo".into(), 1, true, false),
+            ("Ana".into(), 2, false, false),
+            ("Bo".into(), 0, false, true),
+        ]);
+        assert_eq!(
+            s,
+            "Free-for-All results: Ana won\n1.  Ana:  2 rounds won  - Winner\n2.  Leo:  1 round won  (you)\n3.  Bo:  0 rounds won  (left)"
+        );
+        let s = ffa_summary(&[
+            ("Leo".into(), 2, true, false),
+            ("Ana".into(), 1, false, false),
+        ]);
+        assert!(
+            s.starts_with("Free-for-All results: you won\n1.  Leo"),
+            "{s}"
+        );
+        let s = ffa_summary(&[
+            ("Leo".into(), 1, true, false),
+            ("Ana".into(), 1, false, false),
+        ]);
+        assert!(
+            s.starts_with("Free-for-All results: not finished\n1.  Leo"),
+            "{s}"
         );
     }
 
