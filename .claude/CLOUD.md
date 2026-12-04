@@ -7,8 +7,10 @@ TASKS "Cloud (CLOUD-n)".
 
 | Piece | Why | When |
 |---|---|---|
-| **Send logs** button in the launcher | Every friend session costs a round of "send me your log" (FS 2026-11-07). One click uploads the player's logs and returns a short code (`K7F2QX`) the player pastes on Discord | Before the open release (CLOUD-1, CLOUD-2) |
-| **Match summaries** sent by the mod | Balance questions with numbers: BR length, Arena rounds decided by the time limit, crash rate per version | After the open release, once people play (CLOUD-3) |
+| **Registering** a player | Every player gets a row (Steam ID, name) the first time their launcher or game talks to us: how many players, when they came, which versions | First (CLOUD-1) |
+| **Send logs** button in the launcher | Every friend session costs a round of "send me your log" (FS 2026-11-07). One click uploads the player's logs and returns a code (a GUID) the player copies to Discord | Server route first (CLOUD-1), button next (CLOUD-2) |
+| **Player count** (heartbeat from the mod) | How many play right now; "N online, M searching" in the launcher tells players when to queue (§9) | After registering, matches and logs (CLOUD-5) |
+| **Match summaries** sent by the mod | Balance questions with numbers: BR length, Arena rounds decided by the time limit, crash rate per version | Server route first (CLOUD-1), the mod sends next (CLOUD-3a, CLOUD-3) |
 | **Accounts** (optional) | A profile with past matches, Discord roles, bans | Later (CLOUD-4); never needed to play |
 
 Not planned: rankings. The modded game runs without EasyAntiCheat and the result comes from the clients, so a ranking could be faked.
@@ -17,16 +19,26 @@ Not planned: rankings. The modded game runs without EasyAntiCheat and the result
 
 - **One API service**, not several: C# ASP.NET Core Minimal API (.NET LTS), EF Core + Npgsql, a `BackgroundService` for retention.
   Code in `cloud/` of this repository (one repo, one PR flow). Logs, matches and later accounts are route groups in the same service.
-- **Server:** Leonardo's own server; the API and Postgres run on the same box (which box is a deploy detail, not a blocker). HTTPS
-  in front with Caddy (automatic certificates); the API listens on localhost only, Postgres is never reachable from outside.
+- **Server** (DECISIONS 2026-12-03): Leonardo's AWS Lightsail box with **Dokploy**, shared with Sintonia RP (2 GB RAM, about 230 MB
+  free on 2026-12-03). The API is one Docker image (`cloud/Dockerfile`) deployed by Dokploy from this repository; Dokploy's Traefik
+  gives HTTPS on a subdomain (`api.<domain>`, domain `UNKNOWN`, Leonardo to pick). Postgres is never reachable from outside.
+- **Kept light, so Sintonia is never starved:** the API container has a 128 MB memory limit (`DOTNET_GCHeapHardLimit` below it,
+  workstation GC); no Postgres container of our own if the box already runs one: a `nightclash` database and a `nightclash` user that
+  owns only it (never Dokploy's internal Postgres). Whether Sintonia's Postgres is on this box: `UNKNOWN`; if not, one Postgres
+  container capped at 128 MB (`shared_buffers = 32MB`, `max_connections = 20`). A 1–2 GB swap file on the box as a safety net. When the
+  project grows: its own box or a bigger one; a move is restore + DNS.
 - **Postgres** (not SQLite, DECISIONS 2026-11-26): the facts we query. Two roles: the API's (read/write on its tables) and a
   `SELECT`-only one for the website and admin tools later (§6).
-- **Migrations:** EF Core migrations in the repo from the first table; the deploy applies them (`dotnet ef database update` or a
-  migration bundle) before the new API starts. No table is changed by hand.
-- **Backups:** a nightly `pg_dump -Fc` (systemd timer), copied off the server (another disk or a bucket), 14 kept. A backup counts
-  only once a restore has been tried: restore one into a scratch database before the open release, and after any big migration.
-  Twelve Weeks lost its database file to a power cut and only its backups saved it.
-- **Log files:** gzip files on the server disk (`/var/lib/nrpvp/logs/<yyyy>/<mm>/<code>.gz`); a bucket (S3 API) if the disk fills.
+- **Migrations** (Leonardo, 2026-12-03; replaces "EF Core migrations applied at start"): plain numbered SQL files in
+  [`database/`](../database/README.md), applied by Leonardo in order as the `nightclash` user. An applied file is never edited; a
+  change is the next number. The API maps the tables with EF Core (no EF migrations). Tables stay small: few columns, `bigserial`
+  ids (Leonardo, 2026-12-04). No table is changed by hand.
+- **Backups:** a nightly `pg_dump -Fc` of the `nightclash` database (Dokploy's scheduled backup or a cron on the box), copied off the
+  box to a free S3-compatible bucket, 14 kept. A backup counts only once a restore has been tried: restore one into a scratch database
+  before players' games send anything, and after any big migration. Twelve Weeks lost its database file to a power cut and only its
+  backups saved it.
+- **Uptime:** a free outside check calls `GET /v1/health` every few minutes and mails Leonardo when it fails.
+- **Log files:** gzip files in a Docker volume (`/var/lib/nrpvp/logs/<yyyy>/<mm>/<code>.gz`); a bucket (S3 API) if the disk fills.
   Never inside Postgres (MB-sized blobs bloat backups and vacuum; nobody queries inside a log). Not in the nightly backup either:
   they live 30 days (§3.5) and a lost log is not lost data.
 - **Tests:** integration tests run against a real Postgres (Testcontainers where Docker runs, else a throwaway database on the dev
@@ -50,10 +62,11 @@ Not planned: rankings. The modded game runs without EasyAntiCheat and the result
    - nothing from a zip is executed, opened by a viewer on the server or served back over HTTP.
    The rate limit is generous: 30 uploads per IP per hour. Twelve Weeks first had a stricter one and it blocked a player in the
    middle of a session; the size cap per upload is the real protection.
-4. **No personal data by default.** The launcher makes a random `install_id` (UUID) once and keeps it in
-   `Game\NightreignPvP\install.id`; every upload carries it, never a Steam ID or a name. Logs do contain Steam IDs and character names
-   today: the launcher replaces every SteamID64 (`7656119` + 10 digits) with a short salted hash before the upload (the same id gets
-   the same hash inside one upload, so the log still reads). Names stay: the player sends the log by clicking.
+4. **Players are stored by Steam ID** (Leonardo, 2026-12-04; replaces "no personal data by default"): `players` keeps the SteamID64,
+   the Steam name and the launcher's random `instance_id`. The Steam ID is **what the client says**, not proven (§6): good for counts
+   and stats, never for anything a player could gain from (bans, rewards, public profiles) until accounts (CLOUD-4) prove it. It is
+   personal data: before players' games send anything, the launcher shows a short notice and the site has a privacy page (wording:
+   Leonardo). Logs are stored as uploaded (they hold the Steam IDs of the players in the match), read only by us, deleted after 30 days.
 5. **Retention:** log files and their rows are deleted after 30 days; match rows are kept.
 6. **Versioned routes** (`/v1/...`); a breaking change is `/v2`, the old route stays until no supported launcher uses it.
 7. **An upload is never lost to a bad connection** (Claude, 2026-11-24). Friend sessions are when the network is at its worst. When
@@ -66,52 +79,58 @@ Not planned: rankings. The modded game runs without EasyAntiCheat and the result
    newest one, only if it is younger than the newest log. Whether the mod or the game writes one today: `UNKNOWN`. A dump is
    process memory: it may hold a Steam ID in binary form that the launcher cannot hash (rule 4), so the Send logs dialog says
    "includes a crash report" with a checkbox, on by default.
-9. **The code alphabet has no look-alikes**: `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` (no `0 O 1 I`), 6 characters. Players type it on
-   Discord from a screenshot.
+9. **The log code is a GUID** (Leonardo, 2026-12-04; replaces the 6-character code): random, never guessable. Players copy it
+   with the launcher's Copy button and paste it on Discord; nobody types it.
 
 ## 4. API v1
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /v1/logs` | multipart: `meta` (JSON: `schema`, `install_id`, `mod_version`, `commit`, `game_version`, `sc_version`, `launcher_version`, `note` ≤ 500 chars) + `file` (`.zip`) | `201 {"code": "K7F2QX"}` |
-| `POST /v1/matches` | JSON: `schema`, `install_id`, `mod_version`, `match_key` (hash of the queue lobby id, the same in every game of the match), `mode` (`br` / `arena`), `team_size`, `players`, `duration_s`, `ended_by`, `reporter` (`host` / `client`), `players[]` (`pid` = hash, `team`, `kills`, `deaths`, `rounds_won`, `place`, `left`), `extra` (object) | `202` |
-| `GET /v1/health` | | `200` |
+| `POST /v1/logs` | multipart: `meta` (JSON: `steam_id`, `match_key` if known) + `file` (`.zip`) | `201 {"code": "<guid>"}` |
+| `POST /v1/matches` | JSON: `steam_id`, `match_key` (hash of the queue lobby id, the same in every game of the match), `mode` (`br` / `arena`), `team_size`, `started_at`, `ended_at`, and this player's `team`, `kills`, `deaths`, `place` (BR), `rounds_won` (Arena) | `200` |
+| `POST /v1/presence` (later) | JSON: `schema`, `state` (`menu` / `searching` / `in_match` / `bots`), `mod_version`, `game_version` (§9) | `200 {"next_s": 120}` |
+| `GET /v1/stats` (later) | (public, no install key, cached 30 s) | `200 {"online", "menu", "searching", "in_match", "bots", "peak_24h", "at"}` |
+| `POST /v1/players` | JSON: `steam_id`, `name`, `instance_id`, `mod_version` | `200 {"player_id"}` (first call registers the player, later calls update name, version and last seen) |
+| `GET /v1/health` | | `200` (and the database answers) |
 
-Each game sends its own view of a match; the server keeps all of them under `match_key` (the views can be compared, nothing merges).
+Each game sends only **its own player's** row; the server finds or makes the `matches` by `match_key` and the `players` by `steam_id`.
+The same player and match again changes nothing (no second row).
 
 ## 5. Tables
 
-- `log_upload`: `id` uuid, `code` text unique, `received_at`, `install_id` uuid, `mod_version`, `commit`, `game_version`, `sc_version`,
-  `launcher_version`, `note`, `size_bytes`, `sha256`, `path`.
-- `match_report`: `id` uuid, `match_key`, `received_at`, `schema`, `install_id`, `mod_version`, `mode`, `team_size`, `players`,
-  `duration_s`, `ended_by`, `reporter`, `extra` jsonb.
-- `match_player`: `report_id`, `pid`, `team`, `kills`, `deaths`, `rounds_won`, `place`, `left`.
-- `install` (CLOUD-1, §6 step 1): `install_id` uuid, `key_sha256`, `first_seen`.
-- Later (CLOUD-4): `account` (`steam_id`, `discord_id`, created / deleted), `account_install` (`account_id`, `install_id`),
-  `link_code` (§6).
+**The SQL in [`database/tables/`](../database/README.md) (one file per table) is the truth for every column.**
+
+| Table | What |
+|---|---|
+| `players` | One row per Steam ID: name, the launcher's `instance_id`, last mod version, first and last seen |
+| `matches` | One row per match, found by `match_key` (the same in every game of the match): mode (a C# enum `MatchMode` stored as `smallint`, Leonardo 2026-12-04), team size, start, end |
+| `player_matches` | One player's result in one match (primary key match + player): team, kills, deaths, place (BR), rounds won (Arena) |
+| `logs` | An uploaded log: its short code, the player, the match if known, where the zip is on disk |
+
+Later, each as the next numbered file: the heartbeat (CLOUD-5, §9), the install key and accounts (CLOUD-4, §6).
 
 ## 6. Accounts later (CLOUD-4, not before people play)
 
 No passwords of our own. **Sign in with Steam** (OpenID 2.0) on the website and in the launcher gives a verified SteamID; **Discord**
-(OAuth2) is a second link, for roles on the Discord server. Signing in links the `install_id`, so matches played before show up on
+(OAuth2) is a second link, for roles on the Discord server. Signing in links the `instance_id`, so matches played before show up on
 the profile. The game itself cannot prove a Steam ID to our server: validating a Steam session ticket needs the publisher key of the
 game's app, which is Bandai's `[HYPOTHESIS]`. Needs a privacy page and a "delete my account" button. Playing never needs an account.
 
-**How an install gets linked** (Claude, 2026-11-24, proposed; Leonardo to confirm). The `install_id` is in every upload, so it is not
+**How an install gets linked** (Claude, 2026-11-24, proposed; Leonardo to confirm). The `instance_id` is in every upload, so it is not
 proof of anything: a website form that asks "your install id?" after a Steam sign-in would let anyone attach someone else's matches to
 their own account. Twelve Weeks has this gap: its website login is verified by Steam, but the Steam ID that ties a player's matches to
 it is whatever the player's own helper program reports, unchecked. So the link always starts in the launcher:
-1. Next to `install.id` the launcher makes `install.key` once (32 random bytes, never in a log, an upload zip or the exe). Every request
-   sends it in a header; the server stores its SHA-256 the first time it sees the `install_id` and refuses a later request for that
-   `install_id` with another key. This does not need CLOUD-4: CLOUD-1 can do it from the first upload, so uploads cannot be sent in
-   another install's name either.
+1. Next to `instance.id` the launcher makes `instance.key` once (32 random bytes, never in a log, an upload zip or the exe). Every request
+   sends it in a header; the server stores its SHA-256 the first time it sees the `instance_id` and refuses a later request for that
+   `instance_id` with another key. Not in CLOUD-1 (Leonardo kept the first tables simple, 2026-12-04): added with CLOUD-4, as a
+   `002_...` migration.
 2. **Link Steam** in the launcher: `POST /v1/link/start` (with the key) answers a one-time code, valid 10 minutes; the launcher opens
    `https://<site>/link?code=...` in the browser.
 3. The site signs the player in with Steam and ties that code's install to the account. A code works once; a used or expired code
    links nothing.
-4. Unlink and "delete my account" remove the `account_install` rows; the match rows stay, keyed by `install_id` only.
+4. Unlink and "delete my account" remove the `account_instance` rows; the match rows stay, keyed by `instance_id` only.
 
-Tables for this: `install` (`install_id`, `key_sha256`, `first_seen`), `link_code` (`code`, `install_id`, `expires_at`, `used_at`).
+Tables for this: `instance` (`instance_id`, `key_sha256`, `first_seen`), `link_code` (`code`, `instance_id`, `expires_at`, `used_at`).
 
 **Steam sign-in on the website:** use the `AspNet.Security.OpenId.Steam` package (aspnet-contrib), not our own OpenID code. Whatever
 does it must: send Steam's answer back to Steam (`check_authentication`) and accept only `is_valid:true`; take the SteamID64 only from a
@@ -141,7 +160,7 @@ Card: none yet. The event lines are a small PR on their own and help the next fr
 ## 8. On the player's PC (Claude, 2026-11-26; DECISIONS 2026-11-26)
 
 - **No database in the DLL or the launcher.** What they keep is small: settings, saved loadouts, the installed manifest, the room
-  code, `install.id` / `install.key`, the log outbox. Files are right for that: a player or a tester can read and fix them, and no
+  code, `instance.id` / `instance.key`, the log outbox. Files are right for that: a player or a tester can read and fix them, and no
   native library runs inside the game process (the crash on quit, STATUS "Known bugs", is still open). How every such file is
   written: ARCHITECTURE §4 "Files the mod or launcher write".
 - **Local match history:** `Game\NightreignPvP\history\matches.jsonl`, one JSON line per finished match, appended at the expedition
@@ -153,3 +172,23 @@ Card: none yet. The event lines are a small PR on their own and help the next fr
   bot matches, nothing is sent. A line the server refuses with `400` is skipped, not retried.
 - **The server is the truth only for what players share** (accounts, uploads, everyone's view of a match). A number one game
   reports about itself is kept as that game's view (§4), never ranked (§1).
+
+## 9. Player count: the heartbeat (DECISIONS 2026-12-03)
+
+The launcher closes after Play, so only the mod knows someone is playing. Twelve Weeks counts its players the same way (its server
+counts clients whose keepalive it heard recently), but it gets that for free from its own matchmaker; we use Steam lobbies, so the mod
+has to tell us.
+
+- **The mod** sends `POST /v1/presence` (§4) from a background thread, never the game thread: once a minute after the game starts,
+  then every `next_s` seconds the server answers (120 today; the server can slow everyone down without a release). A failed send is
+  dropped, not queued: a missed heartbeat is not lost data. It sends the player's `steam_id` like the other routes (§4).
+- **Not sent:** with `telemetry = false` in `nrpvp.toml`, from developer builds (feature `dev`) and from `nro` puppets, so tests never
+  count as players. Bot matches are sent as `state = bots` (a player at the PC, not in an online match).
+- **The server** upserts the `presence` row and counts an install as online while `last_seen` is under 5 minutes old (2.5 intervals:
+  one lost heartbeat does not drop a player). A `BackgroundService` writes `online_minute` once a minute; `peak_24h` and any chart come
+  from it. Rate limit: 60 heartbeats per IP per minute (several players can share one IP), body ≤ 2 KB.
+- **What it gives:** online now by state and version, daily peak, how fast a release is picked up, daily and weekly active installs
+  (distinct `instance_id` with a heartbeat that day). An install is not a person (a reinstall makes a new id); good enough for counts.
+- **Who sees it:** `GET /v1/stats` is public (counts only, no ids): the launcher's "N online, M searching" (CLOUD-5), later the website
+  and a Discord channel name. Charts for us: Grafana or `psql` through the `SELECT`-only role, later.
+
