@@ -27,3 +27,14 @@ three games loaded (each ~10.7 GB private); cause UNKNOWN (memory pressure, or a
 3-instance expedition on an older build).
 
 Not shown: anything after the expedition start (arena warp, the 15 m circle, rounds, spectate, verdicts, the summary).
+
+## Is it the code? Three instances on the last build known to work (16:55-16:59)
+
+The DLL of commit a944b17 (branch `arena-duo-trio`, the build on which **four** instances passed `mi-arena-duo` on 2026-11-24/25),
+built fresh into `nr-old-dist`, launched with `--mod-dist` (no ultrawide line in its logs = the old DLL), same settings, Battle Royale
+solo with `mm_match_players = 3`: **the same failure**. Ready 16:57:43, both clients in the session by 16:57:52, clients out at
+16:58:47, host at 16:58:53. Instance 1's screen just before: the Nightfarer selection ("Gather in 11", Ready), **5 FPS**, CPU 100 %,
+RAM 31.4 of 32 GB in use; the three games were the only real CPU users (8 cores / 16 threads).
+**Verdict: not a regression in the mod.** Code from before every change since the four-instance run fails the same way on this PC
+today. Cause: this PC's state, most likely memory and CPU load (the host at 5 FPS while the game's peers connect). Not ruled out: the
+game-data package (both builds ran today's `dist\gamedata`) and a Windows or network change since 2026-11-25.
