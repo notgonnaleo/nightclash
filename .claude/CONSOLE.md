@@ -34,6 +34,7 @@ The source of truth is the registry in `crates/nrpvp/src/console/mod.rs` (`help`
 | `bots_fill` | `<0..5>` | BOT-1, offline mode: fill the expedition with this many hostile bots (more rounds when already filled; the count stays for later expeditions; config `bots_fill`). Logs `bots:`. Dev only |
 | `bots_list` | | BOT-1: the bot roster: stage, kept, alive; per bot handle, alive / dead / gone, HP, team, position. Dev only |
 | `bots_switch` | `[on\|off] [solo]` | BOT-5: the Bots switch of Matchmaking Settings (the expedition menu must have been open once); `solo` also sets Number of Players to Solo; no argument reads it. Dev only |
+| `bots_bring` | `[me\|boss] [n]` | Test aid (2026-11-28): put every living rival bot on a 6 m ring around this game's player (`me`, default) or around boss n of `boss_list` (strongest first), 1.5 m up; the physics position write of the BOT-1 spread. Logs `botscan: bots_bring:`. Dev only |
 | `bots_kill` | `[n\|all] [mob]` | BOT-2 test aid: HP 0 on living rival bot n (1-based) or all, last attacker written as LOCAL (out of the match) or with `mob` as a made-up enemy (replaced after 14 s). Dev only |
 | `bots_scan` | | BOT-0 spike: every bot-like character (npc 600040000, invaders 6000300x0, set 0x0E) in every WorldChrMan set. Dev only |
 | `bots_gate` | `[hold <ms>]` | BOT-0 spike: the bot instruction's solo gate (= the session's players); `hold` keeps it at 1 for ms, then restores it. Dev only |

@@ -730,6 +730,18 @@ pub(crate) fn mob_go_cmd(args: &[String]) -> Result<String, String> {
     go_to_enemy(mobs_alive()?, hp, skip, "mob_go", true)
 }
 
+/// Boss number n of `boss_list` (or a 0x handle; default the strongest): its `ChrIns` and a label for console replies.
+pub(crate) fn boss_chr(arg: Option<&String>) -> Result<(usize, String), String> {
+    let list = bosses_alive()?;
+    let m = list
+        .get(boss_pick(arg, &list)?)
+        .ok_or("no such living boss")?;
+    Ok((
+        m.chr,
+        format!("boss 0x{:X} (npc {}, hp {})", m.handle, m.npc, m.hp),
+    ))
+}
+
 /// `boss_go [n]`: put LOCAL 1.5 m from boss number n of `boss_list` (strongest first), facing it.
 pub(crate) fn boss_go_cmd(args: &[String]) -> Result<String, String> {
     let list = bosses_alive()?;

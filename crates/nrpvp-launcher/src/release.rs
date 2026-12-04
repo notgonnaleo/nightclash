@@ -104,10 +104,7 @@ pub fn download_page() -> String {
 
 fn client(total: Option<Duration>) -> Result<reqwest::blocking::Client, String> {
     reqwest::blocking::Client::builder()
-        .user_agent(concat!(
-            "Nightclash-Launcher/",
-            env!("CARGO_PKG_VERSION")
-        ))
+        .user_agent(concat!("Nightclash-Launcher/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(8))
         .timeout(total)
         .build()
