@@ -736,7 +736,10 @@ pub(crate) fn boss_chr(arg: Option<&String>) -> Result<(usize, String), String> 
     let m = list
         .get(boss_pick(arg, &list)?)
         .ok_or("no such living boss")?;
-    Ok((m.chr, format!("boss 0x{:X} (npc {}, hp {})", m.handle, m.npc, m.hp)))
+    Ok((
+        m.chr,
+        format!("boss 0x{:X} (npc {}, hp {})", m.handle, m.npc, m.hp),
+    ))
 }
 
 /// `boss_go [n]`: put LOCAL 1.5 m from boss number n of `boss_list` (strongest first), facing it.

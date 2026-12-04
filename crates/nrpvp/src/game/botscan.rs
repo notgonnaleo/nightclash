@@ -186,7 +186,9 @@ pub(crate) fn bring_cmd(args: &[String]) -> Result<String, String> {
         .ok_or("LOCAL unreadable")?;
     let (center, what) = match args.first().map(String::as_str).unwrap_or("me") {
         "me" => (
-            super::spawn::world_position(local, b).ok_or("LOCAL position unreadable")?.0,
+            super::spawn::world_position(local, b)
+                .ok_or("LOCAL position unreadable")?
+                .0,
             "LOCAL".to_string(),
         ),
         "boss" => {

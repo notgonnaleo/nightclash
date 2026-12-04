@@ -314,7 +314,11 @@ mod tests {
     fn blocked_message_says_what_to_do() {
         let m = blocked_message(Some(&v("0.3.1")), &v("0.3.4"), "https://x/releases/latest");
         assert!(m.contains("v0.3.1") && m.contains("v0.3.4"));
-        assert!(m.contains("Nightclash launcher app") && m.contains("Nightclash.zip") && m.contains("https://x/releases/latest"));
+        assert!(
+            m.contains("Nightclash launcher app")
+                && m.contains("Nightclash.zip")
+                && m.contains("https://x/releases/latest")
+        );
         assert!(blocked_message(None, &v("0.3.4"), "p").contains("old version"));
         let u = unknown_message("Could not reach GitHub.");
         assert!(
