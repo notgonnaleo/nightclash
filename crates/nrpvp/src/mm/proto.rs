@@ -16,6 +16,8 @@ pub(crate) const K_MODE: &str = "mode";
 pub(crate) const K_KIND: &str = "kind";
 pub(crate) const KIND_BR: &str = "br";
 pub(crate) const KIND_ARENA: &str = "arena";
+/// ARENA-FFA: an Arena Free-for-All (3..=6 players, each its own team). A mod without it never searches for this kind.
+pub(crate) const KIND_FFA: &str = "ffa";
 pub(crate) const K_PROTO: &str = "proto";
 pub(crate) const K_GAME: &str = "game";
 pub(crate) const K_SC: &str = "sc";
@@ -44,7 +46,7 @@ pub(crate) const M_SIZE: &str = "nrpvp_size";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Tags {
     pub mode: Mode,
-    /// ARENA-1: [`KIND_BR`] or [`KIND_ARENA`].
+    /// ARENA-1: [`KIND_BR`], [`KIND_ARENA`] or (ARENA-FFA) [`KIND_FFA`].
     pub kind: &'static str,
     pub game: String,
     pub sc: String,

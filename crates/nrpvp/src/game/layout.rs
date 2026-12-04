@@ -157,6 +157,8 @@ pub(crate) const MENU_SETTINGS_TARGETS_END: usize = 0x60;
 pub(crate) const BR_CARD_ROW: i32 = 9;
 /// ARENA-0: the Arena card, `NightBossMenuParam` row 17 (added by `gamedata/nightbossmenu-rows.json`, listed by `game::arenacard`).
 pub(crate) const ARENA_CARD_ROW: i32 = 17;
+/// ARENA-FFA: the Free-for-All card, `NightBossMenuParam` row 19 (added like row 17; listed right after it by `game::arenacard`).
+pub(crate) const FFA_CARD_ROW: i32 = 19;
 
 // ---- The NPC bot manager, CSNpcBotMan (MEMORY_MAP §15; OFF-3 static reading, game 1.03.3) ----
 /// Singleton name in the FD4 map (slot `exe+0x3C0B518` in 1.03.3; found by name, never by address).

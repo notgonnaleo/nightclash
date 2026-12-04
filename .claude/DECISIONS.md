@@ -306,3 +306,15 @@ service, Postgres on the same server as the API, EF migrations from the first ta
 restored once before the open release, integration tests on a real Postgres. This unblocks CLOUD-1. On the player's PC: no
 database in the DLL or the launcher; small versioned files written atomically (ARCHITECTURE §4) and an append-only local match
 history that is also what CLOUD-3 sends (CLOUD §8, card CLOUD-3a).
+
+## 2026-12-04 — Arena Free-for-All (Leonardo)
+Why: a group of 3 (or 5) friends could not play Arena, which needs 2 / 4 / 6 (TASKS ARENA-FFA, PROJECT_SCOPE §Arena 1b). Leonardo, asked 2026-12-04:
+- **Its own card, "Free-for-All"**, right after the Arena card (chosen over a fourth option after Trio in Matchmaking Settings, on
+  the agent's advice: the card needs no new menu option and Solo / Duo / Trio simply do not apply to it).
+- **3 to 6 players**, everyone against everyone; **the first to win 2 rounds wins**; a round ends when one player is left standing,
+  a player beaten earlier spectates until the next round.
+- **The match starts once and nobody joins it later.** Public: the countdown (90 s fill wait) starts when 3 are in the lobby, the
+  match starts at once with 6. Private code: a 15 s countdown. A party of 3 starts at once on its own.
+Agent's rules, not objected to: a party of up to 3 queues together and is split into rivals; a trade with nobody standing is a draw
+and the round is played again; at the time limit and after overtime the highest HP % wins the round; spawns on a 15 m circle facing
+the centre; no bots yet; FFA lobbies (kind `ffa`) never mix with 1v1 / 2v2 / 3v3 Arena lobbies.
