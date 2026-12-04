@@ -64,6 +64,41 @@ pub(crate) fn ids_are_shared(map: &[(u64, u64, u8)]) -> bool {
     map.windows(2).all(|w| w[0].0 != w[1].0)
 }
 
+/// ARENA-FFA (pure): every player of a Free-for-All is its own team, numbered by Steam id (the roster's order), so every game
+/// numbers the teams alike; party members become rivals.
+pub(crate) fn ffa_roster(roster: &[RosterEntry]) -> Vec<RosterEntry> {
+    let mut r = roster.to_vec();
+    r.sort();
+    r.iter()
+        .enumerate()
+        .map(|(i, e)| RosterEntry {
+            team: u8::try_from(i).unwrap_or(u8::MAX),
+            ..*e
+        })
+        .collect()
+}
+
+/// ARENA-FFA (pure): `(fit, bounce)` for a Free-for-All lobby from its parties `(party id, size)`: `fit` is the room left (at most
+/// `party_max`); while the parties add up to more than `need`, the highest party id other than `owner_party` is bounced.
+pub(crate) fn ffa_fit(
+    parties: &[(u64, u32)],
+    need: u32,
+    owner_party: u64,
+    party_max: u32,
+) -> (u32, Vec<u64>) {
+    let mut rest = parties.to_vec();
+    let mut out = Vec::new();
+    while rest.iter().map(|p| p.1).sum::<u32>() > need {
+        let Some(victim) = rest.iter().map(|p| p.0).filter(|p| *p != owner_party).max() else {
+            break;
+        };
+        rest.retain(|p| p.0 != victim);
+        out.push(victim);
+    }
+    let total: u32 = rest.iter().map(|p| p.1).sum();
+    (need.saturating_sub(total).min(party_max), out)
+}
+
 /// Decide the party for a queue request. `sc` is `(the SC lobby we are in, its owner, its member count)` if there is one.
 pub(crate) fn build_party(
     mode: Mode,
@@ -86,7 +121,7 @@ pub(crate) fn build_party(
     if owner != own {
         return Err("only the party leader (owner of the Seamless Co-op lobby) queues; the leader's queue brings you along".to_string());
     }
-    let max = mode.team_size() as u32;
+    let max = mode.party_max() as u32;
     if members > max {
         return Err(format!(
             "the party has {members} member(s); {} takes at most {max}",
@@ -240,12 +275,15 @@ pub(crate) struct Machine {
     br_need_min: (u32, u32),
     /// ARENA-1: the current (or last) queue is for the Arena.
     arena: bool,
+    /// ARENA-FFA: the fill wait from the settings; `cfg.fill_wait` is shorter for a private Free-for-All room.
+    br_fill_wait: Duration,
 }
 
 impl Machine {
     pub(crate) fn new(cfg: MachineCfg) -> Machine {
         Machine {
             br_need_min: (cfg.need, cfg.min),
+            br_fill_wait: cfg.fill_wait,
             arena: false,
             cfg,
             state: State::Idle,
@@ -269,14 +307,38 @@ impl Machine {
         self.arena && matches!(self.state, State::MatchReady(_))
     }
 
+    /// ARENA-FFA: the players of the Free-for-All match that is on (its roster), 0 = no such match.
+    pub(crate) fn ffa_players(&self) -> u8 {
+        match &self.state {
+            State::MatchReady(r) if self.arena && r.ticket.mode == Mode::Ffa => {
+                u8::try_from(r.roster.len()).unwrap_or(u8::MAX)
+            }
+            _ => 0,
+        }
+    }
+
     /// ARENA-1 (pure): players per match and the smallest match for a queue of this kind. The Arena is always full teams, two of
-    /// them (Solo 1v1 = 2 players); Battle Royale keeps the settings.
-    pub(crate) fn need_min(arena: bool, mode: Mode, br: (u32, u32)) -> (u32, u32) {
-        if arena {
-            let n = 2 * mode.team_size() as u32;
-            (n, n)
+    /// them (Solo 1v1 = 2 players); Battle Royale keeps the settings. ARENA-FFA: a Free-for-All takes 3 to 6 players, except a party
+    /// that is big enough on its own (`party` players, at least the minimum): it plays by itself at once (Leonardo, 2026-12-04).
+    pub(crate) fn need_min(arena: bool, mode: Mode, br: (u32, u32), party: u32) -> (u32, u32) {
+        match (arena, mode) {
+            (true, Mode::Ffa) if party >= super::FFA_MIN_PLAYERS => (party, party),
+            (true, Mode::Ffa) => (super::FFA_MAX_PLAYERS, super::FFA_MIN_PLAYERS),
+            (true, m) => {
+                let n = 2 * m.team_size() as u32;
+                (n, n)
+            }
+            (false, _) => br,
+        }
+    }
+
+    /// ARENA-FFA (pure): the fill wait of a queue: the setting, except a private Free-for-All room, where only friends with the code
+    /// come ([`super::FFA_PRIVATE_FILL_WAIT`]).
+    pub(crate) fn fill_wait_for(mode: Mode, private: bool, setting: Duration) -> Duration {
+        if mode == Mode::Ffa && private {
+            super::FFA_PRIVATE_FILL_WAIT.min(setting)
         } else {
-            br
+            setting
         }
     }
 
@@ -291,7 +353,10 @@ impl Machine {
     ) {
         if self.is_idle() {
             self.arena = arena;
-            (self.cfg.need, self.cfg.min) = Self::need_min(arena, mode, self.br_need_min);
+            (self.cfg.need, self.cfg.min) =
+                Self::need_min(arena, mode, self.br_need_min, party.size);
+            self.cfg.fill_wait =
+                Self::fill_wait_for(mode, !self.cfg.room.is_empty(), self.br_fill_wait);
         }
         self.queue_inner(api, mode, party, now);
     }
@@ -573,13 +638,33 @@ impl Machine {
         let State::MatchReady(r) = &self.state else {
             return None;
         };
+        let (team, private) = self.match_shape()?;
         Some(super::LastMatch {
             sc: r.gate.preferred_sc()?,
-            team: r.ticket.mode.team_size(),
+            team,
             party: r.ticket.party.size as usize,
             arena: self.arena,
-            private: !self.cfg.room.is_empty(),
+            private,
         })
+    }
+
+    /// `(team, private)` of the ready match for [`super::LastMatch`]. ARENA-FFA: `team` is the own party's size (the party stays one
+    /// party after the match; its members were rivals only in it), and a party that played by itself arranged the match like a
+    /// private room.
+    fn match_shape(&self) -> Option<(usize, bool)> {
+        let State::MatchReady(r) = &self.state else {
+            return None;
+        };
+        let ffa = r.ticket.mode == Mode::Ffa;
+        let party = r.ticket.party.size as usize;
+        Some((
+            if ffa {
+                party
+            } else {
+                r.ticket.mode.team_size()
+            },
+            !self.cfg.room.is_empty() || (ffa && party == r.roster.len()),
+        ))
     }
 
     /// MM-3: the worker only needs the (cheap but not free) Seamless Co-op lookup while a match is ready and `mm_join` is on.
@@ -606,10 +691,10 @@ impl Machine {
     fn tags(&self, mode: Mode) -> Tags {
         Tags {
             mode,
-            kind: if self.arena {
-                proto::KIND_ARENA
-            } else {
-                proto::KIND_BR
+            kind: match (self.arena, mode) {
+                (true, Mode::Ffa) => proto::KIND_FFA,
+                (true, _) => proto::KIND_ARENA,
+                (false, _) => proto::KIND_BR,
             },
             game: self.cfg.game.clone(),
             sc: self.cfg.sc.clone(),
@@ -643,7 +728,7 @@ impl Machine {
             );
             return;
         }
-        if party.size == 0 || party.size as usize > mode.team_size() {
+        if party.size == 0 || party.size as usize > mode.party_max() {
             let e = format!("party of {} does not fit {}", party.size, mode.label());
             tracing::warn!("mm_queue: {e}");
             self.last_error = Some(e);
@@ -653,14 +738,16 @@ impl Machine {
         self.left_note = None;
         self.away_since = None;
         tracing::info!(
-            "mm_queue: queue requested: mode={} kind={} party_leader={} size={} leader={} sc_lobby={:?} need={}",
+            "mm_queue: queue requested: mode={} kind={} party_leader={} size={} leader={} sc_lobby={:?} need={} min={} fill_wait={} s",
             mode.label(),
-            if self.arena { "arena" } else { "br" },
+            self.tags(mode).kind,
             idt(party.id),
             party.size,
             party.leader,
             party.sc.as_ref().map(ScLobby::id),
-            self.cfg.need
+            self.cfg.need,
+            self.cfg.min,
+            self.cfg.fill_wait.as_secs()
         );
         let st = self.start_search(api, Ticket { mode, party }, 0, now);
         self.goto(st);
@@ -1192,7 +1279,7 @@ impl Machine {
         }
         // MM-FILL: the owner publishes the biggest party the lobby can still pack; a fresh lobby has not published it yet.
         let fit = api.lobby_data(id, proto::K_FIT);
-        let fit: u32 = fit.trim().parse().unwrap_or(tags.mode.team_size() as u32);
+        let fit: u32 = fit.trim().parse().unwrap_or(tags.mode.party_max() as u32);
         if fit < size {
             return Err(format!("fit={fit}, our party has {size}"));
         }
@@ -1449,8 +1536,10 @@ impl Machine {
             iq.incomplete_since = None;
         }
 
-        // MM-4: the fill wait runs from the moment the lobby has 2 or more members.
-        if n >= 2 {
+        // MM-4: the fill wait runs from the moment the lobby has 2 or more members. ARENA-FFA: from the moment it has the minimum
+        // (3): the countdown only starts once a match could start.
+        let ffa = iq.ticket.mode == Mode::Ffa;
+        if n >= 2 && (!ffa || n as u32 >= self.cfg.min) {
             iq.second_since.get_or_insert(now);
         } else {
             iq.second_since = None;
@@ -1459,7 +1548,12 @@ impl Machine {
             let team_size = iq.ticket.mode.team_size() as u32;
             let teams = pack::teams_for(self.cfg.need, team_size);
             // 5b. MM-FILL: keep `fit` (the biggest party still welcome) and `bounce` (parties that no longer pack) up to date.
-            self.publish_fit(api, &iq, &members, &report, team_size, teams);
+            // ARENA-FFA: every player is its own team, so a party never has to pack: only the room left counts.
+            if ffa {
+                self.publish_fit_ffa(api, &iq, &members, &report);
+            } else {
+                self.publish_fit(api, &iq, &members, &report, team_size, teams);
+            }
             // 6a. Full of complete tickets, or the fill wait is over and the lobby holds at least `min`: close and start.
             // The complete tickets must pack into teams (a short team is fine here); the roster carries each player's team.
             let clean = report.incomplete_parties.is_empty() && report.unknown == 0;
@@ -1468,7 +1562,11 @@ impl Machine {
                 .second_since
                 .is_some_and(|t| now.saturating_duration_since(t) >= self.cfg.fill_wait);
             let packed = if clean && (full || (waited && report.complete_players >= self.cfg.min)) {
-                pack::pack(&report.complete_tickets(), team_size, teams)
+                if ffa {
+                    Some(Vec::new())
+                } else {
+                    pack::pack(&report.complete_tickets(), team_size, teams)
+                }
             } else {
                 None
             };
@@ -1484,14 +1582,18 @@ impl Machine {
                 }
                 api.set_joinable(&iq.lobby, false);
                 api.set_data(&iq.lobby, proto::K_HOST, &own.to_string());
-                let roster: Vec<RosterEntry> = report
-                    .roster
-                    .iter()
-                    .map(|r| RosterEntry {
-                        team: packed.iter().find(|p| p.0 == r.party).map_or(0, |p| p.1),
-                        ..*r
-                    })
-                    .collect();
+                let roster: Vec<RosterEntry> = if ffa {
+                    ffa_roster(&report.roster)
+                } else {
+                    report
+                        .roster
+                        .iter()
+                        .map(|r| RosterEntry {
+                            team: packed.iter().find(|p| p.0 == r.party).map_or(0, |p| p.1),
+                            ..*r
+                        })
+                        .collect()
+                };
                 api.set_data(&iq.lobby, proto::K_ROSTER, &proto::encode_roster(&roster));
                 api.set_data(&iq.lobby, proto::K_STATE, proto::STATE_GO);
                 return self.become_ready(api, *iq, now);
@@ -1538,6 +1640,48 @@ impl Machine {
                 tracing::info!(
                     "mm_queue: tickets of lobby {} no longer pack into {teams} team(s) of {team_size}; bouncing party {bounce}",
                     idt(id)
+                );
+            }
+            api.set_data(&iq.lobby, proto::K_BOUNCE, &bounce);
+        }
+    }
+
+    /// ARENA-FFA (owner): [`Self::publish_fit`] for a Free-for-All: no teams to pack, so `fit` is the room left (at most a whole
+    /// party) and a party is bounced only when the lobby holds more players than the match (two parties joined at the same moment).
+    fn publish_fit_ffa(
+        &self,
+        api: &mut dyn QueueSteam,
+        iq: &InQueue,
+        members: &[(u64, Option<(u64, u32)>)],
+        report: &proto::TicketReport,
+    ) {
+        let id = iq.lobby.id();
+        let mut all = report.parties.clone();
+        for m in members.iter().filter(|m| m.1.is_none()) {
+            all.push((m.0, 1));
+        }
+        let (fit, out) = ffa_fit(
+            &all,
+            self.cfg.need,
+            iq.ticket.party.id,
+            Mode::Ffa.party_max() as u32,
+        );
+        let fit = fit.to_string();
+        if api.lobby_data(id, proto::K_FIT) != fit {
+            api.set_data(&iq.lobby, proto::K_FIT, &fit);
+        }
+        let bounce = if out.is_empty() {
+            proto::BOUNCE_NONE.to_string()
+        } else {
+            proto::encode_ids(&out)
+        };
+        let cur = api.lobby_data(id, proto::K_BOUNCE);
+        if cur != bounce && !(cur.is_empty() && out.is_empty()) {
+            if !out.is_empty() {
+                tracing::info!(
+                    "mm_queue: Free-for-All lobby {} holds more than {} players; bouncing party {bounce}",
+                    idt(id),
+                    self.cfg.need
                 );
             }
             api.set_data(&iq.lobby, proto::K_BOUNCE, &bounce);
@@ -1618,9 +1762,17 @@ impl Machine {
         } else {
             api.persona(host)
         };
+        // ARENA-FFA: the lobby's own kind says what the match is. A party member that followed its leader never queued itself, so its
+        // own `arena` was still the last queue's (an Arena or Free-for-All follower would have stayed in the expedition).
+        match api.lobby_data(id, proto::K_KIND).as_str() {
+            proto::KIND_ARENA | proto::KIND_FFA => self.arena = true,
+            proto::KIND_BR => self.arena = false,
+            _ => {}
+        }
         tracing::info!(
-            "mm_queue: MATCH READY lobby={} host={} ({host_name}) mode={} need={} roster={}",
+            "mm_queue: MATCH READY lobby={} kind={} host={} ({host_name}) mode={} need={} roster={}",
             idt(id),
+            self.tags(iq.ticket.mode).kind,
             idt(host),
             iq.ticket.mode.label(),
             self.cfg.need,
@@ -2802,9 +2954,243 @@ mod tests {
 
     #[test]
     fn an_arena_queue_needs_two_full_teams_and_battle_royale_keeps_the_settings() {
-        assert_eq!(Machine::need_min(true, Mode::Solo, (6, 2)), (2, 2));
-        assert_eq!(Machine::need_min(true, Mode::Duo, (6, 2)), (4, 4));
-        assert_eq!(Machine::need_min(true, Mode::Squad, (6, 2)), (6, 6));
-        assert_eq!(Machine::need_min(false, Mode::Solo, (6, 2)), (6, 2));
+        assert_eq!(Machine::need_min(true, Mode::Solo, (6, 2), 1), (2, 2));
+        assert_eq!(Machine::need_min(true, Mode::Duo, (6, 2), 1), (4, 4));
+        assert_eq!(Machine::need_min(true, Mode::Squad, (6, 2), 2), (6, 6));
+        assert_eq!(Machine::need_min(false, Mode::Solo, (6, 2), 1), (6, 2));
+    }
+
+    // ---- ARENA-FFA: the Arena Free-for-All ----
+
+    #[test]
+    fn a_free_for_all_takes_three_to_six_and_a_party_of_three_plays_by_itself() {
+        assert_eq!(Machine::need_min(true, Mode::Ffa, (6, 2), 1), (6, 3));
+        assert_eq!(Machine::need_min(true, Mode::Ffa, (4, 2), 2), (6, 3));
+        assert_eq!(
+            Machine::need_min(true, Mode::Ffa, (6, 2), 3),
+            (3, 3),
+            "a party of three: no queue for strangers"
+        );
+        let ninety = Duration::from_secs(90);
+        assert_eq!(Machine::fill_wait_for(Mode::Ffa, false, ninety), ninety);
+        assert_eq!(
+            Machine::fill_wait_for(Mode::Ffa, true, ninety),
+            Duration::from_secs(15),
+            "a private room: friends only, a short countdown"
+        );
+        assert_eq!(Machine::fill_wait_for(Mode::Solo, true, ninety), ninety);
+        assert_eq!(
+            Machine::fill_wait_for(Mode::Ffa, true, Duration::from_secs(5)),
+            Duration::from_secs(5),
+            "never longer than the setting"
+        );
+    }
+
+    #[test]
+    fn every_free_for_all_player_is_its_own_team_by_steam_id() {
+        let roster = [
+            RosterEntry {
+                id: 30,
+                party: 10,
+                team: 0,
+            },
+            RosterEntry {
+                id: 10,
+                party: 10,
+                team: 0,
+            },
+            RosterEntry {
+                id: 20,
+                party: 20,
+                team: 0,
+            },
+        ];
+        let teams: Vec<(u64, u8)> = ffa_roster(&roster).iter().map(|r| (r.id, r.team)).collect();
+        assert_eq!(
+            teams,
+            vec![(10, 0), (20, 1), (30, 2)],
+            "party members are rivals"
+        );
+    }
+
+    #[test]
+    fn a_free_for_all_lobby_fits_the_room_left_and_bounces_only_when_overfull() {
+        assert_eq!(ffa_fit(&[], 6, 1, 3), (3, vec![]));
+        assert_eq!(ffa_fit(&[(1, 1), (2, 3)], 6, 1, 3), (2, vec![]));
+        assert_eq!(ffa_fit(&[(1, 3), (2, 3)], 6, 1, 3), (0, vec![]));
+        assert_eq!(
+            ffa_fit(&[(1, 2), (5, 3), (9, 3)], 6, 1, 3),
+            (1, vec![9]),
+            "two parties joined at once: the highest id goes"
+        );
+        assert_eq!(
+            ffa_fit(&[(9, 3), (5, 3), (1, 2)], 6, 9, 3),
+            (1, vec![5]),
+            "never the owner's party"
+        );
+    }
+
+    /// `ME` queued for the Free-for-All with `party` and sitting in its own lobby; returns the lobby id.
+    fn ffa_owner(m: &mut Machine, s: &mut FakeSteam, t: &mut Instant, party: Party) -> u64 {
+        m.queue_kind(s, Mode::Ffa, party, true, *t);
+        run(m, s, t, |m| matches!(m.state, State::InQueue(_)));
+        match &m.state {
+            State::InQueue(q) => q.lobby.id(),
+            _ => panic!("not in queue: {}", m.state.name()),
+        }
+    }
+
+    #[test]
+    fn a_public_free_for_all_waits_for_three_then_counts_down_and_never_mixes_with_the_arena() {
+        let mut s = FakeSteam::new(ME);
+        let mut m = Machine::new(cfg_n(6, 2, false));
+        let mut t = Instant::now();
+        let id = ffa_owner(&mut m, &mut s, &mut t, solo(ME));
+        assert!(s.writes.contains(&Write::Create(6)), "{:?}", s.writes);
+        secs(&mut m, &mut s, &mut t, 1);
+        assert_eq!(s.lobby_data(id, "kind"), "ffa");
+        assert_eq!(s.lobby_data(id, "mode"), "ffa");
+        assert_eq!(s.lobby_data(id, "need"), "6");
+        join_solo(&mut s, id, OTHER);
+        secs(&mut m, &mut s, &mut t, 200);
+        assert!(
+            matches!(m.state, State::InQueue(_)),
+            "two players never start a Free-for-All"
+        );
+        join_solo(&mut s, id, 7003);
+        secs(&mut m, &mut s, &mut t, 85);
+        assert!(
+            matches!(m.state, State::InQueue(_)),
+            "the countdown starts with the third player: 85 s, not yet"
+        );
+        join_solo(&mut s, id, 7004);
+        secs(&mut m, &mut s, &mut t, 6);
+        assert!(matches!(m.state, State::MatchReady(_)), "90 s: go with 4");
+        assert_eq!(
+            s.lobby_data(id, "roster"),
+            format!("{ME}:{ME}:0,{OTHER}:{OTHER}:1,7003:7003:2,7004:7004:3")
+        );
+        assert!(m.arena_match());
+        assert_eq!(m.ffa_players(), 4);
+        assert_eq!(m.team_override(), Some(1));
+    }
+
+    #[test]
+    fn six_free_for_all_players_start_at_once() {
+        let mut s = FakeSteam::new(ME);
+        let mut m = Machine::new(cfg_n(6, 2, false));
+        let mut t = Instant::now();
+        let id = ffa_owner(&mut m, &mut s, &mut t, solo(ME));
+        for who in [OTHER, 7003, 7004, 7005, 7006] {
+            join_solo(&mut s, id, who);
+        }
+        secs(&mut m, &mut s, &mut t, 2);
+        assert!(matches!(m.state, State::MatchReady(_)));
+        assert_eq!(m.ffa_players(), 6);
+    }
+
+    #[test]
+    fn a_party_of_three_starts_a_free_for_all_of_its_own_at_once() {
+        let mut s = FakeSteam::new(ME);
+        let mut m = Machine::new(cfg_n(6, 2, false));
+        let mut t = Instant::now();
+        let trio = Party {
+            size: 3,
+            ..solo(ME)
+        };
+        let id = ffa_owner(&mut m, &mut s, &mut t, trio);
+        assert!(s.writes.contains(&Write::Create(3)), "{:?}", s.writes);
+        secs(&mut m, &mut s, &mut t, 1);
+        assert_eq!(
+            s.lobby_data(id, "need"),
+            "3",
+            "strangers searching for 6 never find it"
+        );
+        for who in [OTHER, 7003] {
+            s.lobbies.get_mut(&id).expect("lobby").members.push(who);
+            s.set_member(id, who, "nrpvp_party", &ME.to_string());
+            s.set_member(id, who, "nrpvp_size", "3");
+        }
+        secs(&mut m, &mut s, &mut t, 2);
+        assert!(
+            matches!(m.state, State::MatchReady(_)),
+            "full at once, no countdown"
+        );
+        assert_eq!(
+            s.lobby_data(id, "roster"),
+            format!("{ME}:{ME}:0,{OTHER}:{ME}:1,7003:{ME}:2"),
+            "one party, three rivals"
+        );
+        assert_eq!(
+            m.match_shape(),
+            Some((3, true)),
+            "the party stays a party, like a private room"
+        );
+    }
+
+    #[test]
+    fn a_private_free_for_all_room_counts_down_fifteen_seconds() {
+        let mut s = FakeSteam::new(ME);
+        let mut m = Machine::new(MachineCfg {
+            room: "night-owls".into(),
+            ..cfg_n(6, 2, false)
+        });
+        let mut t = Instant::now();
+        let id = ffa_owner(&mut m, &mut s, &mut t, solo(ME));
+        join_solo(&mut s, id, OTHER);
+        join_solo(&mut s, id, 7003);
+        secs(&mut m, &mut s, &mut t, 13);
+        assert!(matches!(m.state, State::InQueue(_)));
+        secs(&mut m, &mut s, &mut t, 3);
+        assert!(matches!(m.state, State::MatchReady(_)));
+        assert_eq!(m.ffa_players(), 3);
+        // The next Battle Royale queue has the setting's wait again.
+        m.leave(&mut s, "test", t);
+        m.queue(&mut s, Mode::Solo, solo(ME), t);
+        assert_eq!(m.cfg.fill_wait, Duration::from_secs(90));
+    }
+
+    #[test]
+    fn a_follower_takes_the_match_kind_from_the_lobby() {
+        let mut s = FakeSteam::new(ME);
+        let mut m = Machine::new(cfg_n(6, 2, false));
+        let t = Instant::now();
+        assert!(!m.arena);
+        // A lobby already at `state=go`, kind ffa: the follower never queued itself.
+        let roster = format!("{OTHER}:{OTHER}:0,{ME}:{OTHER}:1,7003:{OTHER}:2");
+        s.add_lobby(
+            900,
+            OTHER,
+            3,
+            &[OTHER, ME, 7003],
+            &[
+                ("kind", "ffa"),
+                ("state", "go"),
+                ("host", "7002"),
+                ("roster", roster.as_str()),
+            ],
+        );
+        let iq = InQueue {
+            ticket: Ticket {
+                mode: Mode::Ffa,
+                party: Party {
+                    id: OTHER,
+                    size: 3,
+                    leader: false,
+                    sc: None,
+                },
+            },
+            lobby: QueueLobby::for_test(900),
+            next_eval: t,
+            hb: None,
+            next_hb: t,
+            incomplete_since: None,
+            members: 3,
+            second_since: None,
+        };
+        let st = m.become_ready(&mut s, iq, t);
+        m.state = st;
+        assert!(m.arena_match(), "an Arena-kind lobby makes an Arena match");
+        assert_eq!(m.ffa_players(), 3);
     }
 }

@@ -177,8 +177,8 @@ pub fn blocked_message(installed: Option<&Version>, latest: &Version, page: &str
     format!(
         "{what} Everyone in a match needs the same version, so the game will not start with this one.\n\n\
          To update, do one of these:\n\
-         - Open the Nightclash launcher app (NightreignPvP.exe): it updates the mod by itself, then press Play.\n\
-         - Or download the new NightreignPvP.zip from {page} and drag its files into the game folder (choose \"Replace the files\")."
+         - Open the Nightclash launcher app: it updates the mod by itself, then press Play.\n\
+         - Or download the new Nightclash.zip from {page} and drag its files into the game folder (choose \"Replace the files\")."
     )
 }
 
@@ -314,7 +314,11 @@ mod tests {
     fn blocked_message_says_what_to_do() {
         let m = blocked_message(Some(&v("0.3.1")), &v("0.3.4"), "https://x/releases/latest");
         assert!(m.contains("v0.3.1") && m.contains("v0.3.4"));
-        assert!(m.contains("NightreignPvP.exe") && m.contains("https://x/releases/latest"));
+        assert!(
+            m.contains("Nightclash launcher app")
+                && m.contains("Nightclash.zip")
+                && m.contains("https://x/releases/latest")
+        );
         assert!(blocked_message(None, &v("0.3.4"), "p").contains("old version"));
         let u = unknown_message("Could not reach GitHub.");
         assert!(

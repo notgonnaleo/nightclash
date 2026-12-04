@@ -1,6 +1,6 @@
 ---
 name: release-zip
-description: Build and verify the player zip dist\NightreignPvP.zip (or the Nucleus/dev deploy) for nightreign-pvp - DLL, game-data package, launcher, bundled me3, settings, VERSION.txt - and record what was built. Use before any friend session, when Leonardo asks for a new zip, or after a change that players must get.
+description: Build and verify the player zip dist\Nightclash.zip (or the Nucleus/dev deploy) for nightreign-pvp - DLL, game-data package, launcher, bundled me3, settings, VERSION.txt - and record what was built. Use before any friend session, when Leonardo asks for a new zip, or after a change that players must get.
 ---
 
 # Release zip

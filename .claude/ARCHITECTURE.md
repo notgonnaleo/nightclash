@@ -80,6 +80,12 @@ Mapped to what you know from .NET. The rule: a pattern goes in only where it rem
 **Avoid:** DI containers, inheritance trees, generic repositories, an async runtime (tokio) in the DLL, ECS, event buses with
 dynamic subscribers. Each adds indirection that agents must learn and that hides the thread a piece of code runs on.
 
+**Files the mod or launcher write** (2026-11-26, DECISIONS): every file that code reads back (settings, loadouts, manifests, ids,
+offsets) goes through one helper: write a temp file next to it, `sync_all`, then `MoveFileExW(REPLACE_EXISTING | WRITE_THROUGH)`, as
+`game/loadout_store.rs` does today; a failed write leaves the old file whole. Such a file carries a `version` field, and a version
+the code does not know is refused, never guessed. Append-only files (logs, the match history, CLOUD §8) are the exception: one write
+per complete line, and a reader skips a broken last line. No database in the DLL or the launcher. Card CLOUD-3a.
+
 ## 5. Target structure
 
 ```

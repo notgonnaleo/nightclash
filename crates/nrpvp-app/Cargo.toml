@@ -3,10 +3,10 @@ name = "nrpvp-app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Nightreign PvP launcher app: install wizard (mod + Seamless Co-op), updates, and Play."
+description = "The Nightclash launcher app: install wizard (mod + Seamless Co-op), updates, and Play."
 
 [[bin]]
-name = "NightreignPvP"
+name = "Nightclash"
 path = "src/main.rs"
 
 [build-dependencies]

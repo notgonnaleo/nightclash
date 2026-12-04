@@ -316,7 +316,12 @@ pub(crate) struct KillFeed {
     again_next: bool,
     /// SB-ARENA: LOCAL's Arena rounds (won, lost) this match and whether the rival is a bot (`None` = not an Arena match).
     arena: Option<(u8, u8, bool)>,
+    /// ARENA-FFA: in a Free-for-All, the rounds each rival won (team key, rounds) and whose team key is which player (short id).
+    ffa: Option<FfaRounds>,
 }
+
+/// ARENA-FFA: the rivals' rounds of a Free-for-All and the players behind the team keys.
+type FfaRounds = (Vec<(u64, u8)>, BTreeMap<u64, u16>);
 
 impl KillFeed {
     pub(crate) fn new() -> Self {
@@ -335,6 +340,7 @@ impl KillFeed {
             pages_shown: 0,
             again_next: false,
             arena: None,
+            ffa: None,
         }
     }
 }
@@ -355,9 +361,12 @@ impl Feature for KillFeed {
                 self.active = false;
                 let rows = self.feed.rows();
                 if self.in_match && (rows.len() >= 2 || self.arena.is_some()) {
-                    let text = match self.arena {
-                        Some((won, lost, vs_bot)) => self.arena_summary(&rows, won, lost, vs_bot),
-                        None => scoreboard::summary(&self.tally, &rows, self.me),
+                    let text = match (self.arena, &self.ffa) {
+                        (Some((won, _, _)), Some(ffa)) => self.ffa_summary(won, ffa),
+                        (Some((won, lost, vs_bot)), None) => {
+                            self.arena_summary(&rows, won, lost, vs_bot)
+                        }
+                        (None, _) => scoreboard::summary(&self.tally, &rows, self.me),
                     };
                     tracing::info!(
                         "scoreboard: match over, summary of {} rows waits for the Roundtable:\n{text}",
@@ -381,6 +390,7 @@ impl Feature for KillFeed {
                 self.seen.clear();
                 self.bot_dead.clear();
                 self.arena = None;
+                self.ffa = None;
             }
             self.show_summary(w, ctx);
             return;
@@ -390,6 +400,14 @@ impl Feature for KillFeed {
         self.in_match |= w.in_match;
         if let Some((won, lost)) = arena_score() {
             self.arena = Some((won, lost, crate::mm::arena_bots()));
+        }
+        // ARENA-FFA: the rivals' rounds, and the player behind each team key (kept once seen: a leaver's rounds still count).
+        if let Some(others) = crate::game::arenarounds::ffa_score() {
+            let (rounds, keys) = self.ffa.get_or_insert_with(Default::default);
+            *rounds = others.iter().copied().filter(|o| o.1 > 0).collect();
+            for f in w.fighters.iter().flatten().filter(|f| !f.local) {
+                keys.insert(f.team, short_id(f.id));
+            }
         }
         let now = Instant::now();
         let refresh = self.names_at.is_none_or(|t| t.elapsed() >= NAME_EVERY);
@@ -533,6 +551,24 @@ impl KillFeed {
         };
         let left = !vs_bot && rival.is_some_and(|r| self.tally.has_left(r.id));
         scoreboard::arena_summary(&me, &rival_name, won, lost, left)
+    }
+
+    /// ARENA-FFA: the end of a Free-for-All: every player's rounds, the most first.
+    fn ffa_summary(&self, won: u8, (rounds, keys): &FfaRounds) -> String {
+        let me = self
+            .me
+            .map_or_else(|| NO_NAME.to_string(), |id| self.feed.plain_name(id));
+        let mut players: Vec<scoreboard::FfaLine> = vec![(me, won, true, false)];
+        for (key, id) in keys {
+            let r = rounds.iter().find(|o| o.0 == *key).map_or(0, |o| o.1);
+            players.push((
+                self.feed.plain_name(*id),
+                r,
+                false,
+                self.tally.has_left(*id),
+            ));
+        }
+        scoreboard::ffa_summary(&players)
     }
 
     /// SB: the end-of-match summary as the game's dialog, once LOCAL stands in the Roundtable with no menu open for a moment.

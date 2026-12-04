@@ -112,3 +112,18 @@ To change the picture, run `python tools/gfx/prepare_title_bitmap.py IMAGE` (ffm
 Regular builds use the committed bitmap and only need Python's standard library. The original game GFx stays out of git.
 The installed test override is `Game/NightreignPvP/gamedata/menu/05_000_title.gfx`; removing that one file restores the stock menu.
 Evidence and version hashes are recorded in `testing-log/2026-11-12-title-background.md`.
+
+## 9. Own menu screens and buttons (MENU-0, started 2026-12-01)
+
+The question: can a button **we** add to a menu run our code, so we can build our own screens instead of borrowing stock controls
+(TASKS MENU-0 has the routes and the plan)? The look is solved (§4); the behaviour is not.
+
+- **Leads in the exe** `[VERIFIED: RTTI / string search of nightreign.exe 1.3.3.0, 2026-12-01]`: RTTI `.?AVFSCommandHandler@GFx@Scaleform@@`
+  and `.?AVActionControl@GFx@Scaleform@@`; the AS3 class strings `ExternalInterface::objectID` / `ExternalInterface::marshallExceptions`;
+  `fscommand` once. No `FxDelegate`. So the Scaleform side of both channels is linked in.
+- **Not known** `UNKNOWN`: whether the game sets an `FSCommandHandler` (or an ExternalInterface handler) on its movies, and whether any of
+  the 328 shipped `.gfx` call `fscommand` / `ExternalInterface` (§2 says the scripts we read are timeline-only). MENU-0 step A1 answers both.
+- **Other route** `[SOURCE: D:\Repos\RogueRing, docs/ARQUITECTURA.md, dll/harness/src/overlay.rs]`: RogueRing (an ELDEN RING mod, MIT)
+  draws every screen of its own with hudhook (DX12) + imgui, styled with the game's extracted menu textures and fonts, and previews each
+  screen without the game through a CPU rasterizer. Allowed for players (DECISIONS 2026-12-01); native GFx comes first, ImGui for what
+  GFx cannot do.

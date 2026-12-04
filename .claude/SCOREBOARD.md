@@ -65,7 +65,7 @@ Ratio: the board shows **counts** ("3 kills, 1 death"), not a ratio; with D = 0 
 
 ## 5. In-match UI: own numbers only
 
-Constraint: **no ImGui for players** (DECISIONS 2026-10-19). Today the mod talks to players through three channels: the game's toast
+Native game UI first; ImGui is allowed where it cannot do the job (DECISIONS 2026-12-01). Today the mod talks to players through three channels: the game's toast
 (`game/gametoast.rs`, any text, 120 UTF-16 units with markup `[VERIFIED: KF-1]`), the blinking message (EMEVD 2007:4, fixed text from
 `gamedata/fmg-entries.json`, e.g. the spectator hint 99100806) and a dialog box (CL_Dialogues 506040 through the Commence handler,
 Roundtable menu only, `game/menuflow.rs`).

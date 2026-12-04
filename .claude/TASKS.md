@@ -212,6 +212,46 @@ Out of scope: real Steam lobbies, real lag, shipping an emulator.
 text addresses they found are in `re/MEMORY_MAP.md` §13; the flow is in `MATCHMAKING.md` §3. Left over as polish (not cards yet): the
 live count inside the searching box (UI-1 C3), and messages that never show because the next state arrives first (TESTING §3, FS-UI2 entry).
 
+### MENU-0 — Spike: can we add our own menu options to the game? (Leonardo, 2026-12-01)
+Owner: OPUS (RE), Leonardo looks at screenshots | Status: ready | Depends on: — | Phase: M8 | Issue: [notgonnaleo/nightclash#41](https://github.com/notgonnaleo/nightclash/issues/41)
+Goal: find out which way we can build **our own** menu screens and buttons, so the player flow (mode, Solo / Duo / Trio, private room,
+invite friends) can be reworked to be clean and obvious instead of hiding inside the stock expedition menu. The result is a verdict
+and one working "hello" per route that works, **not** the rework itself.
+Why now: today every option of ours borrows a stock control (Commence, Number of Players, card rows) through hardware breakpoints
+(MEMORY_MAP §13, `game/menuflow.rs`). That does not scale: x86 has only 4 debug registers (`crate::hwbp` slots), the card list shows only rows 0..16,
+18, 100, and players have to be told "Private room in the launcher, invite through Steam, only the leader presses Commence".
+Context: [re/GFX_UI.md](re/GFX_UI.md) (§1 verdict, §4 workflow, §5 the live-value problem, §9 leads), DECISIONS 2026-12-01 "ImGui
+is allowed for players when it is the right tool", `D:\Repos\RogueRing` (MIT; `docs/ARQUITECTURA.md`, `dll/harness/src/overlay.rs`, `dll/ui/`).
+Routes:
+- **A. Native: our button in a GFx menu calls our DLL.** The look is solved (GFX_UI §4: JPEXS round-trips byte-identical, an added
+  element shows). What is missing is behaviour: a button press must reach our code, and our code must write into the movie. Lead
+  (GFX_UI §9): the exe holds Scaleform's `FSCommandHandler` and `ExternalInterface` classes, so an AS3 `fscommand("nrpvp", "…")` in a
+  button of ours may reach a C++ handler we can hook.
+- **B. Our own screen drawn over the game, styled with the game's art (RogueRing's way).** hudhook (DX12) + imgui with the game's font
+  and menu textures; RogueRing replaces every menu of an ELDEN RING run this way and has CPU previews of each screen (no game needed to
+  iterate). We had hudhook in the dev build until R5, so it runs next to SC and me3. Allowed for players (DECISIONS 2026-12-01), but
+  native (A) comes first; B is the route for what A cannot do, and the spike shows how it looks and handles input.
+- **C. Keep borrowing stock controls** (today). Known limits above; no work in this spike.
+Steps (stop at each budget and report):
+1. **A1, static (≤ 1 Opus session, no game):** who builds a `FSCommandHandler` subclass and where it is set on a movie (RTTI → vtable →
+   xrefs); same for `ExternalInterface`. `ffdec-cli -export script` all 328 `menu\*.gfx` and grep for `fscommand` / `ExternalInterface`
+   (does the game itself use either?). Result into GFX_UI §9 with tags.
+2. **A2, lab (≤ 1 Opus session):** if A1 found a handler: add one button to `05_000_title.gfx` (our build already patches it, §8) whose
+   press sends `fscommand("nrpvp", "hello")`; the dev DLL hooks the handler and logs `menu0: fscommand hello`. Then the other way:
+   the DLL sets a text in that same movie (this is GFX-1 on a menu instead of the HUD). If A1 found nothing: try registering our own
+   handler on the movie, same budget.
+3. **B, mock (≤ ½ day, Sonnet, dev feature only):** one "Play" screen (mode, Solo / Duo / Trio, private code, invite) drawn with hudhook
+   + imgui in the game's font and menu art, opened by a console command; controller, mouse and keyboard work and the game ignores input
+   while it is open. Borrow from RogueRing with credit (MIT); never ship the game's extracted art in git (build step, as GFX_UI §8).
+4. Verdict table into GFX_UI §9: route, works?, cost of one more screen, risks (patch updates, SC, input, crashes). Recommendation.
+Deliverables: GFX_UI §9 filled; `scenarios/menu0-fscommand-lab.toml` (A2) and/or a dev console command for B; screenshots in
+`testing-log/`; `tools/gfx/` patch script for the button (pinned source hash, as `title_background.py`).
+Acceptance: A2: the lab scenario on one PC shows `menu0: fscommand hello` after the button press, plus a screenshot with the text the
+DLL wrote. B: screenshot of the mock in game, with controller, mouse and keyboard checked, and Leonardo says whether it looks
+good enough. Spike done = verdict in GFX_UI §9 + testing-log entry; the rework itself gets its own design card after Leonardo picks a route.
+Out of scope: the rework of the player flow, any player-build change, editing `nrsc.dll` or the game's archives.
+Result: (filled in per step)
+
 ### MODE-SCOPE — Mod rules only in the Battle Royale expedition (Leonardo, 2026-11-02, not urgent)
 Owner: OPUS (design) | Status: idea, not scheduled
 The normal expeditions started from the other cards are vanilla in every checked way, except that the hawk crossing at the start (and maybe other rules: free Day 1, PvP team writes, HUD filter) also runs in them although it is meant for Battle Royale. Decide which
@@ -560,6 +600,13 @@ Acceptance:
    slot 1`, the ally fights the enemies and never LOCAL, the two enemies do not fight each other, `hp_set 1` on LOCAL = watching the
    ally, rounds and WIN / LOSE as in Solo. Then Trio.
 
+### ARENA-FFA — Arena Free-for-All, 3 to 6 players (Leonardo 2026-12-04, first priority; rules PROJECT_SCOPE §Arena 1b, DECISIONS of that date)
+Owner: OPUS | Status: **built (branch `arena-ffa`, unit tests only); not seen in game** | Depends on: ARENA-5 / ARENA-6 (team rounds, spectate)
+Built: NightBossMenuParam row 19 "Free-for-All" (texts 131156 / 131157, sortId 3) listed by the card hook's second step (`arenacard::hook::next_position`, MEMORY_MAP §28 `[HYPOTHESIS]`); `menuflow::decide_ffa`: the card's Commence queues `Mode::Ffa` (Solo / Duo / Trio ignored; Bots On = a "no bots yet" dialog); the machine: lobby kind `ffa`, need 6 / min 3, the countdown only from 3 in the lobby, a party of 3 = need 3 (starts at once, `match_shape` private), a private code = 15 s fill wait, parties up to 3 split into rivals (`ffa_fit`, `ffa_roster`: one roster team per player, sorted by id); a follower takes `arena` from the lobby kind (a latent bug for Arena parties too). `arenarounds::step_ffa`: the round ends when one player stands (Won / a rival won / draw), a beaten player watches the others, the match goes to the first with 2 rounds, the host's overtime verdict carries the winner's roster team (`ffa_wire`). Spawns on a 15 m circle facing the centre (`arenacard::ffa_spawn`, camera flag by yaw). End summary: rounds won per player (`scoreboard::ffa_summary`). Console `mm_queue_ffa`, `br_card` shows `ffa`.
+Acceptance:
+1. **One PC, three instances:** `scenarios/mi-arena-ffa.toml` PASS (written, NOT RUN): the card's row (`br_card` = `ffa yes` on the third card), three singles with one private code start after 15 s (two alone do not), teams 0/1/2 on the circle, spectate, rounds 1-0 / 1-1 / 2-1, WIN / LOSE, back at the Roundtable.
+2. **By eye on one instance:** the card shows third in the expedition list with its texts; Bots On shows the "no bots yet" dialog.
+3. **Real Steam (next session with 3+ players):** a public FFA of 3 (90 s countdown) and a party of 3 (at once); the spawns do not face a wall; the end summary lists everyone.
 ### ARENA-ULT-DMG — Some ultimates deal no damage to a rival player (Leonardo, 2026-11-17)
 Owner: OPUS | Status: **open: which ultimates is UNKNOWN** (ask Leonardo) | Depends on: nothing
 Static check done (2026-11-17, regulation 1.03.3 + Smithbox 2.2.6 defs and row names, read-only exporter in the scratchpad): the
@@ -628,22 +675,26 @@ what a second real client shows (research tools: console `memscan`, `peek`; find
 
 ## Cloud (CLOUD-n): player logs, match data (Leonardo 2026-11-11; design [CLOUD.md](CLOUD.md))
 
-Order: CLOUD-1 and CLOUD-2 before the open release; CLOUD-3 once people play; CLOUD-4 later. One PR at a time.
+Order: CLOUD-1 and CLOUD-2 before the open release; CLOUD-3a any time (no server needed); CLOUD-3 once people play; CLOUD-4 later.
+One PR at a time.
 
-### CLOUD-1 — Log upload server (C#, Lightsail)
-Owner: SONNET/implementer → OPUS review; HUMAN deploys | Status: todo (needs: where Postgres runs, CLOUD §2) | Phase: before the open release
+### CLOUD-1 — Log upload server (C#, Postgres on Leonardo's server)
+Owner: SONNET/implementer → OPUS review; HUMAN deploys | Status: todo (unblocked 2026-11-26: Postgres runs next to the API, CLOUD §2) | Phase: before the open release
 Goal: `POST /v1/logs` stores a player's log zip and answers a short code; `GET /v1/health`.
-Context: CLOUD.md §2-§5.
-Steps: 1. `cloud/NightreignPvP.Api` (ASP.NET Core Minimal API, .NET LTS), `cloud/NightreignPvP.Api.Tests`. 2. EF Core + Npgsql, table
-`log_upload`, the first migration. 3. The route: validate `meta` (schema 1, sizes), stream the file to
-`<root>/<yyyy>/<mm>/<code>.gz` (gzip of the zip), sha256, row, `201 {code}`; codes: 6 chars from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`,
-retried on a clash. 4. Rate limit per IP (`AddRateLimiter`: 5 uploads / 10 min), 8 MB limit. 5. `BackgroundService`: delete files and
-rows older than 30 days, once a day. 6. Config by environment (connection string, storage root); `cloud/README.md`: build, run, deploy
-(systemd unit + Caddy for HTTPS), back up. 7. CI job `dotnet test`.
+Context: CLOUD.md §2-§6 (§2 owns the stack, backups and test rules; §3 the upload guards).
+Steps: 1. `cloud/NightreignPvP.Api` (ASP.NET Core Minimal API, .NET LTS), `cloud/NightreignPvP.Api.Tests`. 2. EF Core + Npgsql, tables
+`log_upload` and `install`, the first migration. 3. The route: check `install.key` (CLOUD §6 step 1), validate `meta` (schema 1,
+sizes) and the zip (§3.3), stream the file to `<root>/<yyyy>/<mm>/<code>.gz` (gzip of the zip), sha256, row, `201 {code}`; codes:
+§3.9, retried on a clash. 4. Rate limit per IP (`AddRateLimiter`, §3.3: 30 uploads / hour), 8 MB limit. 5. `BackgroundService`:
+delete files and rows older than 30 days, once a day. 6. Config by environment (connection string, storage root); `cloud/README.md`:
+build, run, deploy (systemd unit, migrations before start, Caddy for HTTPS), the nightly `pg_dump` timer and how to restore it.
+7. CI job `dotnet test` (with a Postgres service container).
 Deliverables: `cloud/`, CI change, CLOUD.md updates (URL, what is deployed).
-Acceptance: `dotnet test` green with integration tests (WebApplicationFactory + a throwaway Postgres): upload → 201 + file + row;
-too big → 413; bad meta → 400; the 6th upload in 10 min → 429; retention removes an old row and its file. HUMAN: deployed on the
-Lightsail, `curl https://<host>/v1/health` → 200, one `curl` upload returns a code.
+Acceptance: `dotnet test` green with integration tests on a real Postgres (Testcontainers or a throwaway database, never the in-memory
+provider): upload → 201 + file + row; too big → 413; bad meta → 400; a zip with `../` names or past 64 MB unpacked → 400; another
+key for a known `install_id` → 403; the 31st upload in an hour → 429; retention removes an old row and its file. HUMAN: deployed on
+Leonardo's server, `curl https://<host>/v1/health` → 200, one `curl` upload returns a code, one `pg_dump` restored into a scratch
+database.
 Out of scope: matches, accounts, a web page to browse uploads (psql is enough).
 
 ### CLOUD-2 — "Send logs" in the launcher
@@ -660,13 +711,31 @@ Acceptance: unit tests for the file list, the size cap and the Steam ID hashing 
 against a local API returns a code and the zip on disk holds the files; HUMAN-solo: the button in the built launcher shows a code.
 Out of scope: automatic uploads, crash dumps.
 
+### CLOUD-3a — Safe file writes and a local match history
+Owner: SONNET/implementer → OPUS review | Status: todo | Depends on: nothing (no server needed) | Phase: any time; before CLOUD-3
+Goal: every file the mod and the launcher read back is written atomically, and each finished match leaves one line on the player's
+PC (CLOUD.md §8, ARCHITECTURE §4 "Files the mod or launcher write").
+Steps: 1. A small workspace crate `crates/nrfile` (no dependency but `windows`): `write_atomic(path, bytes)` (the temp + `sync_all`
++ `MoveFileExW` code moved out of `game/loadout_store.rs`), `append_line(path, line)` (one write of the whole line + `\n`),
+`read_lines(path)` that skips a broken last line; unit tests. 2. Use it in `loadout_store.rs`, the default config
+(`config.rs` "created default config"), the launcher settings (`nrpvp-app/src/main.rs`), the room code and the installed manifest
+(`nrpvp-app/src/install.rs`). `update.rs` keeps its own staged swap. 3. At the expedition end the mod appends one line to
+`Game\NightreignPvP\history\matches.jsonl`: the `POST /v1/matches` body (CLOUD §4, `schema: 1`) from the scoreboard (BR) or
+`arenarounds` (Arena), plus `ended_at` and `bots`; written off the game thread; rotation at 1 MB (CLOUD §8). 4. Console command
+`history` prints the last 5 lines (skill `add-console-command`).
+Deliverables: `crates/nrfile`, the call-site changes, CONSOLE.md row, CLOUD §8 if a field changes.
+Acceptance: unit tests (a failed write keeps the old file; a broken last line is skipped; rotation keeps one old file);
+`mi-arena-rounds` shows one history line with the right rounds won (`history`); one BR scenario shows one line; a bot match line has
+`bots: true`.
+Out of scope: sending anything (CLOUD-3), a launcher page for the history.
+
 ### CLOUD-3 — Match summaries from the mod
-Owner: OPUS design → SONNET/implementer | Status: todo | Depends on: CLOUD-1 | Phase: after the open release
+Owner: OPUS design → SONNET/implementer | Status: todo | Depends on: CLOUD-1, CLOUD-3a | Phase: after the open release
 Goal: at the end of every online match each game sends its own summary (`POST /v1/matches`, CLOUD.md §4); `telemetry = false` in
 `nrpvp.toml` turns it off.
-Steps (outline): the route, tables `match_report` / `match_player` (CLOUD-1's server); in the mod, the summary from the killfeed /
-scoreboard (BR) or `arenarounds` (Arena) at the expedition end, sent from a background thread (never the game thread), dropped after
-one retry; `match_key` = hash of the queue lobby id; pids = hashed short ids. Bots matches are not sent.
+Steps (outline): the route, tables `match_report` / `match_player` (CLOUD-1's server); in the mod, the history lines not yet sent
+(CLOUD §8: offset in `history\sent.json`) sent from a background thread (never the game thread) right after the append and again at
+the next start; `match_key` = hash of the queue lobby id; pids = hashed short ids. Bot matches are not sent.
 Acceptance: unit tests (payload), `mi-arena-rounds` and one BR scenario show `telemetry: match sent` against a local API.
 
 ### CLOUD-4 — Optional accounts (Steam sign-in, Discord link)

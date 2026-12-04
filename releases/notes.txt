@@ -1,11 +1,13 @@
-Ultrawide screens
+Free-for-All (new)
 
-- No more black bars on ultrawide (21:9, 32:9) and 16:10 screens: the game now fills your whole screen, with no resolution change needed. The HUD stays in the middle. Nothing changes on a 16:9 screen.
-- To get the black bars back, set ultrawide = false in NightreignPvP\nrpvp.toml (an update puts it back to true).
+- A new card in the expedition list, right after Arena: Free-for-All. Everyone against everyone, 3 to 6 players, so a group of 3 or 5 can play Arena together.
+- The last one standing wins the round; the first to win 2 rounds wins the match. If you are beaten early, you watch the others until the next round.
+- Pick the card and press Commence (Solo / Duo / Trio do not matter here). Public search: the 90 s countdown starts once 3 players are in, and the match starts at once with 6. With a private code the countdown is 15 s. A party of 3 starts right away.
+- Nobody joins a match that has started. No bots in Free-for-All yet (set Bots to Off).
+- After the match you see everyone's rounds won.
 
-Arena against bots
+Arena
 
-- Fixed: in a Trio match against bots, round 2 could start with only one enemy bot instead of three.
-- Duo and Trio against bots now show the killfeed when a bot dies. Your bot allies show in your colour, the enemy bots in red. Solo against a bot stays as before (the round message says who won).
+- Fixed: no more 30 s black screen between Arena rounds.
 
 Everyone in a match needs the same mod version. This player build supports up to 6 players and starts with at least 2 after the fill wait.

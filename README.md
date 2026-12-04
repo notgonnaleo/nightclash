@@ -7,8 +7,6 @@
 
 # NIGHTCLASH
 
-*Formerly Nightreign PvP.*
-
 A PvP mod for **ELDEN RING NIGHTREIGN** with two modes: **Battle Royale**, where players land on Limveld as rivals, fight each other
 and the map's enemies, and the last player or team standing wins; and **Arena**, a best-of-three duel in Heolstor's arena. Players
 queue from the game's own expedition menu.
@@ -41,7 +39,7 @@ The mod brings its own copy of [me3](https://github.com/garyttierney/me3), the m
 ### Install with the launcher (recommended)
 
 1. Back up `%APPDATA%\Nightreign`, where the saves live.
-2. Download **`NightreignPvP-Launcher.exe`** from the [download page](https://notgonnaleo.github.io/nightclash/) and run it.
+2. Download **`Nightclash-Launcher.exe`** from the [download page](https://notgonnaleo.github.io/nightclash/) and run it.
 3. Follow its first-run steps: it finds the game folder, opens Seamless Co-op's Nexus page if it is missing and installs the zip you
    download, then installs the mod.
 
@@ -50,7 +48,7 @@ The launcher keeps itself and the mod up to date: on each start, with the game c
 ### Install by hand
 
 1. Back up `%APPDATA%\Nightreign`.
-2. Download `NightreignPvP.zip` from the [latest release](https://github.com/notgonnaleo/nightclash/releases/latest).
+2. Download `Nightclash.zip` from the [latest release](https://github.com/notgonnaleo/nightclash/releases/latest).
 3. In Steam, right-click the game > **Manage** > **Browse local files**, then open `Game`. It is the folder with `nightreign.exe` and
    `nrsc_launcher.exe`.
 4. If an older version is there, delete `nrpvp_launcher.exe` and the `NightreignPvP` folder.
@@ -192,7 +190,7 @@ dist\nrcon.exe log 30
 powershell -ExecutionPolicy Bypass -File scripts\package-release.ps1 -MatchPlayers 2
 ```
 
-This writes `dist\NightreignPvP.zip` and builds its own player DLL, without the developer tooling. `-MatchPlayers N` (2 to 6) is how many
+This writes `dist\Nightclash.zip` and builds its own player DLL, without the developer tooling. `-MatchPlayers N` (2 to 6) is how many
 players start a match. Everyone who should meet needs the same N. The full procedure is in [RELEASE.md](.claude/RELEASE.md).
 
 ### Releases
@@ -333,7 +331,7 @@ in [SCENARIOS.md](.claude/orchestrator/SCENARIOS.md).
 |---|---|
 | `crates/nrpvp` | The mod (`nrpvp.dll`) |
 | `crates/nrpvp-launcher` | `nrpvp_launcher.exe`, the player's one-click start, and the release lookup and version check |
-| `crates/nrpvp-app` | `NightreignPvP-Launcher.exe`, the launcher app (Tauri): install, updates, Play, private room |
+| `crates/nrpvp-app` | `Nightclash-Launcher.exe`, the launcher app (Tauri): install, updates, Play, private room |
 | `crates/nrcon` | `nrcon.exe`, the console client for a running developer game |
 | `crates/nro`, `nro-core`, `nro-mcp` | The orchestrator and its MCP server |
 | `gamedata/` | Sources of the game data: texts, event scripts, the Battle Royale card |

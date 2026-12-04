@@ -514,7 +514,7 @@ function mockInvoke(cmd, args) {
     case 'latest_release': if (q.has('offline')) return Promise.reject('Could not reach GitHub. Check your connection and try again.');
       return wait(300, { schema: 1, version: '0.2.0', tag: 'v0.2.0', published: '2026-11-06', match_players: 2,
       notes: 'The first build for players outside the test group.\n\n- Battle Royale card in the Roundtable: Solo queue, no click after Commence\n- Killfeed as the game\'s own toasts\n- Sites of Grace switch off during a PvP fight\n- Rivals are hidden from the map, compass and name tags\n\nEveryone in a match needs this version.',
-      zip: { name: 'NightreignPvP.zip', sha256: '', size: 31457280 }, game: { version: '1.03.3', exe_sha256: 'X' }, seamless_coop: { version: '1.1.3', nrsc_sha256: '243EEC929A97B71E1E2E3B4215778B89C37D629436B8DD5403E830593D3CE24E' } });
+      zip: { name: 'Nightclash.zip', sha256: '', size: 31457280 }, game: { version: '1.03.3', exe_sha256: 'X' }, seamless_coop: { version: '1.1.3', nrsc_sha256: '243EEC929A97B71E1E2E3B4215778B89C37D629436B8DD5403E830593D3CE24E' } });
     case 'game_exe_sha256': return wait(200, 'X');
     case 'sc_github': return wait(200, null);
     case 'setup_player': mockPlayer = { steam_id: '76561198000000000', present: true, characters: [{slot: 0, name: 'Champion Of Zeus'}], problem: null }; return wait(100, null);
