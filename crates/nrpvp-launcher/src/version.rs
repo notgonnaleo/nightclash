@@ -9,8 +9,10 @@
 //! Decisions (DECISIONS 2026-11-17, RELEASE.md §5c):
 //! - installed older than latest, or no version recorded at all (a zip from before the gate) → **blocked**;
 //! - installed same or newer → start;
-//! - the latest version cannot be learnt (offline, GitHub's limit, an error) → **blocked** too (Leonardo: the game does not open
-//!   without the check); the message says to connect and try again, and `launcher.log` says why;
+//! - GitHub cannot be reached, but the last successful check is under a day old ([`crate::release::CACHE_MAX_AGE`]) → decided on
+//!   that check: start when the install is that version or newer (LAUNCH-CHECK, 2026-12-04; `launcher.log` says it was the cache);
+//! - the latest version cannot be learnt at all (offline with no recent check, an error) → **blocked** (Leonardo 2026-11-17: the
+//!   game does not open without the check); the message says to connect and try again, and `launcher.log` says why;
 //! - a locally built zip (`version local`, `package-release.ps1` without `-Version`) → start, no network asked (friend-test zips);
 //! - `NRPVP_SKIP_VERSION_CHECK=1` → start (developer escape). The developer paths (`scripts\launch.ps1`, `nro`) never come here.
 
@@ -97,6 +99,13 @@ pub fn installed(game: &Path) -> Installed {
 pub enum Gate {
     /// The installed release is the latest (or newer): start.
     Latest { installed: Version, latest: Version },
+    /// GitHub could not be reached; the installed release is the latest (or newer) by the last successful check, `hours` old:
+    /// start.
+    LatestCached {
+        installed: Version,
+        latest: Version,
+        hours: u64,
+    },
     /// Older than the latest, or no version recorded (`installed: None`): do not start.
     Outdated {
         installed: Option<Version>,
@@ -121,6 +130,13 @@ impl Gate {
             Gate::Latest { installed, latest } => {
                 format!("version gate: OK, installed {installed}, latest {latest}")
             }
+            Gate::LatestCached {
+                installed,
+                latest,
+                hours,
+            } => format!(
+                "version gate: OK, installed {installed}, latest {latest} (GitHub unreachable: the check from {hours} h ago)"
+            ),
             Gate::Outdated { installed, latest } => format!(
                 "version gate: BLOCKED, installed {}, latest {latest}",
                 installed
@@ -205,13 +221,26 @@ pub fn gate(game: &Path) -> Gate {
         return Gate::LocalBuild;
     }
     let latest = crate::release::latest();
-    decide(
+    let gate = decide(
         &installed,
         latest
             .as_ref()
             .map(|m| m.version.as_str())
             .map_err(String::as_str),
-    )
+    );
+    with_cache(gate, latest.ok().and_then(|m| m.cached_hours))
+}
+
+/// Marks an OK verdict that came from the cached check (`hours` old). An outdated install stays blocked either way.
+pub fn with_cache(gate: Gate, hours: Option<u64>) -> Gate {
+    match (gate, hours) {
+        (Gate::Latest { installed, latest }, Some(hours)) => Gate::LatestCached {
+            installed,
+            latest,
+            hours,
+        },
+        (gate, _) => gate,
+    }
 }
 
 #[cfg(test)]
@@ -308,6 +337,21 @@ mod tests {
         // A local build never blocks and needs no answer.
         assert_eq!(decide(&Installed::Local, Ok("9.9.9")), Gate::LocalBuild);
         assert_eq!(decide(&Installed::Local, Err("offline")), Gate::LocalBuild);
+    }
+
+    #[test]
+    fn a_cached_check_starts_only_a_current_install() {
+        let rel = |s: &str| Installed::Release(v(s));
+        let ok = with_cache(decide(&rel("0.4.4"), Ok("0.4.4")), Some(3));
+        assert!(!ok.blocks());
+        assert!(ok.log_line().contains("from 3 h ago"), "{}", ok.log_line());
+        let old = with_cache(decide(&rel("0.4.3"), Ok("0.4.4")), Some(3));
+        assert!(old.blocks());
+        // A fresh check is not marked.
+        assert_eq!(
+            with_cache(decide(&rel("0.4.4"), Ok("0.4.4")), None),
+            decide(&rel("0.4.4"), Ok("0.4.4"))
+        );
     }
 
     #[test]

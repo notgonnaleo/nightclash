@@ -214,6 +214,19 @@ updating" link let players into mismatched matches. Claude first proposed starti
 chose to block ("simply does not let the game open"). Accepted cost: a GitHub outage, or a shared IP over the 60-per-hour limit,
 stops every player until it passes. Zips built locally without `-Version` say `version local` and are never checked, so
 friend-test zips keep working; `NRPVP_SKIP_VERSION_CHECK=1` is the developer escape. How-to: RELEASE.md §5c.
+**Amended 2026-12-04, "No GitHub API for releases; a check under a day old counts" below.**
+
+## 2026-12-04 — No GitHub API for releases; a check under a day old counts (Leonardo)
+Why: on 2026-12-04 (v0.4.4 release day) a friend's launcher said "GitHub's download limit was reached" and he could not play: the
+launcher read releases through `api.github.com`, which allows 60 requests an hour per IP without a token (every open, Play, install,
+update and Retry used 2 to 4). (1) The launcher reads `release.json` and downloads every asset through the plain download links
+(`github.com/<repo>/releases/latest/download/…`, `…/releases/download/<tag>/…`), which have no such limit; redirects may only go to
+HTTPS GitHub hosts and every asset's SHA-256 is still checked. (2) Every successful check is kept in
+`%LOCALAPPDATA%\NightreignPvP\last-release.json`; when GitHub cannot be reached, a check **under 24 hours old** decides instead: the
+game starts if the install is that version or newer, an older install stays blocked. With no recent check it still blocks (the
+2026-11-17 rule). Considered and left out: the mod version in the Steam lobby (`proto` already keeps incompatible builds apart, and
+it would split players on every compatible release) and the cloud server as a second address (a shared small box; revisit only if
+the download links ever fail). Agent's proposal, Leonardo agreed ("finish them"). How-to: RELEASE.md §5c.
 
 ## 2026-11-23 — Releases go back into the source repository, now public at notgonnaleo/nightreign-pvp (Leonardo)
 
@@ -337,3 +350,15 @@ the 128 MB container. Replaces "EF Core + Npgsql" (CLOUD §2).
 and row records), `Enums/` (enums stored as `smallint`), `Program.cs` wiring only. Shared SQL moves to a small class once a second
 feature needs it, not before. A repository and a service layer are the go-to for complex features; a feature moves to them as a
 whole, so handler SQL and repositories are never mixed inside one feature (CLOUD §2).
+
+## 2026-12-04 — Arena Free-for-All (Leonardo)
+Why: a group of 3 (or 5) friends could not play Arena, which needs 2 / 4 / 6 (TASKS ARENA-FFA, PROJECT_SCOPE §Arena 1b). Leonardo, asked 2026-12-04:
+- **Its own card, "Free-for-All"**, right after the Arena card (chosen over a fourth option after Trio in Matchmaking Settings, on
+  the agent's advice: the card needs no new menu option and Solo / Duo / Trio simply do not apply to it).
+- **3 to 6 players**, everyone against everyone; **the first to win 2 rounds wins**; a round ends when one player is left standing,
+  a player beaten earlier spectates until the next round.
+- **The match starts once and nobody joins it later.** Public: the countdown (90 s fill wait) starts when 3 are in the lobby, the
+  match starts at once with 6. Private code: a 15 s countdown. A party of 3 starts at once on its own.
+Agent's rules, not objected to: a party of up to 3 queues together and is split into rivals; a trade with nobody standing is a draw
+and the round is played again; at the time limit and after overtime the highest HP % wins the round; spawns on a 15 m circle facing
+the centre; no bots yet; FFA lobbies (kind `ffa`) never mix with 1v1 / 2v2 / 3v3 Arena lobbies.

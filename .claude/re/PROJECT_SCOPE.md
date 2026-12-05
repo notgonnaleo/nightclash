@@ -17,7 +17,7 @@ Brief descriptions of each mode’s rules and basic structure.
 | ID | Mode | Description |
 |---|---|---|
 | `MODE-01` | **Battle Royale** | Explore Limveld, fight PvE enemies, and gather equipment before competing against rival players or teams. The last surviving player or team wins. |
-| `MODE-02` | **Arena** | Fight in the Nightlord arena in Solo (1v1), Duo (2v2), or Trio (3v3), with a loadout chosen at the Sparring Grounds. Best of 3: the first player or team to win two rounds takes the match. |
+| `MODE-02` | **Arena** | Fight in the Nightlord arena in Solo (1v1), Duo (2v2), Trio (3v3) or Free-for-All (3 to 6 players), with a loadout chosen at the Sparring Grounds. The first player or team to win two rounds takes the match. |
 
 **Arena is in design (started 2026-11-08, before the Battle Royale release and the launcher are finished).** Battle Royale is the
 built and tested mode. The code should be decoupled enough that a new mode is an assembly of existing modules.
@@ -35,6 +35,7 @@ After either mode ends, the winner receives a victory screen. Every participant 
 | `MATCH-04` | **Arena** | Solo | 1v1 (or 1 vs 1 bot, offline) | Best of 3: win 2 rounds |
 | `MATCH-05` | **Arena** | Duo | 2v2 | Best of 3: win 2 rounds |
 | `MATCH-06` | **Arena** | Trio | 3v3 | Best of 3: win 2 rounds |
+| `MATCH-07` | **Arena** | Free-for-All (own card) | 3 to 6 players, everyone against everyone | First to win 2 rounds |
 
 ## Game Mode: Battle Royale (`MODE-01`)
 
@@ -151,6 +152,18 @@ A short PvP duel mode with no expedition: players land straight in a Nightlord's
   what is equipped). The first slice may bring only what is equipped / held; the whole inventory is the target.
 - **Match end:** the loser sees the defeat ending, the winner **VICTORY**; then both go back to the Roundtable **out of the match's
   session**, free to search another match or do anything else.
+
+### 1b. Free-for-All (Leonardo, 2026-12-04; DECISIONS of that date)
+- **Why:** an odd group (3, 5) can play Arena together.
+- **Entry:** its own card, **Free-for-All**, right after the Arena card. Solo / Duo / Trio in Matchmaking Settings do not apply to it.
+- **Players:** at least 3, at most 6, everyone against everyone (a party is split into rivals).
+- **Match:** the first player to win 2 rounds wins. A round ends when one player is left standing; a player beaten earlier spectates
+  until the next round. Nobody standing (a trade) = a draw, played again. At the time limit (and after overtime) the player with the
+  most HP % wins the round.
+- **Lobby:** the match starts once; nobody joins a running match. Public: the countdown (fill wait, 90 s) starts when 3 are in the
+  lobby, the match starts at once with 6. Private code: the same with a 15 s countdown. A party of 3 starts at once on its own.
+- **Spawns:** on a 15 m circle around the arena's centre, evenly spaced, everyone facing the centre `[agent's choice]`.
+- **Bots:** none yet (Bots On shows a message).
 
 ### 2. Agent's proposals Leonardo did not object to (2026-11-08; change them any time)
 | Topic | Rule |

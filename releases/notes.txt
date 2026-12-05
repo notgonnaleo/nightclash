@@ -1,11 +1,7 @@
-Ultrawide screens
+Launcher
 
-- No more black bars on ultrawide (21:9, 32:9) and 16:10 screens: the game now fills your whole screen, with no resolution change needed. The HUD stays in the middle. Nothing changes on a 16:9 screen.
-- To get the black bars back, set ultrawide = false in NightreignPvP\nrpvp.toml (an update puts it back to true).
-
-Arena against bots
-
-- Fixed: in a Trio match against bots, round 2 could start with only one enemy bot instead of three.
-- Duo and Trio against bots now show the killfeed when a bot dies. Your bot allies show in your colour, the enemy bots in red. Solo against a bot stays as before (the round message says who won).
+- Fixed: the launcher no longer gets stuck on "Could not check for updates - GitHub's download limit was reached". It now reads the latest version straight from the release's release.json download link instead of GitHub's API, which only allowed 60 checks an hour per internet connection.
+- If GitHub is down, the launcher uses its last successful check (up to 24 hours old): if you were already on the latest version, you can still play. An old version is still blocked.
+- The launcher updates itself to this version the next time you open it.
 
 Everyone in a match needs the same mod version. This player build supports up to 6 players and starts with at least 2 after the fill wait.

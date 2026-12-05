@@ -130,6 +130,8 @@ pub(crate) fn step(
 /// ARENA-1: our flags that turn this game's camera (events 99100910..99100913, `gamedata/emevd-arena.json`: Set Camera Angle Y 0 /
 /// 90 / 180 / 270), and the one each spawn uses so the camera looks at the other spawn. `[HYPOTHESIS: the event's Y angle uses the
 /// same degrees as the player's yaw, so A (yaw -90) takes 270 and B (yaw 90) takes 90]`; check in game (`flag 1000751x 1`).
+/// ARENA-FFA: the flags are now picked by [`camera_flag_for`]; these two are what it gives for A and B (kept for the test).
+#[cfg_attr(not(test), allow(dead_code))]
 const CAMERA_FLAGS: [u32; 2] = [10_007_513, 10_007_511];
 
 /// ARENA-5: teammates stand side by side, this far apart along z (slot 0 in the middle, slot 1 on +z, slot 2 on -z).
@@ -161,17 +163,57 @@ pub(crate) fn spawn_for(team: Option<u8>, slot: u8) -> ([f32; 3], f32) {
 
 /// ARENA-SPAWN: LOCAL's spawn now (its roster team and slot, as [`place`] uses them).
 pub(crate) fn local_spawn() -> [f32; 3] {
-    spawn_for(
-        crate::mm::local_roster_team(),
-        crate::mm::local_roster_slot().unwrap_or(0),
-    )
-    .0
+    local_target(false).0
 }
 
 /// ARENA-5: the bench of a roster team (pure): on the line of its spawn, [`BENCH_X_M`] from the centre, same facing.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn bench_for(team: Option<u8>, slot: u8) -> ([f32; 3], f32) {
-    let ([x, y, z], yaw) = spawn_for(team, slot);
-    ([BENCH_X_M * x.signum(), y, z], yaw)
+    bench_of(spawn_for(team, slot))
+}
+
+fn bench_of(([x, y, z], yaw): ([f32; 3], f32)) -> ([f32; 3], f32) {
+    // A spawn on x = 0 (a Free-for-All spot on the z axis) benches on +x.
+    let side = if x < 0.0 { -1.0 } else { 1.0 };
+    ([BENCH_X_M * side, y, z], yaw)
+}
+
+/// ARENA-FFA: the Free-for-All spawns lie on a circle this far from the centre: the 1v1 spawns' own distance (the floor is proven out
+/// to 120 m on x; `[HYPOTHESIS: the arena floor is round, so 15 m holds every way; check in game with 3+ players]`).
+const FFA_RADIUS_M: f32 = 15.0;
+
+/// ARENA-FFA (pure): the spawn of roster team `team` (each player its own team) among `players`: evenly round the circle from spawn A
+/// (team 0 at x -15), facing the centre. Two players get exactly the 1v1 spawns.
+pub(crate) fn ffa_spawn(team: u8, players: u8) -> ([f32; 3], f32) {
+    let n = f32::from(players.max(2));
+    let a = std::f32::consts::TAU * f32::from(team % players.max(2)) / n;
+    let (x, z) = (-FFA_RADIUS_M * a.cos(), FFA_RADIUS_M * a.sin());
+    // Rounded to the centimetre: sin(pi) is not exactly 0.
+    let (x, z) = ((x * 100.0).round() / 100.0, (z * 100.0).round() / 100.0);
+    // Yaw θ faces (-sin θ, -cos θ) on (x, z) (`SPAWNS`: yaw +90 faces -x), so the centre is at θ = atan2(x, z).
+    let yaw = x.atan2(z).to_degrees();
+    ([x, SPAWNS[0].0[1], z], yaw)
+}
+
+/// Where LOCAL goes now (a Free-for-All spot from its roster team, else its team's spawn and slot), or its bench.
+fn local_target(to_bench: bool) -> ([f32; 3], f32) {
+    let team = crate::mm::local_roster_team();
+    let spot = match (crate::mm::ffa_players(), team) {
+        (Some(n), Some(t)) => ffa_spawn(t, n),
+        _ => spawn_for(team, crate::mm::local_roster_slot().unwrap_or(0)),
+    };
+    if to_bench {
+        bench_of(spot)
+    } else {
+        spot
+    }
+}
+
+/// The camera flag (Set Camera Angle Y 0 / 90 / 180 / 270, flags 10007510..10007513) nearest to a spawn's yaw (pure): A (yaw -90)
+/// takes 270, B (yaw 90) takes 90, as [`CAMERA_FLAGS`] always did.
+pub(crate) fn camera_flag_for(yaw: f32) -> u32 {
+    let k = ((yaw.rem_euclid(360.0) + 45.0) / 90.0).floor() as u32 % 4;
+    10_007_510 + k
 }
 
 fn near(a: [f32; 3], b: [f32; 3], m: f32) -> bool {
@@ -283,17 +325,13 @@ pub(crate) fn bench(base: usize, force: bool) -> bool {
 fn move_to(base: usize, force: bool, to_bench: bool) -> bool {
     let team = crate::mm::local_roster_team();
     let slot = crate::mm::local_roster_slot().unwrap_or(0);
-    let (to, yaw) = if to_bench {
-        bench_for(team, slot)
-    } else {
-        spawn_for(team, slot)
-    };
+    let (to, yaw) = local_target(to_bench);
     let what = if to_bench { "bench" } else { "spawn" };
     let args: Vec<String> = [to[0], to[1], to[2], yaw]
         .iter()
         .map(|v| v.to_string())
         .collect();
-    let side = side(team);
+    let camera = camera_flag_for(yaw);
     let moved = if force {
         crate::game::teleport::tp_force(&args)
     } else {
@@ -301,8 +339,8 @@ fn move_to(base: usize, force: bool, to_bench: bool) -> bool {
     };
     match moved {
         Ok(r) => {
-            if let Err(e) = crate::game::flags::set(base, CAMERA_FLAGS[side], true) {
-                tracing::warn!("arena: camera flag {} not set: {e}", CAMERA_FLAGS[side]);
+            if let Err(e) = crate::game::flags::set(base, camera, true) {
+                tracing::warn!("arena: camera flag {camera} not set: {e}");
             }
             tracing::info!(
                 "arena: roster team {team:?} slot {slot} -> {what} ({to:?}, yaw {yaw}): {r}"
@@ -364,6 +402,10 @@ pub(crate) fn console_cmd(base: usize, req: u8) {
 /// `jl exe+0x9E93A0` at `exe+0x9E9665`). An execute breakpoint on that `jl`: when the loop is about to end (esi = 10), esi becomes
 /// [`ROW17_POSITION`] and the loop runs once more, so row 17 is added like the first ten (not as an Everdark card); then esi = 18 and
 /// the loop ends. Registers rbx / rdi are set right before the `jl` (the loop's own values), r12 / r13 / r14 / r15 are kept by the body.
+/// ARENA-FFA: at that second end (esi = 18, only ever reached through our own pass) esi becomes [`ROW19_POSITION`] and the loop runs
+/// once more for row 19, the Free-for-All card (position 18 is the vanilla Everdark row 18, which must not be listed); then esi = 20
+/// and the loop ends. `[HYPOTHESIS: row 19 sits at position 19, as row 17 sat at 17 (MEMORY_MAP §28: rows 0..18 then 100); check
+/// in game: the card shows third in the list]`.
 mod hook {
     use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
     use std::sync::Once;
@@ -381,6 +423,20 @@ mod hook {
     const LOOP_END: u64 = 10;
     /// Position of row 17 in the sorted table (rows 0..16 come before it).
     const ROW17_POSITION: u64 = 17;
+    /// The loop's end after our row-17 pass (esi was 17, `inc` made it 18).
+    const AFTER_ROW17: u64 = ROW17_POSITION + 1;
+    /// ARENA-FFA: position of row 19 (rows 0..18 come before it).
+    const ROW19_POSITION: u64 = 19;
+
+    /// The position the loop runs once more for, from `esi` at the `jl` (pure): row 17 after the loop's own end, row 19 after our
+    /// row-17 pass; `None` = leave the loop alone (its own rows, and the end after row 19).
+    pub(super) fn next_position(esi: u64) -> Option<u64> {
+        match esi {
+            LOOP_END => Some(ROW17_POSITION),
+            AFTER_ROW17 => Some(ROW19_POSITION),
+            _ => None,
+        }
+    }
     /// The quiet-invite slot: free while no invite runs (checked before use).
     const SLOT: usize = crate::hwbp::SLOT_QUIET_VTABLE;
 
@@ -406,8 +462,8 @@ mod hook {
                 return EXCEPTION_CONTINUE_SEARCH;
             }
             HITS.fetch_add(1, Ordering::Relaxed);
-            if (*ctx).Rsi & 0xFFFF_FFFF == LOOP_END {
-                (*ctx).Rsi = ROW17_POSITION;
+            if let Some(next) = next_position((*ctx).Rsi & 0xFFFF_FFFF) {
+                (*ctx).Rsi = next;
                 (*ctx).Rip = TOP.load(Ordering::Relaxed) as u64;
                 ADDED.fetch_add(1, Ordering::Relaxed);
             }
@@ -465,7 +521,7 @@ mod hook {
             "off"
         };
         format!(
-            "hook {armed} (hwbp slot {SLOT} on exe+0x{RVA_LOOP_JL:X}), {} hit(s), row 17 added {} time(s)",
+            "hook {armed} (hwbp slot {SLOT} on exe+0x{RVA_LOOP_JL:X}), {} hit(s), rows 17 / 19 added {} time(s)",
             HITS.load(Ordering::Relaxed),
             ADDED.load(Ordering::Relaxed)
         )
@@ -658,6 +714,64 @@ mod tests {
                 all.push(p);
             }
         }
+    }
+
+    #[test]
+    fn the_list_hook_adds_row_17_then_row_19_and_nothing_else() {
+        assert_eq!(hook::next_position(10), Some(17));
+        assert_eq!(hook::next_position(18), Some(19), "after our row-17 pass");
+        assert_eq!(hook::next_position(20), None, "after row 19: the loop ends");
+        for esi in 1..10 {
+            assert_eq!(hook::next_position(esi), None, "the loop's own rows");
+        }
+    }
+
+    #[test]
+    fn free_for_all_spawns_ring_the_centre_facing_it_and_two_players_get_a_and_b() {
+        let close = |a: f32, b: f32| (a - b).abs() < 0.05;
+        // Two players: exactly the 1v1 spawns A and B.
+        for t in 0..2 {
+            let (p, yaw) = ffa_spawn(t, 2);
+            let (q, qyaw) = spawn_for(Some(t), 0);
+            assert!(
+                (0..3).all(|i| close(p[i], q[i])) && close(yaw, qyaw),
+                "{t}: {p:?} {yaw} vs {q:?} {qyaw}"
+            );
+        }
+        for n in 3..=6u8 {
+            let spots: Vec<([f32; 3], f32)> = (0..n).map(|t| ffa_spawn(t, n)).collect();
+            for (t, (p, yaw)) in spots.iter().enumerate() {
+                let r = (p[0] * p[0] + p[2] * p[2]).sqrt();
+                assert!(close(r, FFA_RADIUS_M), "{n}/{t}: radius {r}");
+                assert!(near(*p, ARRIVAL, 100.0), "{n}/{t}: within one tp");
+                // Facing the centre: yaw θ looks along (-sin θ, -cos θ).
+                let th = yaw.to_radians();
+                let (fx, fz) = (-th.sin(), -th.cos());
+                assert!(
+                    close(fx, -p[0] / r) && close(fz, -p[2] / r),
+                    "{n}/{t}: yaw {yaw} at {p:?}"
+                );
+                for (u, (q, _)) in spots.iter().enumerate() {
+                    if u != t {
+                        assert!(!near(*p, *q, 10.0), "{n}: {t} and {u} at least 10 m apart");
+                    }
+                }
+                // The bench is far out on x, never near the fight.
+                let (b, _) = bench_of((*p, *yaw));
+                assert!(b[0].abs() >= BENCH_X_M - 0.01);
+            }
+        }
+    }
+
+    #[test]
+    fn the_camera_flag_follows_the_yaw_and_keeps_the_1v1_flags() {
+        assert_eq!(camera_flag_for(-90.0), CAMERA_FLAGS[0]);
+        assert_eq!(camera_flag_for(90.0), CAMERA_FLAGS[1]);
+        assert_eq!(camera_flag_for(0.0), 10_007_510);
+        assert_eq!(camera_flag_for(180.0), 10_007_512);
+        assert_eq!(camera_flag_for(-179.0), 10_007_512);
+        assert_eq!(camera_flag_for(30.0), 10_007_510);
+        assert_eq!(camera_flag_for(-30.0), 10_007_510);
     }
 
     #[test]

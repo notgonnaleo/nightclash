@@ -24,13 +24,21 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-/// Queue mode. The mode sets the team size of the match (S9 §6/§7): Solo 1, Duo 2, Squad 3.
+/// Queue mode. The mode sets the team size of the match (S9 §6/§7): Solo 1, Duo 2, Squad 3. ARENA-FFA: `Ffa` is the Arena
+/// Free-for-All: every player is its own team, and a party of up to three queues together (its members are rivals in the match).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Mode {
     Solo,
     Duo,
     Squad,
+    Ffa,
 }
+
+/// ARENA-FFA: the players of a Free-for-All match (Leonardo, 2026-12-04: at least 3, at most 6).
+pub(crate) const FFA_MIN_PLAYERS: u32 = 3;
+pub(crate) const FFA_MAX_PLAYERS: u32 = 6;
+/// ARENA-FFA: the fill wait of a private Free-for-All room (friends who arranged it: nobody else is coming, so it is short).
+pub(crate) const FFA_PRIVATE_FILL_WAIT: Duration = Duration::from_secs(15);
 
 impl Mode {
     pub(crate) fn label(self) -> &'static str {
@@ -38,6 +46,7 @@ impl Mode {
             Mode::Solo => "solo",
             Mode::Duo => "duo",
             Mode::Squad => "squad",
+            Mode::Ffa => "ffa",
         }
     }
     pub(crate) fn parse(s: &str) -> Option<Mode> {
@@ -45,15 +54,24 @@ impl Mode {
             "solo" => Some(Mode::Solo),
             "duo" => Some(Mode::Duo),
             "squad" => Some(Mode::Squad),
+            "ffa" => Some(Mode::Ffa),
             _ => None,
         }
     }
-    /// Players per team for this mode (also the party size a ticket needs).
+    /// Players per team in the match (Free-for-All: 1, everyone against everyone).
     pub(crate) fn team_size(self) -> usize {
         match self {
-            Mode::Solo => 1,
+            Mode::Solo | Mode::Ffa => 1,
             Mode::Duo => 2,
             Mode::Squad => 3,
+        }
+    }
+    /// The biggest party a ticket of this mode may be: the team size, except Free-for-All, where a whole party (up to three, the
+    /// game's own party limit) queues together and is split up into rivals.
+    pub(crate) fn party_max(self) -> usize {
+        match self {
+            Mode::Ffa => 3,
+            m => m.team_size(),
         }
     }
 }
@@ -131,9 +149,25 @@ pub(crate) const PHASE_MATCHED: u8 = 2;
 /// ARENA-1: a match found by an Arena queue is on (written by the worker every tick).
 static ARENA_MATCH: AtomicBool = AtomicBool::new(false);
 
-/// Worker (ARENA-1): publish whether the current match is an Arena match.
-pub(crate) fn set_arena_match(on: bool) {
+/// ARENA-FFA: the current Arena match is a Free-for-All, and its player count (0 = no such match).
+static FFA_PLAYERS: AtomicU8 = AtomicU8::new(0);
+
+/// Worker (ARENA-1): publish whether the current match is an Arena match; ARENA-FFA: and, for a Free-for-All, its player count
+/// (0 = not one).
+pub(crate) fn set_arena_match(on: bool, ffa_players: u8) {
     ARENA_MATCH.store(on, Ordering::Relaxed);
+    FFA_PLAYERS.store(if on { ffa_players } else { 0 }, Ordering::Relaxed);
+}
+
+/// Game loop (ARENA-FFA): the current Arena match is a Free-for-All (from the queue; never against bots).
+pub(crate) fn arena_ffa() -> bool {
+    ffa_players().is_some()
+}
+
+/// Game loop (ARENA-FFA): the players of the current Free-for-All match (the roster, fixed when the match was found), `None` = not
+/// one. Every game sees the same roster, so every game lays out the same spawns.
+pub(crate) fn ffa_players() -> Option<u8> {
+    Some(FFA_PLAYERS.load(Ordering::Relaxed)).filter(|n| *n > 0 && enabled() && !arena_bots())
 }
 
 /// ARENA-4: the next (or current) expedition is an offline Arena match against bots (Bots On + Arena card + Commence; set by the
@@ -359,7 +393,8 @@ pub(crate) fn party_size() -> Option<usize> {
 pub(crate) struct LastMatch {
     /// The match's Seamless Co-op lobby.
     pub sc: u64,
-    /// The mode's team size (1 Solo, 2 Duo, 3 Trio).
+    /// The mode's team size (1 Solo, 2 Duo, 3 Trio). ARENA-FFA: the own party's size (its members stay one party after the match,
+    /// though they were rivals in it).
     pub team: usize,
     /// The own ticket's party size (MM-FILL: 1 for a player whose teammates were random).
     pub party: usize,
@@ -549,10 +584,19 @@ mod tests {
     #[test]
     fn modes_map_to_team_sizes_and_labels() {
         assert_eq!(
-            [Mode::Solo, Mode::Duo, Mode::Squad].map(|m| (m.label(), m.team_size())),
-            [("solo", 1), ("duo", 2), ("squad", 3)]
+            [Mode::Solo, Mode::Duo, Mode::Squad, Mode::Ffa].map(|m| (
+                m.label(),
+                m.team_size(),
+                m.party_max()
+            )),
+            [
+                ("solo", 1, 1),
+                ("duo", 2, 2),
+                ("squad", 3, 3),
+                ("ffa", 1, 3)
+            ]
         );
-        for m in [Mode::Solo, Mode::Duo, Mode::Squad] {
+        for m in [Mode::Solo, Mode::Duo, Mode::Squad, Mode::Ffa] {
             assert_eq!(Mode::parse(m.label()), Some(m));
         }
         assert_eq!(Mode::parse("trio"), None);

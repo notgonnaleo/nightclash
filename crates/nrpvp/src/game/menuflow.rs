@@ -191,7 +191,10 @@ pub(crate) const T_ARENA_SEARCHING: usize = 11;
 /// ARENA-5: Commence on the Arena card with Duo / Trio starts the Arena search for 2 vs 2 / 3 vs 3.
 pub(crate) const T_ARENA_DUO: usize = 12;
 pub(crate) const T_ARENA_TRIO: usize = 13;
-const N_TEXTS: usize = 14;
+/// ARENA-FFA: Commence on the Free-for-All card starts its search; with Bots On there is no Free-for-All against bots yet.
+pub(crate) const T_FFA_SEARCHING: usize = 14;
+pub(crate) const T_FFA_NO_BOTS: usize = 15;
+const N_TEXTS: usize = 16;
 const TEXT_UNITS: usize = 256;
 
 /// Requests from the handler to the thread.
@@ -206,6 +209,8 @@ pub(crate) const REQ_QUEUE_ARENA_SOLO: u8 = 5;
 /// ARENA-5: an Arena queue, Duo (2v2) / Trio (3v3); a short party is filled with random players as in Battle Royale (MM-FILL).
 pub(crate) const REQ_QUEUE_ARENA_DUO: u8 = 6;
 pub(crate) const REQ_QUEUE_ARENA_TRIO: u8 = 7;
+/// ARENA-FFA: the Free-for-All queue (the whole party, whatever Number of Players says).
+pub(crate) const REQ_QUEUE_FFA: u8 = 8;
 
 /// What a Commence press does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -298,6 +303,30 @@ pub(crate) fn decide_arena(
     })
 }
 
+/// ARENA-FFA (pure): a Commence on the Free-for-All card with the queue idle starts the Free-for-All search; `None` = not that card,
+/// not idle (Stop Searching and a found match go through [`decide_for_card`]) or Offline (the game's own solo expedition). The team
+/// size is fixed (everyone against everyone), so Number of Players is not read: the whole party queues. Bots On: no Free-for-All
+/// against bots yet.
+pub(crate) fn decide_ffa(
+    ffa_card: Option<bool>,
+    phase: u8,
+    mm_on: bool,
+    mode: GameMode,
+    bots: bool,
+) -> Option<Decision> {
+    if ffa_card != Some(true) || phase != crate::mm::PHASE_IDLE || mode != GameMode::BattleRoyale {
+        return None;
+    }
+    let (text, request) = if bots {
+        (T_FFA_NO_BOTS, REQ_NONE)
+    } else if !mm_on {
+        (T_OFF, REQ_NONE)
+    } else {
+        (T_FFA_SEARCHING, REQ_QUEUE_FFA)
+    };
+    Some(Decision::Dialog { text, request })
+}
+
 /// MM-3g + MM-7: once a match is found it starts by itself, so a Commence pressed in the moment before the player is in the host's lobby must
 /// not run the game's own expedition (pure). After that the menu is in its party state, which never reaches this hook.
 pub(crate) fn while_starting(d: Decision, phase: u8, auto_start: bool) -> Decision {
@@ -382,6 +411,11 @@ To stop, press Stop Searching.".to_string(),
         "Arena: searching for players (Trio, 3 vs 3).
 Your party queues together; missing teammates are found for you.
 To stop, press Stop Searching.".to_string(),
+        "Free-for-All: searching for 3 to 6 players.
+Everyone against everyone; a party of 3 starts at once.
+To stop, press Stop Searching.".to_string(),
+        "Free-for-All has no bots yet.
+Set Bots to Off to search for players.".to_string(),
     ]
 }
 
@@ -502,13 +536,14 @@ unsafe extern "system" fn veh(info: *mut EXCEPTION_POINTERS) -> i32 {
         if let (Some(settings), Some(players), true) = (settings, players, fmg != 0 && slot != 0) {
             let phase = crate::mm::phase();
             let mode = crate::features::mode::current();
-            let arena_card = ExpeditionMenu::new(&mem, (*ctx).R14 as usize)
-                .has_card(crate::game::layout::ARENA_CARD_ROW);
+            let menu = ExpeditionMenu::new(&mem, (*ctx).R14 as usize);
+            let arena_card = menu.has_card(crate::game::layout::ARENA_CARD_ROW);
+            let ffa_card = menu.has_card(crate::game::layout::FFA_CARD_ROW);
+            let mm_on = crate::mm::enabled();
             let d = while_starting(
-                decide_arena(arena_card, players, phase, crate::mm::enabled(), mode, bots)
-                    .unwrap_or_else(|| {
-                        decide_for_card(br_card, players, phase, crate::mm::enabled(), mode, bots)
-                    }),
+                decide_ffa(ffa_card, phase, mm_on, mode, bots)
+                    .or_else(|| decide_arena(arena_card, players, phase, mm_on, mode, bots))
+                    .unwrap_or_else(|| decide_for_card(br_card, players, phase, mm_on, mode, bots)),
                 phase,
                 crate::mm::auto_start(),
             );
@@ -632,6 +667,15 @@ pub(crate) fn last_card_is_arena() -> Option<bool> {
     match LAST_MENU.load(Ordering::Relaxed) {
         0 => None,
         menu => ExpeditionMenu::new(&RealMem, menu).has_card(crate::game::layout::ARENA_CARD_ROW),
+    }
+}
+
+/// ARENA-FFA: whether the card selected right now is the Free-for-All card (`None`: no menu known). Console `br_card`.
+#[cfg_attr(not(feature = "dev"), allow(dead_code))]
+pub(crate) fn last_card_is_ffa() -> Option<bool> {
+    match LAST_MENU.load(Ordering::Relaxed) {
+        0 => None,
+        menu => ExpeditionMenu::new(&RealMem, menu).has_card(crate::game::layout::FFA_CARD_ROW),
     }
 }
 
@@ -877,6 +921,17 @@ fn run(base: usize) {
                     }
                 );
             }
+            REQ_QUEUE_FFA => {
+                let ok = crate::mm::send(crate::mm::Cmd::QueueArena(crate::mm::Mode::Ffa));
+                tracing::info!(
+                    "br_menu: Commence on the Free-for-All card -> queue Free-for-All ({})",
+                    if ok {
+                        "sent"
+                    } else {
+                        "NOT sent: queue off or full"
+                    }
+                );
+            }
             REQ_LEAVE => {
                 let ok = crate::mm::send(crate::mm::Cmd::Leave);
                 tracing::info!(
@@ -929,6 +984,57 @@ fn skip_reason(why: u8) -> String {
 mod tests {
     use super::*;
     use crate::mm::PHASE_IDLE;
+
+    #[test]
+    fn the_free_for_all_card_queues_the_whole_party_and_has_no_bots_yet() {
+        let bro = GameMode::BattleRoyale;
+        assert_eq!(
+            decide_ffa(Some(true), crate::mm::PHASE_IDLE, true, bro, false),
+            Some(Decision::Dialog {
+                text: T_FFA_SEARCHING,
+                request: REQ_QUEUE_FFA
+            })
+        );
+        assert_eq!(
+            decide_ffa(Some(true), crate::mm::PHASE_IDLE, true, bro, true),
+            Some(Decision::Dialog {
+                text: T_FFA_NO_BOTS,
+                request: REQ_NONE
+            })
+        );
+        assert_eq!(
+            decide_ffa(Some(true), crate::mm::PHASE_IDLE, false, bro, false),
+            Some(Decision::Dialog {
+                text: T_OFF,
+                request: REQ_NONE
+            })
+        );
+        assert_eq!(
+            decide_ffa(Some(true), PHASE_SEARCHING, true, bro, false),
+            None,
+            "Stop Searching goes the usual way"
+        );
+        assert_eq!(
+            decide_ffa(Some(false), crate::mm::PHASE_IDLE, true, bro, false),
+            None
+        );
+        assert_eq!(
+            decide_ffa(None, crate::mm::PHASE_IDLE, true, bro, false),
+            None
+        );
+        assert_eq!(
+            decide_ffa(
+                Some(true),
+                crate::mm::PHASE_IDLE,
+                true,
+                GameMode::Offline,
+                false
+            ),
+            None
+        );
+        assert_eq!(texts().len(), N_TEXTS);
+        assert!(texts()[T_FFA_SEARCHING].starts_with("Free-for-All"));
+    }
 
     #[test]
     fn the_party_size_picks_solo_duo_or_trio() {
