@@ -192,7 +192,7 @@ installed mod is older than the latest published release** (both run the same co
 ### GitHub Actions release setup
 
 `.github/workflows/release.yml` runs on every push to **main** that changes more than docs, or **Actions > Build player release >
-Run workflow**. Pushes that only touch `.claude/**`, `*.md` or `scenarios/**` do not run: a docs change needs no release. There is
+Run workflow**. Pushes that only touch `.claude/**`, `*.md`, `scenarios/**`, `docs/**`, `design/**`, `cloud/**`, `database/**`, `.gitignore`, `.vscode/**`, `.github/**` or `releases/**` do not run: they need no player release (a workflow fix or a notes-only release goes out with **Run workflow**). There is
 no CI on pull requests (removed 2026-11-13 to save minutes while the repository was private; standard runners are free on a public
 one, so it could come back); run `cargo test` / `cargo clippy` locally before merging.
 

@@ -16,6 +16,12 @@ on:
       # The cloud API and its tables ship through Dokploy, not in the player zip (CLOUD.md §2).
       - 'cloud/**'
       - 'database/**'
+      # Repository and editor settings, the workflows and the notes file alone: none of them changes what players run.
+      # A workflow fix or a notes-only release is published with "Run workflow".
+      - '.gitignore'
+      - '.vscode/**'
+      - '.github/**'
+      - 'releases/**'
   workflow_dispatch:
     inputs:
       version:
