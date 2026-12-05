@@ -1,13 +1,7 @@
-Free-for-All (new)
+Launcher
 
-- A new card in the expedition list, right after Arena: Free-for-All. Everyone against everyone, 3 to 6 players, so a group of 3 or 5 can play Arena together.
-- The last one standing wins the round; the first to win 2 rounds wins the match. If you are beaten early, you watch the others until the next round.
-- Pick the card and press Commence (Solo / Duo / Trio do not matter here). Public search: the 90 s countdown starts once 3 players are in, and the match starts at once with 6. With a private code the countdown is 15 s. A party of 3 starts right away.
-- Nobody joins a match that has started. No bots in Free-for-All yet (set Bots to Off).
-- After the match you see everyone's rounds won.
-
-Arena
-
-- Fixed: no more 30 s black screen between Arena rounds.
+- Fixed: the launcher no longer gets stuck on "Could not check for updates - GitHub's download limit was reached". It now reads the latest version straight from the release's release.json download link instead of GitHub's API, which only allowed 60 checks an hour per internet connection.
+- If GitHub is down, the launcher uses its last successful check (up to 24 hours old): if you were already on the latest version, you can still play. An old version is still blocked.
+- The launcher updates itself to this version the next time you open it.
 
 Everyone in a match needs the same mod version. This player build supports up to 6 players and starts with at least 2 after the fill wait.
