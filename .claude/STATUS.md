@@ -47,6 +47,8 @@ item (SOLO-REVIVE), the most-kills tiebreak.
 
 ## 3. Next
 
+0. **Cloud, top priority (Leonardo, 2026-12-03):** tables written (`database/tables/`: player, match, player_match, log; Leonardo applies it);
+   next CLOUD-1 (the API: registering, match submit, log submit), then CLOUD-2 (Send logs). Order and cards: TASKS "Cloud".
 1. **ARENA-FFA in game:** the card shows third, `mi-arena-ffa` on three instances, then a real 3-player FFA (TASKS).
 2. **A real-Steam Arena on v0.4.0** (both players' logs): the 1 HP round end under lag, clock and overtime, one ultimate per round, and
    ARENA-FS12's acceptance (rival's weapons, no mid-round respawn, one Commence to queue again).
@@ -54,7 +56,7 @@ item (SOLO-REVIVE), the most-kills tiebreak.
 4. **Next friend session with 4+ players:** FS7-1..8 on real Steam, MM-FILL and Duo / Trio (DUOTRIO-1). Collect every player's logs.
 5. LAUNCH-GATE human acceptance (TASKS).
 
-**Later:** GFX-1/2 (in-game UI), player count (HOST_MIGRATION), SOLO-REVIVE, MODE-SCOPE, MM-8, CLOUD-1..4 (log upload first),
+**Later:** GFX-1/2 (in-game UI), player count (HOST_MIGRATION), SOLO-REVIVE, MODE-SCOPE, MM-8, CLOUD-3..5 (the mod sends matches, heartbeat), CLOUD-4,
 normal expeditions (Leonardo has an idea). No match timer: the tide closes to a point.
 
 ## 4. Repository state

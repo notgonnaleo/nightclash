@@ -13,6 +13,9 @@ on:
       # The download page (GitHub Pages from main /docs) and its design tokens: editing them never builds a release.
       - 'docs/**'
       - 'design/**'
+      # The cloud API and its tables ship through Dokploy, not in the player zip (CLOUD.md §2).
+      - 'cloud/**'
+      - 'database/**'
   workflow_dispatch:
     inputs:
       version:
