@@ -174,13 +174,16 @@ installed mod is older than the latest published release** (both run the same co
   `https://github.com/<releases repo>/releases/latest` and replace the files", with **Yes** = open that page. The app
   shows **Update required: vB** in red at the bottom with the Update button (the old "Play without updating" link is gone); if Play
   is pressed with a stale page, it shows the same message and turns to Update.
-- **Same or newer:** starts. **GitHub not reachable** (offline, the 60-per-hour limit, an error; 10 s limit per request): **does
-  not start** (DECISIONS 2026-11-17, Leonardo). The exe says "could not check for the latest version ... connect to the internet and
-  try again" with the reason; the app shows "Could not check for updates" with **Retry** instead of Play. A GitHub outage therefore
-  stops every player until it passes. **`version local`** (a zip built without `-Version`): starts without asking GitHub.
+- **Same or newer:** starts. **GitHub not reachable** (offline, GitHub down, an error; 10 s limit per request): the last successful
+  check decides if it is **under 24 hours old** (`%LOCALAPPDATA%\NightreignPvP\last-release.json`, written on every successful
+  check): same or newer starts, older stays blocked; the app's bottom line then ends "offline, checked N h ago" (DECISIONS
+  2026-12-04). **With no recent check: does not start** (DECISIONS 2026-11-17, Leonardo). The exe says "could not check for the
+  latest version ... connect to the internet and try again" with the reason; the app shows "Could not check for updates" with
+  **Retry** instead of Play. **`version local`** (a zip built without `-Version`): starts without asking GitHub.
   **`NRPVP_SKIP_VERSION_CHECK=1`**: starts (developer escape).
 - Every start writes one `version gate: ...` line at the top of `NightreignPvP\launcher.log` (OK, or BLOCKED with the versions or
-  "latest unknown (why)"). UI mock: `?update` (old version), `?offline` (no check).
+  "latest unknown (why)"; "GitHub unreachable: the check from N h ago" when the cached check decided). UI mock: `?update` (old
+  version), `?offline` (no check).
 - Developer launches (`scripts\launch.ps1`, `nro`) never go through `nrpvp_launch`, so the gate never touches them.
 - Launchers and zips from before the gate do not have it: a player is first gated once their zip or app has it.
 
@@ -248,13 +251,18 @@ r-unpacked.03.3 -Witchy Z:\Tools\WitchyBND-3.0.1.0\WitchyBND.exe -EsdTool Z:\To
 Without any token: the releases repository is public. The launcher never sends one, and none is built into the exe or committed.
 Launchers up to v0.1.x had a **Settings > Private updates** token field; a token saved there made GitHub answer 401 ("invalid or
 expired") even for the public repository, so the current launcher removed that field and deletes
-`%LOCALAPPDATA%\NightreignPvP\github-token.dpapi` on startup (TRAPS). Without a token GitHub allows 60 API requests per hour per
-IP; an update check uses a few.
+`%LOCALAPPDATA%\NightreignPvP\github-token.dpapi` on startup (TRAPS).
 
-The launcher uses the release API to locate `release.json`, then the asset API with `Accept: application/octet-stream`
-to download the manifest, launcher and player zip, building every URL from `api.github.com/repos/<owner>/<repo>/...` and the
-numeric asset ID (never from a URL in the manifest). SHA-256 verification still applies. Drafts and prereleases are excluded from
-player updates. `NRPVP_RELEASE_DIR` still supports offline release testing.
+Since 2026-12-04 the launcher **never uses `api.github.com`** for Nightclash releases: without a token the API allows 60 requests per
+hour per IP, and a player behind a shared IP ran out (DECISIONS 2026-12-04). It reads
+`https://github.com/<owner>/<repo>/releases/latest/download/release.json` (latest = the newest release that is neither a draft nor
+a prerelease) and downloads the launcher and the player zip from `https://github.com/<owner>/<repo>/releases/download/<tag>/<name>`,
+with the tag and names from that manifest as escaped path segments (they cannot leave the repository). These plain download links
+have no hourly limit. Redirects are followed only to HTTPS GitHub hosts (`github.com`, `*.githubusercontent.com`; GitHub serves the
+file from `release-assets.githubusercontent.com`); SHA-256 verification still applies. A release therefore **must** carry an asset
+named exactly `release.json`. `NRPVP_RELEASE_DIR` still supports offline release testing. Network check:
+`cargo test -p nrpvp-launcher -- --ignored live_github`. The Seamless Co-op lookup in the setup wizard still asks the API once (a
+failure there only hides the GitHub install button).
 
 ### Player save setup and name changes
 
@@ -293,4 +301,4 @@ Steam synchronize it. This imports the local Steam save, not a direct Steam Clou
 | Players never meet | different `-MatchPlayers`, different mod build, different SC version, or different `private_code` |
 | The zip's commit says `dirty` | build from a clean `main` for a session you want to be reproducible |
 | "Your Nightclash version is vA, but vB is out" (older launchers: "Your Nightreign PvP is vA ...") | the version gate (§5c): update through the launcher app or the new zip; a friend-test zip must be built without `-Version` (`version local`) |
-| "could not check for the latest version" / "Could not check for updates" | no internet, GitHub down, or GitHub's 60-per-hour limit for that IP (§5c, "How the launcher reads releases"): connect, or wait and retry |
+| "could not check for the latest version" / "Could not check for updates" | no internet or GitHub down, and no successful check in the last 24 h (§5c): connect, or wait and retry. Launchers before the 2026-12-04 change also hit GitHub's 60-per-hour API limit for that IP ("GitHub's download limit was reached"): wait an hour, switch network (phone hotspot), or update the launcher |
