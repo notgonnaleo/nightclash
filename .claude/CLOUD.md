@@ -23,12 +23,12 @@ Not planned: rankings. The modded game runs without EasyAntiCheat and the result
   one feature's routes and SQL (handlers call Dapper directly); `Models/` the request, response and row records; `Enums/` the enums
   stored as `smallint`. A repository and a service layer are the go-to once a feature needs them (logic shared by several features,
   or too big for its handler); a feature then moves to them as a whole, never half handler SQL, half repository.
-- **Server** (DECISIONS 2026-12-03): Leonardo's AWS Lightsail box with **Dokploy**, shared with Sintonia RP (2 GB RAM, about 230 MB
+- **Server** (DECISIONS 2026-12-03): Leonardo's AWS Lightsail box with **Dokploy**, shared with another project (2 GB RAM, about 230 MB
   free on 2026-12-03). The API is one Docker image (`cloud/Dockerfile`) deployed by Dokploy from this repository; Dokploy's Traefik
   gives HTTPS on a subdomain (`api.<domain>`, domain `UNKNOWN`, Leonardo to pick). Postgres is never reachable from outside.
-- **Kept light, so Sintonia is never starved:** the API container has a 128 MB memory limit (`DOTNET_GCHeapHardLimit` below it,
+- **Kept light, so the other project on the box is never starved:** the API container has a 128 MB memory limit (`DOTNET_GCHeapHardLimit` below it,
   workstation GC); no Postgres container of our own if the box already runs one: a `nightclash` database and a `nightclash` user that
-  owns only it (never Dokploy's internal Postgres). Whether Sintonia's Postgres is on this box: `UNKNOWN`; if not, one Postgres
+  owns only it (never Dokploy's internal Postgres). Whether a Postgres already runs on this box: `UNKNOWN`; if not, one Postgres
   container capped at 128 MB (`shared_buffers = 32MB`, `max_connections = 20`). A 1–2 GB swap file on the box as a safety net. When the
   project grows: its own box or a bigger one; a move is restore + DNS.
 - **Postgres** (not SQLite, DECISIONS 2026-11-26): the facts we query. Two roles: the API's (read/write on its tables) and a
