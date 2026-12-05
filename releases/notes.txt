@@ -1,3 +1,5 @@
-Bug fixes and improvements.
+Cloud
+
+- Added the Nightclash cloud API, the base for the cloud integration: online player count, match stats and history. Nothing changes in the game or the launcher yet; they connect to it in a later version.
 
 Everyone in a match needs the same mod version. This player build supports up to 6 players and starts with at least 2 after the fill wait.
