@@ -17,8 +17,12 @@ Not planned: rankings. The modded game runs without EasyAntiCheat and the result
 
 ## 2. Stack (Leonardo, 2026-11-11; database confirmed 2026-11-26, DECISIONS)
 
-- **One API service**, not several: C# ASP.NET Core Minimal API (.NET LTS), EF Core + Npgsql, a `BackgroundService` for retention.
+- **One API service**, not several: C# ASP.NET Core Minimal API (.NET LTS), Dapper + Npgsql (DECISIONS 2026-12-04), a `BackgroundService` for retention.
   Code in `cloud/` of this repository (one repo, one PR flow). Logs, matches and later accounts are route groups in the same service.
+- **Code layout** (Leonardo, 2026-12-04, DECISIONS): vertical slices. `Program.cs` only wires things up; `Features/<Name>/` holds
+  one feature's routes and SQL (handlers call Dapper directly); `Models/` the request, response and row records; `Enums/` the enums
+  stored as `smallint`. A repository and a service layer are the go-to once a feature needs them (logic shared by several features,
+  or too big for its handler); a feature then moves to them as a whole, never half handler SQL, half repository.
 - **Server** (DECISIONS 2026-12-03): Leonardo's AWS Lightsail box with **Dokploy**, shared with Sintonia RP (2 GB RAM, about 230 MB
   free on 2026-12-03). The API is one Docker image (`cloud/Dockerfile`) deployed by Dokploy from this repository; Dokploy's Traefik
   gives HTTPS on a subdomain (`api.<domain>`, domain `UNKNOWN`, Leonardo to pick). Postgres is never reachable from outside.
@@ -29,10 +33,11 @@ Not planned: rankings. The modded game runs without EasyAntiCheat and the result
   project grows: its own box or a bigger one; a move is restore + DNS.
 - **Postgres** (not SQLite, DECISIONS 2026-11-26): the facts we query. Two roles: the API's (read/write on its tables) and a
   `SELECT`-only one for the website and admin tools later (§6).
-- **Migrations** (Leonardo, 2026-12-03; replaces "EF Core migrations applied at start"): plain numbered SQL files in
-  [`database/`](../database/README.md), applied by Leonardo in order as the `nightclash` user. An applied file is never edited; a
-  change is the next number. The API maps the tables with EF Core (no EF migrations). Tables stay small: few columns, `bigserial`
-  ids (Leonardo, 2026-12-04). No table is changed by hand.
+- **Migrations** (Leonardo, 2026-12-03; replaces "EF Core migrations applied at start"): plain SQL files in
+  [`database/`](../database/README.md), one per table, applied by Leonardo in number order as the `nightclash` user. Each file is
+  the table's current shape; a change edits the file and Leonardo runs the matching `ALTER` on the server; git history tracks the
+  changes (Leonardo, 2026-12-04). The API reads and writes the tables with Dapper (hand-written SQL, `ON CONFLICT` upserts). Tables
+  stay small: few columns, `bigserial` ids (Leonardo, 2026-12-04).
 - **Backups:** a nightly `pg_dump -Fc` of the `nightclash` database (Dokploy's scheduled backup or a cron on the box), copied off the
   box to a free S3-compatible bucket, 14 kept. A backup counts only once a restore has been tried: restore one into a scratch database
   before players' games send anything, and after any big migration. Twelve Weeks lost its database file to a power cut and only its
@@ -42,7 +47,7 @@ Not planned: rankings. The modded game runs without EasyAntiCheat and the result
   Never inside Postgres (MB-sized blobs bloat backups and vacuum; nobody queries inside a log). Not in the nightly backup either:
   they live 30 days (§3.5) and a lost log is not lost data.
 - **Tests:** integration tests run against a real Postgres (Testcontainers where Docker runs, else a throwaway database on the dev
-  box), never the EF in-memory provider or SQLite as a stand-in: they accept queries Postgres refuses.
+  box), never an in-memory fake or SQLite as a stand-in: they accept queries Postgres refuses.
 - **Clients** (launcher, mod) stay Rust and only speak HTTPS + JSON / multipart. The API URL is a constant in the launcher with an
   override `NRPVP_API_URL` for tests. What they keep on the player's PC: §8.
 

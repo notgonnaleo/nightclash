@@ -329,3 +329,11 @@ tables with many checks, a migration-tracking table). Each game sends only its o
 personal data by default", CLOUD §3.4) but is self-reported: fine for counts and stats, not for anything a player gains from until
 accounts prove it; a notice in the launcher and a privacy page come before players' games send anything. The install key (CLOUD §6)
 waits for CLOUD-4.
+
+## 2026-12-04 — Cloud API: Dapper, vertical slices; repositories and services when needed (Leonardo)
+**Data access:** Dapper + Npgsql, not EF Core: the tables come from hand-written SQL, upserts use `ON CONFLICT`, and it is light on
+the 128 MB container. Replaces "EF Core + Npgsql" (CLOUD §2).
+**Layout:** vertical slices while the API is small: `Features/<Name>/` (routes and SQL of one feature), `Models/` (request, response
+and row records), `Enums/` (enums stored as `smallint`), `Program.cs` wiring only. Shared SQL moves to a small class once a second
+feature needs it, not before. A repository and a service layer are the go-to for complex features; a feature moves to them as a
+whole, so handler SQL and repositories are never mixed inside one feature (CLOUD §2).

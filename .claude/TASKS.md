@@ -677,8 +677,8 @@ Owner: OPUS design → SONNET/implementer → OPUS review; HUMAN deploys | Statu
 Goal: the API runs on Leonardo's Dokploy box and answers `GET /v1/health`, `POST /v1/players`, `POST /v1/matches` and `POST /v1/logs`
 (CLOUD §4) on the four tables of `database/tables/`, so the launcher and the mod only have to call it.
 Context: CLOUD.md §2 (stack, light setup, SQL migrations), §3 (upload guards, rule 4 on Steam IDs), §4, §5.
-Steps: 1. `cloud/Nightclash.Api` (ASP.NET Core Minimal API, .NET 10 LTS) and `cloud/Nightclash.Api.Tests` (xUnit). 2. EF Core + Npgsql
-mapped to the existing tables (no EF migrations). 3. `POST /v1/players`: upsert by `steam_id` (name, install id, version, last seen),
+Steps: 1. `cloud/Nightclash.Api` (ASP.NET Core Minimal API, .NET 10 LTS) and `cloud/Nightclash.Api.Tests` (xUnit). 2. Dapper + Npgsql
+on the existing tables (CLOUD §2, code layout). 3. `POST /v1/players`: upsert by `steam_id` (name, install id, version, last seen),
 answer the id. 4. `POST /v1/matches`: find or make the player and the `matches` (by `match_key`), insert the `player_matches` row; the
 same player and match again → 200, no new row. 5. `POST /v1/logs`: `meta` + zip (§3.3 guards), save to `<root>/<yyyy>/<mm>/<code>.zip`
 in a Docker volume, `logs` row, `201 {code}` (a GUID, CLOUD §3.9). 6. Rate limits (`AddRateLimiter`: logs 30 per IP per
@@ -686,7 +686,7 @@ hour, the rest 60 per IP per minute), body limits (JSON 16 KB, logs 8 MB), forwa
 delete log files and rows older than 30 days, daily. 8. `cloud/Dockerfile` (128 MB notes of §2), `cloud/README.md` (run locally,
 deploy in Dokploy, env vars, volume). 9. CI job `dotnet test` with a Postgres service container that applies `database/tables/*.sql` (in number order) first.
 Deliverables: `cloud/`, CI change, CLOUD.md (URL, what is deployed).
-Acceptance: `dotnet test` green on a real Postgres with `database/tables/*.sql` (in number order) applied (never the in-memory provider): register → row, again
+Acceptance: `dotnet test` green on a real Postgres with `database/tables/*.sql` (in number order) applied (never an in-memory fake): register → row, again
 → same row updated; a match from two players → one `matches`, two `player_matches` rows; the same one sent twice → no new row; bad mode →
 400; a log upload → 201 + file + row; too big → 413; a zip with `../` names or past 64 MB unpacked → 400; the 31st upload in an hour →
 429; retention removes an old row and its file. HUMAN: deployed on the box, `curl https://<host>/v1/health` → 200, one `curl` of each
