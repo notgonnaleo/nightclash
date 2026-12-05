@@ -3,9 +3,16 @@
 //!
 //! Player releases are GitHub releases of the **public** source repository ([`RELEASES_REPO`], `notgonnaleo/nightclash`,
 //! named `notgonnaleo/nightreign-pvp` from 2026-11-23 to 2026-11-24, GitHub redirects the old name; before that `aspherya/nightreign-pvp-releases`). Every release carries three assets: `release.json` (this
-//! manifest), the player zip, and the launcher exe. GitHub release/asset API requests download the manifest and assets without
-//! a token (never send one: an expired token gets 401 even on a public repository); their SHA-256 is checked before install.
-//! `scripts\publish-ci-release.ps1` uploads the release from CI.
+//! manifest), the player zip, and the launcher exe. `scripts\publish-ci-release.ps1` uploads the release from CI.
+//!
+//! LAUNCH-CHECK (2026-12-04): everything is fetched from the plain download links
+//! (`github.com/<repo>/releases/latest/download/release.json`, `github.com/<repo>/releases/download/<tag>/<asset>`), never from
+//! `api.github.com`: the API allows 60 requests an hour per IP address without a token, and a player behind a shared IP ran out
+//! and could not play. The download links have no such limit. `releases/latest` is the newest release that is neither a draft
+//! nor a prerelease. No token is ever sent; every asset's SHA-256 is checked against the manifest before install.
+//!
+//! When GitHub cannot be reached, [`latest`] answers the manifest of the last successful check if it is under
+//! [`CACHE_MAX_AGE`] old ([`Manifest::cached_hours`] says so), kept in `%LOCALAPPDATA%\NightreignPvP\last-release.json`.
 //!
 //! For testing without GitHub: `NRPVP_RELEASE_DIR=<folder holding release.json and the zip>` reads a local folder instead;
 //! `NRPVP_RELEASES_REPO=<owner/name>` points at another repository.
@@ -67,6 +74,10 @@ pub struct Manifest {
     /// Players per match in this build (mm_max_players).
     #[serde(default)]
     pub match_players: Option<u32>,
+    /// Not in `release.json`: set by [`latest`] when GitHub could not be reached and this is the last successful check, this many
+    /// hours old.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cached_hours: Option<u64>,
 }
 
 pub enum Source {
@@ -111,20 +122,36 @@ fn client(total: Option<Duration>) -> Result<reqwest::blocking::Client, String> 
         .map_err(|e| format!("Could not start the download client: {e}"))
 }
 
-#[derive(Deserialize)]
-struct GitHubAsset {
-    id: u64,
-    name: String,
-}
-#[derive(Deserialize)]
-struct GitHubRelease {
-    tag_name: String,
-    draft: bool,
-    prerelease: bool,
-    assets: Vec<GitHubAsset>,
+/// The download client: like [`client`], but redirects stay on HTTPS GitHub hosts (github.com sends the file from its CDN,
+/// `*.githubusercontent.com`).
+fn download_client(total: Option<Duration>) -> Result<reqwest::blocking::Client, String> {
+    let policy = reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() >= 10 {
+            attempt.error("too many redirects")
+        } else if github_host(attempt.url()) {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    });
+    reqwest::blocking::Client::builder()
+        .user_agent(concat!("Nightclash-Launcher/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(Duration::from_secs(8))
+        .timeout(total)
+        .redirect(policy)
+        .build()
+        .map_err(|e| format!("Could not start the download client: {e}"))
 }
 
-fn github_url(repo: &str, endpoint: &[&str]) -> Result<reqwest::Url, String> {
+fn github_host(url: &reqwest::Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str().is_some_and(|h| {
+            h == "github.com" || h.ends_with(".github.com") || h.ends_with(".githubusercontent.com")
+        })
+}
+
+/// The download link of asset `name` of release `tag` (`None` = the latest stable release) in `repo` (`owner/name`).
+fn download_url(repo: &str, tag: Option<&str>, name: &str) -> Result<reqwest::Url, String> {
     let parts: Vec<_> = repo.split('/').collect();
     if parts.len() != 2
         || parts.iter().any(|p| {
@@ -138,94 +165,111 @@ fn github_url(repo: &str, endpoint: &[&str]) -> Result<reqwest::Url, String> {
     {
         return Err("The GitHub repository must be owner/name.".into());
     }
-    let mut url = reqwest::Url::parse("https://api.github.com").map_err(|e| e.to_string())?;
-    url.path_segments_mut()
-        .map_err(|_| "Invalid GitHub URL.")?
-        .extend(["repos", parts[0], parts[1]])
-        .extend(endpoint);
+    // Built from fixed parts and escaped path segments: a tag or asset name from a manifest cannot leave this repository.
+    let mut url = reqwest::Url::parse("https://github.com").map_err(|e| e.to_string())?;
+    {
+        let mut path = url.path_segments_mut().map_err(|_| "Invalid GitHub URL.")?;
+        path.extend([parts[0], parts[1], "releases"]);
+        match tag {
+            None => path.extend(["latest", "download"]),
+            Some(tag) => path.extend(["download", tag]),
+        };
+        path.push(name);
+    }
     Ok(url)
 }
 
-fn github_get(
+/// GET a release file from GitHub's download links (see the module notes); an error in player words unless 2xx.
+fn download(
     repo: &str,
-    endpoint: &[&str],
-    binary: bool,
+    tag: Option<&str>,
+    name: &str,
     total: Option<Duration>,
 ) -> Result<reqwest::blocking::Response, String> {
-    let response = client(total)?
-        .get(github_url(repo, endpoint)?)
-        .header("X-GitHub-Api-Version", "2022-11-28")
-        .header(
-            "Accept",
-            if binary {
-                "application/octet-stream"
-            } else {
-                "application/vnd.github+json"
-            },
-        )
+    let response = download_client(total)?
+        .get(download_url(repo, tag, name)?)
         .send()
         .map_err(|_| "Could not reach GitHub. Check your connection and try again.")?;
     match response.status().as_u16() {
         200..=299 => Ok(response),
-        403 | 429 => {
-            Err("GitHub's download limit was reached for now. Try again in an hour.".into())
-        }
-        404 => Err("No published release was found yet. Try again later.".into()),
+        404 if tag.is_none() => Err("No published release was found yet. Try again later.".into()),
+        404 => Err(format!("The release is missing {name}.")),
+        status @ (403 | 429) => Err(format!(
+            "GitHub refused the download for now (it answered {status}). Try again in a few minutes."
+        )),
         status => Err(format!("GitHub answered {status}; try again later.")),
     }
 }
 
-fn github_release(repo: &str, tag: Option<&str>) -> Result<GitHubRelease, String> {
-    let endpoint = match tag {
-        Some(tag) => vec!["releases", "tags", tag],
-        None => vec!["releases", "latest"],
-    };
-    let release: GitHubRelease = github_get(repo, &endpoint, false, Some(SMALL_REQUEST_TIMEOUT))?
-        .json()
-        .map_err(|_| "GitHub returned invalid release information.")?;
-    if release.draft || release.prerelease {
-        return Err("This build has not been published as a stable release.".into());
-    }
-    Ok(release)
-}
+/// How old the last successful check may be and still let the game start when GitHub cannot be reached.
+pub const CACHE_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
-fn github_asset(
-    repo: &str,
-    release: &GitHubRelease,
-    name: &str,
-    total: Option<Duration>,
-) -> Result<reqwest::blocking::Response, String> {
-    let asset = release
-        .assets
-        .iter()
-        .find(|asset| asset.name == name)
-        .ok_or_else(|| format!("The release is missing {name}."))?;
-    // Construct the API URL from the numeric asset ID; never follow URLs supplied by a manifest.
-    github_get(
-        repo,
-        &["releases", "assets", &asset.id.to_string()],
-        true,
-        total,
+fn cache_path() -> Option<PathBuf> {
+    let base = std::env::var_os("LOCALAPPDATA")?;
+    Some(
+        PathBuf::from(base)
+            .join("NightreignPvP")
+            .join("last-release.json"),
     )
 }
 
-/// The latest release's manifest.
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// The cache file's text: when the check succeeded and the manifest it got.
+fn cache_text(checked: u64, manifest: &str) -> String {
+    serde_json::json!({ "checked": checked, "manifest": manifest }).to_string()
+}
+
+/// The cached manifest if the check it came from is at most [`CACHE_MAX_AGE`] old at `now`. A check "from the future" (the clock
+/// was moved back) does not count. Kept pure for the unit test.
+fn from_cache(text: &str, now: u64) -> Option<Manifest> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    let checked = v.get("checked")?.as_u64()?;
+    let age = now.checked_sub(checked)?;
+    if age > CACHE_MAX_AGE.as_secs() {
+        return None;
+    }
+    let mut m = parse(v.get("manifest")?.as_str()?).ok()?;
+    m.cached_hours = Some(age / 3600);
+    Some(m)
+}
+
+/// The latest release's manifest. When GitHub cannot be reached, the last successful check's manifest if it is recent enough
+/// ([`CACHE_MAX_AGE`]), marked with [`Manifest::cached_hours`]; else the error.
 pub fn latest() -> Result<Manifest, String> {
-    let text = match source() {
-        Source::Local(dir) => std::fs::read_to_string(dir.join("release.json"))
-            .map_err(|e| format!("No release.json in {}: {e}", dir.display()))?,
-        Source::GitHub(repo) => {
-            let release = github_release(&repo, None)?;
-            let text = github_asset(&repo, &release, "release.json", Some(SMALL_REQUEST_TIMEOUT))?
-                .text()
-                .map_err(|_| "Could not read the release manifest.")?;
-            if parse(&text)?.tag != release.tag_name {
-                return Err("The manifest tag does not match the GitHub release.".into());
-            }
-            text
+    let repo = match source() {
+        Source::Local(dir) => {
+            return parse(
+                &std::fs::read_to_string(dir.join("release.json"))
+                    .map_err(|e| format!("No release.json in {}: {e}", dir.display()))?,
+            )
         }
+        Source::GitHub(repo) => repo,
     };
-    parse(&text)
+    let fetched =
+        download(&repo, None, "release.json", Some(SMALL_REQUEST_TIMEOUT)).and_then(|r| {
+            r.text()
+                .map_err(|_| "Could not read the release manifest.".to_string())
+        });
+    match fetched {
+        Ok(text) => {
+            // A damaged or too-new manifest is a real answer: no fallback to the cache.
+            let m = parse(&text)?;
+            if let Some(path) = cache_path() {
+                let _ = std::fs::create_dir_all(path.parent().unwrap_or(&path));
+                let _ = std::fs::write(&path, cache_text(now_secs(), &text));
+            }
+            Ok(m)
+        }
+        Err(why) => cache_path()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|t| from_cache(&t, now_secs()))
+            .ok_or(why),
+    }
 }
 
 pub fn parse(text: &str) -> Result<Manifest, String> {
@@ -253,13 +297,8 @@ pub fn fetch_asset(
             std::fs::File::open(dir.join(&asset.name))
                 .map_err(|e| format!("Could not open {}: {e}", asset.name))?,
         ),
-        Source::GitHub(repo) => {
-            let release = github_release(&repo, Some(&m.tag))?;
-            if release.tag_name != m.tag {
-                return Err("The GitHub release tag changed.".into());
-            }
-            Box::new(github_asset(&repo, &release, &asset.name, None)?)
-        }
+        // From the manifest's own tag: a wrong tag finds no file (404) or another file (the checksum below refuses it).
+        Source::GitHub(repo) => Box::new(download(&repo, Some(&m.tag), &asset.name, None)?),
     };
     let hash = copy_hashed(reader, dest, asset.size, progress)?;
     if !hash.eq_ignore_ascii_case(&asset.sha256) {
@@ -379,18 +418,56 @@ pub fn sc_github_release() -> Result<Option<ScRelease>, String> {
 mod tests {
     use super::*;
     #[test]
-    fn authenticated_asset_urls_stay_on_github_and_escape_tag_paths() {
-        let url = github_url("notgonnaleo/nightclash", &["releases", "tags", "v1/extra"]).unwrap();
-        assert_eq!(url.host_str(), Some("api.github.com"));
-        assert!(url.path().ends_with("v1%2Fextra"));
+    fn download_urls_stay_on_github_and_escape_tag_paths() {
+        let latest = download_url("notgonnaleo/nightclash", None, "release.json").unwrap();
+        assert_eq!(
+            latest.as_str(),
+            "https://github.com/notgonnaleo/nightclash/releases/latest/download/release.json"
+        );
+        let url = download_url("notgonnaleo/nightclash", Some("v1/../x"), "a/b.zip").unwrap();
+        assert_eq!(url.host_str(), Some("github.com"));
+        assert_eq!(
+            url.path(),
+            "/notgonnaleo/nightclash/releases/download/v1%2F..%2Fx/a%2Fb.zip"
+        );
         for repo in [
             "https://evil.example/repo",
             "owner/repo/extra",
             "../repo",
             "owner/repo?token=secret",
         ] {
-            assert!(github_url(repo, &["releases"]).is_err());
+            assert!(download_url(repo, None, "release.json").is_err());
         }
+    }
+
+    #[test]
+    fn redirects_only_to_https_github_hosts() {
+        let ok = |u: &str| github_host(&reqwest::Url::parse(u).unwrap());
+        assert!(ok("https://github.com/x"));
+        assert!(ok("https://objects.githubusercontent.com/x"));
+        assert!(ok("https://release-assets.githubusercontent.com/x"));
+        assert!(!ok("http://github.com/x"));
+        assert!(!ok("https://github.com.evil.example/x"));
+        assert!(!ok("https://evilgithub.com/x"));
+    }
+
+    #[test]
+    fn the_cache_counts_for_a_day_only() {
+        let day = CACHE_MAX_AGE.as_secs();
+        let text = cache_text(1_000_000, SAMPLE);
+        let m = from_cache(&text, 1_000_000 + 5 * 3600).unwrap();
+        assert_eq!((m.version.as_str(), m.cached_hours), ("0.2.0", Some(5)));
+        assert!(from_cache(&text, 1_000_000 + day).is_some());
+        assert!(from_cache(&text, 1_000_000 + day + 1).is_none());
+        // The clock was moved back: not trusted.
+        assert!(from_cache(&text, 999_999).is_none());
+        assert!(from_cache("not json", 1_000_000).is_none());
+        assert!(from_cache(&cache_text(1_000_000, "{}"), 1_000_000).is_none());
+        // `cached_hours` never comes from a published release.json, and is not written when unset.
+        assert!(parse(SAMPLE).unwrap().cached_hours.is_none());
+        assert!(!serde_json::to_string(&parse(SAMPLE).unwrap())
+            .unwrap()
+            .contains("cached_hours"));
     }
 
     const SAMPLE: &str = r#"{
@@ -414,6 +491,22 @@ mod tests {
     fn a_newer_schema_asks_for_a_new_launcher() {
         let err = parse(&SAMPLE.replace("\"schema\": 1", "\"schema\": 2")).unwrap_err();
         assert!(err.contains("newer launcher"));
+    }
+
+    /// Network: `cargo test -p nrpvp-launcher -- --ignored live_github`. Reads the real latest manifest through the download link
+    /// and downloads its launcher exe, checksum checked.
+    #[test]
+    #[ignore]
+    fn live_github_latest_and_asset() {
+        let m = latest().unwrap();
+        assert!(
+            m.cached_hours.is_none(),
+            "GitHub answered, so not the cache"
+        );
+        let asset = m.launcher.as_ref().expect("the release has a launcher");
+        let dest = std::env::temp_dir().join(format!("nrpvp-live-{}", std::process::id()));
+        fetch_asset(&m, asset, &dest, |_, _| {}).unwrap();
+        let _ = std::fs::remove_file(dest);
     }
 
     #[test]
