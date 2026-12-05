@@ -321,12 +321,12 @@ database in the DLL or the launcher; small versioned files written atomically (A
 history that is also what CLOUD-3 sends (CLOUD §8, card CLOUD-3a).
 
 ## 2026-12-03 — Cloud server: the shared Lightsail box, kept light; player count from a mod heartbeat (Leonardo)
-**Where:** Leonardo's existing AWS Lightsail box with Dokploy, which also runs Sintonia RP. On 2026-12-03 it had 2 GB RAM with about
+**Where:** Leonardo's existing AWS Lightsail box with Dokploy, which also runs another project. On 2026-12-03 it had 2 GB RAM with about
 230 MB free and 45 GB disk free. No budget for a second box; when the project grows, Leonardo moves it to its own box or upgrades this
 one (everything is a compose file plus backups, so a move is: new box, restore, DNS). Weighed and dropped: a separate 1 GB box (costs
 money), a 4 GB upgrade (same), free-tier hosts (apps sleep or databases pause when idle, limits change), a home PC behind a Cloudflare
 Tunnel as Twelve Weeks does (up only while the PC is on; Twelve Weeks lost its database file to a power cut).
-**Kept light** so Sintonia is never starved (CLOUD §2): no Postgres container of our own when the box already runs one, but a separate
+**Kept light** so the other project on the box is never starved (CLOUD §2): no Postgres container of our own when the box already runs one, but a separate
 `nightclash` database and user in it (never Dokploy's internal Postgres); the API container capped at 128 MB; a swap file as a safety
 net; the heartbeat every 2 minutes. This replaces "API and Postgres in their own containers" from the chat; memory beats isolation here.
 **Player count:** the launcher closes after Play (`nrpvp-app/src/main.rs`, `app.exit(0)`), so only the mod can say "I am playing". It
