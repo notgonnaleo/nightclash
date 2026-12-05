@@ -93,8 +93,8 @@ Not planned: rankings. The modded game runs without EasyAntiCheat and the result
 |---|---|---|
 | `POST /v1/logs` | multipart: `meta` (JSON: `steam_id`, `match_key` if known) + `file` (`.zip`) | `201 {"code": "<guid>"}` |
 | `POST /v1/matches` | JSON: `steam_id`, `match_key` (hash of the queue lobby id, the same in every game of the match), `mode` (`br` / `arena`), `team_size`, `started_at`, `ended_at`, and this player's `team`, `kills`, `deaths`, `place` (BR), `rounds_won` (Arena) | `200` |
-| `POST /v1/presence` (later) | JSON: `schema`, `state` (`menu` / `searching` / `in_match` / `bots`), `mod_version`, `game_version` (§9) | `200 {"next_s": 120}` |
-| `GET /v1/stats` (later) | (public, no install key, cached 30 s) | `200 {"online", "menu", "searching", "in_match", "bots", "peak_24h", "at"}` |
+| `POST /v1/presence` (built, CLOUD-5) | JSON: `schema` (1), `steam_id`, `state` (`menu` / `searching` / `in_match` / `bots`), `mod_version` (§9) | `200 {"next_s": 120}`; bad input → 400, body > 2 KB → 413 |
+| `GET /v1/stats` (built, CLOUD-5) | (public, no install key, cached 30 s) | `200 {"online", "menu", "searching", "in_match", "bots", "at"}` (`peak_24h` later) |
 | `POST /v1/players` | JSON: `steam_id`, `name`, `instance_id`, `mod_version` | `200 {"player_id"}` (first call registers the player, later calls update name, version and last seen) |
 | `GET /v1/health` | | `200` (and the database answers) |
 
@@ -112,7 +112,7 @@ The same player and match again changes nothing (no second row).
 | `player_matches` | One player's result in one match (primary key match + player): team, kills, deaths, place (BR), rounds won (Arena) |
 | `logs` | An uploaded log: its short code, the player, the match if known, where the zip is on disk |
 
-Later, each as the next numbered file: the heartbeat (CLOUD-5, §9), the install key and accounts (CLOUD-4, §6).
+The heartbeat (CLOUD-5, §9) is two columns on `players` (`state`, `heartbeat_at`). Later, as new files: the install key and accounts (CLOUD-4, §6).
 
 ## 6. Accounts later (CLOUD-4, not before people play)
 
@@ -189,9 +189,15 @@ has to tell us.
   dropped, not queued: a missed heartbeat is not lost data. It sends the player's `steam_id` like the other routes (§4).
 - **Not sent:** with `telemetry = false` in `nrpvp.toml`, from developer builds (feature `dev`) and from `nro` puppets, so tests never
   count as players. Bot matches are sent as `state = bots` (a player at the PC, not in an online match).
-- **The server** upserts the `presence` row and counts an install as online while `last_seen` is under 5 minutes old (2.5 intervals:
-  one lost heartbeat does not drop a player). A `BackgroundService` writes `online_minute` once a minute; `peak_24h` and any chart come
-  from it. Rate limit: 60 heartbeats per IP per minute (several players can share one IP), body ≤ 2 KB.
+- **The server (built, 2026-12-05):** `POST /v1/presence` is one upsert on `players` by `steam_id` (a new player gets a row):
+  `state` (C# enum `PresenceState` as `smallint`: 1 menu, 2 searching, 3 in_match, 4 bots), `heartbeat_at`, `last_seen_at` and
+  `mod_version`. No row per heartbeat. A player is online while `heartbeat_at` is under 5 minutes old (2.5 intervals: one lost
+  heartbeat does not drop a player). `next_s` (`Presence:NextSeconds`, 120) and the window (`Presence:OnlineSeconds`, 300) are
+  settings: raise the window with `next_s`. Code: `cloud/Nightclash.Api/Features/Presence`, `Features/Stats`.
+- **Limits:** 60 requests per IP per minute on both routes (several players can share one IP; 429 past it), presence body ≤ 2 KB (413).
+  The real IP comes from Traefik's `X-Forwarded-For`, trusted only from the network in `ForwardedHeaders:ProxyNetwork` (set on the
+  server); unset, the header is ignored, because ASP.NET trusts every sender when its proxy list is empty.
+- **Not built yet:** a per-minute count (`online_minute`) for `peak_24h` and charts; the mod's sender and the launcher's display.
 - **What it gives:** online now by state and version, daily peak, how fast a release is picked up, daily and weekly active installs
   (distinct `instance_id` with a heartbeat that day). An install is not a person (a reinstall makes a new id); good enough for counts.
 - **Who sees it:** `GET /v1/stats` is public (counts only, no ids): the launcher's "N online, M searching" (CLOUD-5), later the website
