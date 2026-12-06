@@ -362,3 +362,9 @@ Why: a group of 3 (or 5) friends could not play Arena, which needs 2 / 4 / 6 (TA
 Agent's rules, not objected to: a party of up to 3 queues together and is split into rivals; a trade with nobody standing is a draw
 and the round is played again; at the time limit and after overtime the highest HP % wins the round; spawns on a 15 m circle facing
 the centre; no bots yet; FFA lobbies (kind `ffa`) never mix with 1v1 / 2v2 / 3v3 Arena lobbies.
+
+## 2026-12-06 — The heartbeat is always on (Leonardo)
+The player build sends `POST /v1/presence` with no switch to turn it off (the `telemetry` switch of CLOUD §9 is dropped for the
+heartbeat); an opt-out comes only if we build one later. Developer builds and `nro` send only to `NRPVP_API_URL`. Still needed before
+it ships: the launcher's short notice and the privacy page (CLOUD §3 rule 4), because the heartbeat carries the Steam ID. Match
+summaries (CLOUD-3) are not covered by this decision.

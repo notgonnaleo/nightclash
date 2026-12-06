@@ -242,6 +242,16 @@ pub(crate) fn cstr_lossy(buf: &[u8]) -> String {
     }
 }
 
+/// CLOUD-5: own SteamID64, written by the probe thread when it reads it (0 = not read yet).
+static STEAM_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub(crate) fn set_steam_id(id: u64) {
+    STEAM_ID.store(id, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn steam_id() -> Option<u64> {
+    Some(STEAM_ID.load(std::sync::atomic::Ordering::Relaxed)).filter(|&id| id != 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

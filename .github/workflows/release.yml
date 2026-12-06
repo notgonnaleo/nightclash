@@ -49,6 +49,8 @@ jobs:
       NRPVP_RELEASES_REPO: ${{ vars.RELEASES_REPO || github.repository }}
       # One target folder for the launcher and the player DLL, so dependencies compile once (scripts/package-release.ps1).
       NRPVP_PLAYER_TARGET_DIR: target
+      # CLOUD-5: the cloud API URL baked into the player DLL (repository variable; unset = the DLL sends no heartbeat).
+      NRPVP_API_URL: ${{ vars.NRPVP_API_URL }}
       CARGO_TERM_COLOR: always
     steps:
       - uses: actions/checkout@v4
