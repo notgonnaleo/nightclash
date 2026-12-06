@@ -717,12 +717,12 @@ shows a code.
 Out of scope: automatic uploads.
 
 ### CLOUD-5 — Heartbeat from the mod; "N online" in the launcher
-Owner: SONNET/implementer → OPUS review | Status: step 1 done (API, PR #45, 2026-12-05) except the per-minute job; steps 2-4 todo | Depends on: the API deployed
+Owner: SONNET/implementer → OPUS review | Status: step 1 done (API, PR #45, 2026-12-05) except the per-minute job; step 2 done (2026-12-06, testing-log `2026-12-06-heartbeat.md`; the repository variable `NRPVP_API_URL` waits for the privacy notice, CLOUD §9); steps 3-4 todo | Depends on: the API deployed
 Goal: every running player game is counted (CLOUD §9), and the launcher shows how many play right now.
 Steps: 1. **Done:** `state` and `heartbeat_at` on `players`, `POST /v1/presence`, `GET /v1/stats`, rate limit (CLOUD §9); later the per-minute
 job (`online_minute`, `peak_24h`). 2. In the mod, a
 background thread: the state (`menu` / `searching` / `in_match` / `bots`), the heartbeat once a minute after start, then every
-`next_s`; nothing with `telemetry = false`, in `dev` builds or under `nro`. 3. The launcher shows "N online, M searching" from
+`next_s`; always on in the player build (no `telemetry` switch, DECISIONS 2026-12-06); `dev` builds and `nro` send only to `NRPVP_API_URL`. 3. The launcher shows "N online, M searching" from
 `GET /v1/stats`, hidden when the server does not answer. 4. A console line `presence`.
 Acceptance: API (MVP, no test project: Leonardo 2026-12-04): checked by hand on a local run (61st request per IP per minute → 429, body
 > 2 KB → 413, a faked `X-Forwarded-For` ignored); against a local

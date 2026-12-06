@@ -187,8 +187,12 @@ has to tell us.
 - **The mod** sends `POST /v1/presence` (§4) from a background thread, never the game thread: once a minute after the game starts,
   then every `next_s` seconds the server answers (120 today; the server can slow everyone down without a release). A failed send is
   dropped, not queued: a missed heartbeat is not lost data. It sends the player's `steam_id` like the other routes (§4).
-- **Not sent:** with `telemetry = false` in `nrpvp.toml`, from developer builds (feature `dev`) and from `nro` puppets, so tests never
-  count as players. Bot matches are sent as `state = bots` (a player at the PC, not in an online match).
+- **Always on in the player build** (Leonardo, 2026-12-06, DECISIONS): no `telemetry` switch for the heartbeat; an opt-out only if we
+  build one later. **The URL is baked in at build time** from the environment variable `NRPVP_API_URL` (the release workflow takes
+  the repository variable of the same name), so the server's address is not in the public source; a DLL built without it sends
+  nothing. `scripts\build.ps1` normally runs without it, so daily runs and `nro` puppets never count as players; set it in the same
+  command as the build for a heartbeat test. **Set the repository variable only once the launcher notice and the privacy page
+  exist** (§3 rule 4): the next release then sends. Code: `crates/nrpvp/src/features/api/presence.rs` (ureq, Windows TLS). Bot matches are sent as `state = bots` (a player at the PC, not in an online match).
 - **The server (built, 2026-12-05):** `POST /v1/presence` is one upsert on `players` by `steam_id` (a new player gets a row):
   `state` (C# enum `PresenceState` as `smallint`: 1 menu, 2 searching, 3 in_match, 4 bots), `heartbeat_at`, `last_seen_at` and
   `mod_version`. No row per heartbeat. A player is online while `heartbeat_at` is under 5 minutes old (2.5 intervals: one lost
@@ -197,7 +201,7 @@ has to tell us.
 - **Limits:** 60 requests per IP per minute on both routes (several players can share one IP; 429 past it), presence body ≤ 2 KB (413).
   The real IP comes from Traefik's `X-Forwarded-For`, trusted only from the network in `ForwardedHeaders:ProxyNetwork` (set on the
   server); unset, the header is ignored, because ASP.NET trusts every sender when its proxy list is empty.
-- **Not built yet:** a per-minute count (`online_minute`) for `peak_24h` and charts; the mod's sender and the launcher's display.
+- **Not built yet:** a per-minute count (`online_minute`) for `peak_24h` and charts; the launcher's display. The mod's sender is built (2026-12-06, testing-log `2026-12-06-heartbeat.md`).
 - **What it gives:** online now by state and version, daily peak, how fast a release is picked up, daily and weekly active installs
   (distinct `instance_id` with a heartbeat that day). An install is not a person (a reinstall makes a new id); good enough for counts.
 - **Who sees it:** `GET /v1/stats` is public (counts only, no ids): the launcher's "N online, M searching" (CLOUD-5), later the website

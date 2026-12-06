@@ -19,6 +19,8 @@ pub(crate) fn run() {
         if let Some(m) = banner(&setup) {
             // T-008 config (created with defaults if missing).
             let cfg = config::load(&dll_dir);
+            // CLOUD-5: the heartbeat to our API (its own thread; off in developer builds unless NRPVP_API_URL is set).
+            crate::features::api::presence::spawn();
             // UW-1 (on by default): first, so the game's first display apply (window creation) already draws the full window.
             if cfg.ultrawide {
                 game::ultrawide::install(m.base);
