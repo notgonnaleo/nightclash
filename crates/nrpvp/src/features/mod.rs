@@ -6,6 +6,7 @@
 //! New behaviour comes as a new `Feature` here, not as another field on an existing controller. The older controllers (`TeamCtl`,
 //! `CombatCtl`) are still ticked by `game::watch` directly; they move here when a card touches them.
 
+pub(crate) mod api;
 pub(crate) mod bots;
 pub(crate) mod br_match;
 pub(crate) mod clock;
