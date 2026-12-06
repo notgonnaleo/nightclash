@@ -1,6 +1,5 @@
-v0.4.7 - Cloud and Game synchronization
+Discord Bot and Player Live Count
 
 - Added player presence when game is running.
-- Now the mod synchronizes with our servers and shares how many players are online.
-- The current stats are: Online, In-Menu, Searching and In-Match. These information will be very helpful to later on share on Discord for
-other players looking to play a match.
+- Now the mod synchronizes with our servers and shares how many players are online and sends this data to Discord
+- Decreased the heartbeats interval to 60s and player online-window to 150s
