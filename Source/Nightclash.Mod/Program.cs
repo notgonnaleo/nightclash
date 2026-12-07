@@ -1,22 +1,26 @@
 ﻿using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Nightclash.Mod.Globals;
+using Nightclash.Mod.Systems;
 
 namespace Nightclash.Mod;
-
 public static class Program
 {
+    public static string CurrentVersion = "1.3.3.0"; // Configure the game version
+
     [UnmanagedCallersOnly(EntryPoint = "nightclash_init", CallConvs = [typeof(CallConvCdecl)])]
     public static byte Init()
     {
         try
         {
-            var logFileThread = new Thread(WriteLogFiles) 
+            // Init main game thread
+            var mainGameThread = new Thread(MainGameThread) 
             { 
                 IsBackground = true, 
                 Name = "nightclash-logger" 
             };
             
-            logFileThread.Start();
+            mainGameThread.Start();
             return 1;
         }
         catch
@@ -25,7 +29,7 @@ public static class Program
         }
     }
 
-    static void WriteLogFiles()
+    static void MainGameThread()
     {
         try
         {
@@ -40,12 +44,56 @@ public static class Program
 
         Log.Info("nightclash mod loaded");
 
-        int count = 0;
+        string? executablePath = Environment.ProcessPath;
+        string? modVersion = executablePath is null ? null : System.Diagnostics.FileVersionInfo.GetVersionInfo(executablePath).FileVersion;
+        if (modVersion != CurrentVersion)
+        {
+            Log.Error($"Saved loadouts require game version {CurrentVersion}; found {modVersion ?? "unknown"}.");
+            return;
+        }
+        // Init Game Globals
+        GameGlobals.BaseAddress = System.Diagnostics.Process.GetCurrentProcess().MainModule?.BaseAddress ?? 0;
+        
+        if (GameGlobals.BaseAddress == 0)
+        {
+            Log.Error("Could not find the game executable.");
+            return;
+        }
+
+        GameThread.Init();
+        
+        // Proves in nightclash-*.log that startup got past the runtime calls above: without this line the
+        // process was still paused on the debugger's attach break, or the mod thread died before the loop.
+        Log.Info($"Saved loadouts: watching for the Roundtable (game {modVersion}).");
+
+
+        var loadoutSystem = new LoadoutSystem();
+
+        string? lastError = null;
+
+        // Game Loop
         while (true)
         {
-            Thread.Sleep(5000);
-            count++;
-            Log.Info($"still running ({count})");
+            try
+            {
+                // Update current globals based on the current game state
+                GameGlobals.Update(); 
+
+                // Process game systems
+                loadoutSystem.Update();
+
+                // If we need to wait for something we can just use async instead of initiating a new thread
+
+                // Error handling
+                lastError = null;
+            }
+            catch (Exception error)
+            {
+                string message = error.ToString();
+                if (message != lastError) Log.Error($"Saved loadouts: {message}");
+                lastError = message;
+            }
+            Thread.Sleep(100); // Investigate if this makes sense as the game runs at 60fps
         }
     }
 }

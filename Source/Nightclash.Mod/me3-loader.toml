@@ -11,3 +11,7 @@ load_early = true
 path = 'bin/Release/net10.0/win-x64/publish/Nightclash.Mod.dll'
 load_after = [{ id = "nrsc.dll", optional = false }]
 initializer = { function = "nightclash_init" }
+
+[[packages]]
+id = "nightclash-gamedata"
+path = '../../dist/loadout-gamedata'

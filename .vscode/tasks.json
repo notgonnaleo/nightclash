@@ -23,8 +23,16 @@
             "type": "process",
             "command": "dotnet",
             "args": ["publish", "${workspaceFolder}/Source/Nightclash.Mod", "-c", "Release"],
+            "dependsOn": "Nightclash.Mod: Prepare Loadout Data",
             "problemMatcher": "$msCompile",
             "group": "build"
+        },
+        {
+            "label": "Nightclash.Mod: Prepare Loadout Data",
+            "type": "process",
+            "command": "powershell",
+            "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/Source/Nightclash.Mod/PrepareLoadoutData.ps1"],
+            "problemMatcher": []
         },
         {
             "label": "Nightclash.Mod: Launch",
