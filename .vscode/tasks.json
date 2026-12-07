@@ -2,6 +2,23 @@
     "version": "2.0.0",
     "tasks": [
         {
+            "label": "Nightclash.Mod: Launch [Samuel]",
+            "type": "process",
+            "command": "S:\\SteamLibrary\\steamapps\\common\\ELDEN RING NIGHTREIGN\\Game\\NightreignPvP\\me3\\me3.exe",
+            "args": ["launch", "-g", "nightreign", "-p", "${workspaceFolder}/Source/Nightclash.Mod/me3-loader.samuel.toml"],
+            "dependsOn": "Nightclash.Mod: Release Build",
+            "isBackground": true,
+            "problemMatcher": {
+                "owner": "me3",
+                "pattern": { "regexp": "^__no_problems__$" },
+                "background": {
+                    "activeBegins": true,
+                    "beginsPattern": "me3: version",
+                    "endsPattern": "native initialized successfully"
+                }
+            }
+        },
+        {
             "label": "Nightclash.Mod: Release Build",
             "type": "process",
             "command": "dotnet",
