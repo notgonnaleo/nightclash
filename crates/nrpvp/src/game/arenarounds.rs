@@ -218,6 +218,8 @@ pub(crate) enum Do {
     Reset,
     /// The host's verdict on a timed-out bout (key, outcome from the host's side) for the other game.
     Verdict(u8, Outcome),
+    /// ARENA-FFA: the host's verdict on a bout decided in overtime (key, the winner's team key; `None` = a draw) for the others.
+    FfaVerdict(u8, Option<u64>),
     Win,
     Lose,
 }
@@ -388,6 +390,10 @@ pub(crate) struct Timer {
     pub limit_ms: u64,
     /// ARENA-4: the rival (a bot) is not on its spawn yet: a fade-in that starts a round waits (at most [`RIVAL_WAIT_MS`]).
     pub rival_missing: bool,
+    /// ARENA-FFA: with [`Self::verdict`], the winner's team key the host's verdict names (`None`: a draw, or not a Free-for-All).
+    pub verdict_winner: Option<u64>,
+    /// ARENA-FFA: the time-limit judgement among the players standing now ([`judge_ffa`]); `None` = not a Free-for-All.
+    pub ffa_judged: Option<(Outcome, Option<u64>)>,
     /// LOCAL's move back to its spawn is not written yet: the fade-in after a reset waits (at most [`PLACE_WAIT_MS`]).
     pub unplaced: bool,
 }
@@ -451,7 +457,15 @@ pub(crate) struct Rounds {
     pub overtime_said: bool,
     /// ARENA-5 / ARENA-6: LOCAL was beaten in this round while a teammate fought on, and watches until the round ends.
     pub spectating: bool,
+    /// ARENA-FFA: this is a Free-for-All (set by [`Rounds::step_ffa`]): `lost` counts the rounds a rival won, and the match is
+    /// decided once LOCAL or any one rival has [`ROUNDS_TO_WIN`].
+    pub ffa: bool,
+    /// ARENA-FFA: rounds won by each rival, by its team key ([`crate::game::combat_state::team_key`]; 0 = an empty slot).
+    pub others: [(u64, u8); FFA_SLOTS],
 }
+
+/// ARENA-FFA: rivals whose rounds are counted (a Free-for-All has at most 6 players: LOCAL and 5 rivals; one spare).
+pub(crate) const FFA_SLOTS: usize = 6;
 
 impl Default for Rounds {
     fn default() -> Self {
@@ -464,13 +478,81 @@ impl Default for Rounds {
             warned: false,
             overtime_said: false,
             spectating: false,
+            ffa: false,
+            others: [(0, 0); FFA_SLOTS],
         }
     }
+}
+
+/// ARENA-FFA (pure): the time-limit judgement of a Free-for-All among the players still standing (`(team key, HP fraction)`; LOCAL
+/// first when it stands): the most HP in percent wins; a near tie with the runner-up, or nobody, is a draw. `(LOCAL's outcome, the
+/// winner's key)`.
+pub(crate) fn judge_ffa(
+    local: Option<(u64, f32)>,
+    others: &[(u64, f32)],
+) -> (Outcome, Option<u64>) {
+    let mut all: Vec<(u64, f32, bool)> = local
+        .map(|(k, f)| (k, f, true))
+        .into_iter()
+        .chain(others.iter().map(|&(k, f)| (k, f, false)))
+        .collect();
+    all.sort_by(|a, b| b.1.total_cmp(&a.1));
+    match all.as_slice() {
+        [] => (Outcome::Draw, None),
+        [a, b, ..] if (a.1 - b.1).abs() < DRAW_WITHIN => (Outcome::Draw, None),
+        [a, ..] if a.2 => (Outcome::Won, Some(a.0)),
+        [a, ..] => (Outcome::Lost, Some(a.0)),
+    }
+}
+
+/// ARENA-FFA (pure): the bus value of a Free-for-All verdict: like [`Outcome::wire`] with the WINNER's roster team (a draw: 3).
+pub(crate) fn ffa_wire(winner_team: Option<u8>) -> u32 {
+    match winner_team {
+        Some(t) => Outcome::Won.wire(Some(t)),
+        None => Outcome::Draw.wire(None),
+    }
+}
+
+/// ARENA-FFA (pure): a Free-for-All verdict from the bus: `(LOCAL's outcome, the winner's team key)`; `None` = not readable (a win
+/// with no team named cannot be placed).
+pub(crate) fn from_ffa_wire(v: u32, my_team: Option<u8>) -> Option<(Outcome, Option<u64>)> {
+    let team = (v >> 8).checked_sub(1).and_then(|t| u8::try_from(t).ok());
+    match (v & 0xFF, team) {
+        (3, _) => Some((Outcome::Draw, None)),
+        (1, Some(t)) => {
+            let key = crate::game::combat_state::team_key(Some(t), 0);
+            Some(if my_team == Some(t) {
+                (Outcome::Won, Some(key))
+            } else {
+                (Outcome::Lost, Some(key))
+            })
+        }
+        _ => None,
+    }
+}
+
+/// ARENA-FFA (pure): the roster team inside a team key (`None`: the key is a session id, the roster was not known).
+pub(crate) fn team_of_key(key: u64) -> Option<u8> {
+    (key >> 63 == 1).then_some((key & 0xFF) as u8)
 }
 
 impl Rounds {
     fn round_no(&self) -> u8 {
         self.won + self.lost
+    }
+
+    /// ARENA-FFA: the most rounds any one rival has won.
+    pub(crate) fn best_rival(&self) -> u8 {
+        self.others.iter().map(|o| o.1).max().unwrap_or(0)
+    }
+
+    /// ARENA-FFA: one more round for the rival with this key.
+    fn tally(&mut self, key: u64) {
+        if let Some(o) = self.others.iter_mut().find(|o| o.1 > 0 && o.0 == key) {
+            o.1 += 1;
+        } else if let Some(o) = self.others.iter_mut().find(|o| o.1 == 0) {
+            *o = (key, 1);
+        }
     }
 
     /// ARENA-LV: rounds are being played (from the first round's start to the last reset; not before, not after the match).
@@ -482,7 +564,12 @@ impl Rounds {
     }
 
     fn decided(&self) -> bool {
-        self.won >= rounds_to_win() || self.lost >= rounds_to_win()
+        let rivals = if self.ffa {
+            self.best_rival()
+        } else {
+            self.lost
+        };
+        self.won >= rounds_to_win() || rivals >= rounds_to_win()
     }
 
     /// One tick with no round timer input (pure; the tests of the down rules).
@@ -522,6 +609,49 @@ impl Rounds {
         rivals: &[Seen],
         timer: Timer,
     ) -> Vec<Do> {
+        self.ffa = false;
+        self.step_core(now_ms, on, local, mates, rivals, None, timer)
+    }
+
+    /// ARENA-FFA: one Free-for-All tick (pure). `rivals` is every other player as this game sees it, with its team key; `local_key`
+    /// is LOCAL's. A round ends once at most one player stands: the last one standing wins it (nobody: a draw, played again). LOCAL
+    /// beaten earlier watches the others until then ([`Do::Spectate`]); the match goes to the first player with
+    /// [`ROUNDS_TO_WIN`] rounds.
+    pub(crate) fn step_ffa(
+        &mut self,
+        now_ms: u64,
+        on: bool,
+        local: Seen,
+        local_key: u64,
+        rivals: &[(u64, Seen)],
+        timer: Timer,
+    ) -> Vec<Do> {
+        self.ffa = true;
+        let seen: Vec<Seen> = rivals.iter().map(|r| r.1).collect();
+        let keys: Vec<u64> = rivals.iter().map(|r| r.0).collect();
+        self.step_core(
+            now_ms,
+            on,
+            local,
+            &[],
+            &seen,
+            Some((local_key, &keys)),
+            timer,
+        )
+    }
+
+    /// The rules of [`Self::step_teams`] and [`Self::step_ffa`]. `ffa`: LOCAL's team key and the rivals' (same order as `rivals`).
+    #[allow(clippy::too_many_arguments)]
+    fn step_core(
+        &mut self,
+        now_ms: u64,
+        on: bool,
+        local: Seen,
+        mates: &[Seen],
+        rivals: &[Seen],
+        ffa: Option<(u64, &[u64])>,
+        timer: Timer,
+    ) -> Vec<Do> {
         if !on {
             *self = Rounds::default();
             return Vec::new();
@@ -529,6 +659,21 @@ impl Rounds {
         let local_out = local.down || self.spectating;
         let we_lost = local_out && mates.iter().all(|s| s.down);
         let they_lost = all_beaten(rivals);
+        // ARENA-FFA: who still stands; the round is over once one player (or nobody) does, and that player won it.
+        let ffa_end: Option<Option<(Outcome, Option<u64>)>> = ffa.map(|(me, keys)| {
+            let up: Vec<u64> = rivals
+                .iter()
+                .zip(keys)
+                .filter(|(s, _)| !s.down)
+                .map(|(_, k)| *k)
+                .collect();
+            match (local_out, up.as_slice()) {
+                (false, []) => Some((Outcome::Won, Some(me))),
+                (true, [k]) => Some((Outcome::Lost, Some(*k))),
+                (true, []) => Some((Outcome::Draw, None)),
+                _ => None,
+            }
+        });
         match self.phase {
             Phase::Off => {
                 self.phase = Phase::Starting { at_ms: now_ms };
@@ -561,21 +706,41 @@ impl Rounds {
                 } else {
                     timer.limit_ms
                 };
-                // ARENA-5 / ARENA-6: beaten while a teammate fights on: out of this round, watching the team.
-                if local_out && !we_lost && !self.spectating {
+                // ARENA-5 / ARENA-6: beaten while a teammate fights on: out of this round, watching the team. ARENA-FFA: beaten while
+                // two or more others still fight: watching them.
+                let goes_on = match ffa_end {
+                    Some(end) => end.is_none(),
+                    None => !we_lost,
+                };
+                if local_out && goes_on && !self.spectating {
                     self.spectating = true;
                     out.push(Do::Spectate);
-                    out.push(Do::Message(
-                        "You are out of this round. Watching your team (mouse buttons or D-pad switch)".into(),
-                    ));
+                    out.push(Do::Message(if ffa.is_some() {
+                        "You are out of this round. Watching the others (mouse buttons or D-pad switch)".into()
+                    } else {
+                        "You are out of this round. Watching your team (mouse buttons or D-pad switch)".into()
+                    }));
                 }
-                let (outcome, timed) = if t < limit {
+                // By the downs this game sees: (LOCAL's outcome, the winner's key in a Free-for-All).
+                let by_downs: Option<(Outcome, Option<u64>)> = match ffa_end {
+                    Some(end) => end,
+                    None => match (we_lost, they_lost) {
+                        (true, true) => Some((Outcome::Draw, None)),
+                        (true, false) => Some((Outcome::Lost, None)),
+                        (false, true) => Some((Outcome::Won, None)),
+                        (false, false) => None,
+                    },
+                };
+                let verdict = timer.verdict.map(|v| (v, timer.verdict_winner));
+                let ((outcome, winner), timed) = if t < limit {
                     // The round proper: each game judges the downs it sees.
-                    if we_lost {
-                        (Outcome::Lost, false)
-                    } else if they_lost {
-                        (Outcome::Won, false)
-                    } else if let Some(v) = timer.verdict {
+                    if we_lost && ffa.is_none() {
+                        ((Outcome::Lost, None), false)
+                    } else if they_lost && ffa.is_none() {
+                        ((Outcome::Won, None), false)
+                    } else if let Some(end) = ffa_end.flatten() {
+                        (end, false)
+                    } else if let Some(v) = verdict {
                         (v, true)
                     } else {
                         if !self.warned && limit > WARN_LEFT_MS && t >= limit - WARN_LEFT_MS {
@@ -594,22 +759,25 @@ impl Rounds {
                         ));
                     }
                     let capped = t >= limit + OVERTIME_MS;
-                    let by_downs = match (we_lost, they_lost) {
-                        (true, true) => Some(Outcome::Draw),
-                        (true, false) => Some(Outcome::Lost),
-                        (false, true) => Some(Outcome::Won),
-                        (false, false) => None,
+                    let judged = || match (ffa, timer.ffa_judged) {
+                        (Some(_), Some(j)) => j,
+                        (Some(_), None) => (Outcome::Draw, None),
+                        (None, _) => (judge(timer.hp), None),
                     };
-                    let o = if let Some(v) = timer.verdict {
+                    let o = if let Some(v) = verdict {
                         Some(v)
                     } else if timer.host {
-                        let o = by_downs.or_else(|| capped.then(|| judge(timer.hp)));
-                        if let Some(o) = o {
-                            out.push(Do::Verdict(self.bouts + 1, o));
+                        let o = by_downs.or_else(|| capped.then(judged));
+                        if let Some((o, w)) = o {
+                            out.push(if ffa.is_some() {
+                                Do::FfaVerdict(self.bouts + 1, w)
+                            } else {
+                                Do::Verdict(self.bouts + 1, o)
+                            });
                         }
                         o
                     } else if t >= limit + OVERTIME_MS + VERDICT_WAIT_MS {
-                        Some(by_downs.unwrap_or_else(|| judge(timer.hp)))
+                        Some(by_downs.unwrap_or_else(judged))
                     } else {
                         None
                     };
@@ -624,7 +792,12 @@ impl Rounds {
                 self.bouts += 1;
                 match outcome {
                     Outcome::Won => self.won += 1,
-                    Outcome::Lost => self.lost += 1,
+                    Outcome::Lost => {
+                        self.lost += 1;
+                        if let (Some(_), Some(w)) = (ffa, winner) {
+                            self.tally(w);
+                        }
+                    }
                     Outcome::Draw => {}
                 }
                 self.phase = Phase::RoundOver {
@@ -632,17 +805,21 @@ impl Rounds {
                     at_ms: now_ms,
                     stage: 0,
                 };
-                let what = match outcome {
-                    Outcome::Won => "you won",
-                    Outcome::Lost => "you lost",
-                    Outcome::Draw => "draw, played again",
+                let what = match (outcome, ffa.is_some()) {
+                    (Outcome::Won, _) => "you won",
+                    (Outcome::Lost, false) => "you lost",
+                    (Outcome::Lost, true) => "a rival won",
+                    (Outcome::Draw, _) => "draw, played again",
+                };
+                let score = if ffa.is_some() {
+                    format!("you {}, best rival {}", self.won, self.best_rival())
+                } else {
+                    format!("{}-{}", self.won, self.lost)
                 };
                 out.push(Do::Message(format!(
-                    "Round {}: {}{what} ({}-{})",
+                    "Round {}: {}{what} ({score})",
                     self.round_no() + u8::from(outcome == Outcome::Draw),
                     if timed { "time! " } else { "" },
-                    self.won,
-                    self.lost
                 )));
                 out
             }
@@ -775,6 +952,14 @@ pub(crate) fn score() -> Option<(u8, u8)> {
         .map(|(r, _)| (r.won, r.lost))
 }
 
+/// ARENA-FFA: the rounds each rival has won (team key, rounds; empty slots have 0) while a Free-for-All is on (`None` = not one).
+pub(crate) fn ffa_score() -> Option<[(u64, u8); FFA_SLOTS]> {
+    lock(&STATE)
+        .as_ref()
+        .filter(|(r, _)| r.phase != Phase::Off && r.ffa)
+        .map(|(r, _)| r.others)
+}
+
 /// ARENA-5: session ids of the other players seen beaten in the current round (main loop only; cleared outside an armed round).
 static BEATEN_IDS: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 /// ARENA-5: a bench move is waiting (since when; main loop only).
@@ -841,6 +1026,8 @@ static SIDES: Mutex<(usize, usize)> = Mutex::new((usize::MAX, usize::MAX));
 struct Member {
     /// Session id (a player) or handle (a bot).
     id: u64,
+    /// ARENA-FFA: its team key (a player: [`crate::game::combat_state::team_key`]; a bot: its handle).
+    key: u64,
     seen: Seen,
     /// World position (`None` = not read).
     pos: Option<[f32; 3]>,
@@ -864,8 +1051,9 @@ pub(crate) fn sticky(ids: &mut Vec<u64>, id: u64, s: Seen) -> Seen {
     }
 }
 
-/// The host's verdicts received this match: `(bout key, LOCAL's outcome)`.
-static VERDICTS: Mutex<Vec<(u32, Outcome)>> = Mutex::new(Vec::new());
+/// The host's verdicts received this match: `(bout key, LOCAL's outcome, ARENA-FFA: the winner's team key)`.
+type Verdict = (u32, Outcome, Option<u64>);
+static VERDICTS: Mutex<Vec<Verdict>> = Mutex::new(Vec::new());
 
 /// A player's HP as a fraction of its maximum (`PlayerGameData+0x10` / `+0x14`, MEMORY_MAP §29).
 fn hp_fraction(player: usize) -> Option<f32> {
@@ -1048,6 +1236,7 @@ pub(crate) fn tick(base: usize, world: &World) {
         };
         let m = Member {
             id: f.id,
+            key: f.team,
             seen: sticky(&mut beaten, f.id, Seen::of(f.state, f.hp)),
             pos: world.positions.get(i).copied().flatten(),
             frac: hp_fraction(f.addr),
@@ -1070,6 +1259,7 @@ pub(crate) fn tick(base: usize, world: &World) {
         let hp = chr.filter(|_| !b.out).map_or(0, |c| c.hp);
         let m = Member {
             id: b.handle,
+            key: b.handle,
             seen: sticky(&mut beaten, b.handle, Seen::of(0, hp)),
             pos: chr.and_then(|c| c.pos),
             frac: (b.full_hp > 0).then(|| (hp as f32 / b.full_hp as f32).min(1.0)),
@@ -1108,14 +1298,21 @@ pub(crate) fn tick(base: usize, world: &World) {
     if !on {
         verdicts.clear();
     }
+    // ARENA-FFA: a Free-for-All (every other player a rival, each its own team; the verdict names the winner).
+    let ffa = crate::mm::arena_ffa() && !vs_bot;
     for r in crate::net::bus::take(crate::net::bus::topic::ARENA_ROUND) {
-        if let Some(o) = Outcome::from_host_wire(r.fact.value, my_team) {
+        let v = if ffa {
+            from_ffa_wire(r.fact.value, my_team)
+        } else {
+            Outcome::from_host_wire(r.fact.value, my_team).map(|o| (o, None))
+        };
+        if let Some((o, w)) = v {
             tracing::info!(
-                "arena_rounds: the host's verdict for bout {} (0x{:X}): {o:?} for us (team {my_team:?})",
+                "arena_rounds: the host's verdict for bout {} (0x{:X}): {o:?} for us (team {my_team:?}, winner {w:?})",
                 r.fact.key,
                 r.fact.value
             );
-            verdicts.push((r.fact.key, o));
+            verdicts.push((r.fact.key, o, w));
         }
     }
     let next_bout = u32::from(rounds.bouts) + 1;
@@ -1126,10 +1323,25 @@ pub(crate) fn tick(base: usize, world: &World) {
         .chain(mates.iter().map(|m| m.frac))
         .flatten()
         .collect();
+    // ARENA-FFA: the time-limit judgement among the players still standing.
+    let ffa_judged = ffa.then(|| {
+        let me_up = (!local_seen.down && !rounds.spectating)
+            .then(|| hp_fraction(local_addr).map(|f| (me.team, f)))
+            .flatten();
+        let up: Vec<(u64, f32)> = rivals
+            .iter()
+            .filter(|m| !m.seen.down)
+            .filter_map(|m| m.frac.map(|f| (m.key, f)))
+            .collect();
+        judge_ffa(me_up, &up)
+    });
+    let found = verdicts.iter().find(|v| v.0 == next_bout).copied();
     let timer = Timer {
         host: vs_bot || super::defeatdrop::is_host(base),
         hp: side_hp(&mine).zip(rival_hp),
-        verdict: verdicts.iter().find(|v| v.0 == next_bout).map(|v| v.1),
+        verdict: found.map(|v| v.1),
+        verdict_winner: found.and_then(|v| v.2),
+        ffa_judged,
         limit_ms: LIMIT_OVERRIDE_MS.load(std::sync::atomic::Ordering::Relaxed),
         rival_missing: vs_bot && !bots_ready,
         unplaced: lock(&PLACE_SINCE).is_some(),
@@ -1138,7 +1350,12 @@ pub(crate) fn tick(base: usize, world: &World) {
     let before = rounds.phase;
     let mate_seen: Vec<Seen> = mates.iter().map(|m| m.seen).collect();
     let rival_seen: Vec<Seen> = rivals.iter().map(|r| r.seen).collect();
-    let dos = rounds.step_teams(now_ms, on, local_seen, &mate_seen, &rival_seen, timer);
+    let dos = if ffa {
+        let keyed: Vec<(u64, Seen)> = rivals.iter().map(|r| (r.key, r.seen)).collect();
+        rounds.step_ffa(now_ms, on, local_seen, me.team, &keyed, timer)
+    } else {
+        rounds.step_teams(now_ms, on, local_seen, &mate_seen, &rival_seen, timer)
+    };
     if !on {
         *lock(&PLACE_SINCE) = None;
         *lock(&BENCH_SINCE) = None;
@@ -1239,9 +1456,15 @@ pub(crate) fn tick(base: usize, world: &World) {
                 set_flag(base, FLAG_FADE_IN_FROZEN);
                 *lock(&WATCH) = Watch::default();
                 *lock(&BENCH_SINCE) = Some(Instant::now());
-                tracing::info!(
-                    "arena_rounds: LOCAL beaten, a teammate fights on: frozen, watching the team"
-                );
+                if ffa {
+                    tracing::info!(
+                        "arena_rounds: LOCAL beaten, others fight on: frozen, watching them"
+                    );
+                } else {
+                    tracing::info!(
+                        "arena_rounds: LOCAL beaten, a teammate fights on: frozen, watching the team"
+                    );
+                }
             }
             Do::Revive => {
                 // Every tick while LOCAL is downed in the window (repeats are harmless: `+0x732` is never touched).
@@ -1297,6 +1520,17 @@ pub(crate) fn tick(base: usize, world: &World) {
                 );
                 tracing::info!(
                     "arena_rounds: bout {key} timed out: {o:?} for the host, team {my_team:?} (published {sent})"
+                );
+            }
+            Do::FfaVerdict(key, winner) => {
+                let team = winner.and_then(team_of_key);
+                let sent = crate::net::bus::publish(
+                    crate::net::bus::topic::ARENA_ROUND,
+                    u32::from(key),
+                    ffa_wire(team),
+                );
+                tracing::info!(
+                    "arena_rounds: Free-for-All bout {key} decided in overtime: winner team {team:?} (published {sent})"
                 );
             }
             Do::Win | Do::Lose => {
@@ -1384,14 +1618,15 @@ pub(crate) fn tick(base: usize, world: &World) {
     }
     if watching && stage == WatchStage::Following {
         // A living teammate; once none is left (the round is over) the one watched last, so the camera stays on the team through the
-        // fade-out (the last teammate beaten is not hidden: its position is live).
-        let up: Vec<(u64, [f32; 3])> = mates
+        // fade-out (the last teammate beaten is not hidden: its position is live). ARENA-FFA: a rival still fighting.
+        let watchable = if ffa { &rivals } else { &mates };
+        let up: Vec<(u64, [f32; 3])> = watchable
             .iter()
             .filter(|m| !m.seen.down)
             .filter_map(|m| m.pos.map(|p| (m.id, p)))
             .collect();
         let cands: Vec<(u64, [f32; 3])> = if up.is_empty() {
-            mates
+            watchable
                 .iter()
                 .filter(|m| Some(m.id) == w.target)
                 .filter_map(|m| m.pos.map(|p| (m.id, p)))
@@ -1402,7 +1637,8 @@ pub(crate) fn tick(base: usize, world: &World) {
         match pick_watch(w.target, &cands, world.spec_next, world.spec_prev) {
             Some((id, p)) => {
                 if w.target != Some(id) {
-                    tracing::info!("arena_rounds: watching teammate {id:#X}");
+                    let who = if ffa { "player" } else { "teammate" };
+                    tracing::info!("arena_rounds: watching {who} {id:#X}");
                     w.failed = false;
                 }
                 w.target = Some(id);
@@ -1711,6 +1947,7 @@ mod tests {
             limit_ms: 0,
             rival_missing: false,
             unplaced: false,
+            ..Timer::default()
         }
     }
 
@@ -2301,6 +2538,223 @@ mod tests {
         );
         assert_eq!(out, vec![Do::Message("Round 1: you won (1-0)".into())]);
         assert!(!r.spectating, "LOCAL standing never spectates");
+    }
+
+    // ---- ARENA-FFA ----
+
+    const K_ME: u64 = 1 << 63;
+    const K_A: u64 = (1 << 63) | 1;
+    const K_B: u64 = (1 << 63) | 2;
+
+    fn ffa(r: &mut Rounds, t: u64, me: Seen, a: Seen, b: Seen) -> Vec<Do> {
+        r.step_ffa(t, true, me, K_ME, &[(K_A, a), (K_B, b)], Timer::default())
+    }
+
+    fn start_ffa(r: &mut Rounds) -> u64 {
+        for t in [0, 1_000, 1_050] {
+            ffa(r, t, UP, UP, UP);
+        }
+        assert_eq!(r.phase, Phase::Fighting { armed: true });
+        2_000
+    }
+
+    /// From a round end at `t`: fade out, reset, and the next round's fade-in with everyone up; returns the next free time.
+    fn next_round(r: &mut Rounds, t: u64) -> u64 {
+        for ms in [1_000, 5_000, 6_000, 6_050] {
+            ffa(r, t + ms, UP, UP, UP);
+        }
+        t + 7_000
+    }
+
+    #[test]
+    fn a_free_for_all_round_goes_on_after_a_first_fall_and_the_last_one_standing_wins() {
+        let mut r = Rounds::default();
+        let t = start_ffa(&mut r);
+        // LOCAL falls first: it watches the two still fighting.
+        let out = ffa(&mut r, t, BEATEN, UP, UP);
+        assert_eq!(out[0], Do::Spectate);
+        assert_eq!(
+            out[1],
+            Do::Message(
+                "You are out of this round. Watching the others (mouse buttons or D-pad switch)"
+                    .into()
+            )
+        );
+        assert_eq!(
+            r.phase,
+            Phase::Fighting { armed: true },
+            "the round goes on"
+        );
+        assert!(r.ffa);
+        // A falls: B is the last one standing and wins the round.
+        let out = ffa(&mut r, t + 100, BEATEN, BEATEN, UP);
+        assert_eq!(
+            out,
+            vec![Do::Message(
+                "Round 1: a rival won (you 0, best rival 1)".into()
+            )]
+        );
+        assert!(matches!(r.phase, Phase::RoundOver { lost: true, .. }));
+        assert_eq!(r.best_rival(), 1);
+        assert!(r.others.contains(&(K_B, 1)));
+    }
+
+    #[test]
+    fn a_free_for_all_round_is_won_by_the_one_left_and_a_double_fall_is_a_draw() {
+        let mut r = Rounds::default();
+        let t = start_ffa(&mut r);
+        assert!(ffa(&mut r, t, UP, BEATEN, UP).is_empty(), "two still stand");
+        assert!(!r.spectating, "LOCAL standing never watches");
+        let out = ffa(&mut r, t + 100, UP, BEATEN, BEATEN);
+        assert_eq!(
+            out,
+            vec![Do::Message("Round 1: you won (you 1, best rival 0)".into())]
+        );
+        // The last two fall at once: nobody scores, the round is played again.
+        let mut r = Rounds::default();
+        let t = start_ffa(&mut r);
+        ffa(&mut r, t, UP, BEATEN, UP);
+        let out = ffa(&mut r, t + 100, BEATEN, BEATEN, BEATEN);
+        assert_eq!(
+            out,
+            vec![Do::Message(
+                "Round 1: draw, played again (you 0, best rival 0)".into()
+            )]
+        );
+        assert_eq!((r.won, r.lost), (0, 0));
+    }
+
+    #[test]
+    fn a_free_for_all_match_goes_to_the_first_player_with_two_rounds() {
+        let mut r = Rounds::default();
+        let t = start_ffa(&mut r);
+        // Round 1: A wins. Round 2: B wins. Two rounds lost by LOCAL, nobody has two: it goes on.
+        ffa(&mut r, t, BEATEN, UP, BEATEN);
+        let t = next_round(&mut r, t);
+        assert_eq!(r.phase, Phase::Fighting { armed: true });
+        ffa(&mut r, t, BEATEN, BEATEN, UP);
+        assert_eq!((r.won, r.lost, r.best_rival()), (0, 2, 1));
+        let t = next_round(&mut r, t);
+        assert_eq!(
+            r.phase,
+            Phase::Fighting { armed: true },
+            "lost twice, but no rival has two: round 3"
+        );
+        // Round 3: LOCAL wins. Round 4: A wins its second: the match is A's.
+        ffa(&mut r, t, UP, BEATEN, BEATEN);
+        let t = next_round(&mut r, t);
+        ffa(&mut r, t, BEATEN, UP, BEATEN);
+        assert_eq!(r.best_rival(), 2);
+        ffa(&mut r, t + 1_000, UP, UP, UP);
+        ffa(&mut r, t + 5_000, UP, UP, UP);
+        let out = ffa(&mut r, t + 6_000, UP, UP, UP);
+        assert_eq!(out, vec![Do::FadeInFrozen, Do::Lose]);
+        assert_eq!(r.phase, Phase::MatchOver);
+        // LOCAL with two wins takes it.
+        let mut r = Rounds::default();
+        let t = start_ffa(&mut r);
+        ffa(&mut r, t, UP, BEATEN, BEATEN);
+        let t = next_round(&mut r, t);
+        ffa(&mut r, t, UP, BEATEN, BEATEN);
+        ffa(&mut r, t + 1_000, UP, UP, UP);
+        ffa(&mut r, t + 5_000, UP, UP, UP);
+        assert_eq!(
+            ffa(&mut r, t + 6_000, UP, UP, UP),
+            vec![Do::FadeInFrozen, Do::Win]
+        );
+    }
+
+    #[test]
+    fn free_for_all_overtime_is_judged_by_the_host_who_names_the_winner() {
+        let mut r = Rounds::default();
+        let t = start_ffa(&mut r);
+        let _ = t;
+        let f = r.fight_since_ms;
+        let host = Timer {
+            host: true,
+            ffa_judged: Some((Outcome::Lost, Some(K_B))),
+            ..Timer::default()
+        };
+        let keyed = [(K_A, UP), (K_B, UP)];
+        let out = r.step_ffa(f + ROUND_LIMIT_MS, true, UP, K_ME, &keyed, host);
+        assert!(out.contains(&Do::Drain), "{out:?}");
+        // A falls in overtime: two still stand, it goes on.
+        let keyed = [(K_A, BEATEN), (K_B, UP)];
+        let out = r.step_ffa(f + ROUND_LIMIT_MS + 1_000, true, UP, K_ME, &keyed, host);
+        assert_eq!(out, vec![Do::Drain]);
+        // The cap: the host judges among those standing and publishes the winner.
+        let out = r.step_ffa(
+            f + ROUND_LIMIT_MS + OVERTIME_MS,
+            true,
+            UP,
+            K_ME,
+            &keyed,
+            host,
+        );
+        assert_eq!(out[0], Do::FfaVerdict(1, Some(K_B)));
+        assert!(r.others.contains(&(K_B, 1)));
+        // Another game takes the host's verdict.
+        let mut r = Rounds::default();
+        start_ffa(&mut r);
+        let f = r.fight_since_ms;
+        let guest = Timer {
+            verdict: Some(Outcome::Lost),
+            verdict_winner: Some(K_A),
+            ..Timer::default()
+        };
+        let out = r.step_ffa(
+            f + ROUND_LIMIT_MS + 500,
+            true,
+            UP,
+            K_ME,
+            &[(K_A, UP), (K_B, UP)],
+            guest,
+        );
+        assert_eq!(
+            out.last(),
+            Some(&Do::Message(
+                "Round 1: time! a rival won (you 0, best rival 1)".into()
+            ))
+        );
+        assert!(r.others.contains(&(K_A, 1)));
+    }
+
+    #[test]
+    fn the_free_for_all_verdict_names_the_winner_on_the_wire() {
+        let v = ffa_wire(Some(2));
+        assert_eq!(from_ffa_wire(v, Some(2)), Some((Outcome::Won, Some(K_B))));
+        assert_eq!(from_ffa_wire(v, Some(0)), Some((Outcome::Lost, Some(K_B))));
+        assert_eq!(from_ffa_wire(v, None), Some((Outcome::Lost, Some(K_B))));
+        assert_eq!(
+            from_ffa_wire(ffa_wire(None), Some(1)),
+            Some((Outcome::Draw, None))
+        );
+        assert_eq!(from_ffa_wire(1, Some(0)), None, "a win with no team named");
+        assert_eq!(team_of_key(K_B), Some(2));
+        assert_eq!(team_of_key(0x6001_FFFF_FFFF), None, "a session id");
+    }
+
+    #[test]
+    fn the_free_for_all_time_limit_goes_to_the_most_hp_left() {
+        assert_eq!(
+            judge_ffa(Some((K_ME, 0.5)), &[(K_A, 0.9), (K_B, 0.2)]),
+            (Outcome::Lost, Some(K_A))
+        );
+        assert_eq!(
+            judge_ffa(Some((K_ME, 0.95)), &[(K_A, 0.9)]),
+            (Outcome::Won, Some(K_ME))
+        );
+        assert_eq!(
+            judge_ffa(None, &[(K_A, 0.5), (K_B, 0.502)]),
+            (Outcome::Draw, None),
+            "a near tie"
+        );
+        assert_eq!(
+            judge_ffa(None, &[(K_A, 0.3)]),
+            (Outcome::Lost, Some(K_A)),
+            "LOCAL out"
+        );
+        assert_eq!(judge_ffa(None, &[]), (Outcome::Draw, None));
     }
 
     #[test]

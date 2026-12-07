@@ -600,6 +600,13 @@ Acceptance:
    slot 1`, the ally fights the enemies and never LOCAL, the two enemies do not fight each other, `hp_set 1` on LOCAL = watching the
    ally, rounds and WIN / LOSE as in Solo. Then Trio.
 
+### ARENA-FFA — Arena Free-for-All, 3 to 6 players (Leonardo 2026-12-04, first priority; rules PROJECT_SCOPE §Arena 1b, DECISIONS of that date)
+Owner: OPUS | Status: **built (branch `arena-ffa`, unit tests only); not seen in game** | Depends on: ARENA-5 / ARENA-6 (team rounds, spectate)
+Built: NightBossMenuParam row 19 "Free-for-All" (texts 131156 / 131157, sortId 3) listed by the card hook's second step (`arenacard::hook::next_position`, MEMORY_MAP §28 `[HYPOTHESIS]`); `menuflow::decide_ffa`: the card's Commence queues `Mode::Ffa` (Solo / Duo / Trio ignored; Bots On = a "no bots yet" dialog); the machine: lobby kind `ffa`, need 6 / min 3, the countdown only from 3 in the lobby, a party of 3 = need 3 (starts at once, `match_shape` private), a private code = 15 s fill wait, parties up to 3 split into rivals (`ffa_fit`, `ffa_roster`: one roster team per player, sorted by id); a follower takes `arena` from the lobby kind (a latent bug for Arena parties too). `arenarounds::step_ffa`: the round ends when one player stands (Won / a rival won / draw), a beaten player watches the others, the match goes to the first with 2 rounds, the host's overtime verdict carries the winner's roster team (`ffa_wire`). Spawns on a 15 m circle facing the centre (`arenacard::ffa_spawn`, camera flag by yaw). End summary: rounds won per player (`scoreboard::ffa_summary`). Console `mm_queue_ffa`, `br_card` shows `ffa`.
+Acceptance:
+1. **One PC, three instances:** `scenarios/mi-arena-ffa.toml` PASS (written, NOT RUN): the card's row (`br_card` = `ffa yes` on the third card), three singles with one private code start after 15 s (two alone do not), teams 0/1/2 on the circle, spectate, rounds 1-0 / 1-1 / 2-1, WIN / LOSE, back at the Roundtable.
+2. **By eye on one instance:** the card shows third in the expedition list with its texts; Bots On shows the "no bots yet" dialog.
+3. **Real Steam (next session with 3+ players):** a public FFA of 3 (90 s countdown) and a party of 3 (at once); the spawns do not face a wall; the end summary lists everyone.
 ### ARENA-ULT-DMG — Some ultimates deal no damage to a rival player (Leonardo, 2026-11-17)
 Owner: OPUS | Status: **open: which ultimates is UNKNOWN** (ask Leonardo) | Depends on: nothing
 Static check done (2026-11-17, regulation 1.03.3 + Smithbox 2.2.6 defs and row names, read-only exporter in the scratchpad): the
@@ -666,43 +673,61 @@ what a second real client shows (research tools: console `memscan`, `peek`; find
 7. After the expedition-leave reset `status` is empty until the next in-expedition tick.
 8. `DeathHold(false)` and `MenuGate(false)` are emitted on every leave, even when neither was on.
 
-## Cloud (CLOUD-n): player logs, match data (Leonardo 2026-11-11; design [CLOUD.md](CLOUD.md))
+## Cloud (CLOUD-n): registering, matches, logs, player count (Leonardo 2026-11-11, top priority 2026-12-03; design [CLOUD.md](CLOUD.md))
 
-Order: CLOUD-1 and CLOUD-2 before the open release; CLOUD-3a any time (no server needed); CLOUD-3 once people play; CLOUD-4 later.
-One PR at a time.
+Order (Leonardo, 2026-12-03): CLOUD-1 (the API: registering, match submit, log submit on the server) → CLOUD-2 (Send logs in the
+launcher) → CLOUD-3a / CLOUD-3 (the mod sends matches) → CLOUD-5 (heartbeat, "N online") → CLOUD-4. CLOUD-3a needs no server and can go
+any time. One PR at a time. Tables: [`database/tables/`](../database/README.md) (one file per table) (`players`, `matches`, `player_matches`, `logs`; Leonardo applies it).
 
-### CLOUD-1 — Log upload server (C#, Postgres on Leonardo's server)
-Owner: SONNET/implementer → OPUS review; HUMAN deploys | Status: todo (unblocked 2026-11-26: Postgres runs next to the API, CLOUD §2) | Phase: before the open release
-Goal: `POST /v1/logs` stores a player's log zip and answers a short code; `GET /v1/health`.
-Context: CLOUD.md §2-§6 (§2 owns the stack, backups and test rules; §3 the upload guards).
-Steps: 1. `cloud/NightreignPvP.Api` (ASP.NET Core Minimal API, .NET LTS), `cloud/NightreignPvP.Api.Tests`. 2. EF Core + Npgsql, tables
-`log_upload` and `install`, the first migration. 3. The route: check `install.key` (CLOUD §6 step 1), validate `meta` (schema 1,
-sizes) and the zip (§3.3), stream the file to `<root>/<yyyy>/<mm>/<code>.gz` (gzip of the zip), sha256, row, `201 {code}`; codes:
-§3.9, retried on a clash. 4. Rate limit per IP (`AddRateLimiter`, §3.3: 30 uploads / hour), 8 MB limit. 5. `BackgroundService`:
-delete files and rows older than 30 days, once a day. 6. Config by environment (connection string, storage root); `cloud/README.md`:
-build, run, deploy (systemd unit, migrations before start, Caddy for HTTPS), the nightly `pg_dump` timer and how to restore it.
-7. CI job `dotnet test` (with a Postgres service container).
-Deliverables: `cloud/`, CI change, CLOUD.md updates (URL, what is deployed).
-Acceptance: `dotnet test` green with integration tests on a real Postgres (Testcontainers or a throwaway database, never the in-memory
-provider): upload → 201 + file + row; too big → 413; bad meta → 400; a zip with `../` names or past 64 MB unpacked → 400; another
-key for a known `install_id` → 403; the 31st upload in an hour → 429; retention removes an old row and its file. HUMAN: deployed on
-Leonardo's server, `curl https://<host>/v1/health` → 200, one `curl` upload returns a code, one `pg_dump` restored into a scratch
-database.
-Out of scope: matches, accounts, a web page to browse uploads (psql is enough).
+### CLOUD-1 — The API: registering, match submit, log submit
+Owner: OPUS design → SONNET/implementer → OPUS review; HUMAN deploys | Status: todo (`database/tables/` ready) | Phase: now
+Goal: the API runs on Leonardo's Dokploy box and answers `GET /v1/health`, `POST /v1/players`, `POST /v1/matches` and `POST /v1/logs`
+(CLOUD §4) on the four tables of `database/tables/`, so the launcher and the mod only have to call it.
+Context: CLOUD.md §2 (stack, light setup, SQL migrations), §3 (upload guards, rule 4 on Steam IDs), §4, §5.
+Steps: 1. `cloud/Nightclash.Api` (ASP.NET Core Minimal API, .NET 10 LTS) and `cloud/Nightclash.Api.Tests` (xUnit). 2. Dapper + Npgsql
+on the existing tables (CLOUD §2, code layout). 3. `POST /v1/players`: upsert by `steam_id` (name, install id, version, last seen),
+answer the id. 4. `POST /v1/matches`: find or make the player and the `matches` (by `match_key`), insert the `player_matches` row; the
+same player and match again → 200, no new row. 5. `POST /v1/logs`: `meta` + zip (§3.3 guards), save to `<root>/<yyyy>/<mm>/<code>.zip`
+in a Docker volume, `logs` row, `201 {code}` (a GUID, CLOUD §3.9). 6. Rate limits (`AddRateLimiter`: logs 30 per IP per
+hour, the rest 60 per IP per minute), body limits (JSON 16 KB, logs 8 MB), forwarded headers from Traefik. 7. `BackgroundService`:
+delete log files and rows older than 30 days, daily. 8. `cloud/Dockerfile` (128 MB notes of §2), `cloud/README.md` (run locally,
+deploy in Dokploy, env vars, volume). 9. CI job `dotnet test` with a Postgres service container that applies `database/tables/*.sql` (in number order) first.
+Deliverables: `cloud/`, CI change, CLOUD.md (URL, what is deployed).
+Acceptance: `dotnet test` green on a real Postgres with `database/tables/*.sql` (in number order) applied (never an in-memory fake): register → row, again
+→ same row updated; a match from two players → one `matches`, two `player_matches` rows; the same one sent twice → no new row; bad mode →
+400; a log upload → 201 + file + row; too big → 413; a zip with `../` names or past 64 MB unpacked → 400; the 31st upload in an hour →
+429; retention removes an old row and its file. HUMAN: deployed on the box, `curl https://<host>/v1/health` → 200, one `curl` of each
+route works.
+Out of scope: the clients (CLOUD-2, CLOUD-3), the heartbeat (CLOUD-5), the install key and accounts (CLOUD-4), charts.
 
-### CLOUD-2 — "Send logs" in the launcher
-Owner: SONNET/implementer → OPUS review | Status: todo | Depends on: CLOUD-1 (a local run of the API is enough to build it) | Phase: before the open release
-Goal: one click in the launcher uploads the player's logs and shows the code to paste on Discord.
+### CLOUD-2 — "Send logs" in the launcher (and registering at start)
+Owner: SONNET/implementer → OPUS review | Status: todo | Depends on: CLOUD-1 (a local run of the API is enough to build it)
+Goal: one click in the launcher uploads the player's logs and shows the code to paste on Discord; the launcher registers the install
+when it starts.
 Context: CLOUD.md §3-§4, `crates/nrpvp-app` (RELEASE §5b).
-Steps: 1. `install.id`: a random UUID made once in `Game\NightreignPvP\`. 2. Collect: `nrpvp.log`, the 3 newest `logs\nrpvp_*.log`,
-`launcher.log`, the me3 log, `VERSION.txt`, `nrpvp.toml`; skip what is missing; cap 30 MB before compression. 3. Replace every
-SteamID64 with a salted hash (one salt per upload). 4. Zip, `POST /v1/logs` with `meta` (`note` from an optional text box), API URL
-constant + `NRPVP_API_URL`. 5. UI: a "Send logs" button (Help / bottom bar), progress, then the code with a Copy button; errors as
-a toast; a mock in `launcher-ui-mock`.
+Steps: 1. `instance.id` (random UUID) in `Game\NightreignPvP\`, made once. 2. At start, in the background (silent on failure),
+`POST /v1/players` with the Steam ID of the signed-in Steam user (Steam's registry `ActiveUser` → SteamID64; none = skip). 3. Collect: `nrpvp.log`, the 3 newest `logs\nrpvp_*.log`,
+`launcher.log`, the me3 log, `VERSION.txt`, `nrpvp.toml`; skip what is missing; cap 30 MB before compression. 4. Zip, `POST /v1/logs` with `meta` (`note` from an optional text box), API URL
+constant + `NRPVP_API_URL`; the outbox of CLOUD §3.7. 6. UI: a "Send logs" button (Help / bottom bar), progress, then the code with a
+Copy button; errors as a toast; a mock in `launcher-ui-mock`.
 Deliverables: `crates/nrpvp-app` changes, RELEASE.md (one line), CLOUD.md (what the launcher sends).
-Acceptance: unit tests for the file list, the size cap and the Steam ID hashing (same id → same hash, no `7656119…` left); upload
-against a local API returns a code and the zip on disk holds the files; HUMAN-solo: the button in the built launcher shows a code.
-Out of scope: automatic uploads, crash dumps.
+Acceptance: unit tests for the file list and the size cap; against a
+local API the launcher registers and an upload returns a code with the files in the zip; HUMAN-solo: the button in the built launcher
+shows a code.
+Out of scope: automatic uploads.
+
+### CLOUD-5 — Heartbeat from the mod; "N online" in the launcher
+Owner: SONNET/implementer → OPUS review | Status: step 1 done (API, PR #45, 2026-12-05) except the per-minute job; step 2 done (2026-12-06, testing-log `2026-12-06-heartbeat.md`; the repository variable `NRPVP_API_URL` waits for the privacy notice, CLOUD §9); steps 3-4 todo | Depends on: the API deployed
+Goal: every running player game is counted (CLOUD §9), and the launcher shows how many play right now.
+Steps: 1. **Done:** `state` and `heartbeat_at` on `players`, `POST /v1/presence`, `GET /v1/stats`, rate limit (CLOUD §9); later the per-minute
+job (`online_minute`, `peak_24h`). 2. In the mod, a
+background thread: the state (`menu` / `searching` / `in_match` / `bots`), the heartbeat once a minute after start, then every
+`next_s`; always on in the player build (no `telemetry` switch, DECISIONS 2026-12-06); `dev` builds and `nro` send only to `NRPVP_API_URL`. 3. The launcher shows "N online, M searching" from
+`GET /v1/stats`, hidden when the server does not answer. 4. A console line `presence`.
+Acceptance: API (MVP, no test project: Leonardo 2026-12-04): checked by hand on a local run (61st request per IP per minute → 429, body
+> 2 KB → 413, a faked `X-Forwarded-For` ignored); against a local
+API one instance shows `online: 1` and its state changes in a scenario; HUMAN-solo: the launcher shows the count.
+Out of scope: a privacy page and first-run notice (needed before it ships to players: Leonardo to decide the wording).
 
 ### CLOUD-3a — Safe file writes and a local match history
 Owner: SONNET/implementer → OPUS review | Status: todo | Depends on: nothing (no server needed) | Phase: any time; before CLOUD-3
@@ -723,12 +748,12 @@ Acceptance: unit tests (a failed write keeps the old file; a broken last line is
 Out of scope: sending anything (CLOUD-3), a launcher page for the history.
 
 ### CLOUD-3 — Match summaries from the mod
-Owner: OPUS design → SONNET/implementer | Status: todo | Depends on: CLOUD-1, CLOUD-3a | Phase: after the open release
+Owner: OPUS design → SONNET/implementer | Status: todo | Depends on: CLOUD-1, CLOUD-3a | Phase: after CLOUD-2
 Goal: at the end of every online match each game sends its own summary (`POST /v1/matches`, CLOUD.md §4); `telemetry = false` in
 `nrpvp.toml` turns it off.
-Steps (outline): the route, tables `match_report` / `match_player` (CLOUD-1's server); in the mod, the history lines not yet sent
+Steps (outline): the route is CLOUD-1's; in the mod, the history lines not yet sent
 (CLOUD §8: offset in `history\sent.json`) sent from a background thread (never the game thread) right after the append and again at
-the next start; `match_key` = hash of the queue lobby id; pids = hashed short ids. Bot matches are not sent.
+the next start; `match_key` = hash of the queue lobby id; each game sends only its own player's row (CLOUD §4). Bot matches are not sent.
 Acceptance: unit tests (payload), `mi-arena-rounds` and one BR scenario show `telemetry: match sent` against a local API.
 
 ### CLOUD-4 — Optional accounts (Steam sign-in, Discord link)

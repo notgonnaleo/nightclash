@@ -1,11 +1,11 @@
-# Status (updated 2026-11-23)
+# Status (updated 2026-12-04)
 
 **The only "now" doc.** Rules: keep it under ~8 KB; replace lines instead of appending history (results go to `testing-log/`, traps to
 [TRAPS.md](TRAPS.md), decisions to [DECISIONS.md](DECISIONS.md), tools to [TOOLS.md](TOOLS.md), live cards to [TASKS.md](TASKS.md)).
 
 ## 1. What the mod does today
 
-Two modes ship together in every release: **Battle Royale** (`MODE-01`) and **Arena** (`MODE-02`), rules in
+Two modes ship together in every release: **Battle Royale** (`MODE-01`) and **Arena** (`MODE-02`, with Free-for-All), rules in
 [re/PROJECT_SCOPE.md](re/PROJECT_SCOPE.md). "One PC" = two emulated instances under `nro`; only real Steam proves networking.
 
 | Feature | State |
@@ -25,6 +25,7 @@ Two modes ship together in every release: **Battle Royale** (`MODE-01`) and **Ar
 | Bots, offline practice: Bots On + Solo + a card = BR against 5 AI Nightfarers, or Arena against one level-13 bot | **PASS on one PC**; Leonardo played both. Arena Trio against bots (LOCAL + 2 bot allies vs 3 bots, ARENA-6) PASS played by hand (2026-11-25, refill fixed); Duo against bots not seen |
 | **Arena 1v1:** Heolstor's arena, best of 3, level 15, Sparring loadout at max upgrade (saved loadouts at the Sparring Equipment), consumables and a full ultimate every round (one ultimate per round), round ends at 1 HP (no down), 3-minute clock, "One minute left!", 60 s overtime HP drain | **Played on real Steam** (2026-11-11/12/15/17, Leonardo + friends) on builds up to 0.3.x, which still had the get-up bug. The current rules (1 HP end, clock, overtime, one ultimate) PASS on one PC and against the bot (2026-11-17); **not yet seen on real Steam** |
 | **Arena Duo / Trio (2v2, 3v3):** the round ends when a whole team is at 1 HP; a beaten player watches a living teammate (hidden, frozen; ARENA-6 replaced the bench seat); a leaver's team plays on (DECISIONS 2026-11-24) | **2v2 PASS on four instances** with the bench (2026-11-24, branch `arena-duo-trio`); the team spectate PASS on four instances played by hand (2026-11-25); Trio and real Steam open |
+| **Arena Free-for-All (ARENA-FFA):** own card, 3 to 6 players, last one standing wins a round, first to 2 rounds | **Built 2026-12-04** (unit tests); not seen in game; `mi-arena-ffa` (3 instances) not run |
 | Ultrawide: no 16:9 black bars, on by default (UW-1, `ultrawide = false` turns it off) | **Works on one PC** (2026-11-25, 2.39:1 borderless, HUD stays centred 16:9); branch `ultrawide` |
 | Launcher app `Nightclash-Launcher.exe` (install wizard, Seamless Co-op via Nexus, auto-update of itself and the mod, Private room) and the version gate (an old mod or no version check = no start, LAUNCH-GATE) | **In use by players since v0.1.41**; LAUNCH-GATE's human acceptance is open (TASKS) |
 | Orchestrator `nro` (puppets, keys, screenshots, scenarios, 2-3 instances) | **Works** ([orchestrator/SCENARIOS.md](orchestrator/SCENARIOS.md)) |
@@ -40,28 +41,30 @@ item (SOLO-REVIVE), the most-kills tiebreak.
 
 | Place | What |
 |---|---|
-| Players | **v0.4.0**, the latest release of `notgonnaleo/nightclash` (then `nightreign-pvp`; 2026-11-23, built by CI from `main` 92457fc): BR + Arena, 6 players with a 2-player minimum. Download page https://notgonnaleo.github.io/nightclash/ (Pages from `main` `/docs`; the old `/nightreign-pvp/` address is dead since the 2026-11-24 rename). Its patch notes still repeat v0.3.x's text |
+| Players | **v0.4.0**, the latest release of `notgonnaleo/nightclash` (then `nightreign-pvp`; 2026-11-23, built by CI from `main` 92457fc): BR + Arena, 6 players with a 2-player minimum. Download page https://notgonnaleo.github.io/nightclash/ (Pages from `main` `/docs`) |
 | Old launchers (v0.3.3 and older) | Point at the deleted `aspherya/nightreign-pvp-releases`: the gate stops them ("Could not check for updates"). Leonardo tells players on Discord to download the new launcher once (DECISIONS 2026-11-23) |
 | This checkout's `dist\` after `scripts\build.ps1` | Dev build for `launch.ps1` and `nro` |
 
 ## 3. Next
 
-1. **A real-Steam Arena on v0.4.0** (both players' logs): the 1 HP round end under lag, clock and overtime, one ultimate per round, and
+0. **Cloud, top priority (Leonardo, 2026-12-03):** tables written (`database/tables/`: player, match, player_match, log; Leonardo applies it);
+   next CLOUD-1 (the API: registering, match submit, log submit), then CLOUD-2 (Send logs). Order and cards: TASKS "Cloud".
+1. **ARENA-FFA in game:** the card shows third, `mi-arena-ffa` on three instances, then a real 3-player FFA (TASKS).
+2. **A real-Steam Arena on v0.4.0** (both players' logs): the 1 HP round end under lag, clock and overtime, one ultimate per round, and
    ARENA-FS12's acceptance (rival's weapons, no mid-round respawn, one Commence to queue again).
-2. **ARENA-ULT-DMG:** which ultimates do not hurt a rival, Nightfarer by Nightfarer.
-3. **Next friend session with 4+ players:** FS7-1..8 on real Steam, MM-FILL and Duo / Trio (DUOTRIO-1). Collect every player's logs.
-4. LAUNCH-GATE human acceptance (TASKS).
+3. **ARENA-ULT-DMG:** which ultimates do not hurt a rival, Nightfarer by Nightfarer.
+4. **Next friend session with 4+ players:** FS7-1..8 on real Steam, MM-FILL and Duo / Trio (DUOTRIO-1). Collect every player's logs.
+5. LAUNCH-GATE human acceptance (TASKS).
 
-**Later:** GFX-1/2 (in-game UI), player count (HOST_MIGRATION), SOLO-REVIVE, MODE-SCOPE, MM-8, CLOUD-1..4 (log upload first),
+**Later:** GFX-1/2 (in-game UI), player count (HOST_MIGRATION), SOLO-REVIVE, MODE-SCOPE, MM-8, CLOUD-3..5 (the mod sends matches, heartbeat), CLOUD-4,
 normal expeditions (Leonardo has an idea). No match timer: the tide closes to a point.
 
 ## 4. Repository state
 
 - **`notgonnaleo/nightclash`, public** (moved from `aspherya` on 2026-11-23; renamed from `nightreign-pvp` on 2026-11-24, GitHub redirects the old name: never create a repository called `nightreign-pvp` again). PRs go to `dev`; merging `dev` into `main` publishes a
   release by itself unless only docs, `scenarios/`, `docs/` or `design/` changed (RELEASE.md §6). Update `releases/notes.txt` first.
-- **Only `dev` and `main` exist** (2026-11-23). Every older local branch (73, incl. unmerged ones such as `launcher-app`, `arena-0-spike`,
-  `claude/nro-suite`, `claude/n6-headless-twins`) is in `..\nightreign-pvp-branch-backup-2026-11-23.bundle` next to the checkout;
-  restore one with `git fetch <bundle> <name>:<name>`. Branch names in TASKS / testing-log refer to that bundle or to merged work.
+- Older branches (73, pruned 2026-11-23) are in `..\nightreign-pvp-branch-backup-2026-11-23.bundle`; restore one with
+  `git fetch <bundle> <name>:<name>`. Branch names in TASKS / testing-log refer to that bundle or to merged work.
 - Tests: no CI on pull requests; run `cargo test --workspace`, clippy `-D warnings` (dev and `--no-default-features`) and fmt before
   merging. The release workflow runs the launcher and player-DLL subset again on `main`.
 - Pins: game 1.03.3 (exe 1.3.3.0), Seamless Co-op v1.1.3, bundled me3 0.11.0 (`TECHNICAL_NOTES.md` §1, `pins/nightreign.toml`).

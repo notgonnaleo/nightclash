@@ -154,7 +154,9 @@ function render() {
     dot.className = 'dot ok';
     text.textContent = st.game_running ? 'The game is running' : 'Ready to play';
     sub.textContent = [d.modVersion ? 'Nightclash v' + d.modVersion : 'Nightclash', r ? 'Seamless Co-op v' + r.seamless_coop.version : 'Seamless Co-op']
-      .join(' · ') + (d.gameMatch === false ? ' · the game was updated: the mod may not work until a new release' : '') + (S.releaseError ? ' · offline' : '');
+      .join(' · ') + (d.gameMatch === false ? ' · the game was updated: the mod may not work until a new release' : '') + (S.releaseError ? ' · offline' : '')
+      // LAUNCH-CHECK: GitHub could not be reached; the version was checked against the last successful check (under a day old).
+      + (r && r.cached_hours != null ? ` · offline, checked ${r.cached_hours ? r.cached_hours + ' h ago' : 'within the hour'}` : '');
     btn.disabled = !!st.game_running; label.textContent = 'Play';
   }
   if (!S.busy) $('#dockBarWrap').hidden = true;

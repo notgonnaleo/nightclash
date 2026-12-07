@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Nightclash.Api/Nightclash.Api.csproj" />
+  <Project Path="Nightclash.Bot/Nightclash.Bot.csproj" />
+</Solution>

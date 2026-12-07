@@ -38,6 +38,18 @@
             "depth1ChanceWeight": 0, "depth2ChanceWeight": 0, "depth3ChanceWeight": 0, "depth4ChanceWeight": 0, "depth5ChanceWeight": 0,
             "largeBossIconId": -1, "unk_00": 0
           }
+        },
+        {
+          "id": 19,
+          "mode": "add",
+          "_comment": "ARENA-FFA (2026-12-04): the Free-for-All card. Listed by the same position hook as row 17 (game/arenacard.rs: after row 17 the loop runs once more for position 19; row 18 is a vanilla Everdark row and is skipped). Same values as the Arena card, our texts 131156 / 131157, sorted right after it.",
+          "values": {
+            "unknown_0": 0, "expeditionNameId": 131156, "bossIconId": 41812, "unlockEventFlag": 0, "defeatEventFlag": 0,
+            "unknown_5": -1, "bossNameId": -1, "defeatedBossIconId": -1, "sortId": 3, "descriptionId": 131157,
+            "expeditionBackgroundId": 40427, "effectiveAffinity1": 0, "effectiveAffinity2": 0,
+            "depth1ChanceWeight": 0, "depth2ChanceWeight": 0, "depth3ChanceWeight": 0, "depth4ChanceWeight": 0, "depth5ChanceWeight": 0,
+            "largeBossIconId": -1, "unk_00": 0
+          }
         }
       ]
     }

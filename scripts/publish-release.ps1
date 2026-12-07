@@ -1,6 +1,7 @@
 # Publishes a player release for the launcher app (crates/nrpvp-app): builds the player zip and the launcher exe, writes release.json,
 # and uploads all three as a GitHub release of the public source repository (notgonnaleo/nightclash; RELEASE.md §5b).
-# The launcher downloads release.json via the GitHub release asset API; the latest stable release is what players get.
+# The launcher downloads release.json through the plain download link (releases/latest/download/release.json, no API; RELEASE.md
+# "How the launcher reads releases"); the latest stable release is what players get.
 #
 #   ./scripts/publish-release.ps1 -Version 0.2.0 -NotesFile notes.txt -DryRun     # build + write dist\release\, upload nothing
 #   ./scripts/publish-release.ps1 -Version 0.2.0 -NotesFile notes.txt             # build + upload (needs `gh auth login`)

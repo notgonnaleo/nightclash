@@ -645,7 +645,7 @@ impl Worker {
             self.last_override = ov;
         }
         super::set_phase(self.machine.phase_code());
-        super::set_arena_match(self.machine.arena_match());
+        super::set_arena_match(self.machine.arena_match(), self.machine.ffa_players());
         // UI-2: one on-screen message per change of the queue view.
         let view = self.machine.queue_view();
         if self.last_view.as_ref() != Some(&view) {

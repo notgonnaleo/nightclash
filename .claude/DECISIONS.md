@@ -214,6 +214,19 @@ updating" link let players into mismatched matches. Claude first proposed starti
 chose to block ("simply does not let the game open"). Accepted cost: a GitHub outage, or a shared IP over the 60-per-hour limit,
 stops every player until it passes. Zips built locally without `-Version` say `version local` and are never checked, so
 friend-test zips keep working; `NRPVP_SKIP_VERSION_CHECK=1` is the developer escape. How-to: RELEASE.md §5c.
+**Amended 2026-12-04, "No GitHub API for releases; a check under a day old counts" below.**
+
+## 2026-12-04 — No GitHub API for releases; a check under a day old counts (Leonardo)
+Why: on 2026-12-04 (v0.4.4 release day) a friend's launcher said "GitHub's download limit was reached" and he could not play: the
+launcher read releases through `api.github.com`, which allows 60 requests an hour per IP without a token (every open, Play, install,
+update and Retry used 2 to 4). (1) The launcher reads `release.json` and downloads every asset through the plain download links
+(`github.com/<repo>/releases/latest/download/…`, `…/releases/download/<tag>/…`), which have no such limit; redirects may only go to
+HTTPS GitHub hosts and every asset's SHA-256 is still checked. (2) Every successful check is kept in
+`%LOCALAPPDATA%\NightreignPvP\last-release.json`; when GitHub cannot be reached, a check **under 24 hours old** decides instead: the
+game starts if the install is that version or newer, an older install stays blocked. With no recent check it still blocks (the
+2026-11-17 rule). Considered and left out: the mod version in the Steam lobby (`proto` already keeps incompatible builds apart, and
+it would split players on every compatible release) and the cloud server as a second address (a shared small box; revisit only if
+the download links ever fail). Agent's proposal, Leonardo agreed ("finish them"). How-to: RELEASE.md §5c.
 
 ## 2026-11-23 — Releases go back into the source repository, now public at notgonnaleo/nightreign-pvp (Leonardo)
 
@@ -306,3 +319,52 @@ service, Postgres on the same server as the API, EF migrations from the first ta
 restored once before the open release, integration tests on a real Postgres. This unblocks CLOUD-1. On the player's PC: no
 database in the DLL or the launcher; small versioned files written atomically (ARCHITECTURE §4) and an append-only local match
 history that is also what CLOUD-3 sends (CLOUD §8, card CLOUD-3a).
+
+## 2026-12-03 — Cloud server: the shared Lightsail box, kept light; player count from a mod heartbeat (Leonardo)
+**Where:** Leonardo's existing AWS Lightsail box with Dokploy, which also runs another project. On 2026-12-03 it had 2 GB RAM with about
+230 MB free and 45 GB disk free. No budget for a second box; when the project grows, Leonardo moves it to its own box or upgrades this
+one (everything is a compose file plus backups, so a move is: new box, restore, DNS). Weighed and dropped: a separate 1 GB box (costs
+money), a 4 GB upgrade (same), free-tier hosts (apps sleep or databases pause when idle, limits change), a home PC behind a Cloudflare
+Tunnel as Twelve Weeks does (up only while the PC is on; Twelve Weeks lost its database file to a power cut).
+**Kept light** so the other project on the box is never starved (CLOUD §2): no Postgres container of our own when the box already runs one, but a separate
+`nightclash` database and user in it (never Dokploy's internal Postgres); the API container capped at 128 MB; a swap file as a safety
+net; the heartbeat every 2 minutes. This replaces "API and Postgres in their own containers" from the chat; memory beats isolation here.
+**Player count:** the launcher closes after Play (`nrpvp-app/src/main.rs`, `app.exit(0)`), so only the mod can say "I am playing". It
+sends a small heartbeat; the server counts installs heard from in the last 5 minutes (CLOUD §9). Leonardo agreed 2026-12-03.
+**Order** (Leonardo, later the same day): the server first, so the clients are a plug-in change; on it registering installs, match
+submits and log submits come first (CLOUD-1), the heartbeat after (CLOUD-5).
+**Migrations as plain SQL files** in `database/`, applied by Leonardo by hand (replaces "EF migrations applied at start", CLOUD §2).
+
+## 2026-12-04 — Cloud tables kept simple; players stored by Steam ID (Leonardo)
+Four small tables with `bigserial` ids one file per table in `database/tables/` (`1_players.sql` …): `players` (Steam ID, name, install id), `matches`,
+`player_matches` (one player's result in one match), `logs`. Replaces the first draft (separate install, match-report and log-upload
+tables with many checks, a migration-tracking table). Each game sends only its own player's row. The Steam ID is stored (replaces "no
+personal data by default", CLOUD §3.4) but is self-reported: fine for counts and stats, not for anything a player gains from until
+accounts prove it; a notice in the launcher and a privacy page come before players' games send anything. The install key (CLOUD §6)
+waits for CLOUD-4.
+
+## 2026-12-04 — Cloud API: Dapper, vertical slices; repositories and services when needed (Leonardo)
+**Data access:** Dapper + Npgsql, not EF Core: the tables come from hand-written SQL, upserts use `ON CONFLICT`, and it is light on
+the 128 MB container. Replaces "EF Core + Npgsql" (CLOUD §2).
+**Layout:** vertical slices while the API is small: `Features/<Name>/` (routes and SQL of one feature), `Models/` (request, response
+and row records), `Enums/` (enums stored as `smallint`), `Program.cs` wiring only. Shared SQL moves to a small class once a second
+feature needs it, not before. A repository and a service layer are the go-to for complex features; a feature moves to them as a
+whole, so handler SQL and repositories are never mixed inside one feature (CLOUD §2).
+
+## 2026-12-04 — Arena Free-for-All (Leonardo)
+Why: a group of 3 (or 5) friends could not play Arena, which needs 2 / 4 / 6 (TASKS ARENA-FFA, PROJECT_SCOPE §Arena 1b). Leonardo, asked 2026-12-04:
+- **Its own card, "Free-for-All"**, right after the Arena card (chosen over a fourth option after Trio in Matchmaking Settings, on
+  the agent's advice: the card needs no new menu option and Solo / Duo / Trio simply do not apply to it).
+- **3 to 6 players**, everyone against everyone; **the first to win 2 rounds wins**; a round ends when one player is left standing,
+  a player beaten earlier spectates until the next round.
+- **The match starts once and nobody joins it later.** Public: the countdown (90 s fill wait) starts when 3 are in the lobby, the
+  match starts at once with 6. Private code: a 15 s countdown. A party of 3 starts at once on its own.
+Agent's rules, not objected to: a party of up to 3 queues together and is split into rivals; a trade with nobody standing is a draw
+and the round is played again; at the time limit and after overtime the highest HP % wins the round; spawns on a 15 m circle facing
+the centre; no bots yet; FFA lobbies (kind `ffa`) never mix with 1v1 / 2v2 / 3v3 Arena lobbies.
+
+## 2026-12-06 — The heartbeat is always on (Leonardo)
+The player build sends `POST /v1/presence` with no switch to turn it off (the `telemetry` switch of CLOUD §9 is dropped for the
+heartbeat); an opt-out comes only if we build one later. Developer builds and `nro` send only to `NRPVP_API_URL`. Still needed before
+it ships: the launcher's short notice and the privacy page (CLOUD §3 rule 4), because the heartbeat carries the Steam ID. Match
+summaries (CLOUD-3) are not covered by this decision.

@@ -11,3 +11,10 @@ __pycache__/
 
 # Local drop folder (friend-session logs, extracted game art); never commit game assets
 .claude/experiments/
+
+# C# cloud API (cloud/): build output, IDE and local settings
+/cloud/**/bin/
+/cloud/**/obj/
+/cloud/**/*.user
+/cloud/.vs/
+/cloud/**/appsettings.*.local.json

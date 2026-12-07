@@ -525,6 +525,7 @@ fn run(queue: Option<crate::mm::worker::Setup>, evidence: bool, verbose: bool) {
         ptr_text(Flat::call_accessor(flat.friends))
     );
     let own_id = flat.own_steam_id(user.unwrap_or(0)).unwrap_or(0);
+    crate::steam::set_steam_id(own_id);
     match Some(own_id).filter(|id| *id != 0) {
         Some(id) => vinfo!(verbose, "mm_probe: own Steam ID = {}", id_text(id)),
         None => tracing::warn!(
