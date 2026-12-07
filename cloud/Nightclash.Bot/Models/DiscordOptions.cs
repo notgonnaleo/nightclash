@@ -8,6 +8,6 @@ public sealed class DiscordOptions
 {
     public ulong GuildId { get; set; }
 
-    /// <summary>Stat name (Online, Menu, Searching, InMatch, Bots) → id of the locked voice channel that shows it.</summary>
+    /// <summary>Stat name (Online, Menu, Searching, InMatch, Bots, BrInMatch, ArenaInMatch, FfaInMatch) → id of the locked voice channel that shows it.</summary>
     public Dictionary<string, ulong> Channels { get; set; } = [];
 }

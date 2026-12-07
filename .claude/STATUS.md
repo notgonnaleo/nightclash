@@ -49,7 +49,7 @@ item (SOLO-REVIVE), the most-kills tiebreak.
 
 0. **Cloud, top priority (Leonardo, 2026-12-03):** the heartbeat API (`/v1/presence`, `/v1/stats`) and the Discord LIVE PLAYERS bot
    (`cloud/Nightclash.Bot`, CLOUD §10) are deployed (2026-12-06). Next (Leonardo's order): the launcher stays hidden after Play to send
-   "offline" when the game ends, then CLOUD-6 (mode and team size in the heartbeat, fix `mod_version`). Cards: TASKS "Cloud".
+   "offline" when the game ends. CLOUD-6 (mode and team size in the heartbeat, `mod_version`) built 2026-12-07, waiting to deploy. Cards: TASKS "Cloud".
 1. **ARENA-FFA in game:** the card shows third, `mi-arena-ffa` on three instances, then a real 3-player FFA (TASKS).
 2. **A real-Steam Arena on v0.4.0** (both players' logs): the 1 HP round end under lag, clock and overtime, one ultimate per round, and
    ARENA-FS12's acceptance (rival's weapons, no mid-round respawn, one Commence to queue again).

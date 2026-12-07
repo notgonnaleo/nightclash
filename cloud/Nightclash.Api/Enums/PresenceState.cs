@@ -26,4 +26,14 @@ public static class PresenceStates
             default: state = default; return false;
         }
     }
+
+    /// <summary>The wire text of a stored value, null for null or an unknown value.</summary>
+    public static string? ToWire(short? value) => (PresenceState?)value switch
+    {
+        PresenceState.Menu => "menu",
+        PresenceState.Searching => "searching",
+        PresenceState.InMatch => "in_match",
+        PresenceState.Bots => "bots",
+        _ => null,
+    };
 }

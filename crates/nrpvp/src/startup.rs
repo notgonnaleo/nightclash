@@ -140,7 +140,7 @@ pub(crate) fn run() {
 fn banner(setup: &logging::LogSetup) -> Option<sysinfo::GameModule> {
     tracing::info!(
         "nrpvp {} starting (T-006 singletons, T-007a discovery, T-008 team controls, T-013 overlay)",
-        env!("CARGO_PKG_VERSION")
+        crate::MOD_VERSION
     );
     tracing::info!("unix time {}", sysinfo::unix_time_secs());
     tracing::info!(

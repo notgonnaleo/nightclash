@@ -23,14 +23,18 @@ public sealed class LivePlayersWorker(
     // The API failing for longer than this shows "offline" instead of an old number (a short blip keeps the last one).
     static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(2);
 
-    // Stat name as used in Discord:Channels (label shown in the channel name, value from the stats).
-    static readonly Dictionary<string, (string Label, Func<StatsResponse, long> Value)> Stats = new()
+    // Stat name as used in Discord:Channels (label and suffix around the value in the channel name, value from the stats).
+    // CLOUD-6: the per-mode keys count every team size ("Battle Royale: 6 in match"); Solo / Duo / Trio stay in /v1/stats.
+    static readonly Dictionary<string, (string Label, string Suffix, Func<StatsResponse, long> Value)> Stats = new()
     {
-        ["Online"] = ("Online", s => s.Online),
-        ["Menu"] = ("Menu", s => s.Menu),
-        ["Searching"] = ("Searching", s => s.Searching),
-        ["InMatch"] = ("In match", s => s.InMatch),
-        ["Bots"] = ("Vs bots", s => s.Bots),
+        ["Online"] = ("Online", "", s => s.Online),
+        ["Menu"] = ("Menu", "", s => s.Menu),
+        ["Searching"] = ("Searching", "", s => s.Searching),
+        ["InMatch"] = ("In match", "", s => s.InMatch),
+        ["Bots"] = ("Vs bots", "", s => s.Bots),
+        ["BrInMatch"] = ("Battle Royale", " in match", s => s.Count("in_match", "br")),
+        ["ArenaInMatch"] = ("Arena", " in match", s => s.Count("in_match", "arena")),
+        ["FfaInMatch"] = ("Free for All", " in match", s => s.Count("in_match", "ffa")),
     };
 
     // Per channel: the last name Discord accepted, and when we last tried a rename (Stopwatch timestamp).
@@ -55,7 +59,7 @@ public sealed class LivePlayersWorker(
             foreach (var (key, channelId) in opts.Channels)
             {
                 if (Stats.TryGetValue(key, out var stat))
-                    await RenameAsync(channelId, stats is null ? $"{stat.Label}: offline" : $"{stat.Label}: {stat.Value(stats)}", stoppingToken);
+                    await RenameAsync(channelId, stats is null ? $"{stat.Label}: offline" : $"{stat.Label}: {stat.Value(stats)}{stat.Suffix}", stoppingToken);
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));

@@ -1262,7 +1262,7 @@ fn status_text(s: &Snapshot) -> String {
     };
     format!(
         "nrpvp {} (dev), pid {}\n{world}\n{me}\npvp: {pvp}, team_size {}\n{}\nmatchmaking: {mm}",
-        env!("CARGO_PKG_VERSION"),
+        crate::MOD_VERSION,
         std::process::id(),
         s.team_size,
         crate::features::mode::status_line()

@@ -78,6 +78,8 @@ jobs:
           }
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Version must be major.minor.patch.' }
           "RELEASE_VERSION=$version" >> $env:GITHUB_ENV
+          # CLOUD-6: baked into the player DLL (crate::MOD_VERSION), so the heartbeat and the log carry the release version.
+          "NRPVP_VERSION=$version" >> $env:GITHUB_ENV
           "NRPVP_BUILD_VERSION=$version" >> $env:GITHUB_ENV
       - name: Rust toolchain
         run: rustup show

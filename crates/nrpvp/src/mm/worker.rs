@@ -646,6 +646,7 @@ impl Worker {
         }
         super::set_phase(self.machine.phase_code());
         super::set_arena_match(self.machine.arena_match(), self.machine.ffa_players());
+        super::set_queue_kind(self.machine.queue_kind_now());
         // UI-2: one on-screen message per change of the queue view.
         let view = self.machine.queue_view();
         if self.last_view.as_ref() != Some(&view) {

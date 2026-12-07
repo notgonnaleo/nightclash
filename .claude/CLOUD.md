@@ -93,8 +93,8 @@ Not planned: rankings. The modded game runs without EasyAntiCheat and the result
 |---|---|---|
 | `POST /v1/logs` | multipart: `meta` (JSON: `steam_id`, `match_key` if known) + `file` (`.zip`) | `201 {"code": "<guid>"}` |
 | `POST /v1/matches` | JSON: `steam_id`, `match_key` (hash of the queue lobby id, the same in every game of the match), `mode` (`br` / `arena`), `team_size`, `started_at`, `ended_at`, and this player's `team`, `kills`, `deaths`, `place` (BR), `rounds_won` (Arena) | `200` |
-| `POST /v1/presence` (built, CLOUD-5) | JSON: `schema` (1), `steam_id`, `state` (`menu` / `searching` / `in_match` / `bots`), `mod_version` (§9) | `200 {"next_s": 120}`; bad input → 400, body > 2 KB → 413 |
-| `GET /v1/stats` (built, CLOUD-5) | (public, no install key, cached 30 s) | `200 {"online", "menu", "searching", "in_match", "bots", "at"}` (`peak_24h` later) |
+| `POST /v1/presence` (built, CLOUD-5; CLOUD-6 2026-12-07) | JSON: `schema` (1 or 2), `steam_id`, `state` (`menu` / `searching` / `in_match` / `bots`), `mod_version`; schema 2 adds `mode` (`br` / `arena` / `ffa`) and `team_size` (1..3), both null in the menu (§9) | `200 {"next_s": 120}`; bad input → 400, body > 2 KB → 413 |
+| `GET /v1/stats` (built, CLOUD-5; CLOUD-6 2026-12-07) | (public, no install key, cached 30 s) | `200 {"online", "menu", "searching", "in_match", "bots", "breakdown": [{"state", "mode", "team_size", "count"}], "at"}`; the totals are summed from `breakdown` (`peak_24h` later) |
 | `POST /v1/players` | JSON: `steam_id`, `name`, `instance_id`, `mod_version` | `200 {"player_id"}` (first call registers the player, later calls update name, version and last seen) |
 | `GET /v1/health` | | `200` (and the database answers) |
 
@@ -200,9 +200,14 @@ has to tell us.
   `appsettings.json`: user secrets locally, env vars on the server (`Presence__NextSeconds=60`, `Presence__OnlineSeconds=150` since
   2026-12-06, Leonardo); unset, the code falls back to 120 / 300. Change both together. `GET /v1/stats` is output-cached 30 s.
   Code: `cloud/Nightclash.Api/Features/Presence`, `Features/Stats`.
-- **Known gap (2026-12-06):** `mod_version` is the crate's `CARGO_PKG_VERSION`, the workspace `0.4.0` the release flow never bumps,
-  so every row says 0.4.0 whatever the release (CLOUD-6 fixes it).
-- **Only `state` is captured:** no mode (Battle Royale, Arena, Free-for-All) and no team size (Solo / Duo / Trio). CLOUD-6 adds them.
+- **Mode and team size (CLOUD-6, built 2026-12-07):** schema 2 sends `mode` (`br` / `arena` / `ffa`) and `team_size` (1 Solo and
+  Free-for-All, 2 Duo, 3 Trio) **beside** `state`, so a new mode is a new value, not a new state. The worker publishes the queue being
+  searched or matched (`mm::queue_kind`); against bots the Arena sends its size and the Battle Royale `team_size` null. Stored in
+  `players.mode` (C# enum `GameMode`: 1 br, 2 arena, 3 ffa) and `players.team_size`, both null in the menu. Schema 1 bodies (mods
+  before CLOUD-6) stay valid and count as unknown. `/v1/stats` `breakdown` gives every state × mode × team size; the Discord channels
+  show only the per-mode totals.
+- **`mod_version` (CLOUD-6):** the release workflow sets `NRPVP_VERSION` (= `VERSION.txt`) at build time, baked in as
+  `crate::MOD_VERSION`; developer builds fall back to the crate's `CARGO_PKG_VERSION`. The startup log line and the console show the same.
 - **Limits:** 60 requests per IP per minute on both routes (several players can share one IP; 429 past it), presence body ≤ 2 KB (413).
   The real IP comes from Traefik's `X-Forwarded-For`, trusted only from the network in `ForwardedHeaders:ProxyNetwork` (set on the
   server); unset, the header is ignored, because ASP.NET trusts every sender when its proxy list is empty.
@@ -227,7 +232,8 @@ A category of locked voice channels on the Nightclash Discord whose **names** ca
 - **Latency, game to channel name:** heartbeat (≤ 60 s) + API cache (≤ 30 s) + bot tick (≤ 20 s) + the rename gap (0 s, or up to
   ~5 min when the channel was renamed in the last 310 s). A player who quits still counts for the online window (150 s) until the
   launcher-side "offline" exists (planned: the launcher stays hidden after Play and reports when `nightreign.exe` ends).
-- **Stats → channels:** keys `Online`, `Menu`, `Searching`, `InMatch`, `Bots` (labels in the worker's `Stats` table). A key not in
+- **Stats → channels:** keys `Online`, `Menu`, `Searching`, `InMatch`, `Bots`, and since CLOUD-6 `BrInMatch`, `ArenaInMatch`,
+  `FfaInMatch` ("Battle Royale: 6 in match", every team size; labels in the worker's `Stats` table). A key not in
   the table is logged and ignored. Today Menu, Searching and InMatch are set.
 - **Config (user secrets locally, env vars in Dokploy; nothing in `appsettings.json`):** `Discord__Token` (the **Bot** tab's token,
   ~70 characters in three dotted parts; the OAuth2 Client Secret is 32 characters and NetCord refuses it), `Discord__GuildId`,

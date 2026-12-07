@@ -540,6 +540,19 @@ impl Machine {
         }
     }
 
+    /// CLOUD-6: the queue being searched or matched (`(arena, mode)`), `None` when idle.
+    pub(crate) fn queue_kind_now(&self) -> Option<(bool, Mode)> {
+        let ticket = match &self.state {
+            State::Idle => return None,
+            State::Searching { ticket, .. }
+            | State::Creating { ticket, .. }
+            | State::Joining { ticket, .. } => ticket,
+            State::InQueue(q) => &q.ticket,
+            State::MatchReady(r) => &r.ticket,
+        };
+        Some((self.arena, ticket.mode))
+    }
+
     /// Team size to force for the match: only while MATCH READY.
     pub(crate) fn team_override(&self) -> Option<usize> {
         match &self.state {

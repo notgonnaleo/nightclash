@@ -36,6 +36,19 @@ use std::sync::atomic::{AtomicIsize, Ordering};
 use windows::Win32::Foundation::{HINSTANCE, TRUE};
 use windows::Win32::System::SystemServices::DLL_PROCESS_ATTACH;
 
+/// CLOUD-6: the release version (`NRPVP_VERSION`, set by the release workflow at build time, the same as `VERSION.txt`), else the
+/// crate version (developer builds). Sent in the heartbeat and written in the startup line and the console.
+pub(crate) const MOD_VERSION: &str =
+    pick_version(option_env!("NRPVP_VERSION"), env!("CARGO_PKG_VERSION"));
+
+/// CLOUD-6 (pure): the baked release version when set and not empty, else the crate version.
+const fn pick_version(baked: Option<&'static str>, crate_version: &'static str) -> &'static str {
+    match baked {
+        Some(v) if !v.is_empty() => v,
+        _ => crate_version,
+    }
+}
+
 /// Handle of this DLL (set in `DllMain`, read by the mod thread to find the DLL's directory).
 static DLL_HANDLE: AtomicIsize = AtomicIsize::new(0);
 
@@ -61,4 +74,16 @@ pub unsafe extern "system" fn DllMain(
 /// Module handle stored by `DllMain`, as a raw value (0 if `DllMain` has not run).
 pub(crate) fn dll_handle() -> isize {
     DLL_HANDLE.load(Ordering::SeqCst)
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::pick_version;
+
+    #[test]
+    fn the_release_version_wins_and_an_empty_or_missing_one_falls_back_to_the_crate() {
+        assert_eq!(pick_version(Some("0.4.8"), "0.4.0"), "0.4.8");
+        assert_eq!(pick_version(Some(""), "0.4.0"), "0.4.0");
+        assert_eq!(pick_version(None, "0.4.0"), "0.4.0");
+    }
 }

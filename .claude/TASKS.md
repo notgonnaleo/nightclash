@@ -730,8 +730,9 @@ API one instance shows `online: 1` and its state changes in a scenario; HUMAN-so
 Out of scope: a privacy page and first-run notice (needed before it ships to players: Leonardo to decide the wording).
 
 ### CLOUD-6 — Mode and team size in the heartbeat; the real `mod_version` (Leonardo 2026-12-06, later)
-Owner: OPUS design → SONNET/implementer → OPUS review; HUMAN applies the SQL and deploys | Status: todo, **not now** (Leonardo's order:
-after the launcher-side "offline") | Depends on: CLOUD-5 | Needs: a mod release | Issue: notgonnaleo/nightclash#77
+Owner: OPUS design → SONNET/implementer → OPUS review; HUMAN applies the SQL and deploys | Status: **built 2026-12-07** (branch
+`cloud-6-mode-breakdown`), waiting for HUMAN: the `ALTER TABLE` in `database/tables/1_players.sql`, deploy API + bot, the bot's new
+channel env vars, a release; the local-API check is not run yet (no Postgres running here) | Depends on: CLOUD-5 | Needs: a mod release | Issue: notgonnaleo/nightclash#77
 Goal: the heartbeat says which mode (Battle Royale, Arena, Free-for-All) and team size (Solo / Duo / Trio) a player is searching,
 playing or practising against bots, and which release they run, so `/v1/stats` and the Discord channels can split the counts.
 Context: CLOUD §9 (heartbeat, known gaps), §10 (bot), `crates/nrpvp/src/features/api/presence.rs`, `crates/nrpvp/src/mm/mod.rs`

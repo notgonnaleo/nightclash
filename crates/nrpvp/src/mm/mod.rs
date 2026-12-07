@@ -225,6 +225,45 @@ pub(crate) fn roster_slot(map: &std::collections::HashMap<u64, u8>, pid: u64) ->
     u8::try_from(below).ok()
 }
 
+/// CLOUD-6: the kind of the current queue or match, written by the worker every tick: 0 = none, else 1 + mode index (solo 0, duo 1,
+/// squad 2, ffa 3) + 4 for an Arena queue.
+static QUEUE_KIND: AtomicU8 = AtomicU8::new(0);
+
+/// Worker (CLOUD-6): publish the queue the player is searching or matched in (`(arena, mode)`), or `None` when idle.
+pub(crate) fn set_queue_kind(kind: Option<(bool, Mode)>) {
+    QUEUE_KIND.store(encode_queue_kind(kind), Ordering::Relaxed);
+}
+
+/// CLOUD-6: the queue the player is searching or matched in (`(arena, mode)`), `None` when idle or the feature is off.
+pub(crate) fn queue_kind() -> Option<(bool, Mode)> {
+    if enabled() {
+        decode_queue_kind(QUEUE_KIND.load(Ordering::Relaxed))
+    } else {
+        None
+    }
+}
+
+fn encode_queue_kind(kind: Option<(bool, Mode)>) -> u8 {
+    match kind {
+        None => 0,
+        Some((arena, mode)) => {
+            let m = match mode {
+                Mode::Solo => 0,
+                Mode::Duo => 1,
+                Mode::Squad => 2,
+                Mode::Ffa => 3,
+            };
+            1 + m + if arena { 4 } else { 0 }
+        }
+    }
+}
+
+fn decode_queue_kind(v: u8) -> Option<(bool, Mode)> {
+    let v = v.checked_sub(1)?;
+    let mode = [Mode::Solo, Mode::Duo, Mode::Squad, Mode::Ffa].get(usize::from(v % 4))?;
+    (v < 8).then_some((v >= 4, *mode))
+}
+
 /// Worker: publish the queue phase.
 pub(crate) fn set_phase(p: u8) {
     PHASE.store(p, Ordering::Relaxed);
@@ -580,6 +619,18 @@ pub(crate) fn pick_team_size(configured: usize, override_value: usize) -> usize 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_queue_kind_round_trips_through_its_atomic_value() {
+        assert_eq!(decode_queue_kind(encode_queue_kind(None)), None);
+        for arena in [false, true] {
+            for mode in [Mode::Solo, Mode::Duo, Mode::Squad, Mode::Ffa] {
+                let k = Some((arena, mode));
+                assert_eq!(decode_queue_kind(encode_queue_kind(k)), k);
+            }
+        }
+        assert_eq!(decode_queue_kind(9), None);
+    }
 
     #[test]
     fn modes_map_to_team_sizes_and_labels() {
