@@ -1,6 +1,7 @@
 <Solution>
   <Project Path="Nightclash.Bot/Nightclash.Bot.csproj" />
   <Project Path="Nightclash.Client/Nightclash.Client.csproj" />
+  <Project Path="Nightclash.Mod/Nightclash.Mod.csproj" />
   <Project Path="Nightclash.Server/Nightclash.Server.csproj" Id="b4a3e582-baa5-4e05-b3a8-0e63d3859ff3" />
   <Project Path="Nightclash.Shared/Nightclash.Shared.csproj" Id="c2f3e9c9-ad52-4fdb-8454-1c3e0e766c12" />
 </Solution>
