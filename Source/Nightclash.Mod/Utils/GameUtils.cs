@@ -6,10 +6,10 @@ public static class GameUtils
 {
     public static bool IsPlayerInRoundTable()
     {
-        nint world = EventFlags.Read<nint>(GameGlobals.BaseAddress + 0x3c0f0a8);
-        nint entries = EventFlags.Read<nint>(world + 0x9a58);
-        nint player = EventFlags.Read<nint>(entries);
-        return EventFlags.Read<uint>(player + 0x70) == 0;
+        return EventFlags.TryRead(GameGlobals.BaseAddress + 0x3c0f0a8, out nint world) && world != 0 &&
+            EventFlags.TryRead(world + 0x9a58, out nint entries) &&
+            EventFlags.TryRead(entries, out nint player) && player != 0 &&
+            EventFlags.TryRead(player + 0x70, out uint characterType) && characterType == 0;
     }
 
 }

@@ -16,10 +16,21 @@ internal static unsafe partial class EventFlags
 
     internal static T Read<T>(nint address) where T : unmanaged
     {
-        T value = default;
-        if (address == 0 || ReadProcessMemory(GetCurrentProcess(), address, &value, (nuint)sizeof(T), out nuint count) == 0 || count != (nuint)sizeof(T))
+        if (!TryRead(address, out T value))
             throw new InvalidOperationException("Game memory is unavailable.");
         return value;
+    }
+
+    internal static bool TryRead<T>(nint address, out T value) where T : unmanaged
+    {
+        T buffer = default;
+        if (address != 0 && ReadProcessMemory(GetCurrentProcess(), address, &buffer, (nuint)sizeof(T), out nuint count) != 0 && count == (nuint)sizeof(T))
+        {
+            value = buffer;
+            return true;
+        }
+        value = default;
+        return false;
     }
 
     internal static void Write<T>(nint address, T value) where T : unmanaged

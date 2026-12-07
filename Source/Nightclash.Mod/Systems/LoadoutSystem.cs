@@ -40,8 +40,10 @@ public class LoadoutSystem
             // TODO: refactor this if not int he roundtable then cancel layout save
             if (pending is not null && Interlocked.CompareExchange(ref pending.State, 4, 0) == 0)
                 GameThread.CancelQueued();
+            bool wasInRoundtable = session != 0;
             session = 0;
             published = false;
+            if (!wasInRoundtable || GameGlobals.CurrentWorldAddress == 0) return;
             try
             {
                 EventFlags.Set(GameGlobals.BaseAddress, (uint)LoadoutActions.Ready, false);

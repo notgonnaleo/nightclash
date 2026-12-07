@@ -6,16 +6,27 @@
     "compounds": [
         {
             "name": "Nightclash.Mod [Samuel]",
-            "configurations": ["Nightclash.Mod: Attach [Samuel]"],
+            "configurations": ["Nightclash.Mod: Auto-attach [Samuel]"],
             "preLaunchTask": "Nightclash.Mod: Launch [Samuel]"
+        },
+        {
+            "name": "Nightclash.Mod",
+            "configurations": ["Nightclash.Mod: Attach to running game"],
+            "preLaunchTask": "Nightclash.Mod: Launch"
         }
     ],
     "configurations": [
         {
-            "name": "Nightclash.Mod: Attach [Samuel]",
+            "name": "Nightclash.Mod: Auto-attach [Samuel]",
             "type": "cppvsdbg",
             "request": "attach",
             "processId": "${command:nightclashSamuel.gamePid}"
+        },
+        {
+            "name": "Nightclash.Mod: Attach to running game",
+            "type": "cppvsdbg",
+            "request": "attach",
+            "processId": "${command:pickProcess}"
         },
         {
             "name": "C#: Nightclash.Server [http]",
@@ -23,13 +34,6 @@
             "request": "launch",
             "projectPath": "${workspaceFolder}\\Source\\Nightclash.Server\\Nightclash.Server.csproj",
             "launchConfigurationId": "TargetFramework=;http"
-        },
-        {
-            "name": "C#: Nightclash.Mod [dll]",
-            "type": "cppvsdbg",
-            "request": "attach",
-            "program": "Z:\\SteamLibrary\\steamapps\\common\\ELDEN RING NIGHTREIGN\\Game\\nightreign.exe", // Use your own Nightreign.exe installation path. 
-            "preLaunchTask": "Nightclash.Mod: Launch"
         }
     ]
 }
