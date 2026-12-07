@@ -1,0 +1,21 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Nightclash.Mod: Release Build",
+            "type": "process",
+            "command": "dotnet",
+            "args": ["publish", "${workspaceFolder}/Source/Nightclash.Mod", "-c", "Release"],
+            "problemMatcher": "$msCompile",
+            "group": "build"
+        },
+        {
+            "label": "Nightclash.Mod: Launch",
+            "type": "process",
+            "command": "me3",
+            "args": ["launch", "-g", "nightreign", "-p", "${workspaceFolder}/Source/Nightclash.Mod/me3-loader.toml"],
+            "dependsOn": "Nightclash.Mod: Release Build",
+            "problemMatcher": []
+        }
+    ]
+}

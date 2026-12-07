@@ -12,10 +12,11 @@
             "launchConfigurationId": "TargetFramework=;http"
         },
         {
-            "name": "C#: Nightclash.Mod",
-            "type": "dotnet",
-            "request": "launch",
-            "projectPath": "${workspaceFolder}\\Source\\Nightclash.Mod\\Nightclash.Mod.csproj"
+            "name": "C#: Nightclash.Mod [dll]",
+            "type": "cppvsdbg",
+            "request": "attach",
+            "program": "Z:\\SteamLibrary\\steamapps\\common\\ELDEN RING NIGHTREIGN\\Game\\nightreign.exe", // Use your own Nightreign.exe installation path. 
+            "preLaunchTask": "Nightclash.Mod: Launch"
         }
     ]
 }
