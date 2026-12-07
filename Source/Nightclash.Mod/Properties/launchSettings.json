@@ -1,0 +1,11 @@
+{
+  "profiles": {
+    "Nightclash Mod (Samuel)": {
+      "commandName": "Executable",
+      "executablePath": "S:\\SteamLibrary\\steamapps\\common\\ELDEN RING NIGHTREIGN\\Game\\NightreignPvP\\me3\\me3.exe",
+      "commandLineArgs": "launch -g nightreign -p \"S:\\code\\nightreign-pvp\\Source\\Nightclash.Mod\\me3-loader.samuel.toml\"",
+      "workingDirectory": "S:\\code\\nightreign-pvp\\Source\\Nightclash.Mod",
+      "nativeDebugging": true
+    }
+  }
+}
