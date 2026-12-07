@@ -37,7 +37,7 @@ public static class Program
             // Could not find our own folder: log to the Desktop instead, so the error is still visible.
             Log.Init(Environment.GetFolderPath(Environment.SpecialFolder.Desktop));
             Log.Error($"could not find the DLL folder, logging to the Desktop: {e.Message}");
-        }
+        }   
 
         Log.Info("nightclash mod loaded");
 

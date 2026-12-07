@@ -3,7 +3,20 @@
     // Hover to view descriptions of existing attributes.
     // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
+    "compounds": [
+        {
+            "name": "Nightclash.Mod [Samuel]",
+            "configurations": ["Nightclash.Mod: Attach [Samuel]"],
+            "preLaunchTask": "Nightclash.Mod: Launch [Samuel]"
+        }
+    ],
     "configurations": [
+        {
+            "name": "Nightclash.Mod: Attach [Samuel]",
+            "type": "cppvsdbg",
+            "request": "attach",
+            "processId": "${command:nightclashSamuel.gamePid}"
+        },
         {
             "name": "C#: Nightclash.Server [http]",
             "type": "dotnet",
