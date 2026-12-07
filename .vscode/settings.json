@@ -1,0 +1,5 @@
+{
+    // The mod is C# compiled to native code (NativeAOT), debugged with the C++ debugger (cppvsdbg).
+    // That debugger only accepts breakpoints in C/C++/Rust files unless this is on.
+    "debug.allowBreakpointsEverywhere": true
+}

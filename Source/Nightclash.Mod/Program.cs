@@ -27,23 +27,25 @@ public static class Program
 
     static void WriteLogFiles()
     {
-        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-        var logPath = Path.Combine(desktop, "nightclash.log");
+        try
+        {
+            Log.Init(Native.DllDirectory());
+        }
+        catch (Exception e)
+        {
+            // Could not find our own folder: log to the Desktop instead, so the error is still visible.
+            Log.Init(Environment.GetFolderPath(Environment.SpecialFolder.Desktop));
+            Log.Error($"could not find the DLL folder, logging to the Desktop: {e.Message}");
+        }
+
+        Log.Info("nightclash mod loaded");
 
         int count = 0;
         while (true)
         {
-            try
-            {
-                File.AppendAllText(logPath, $"Hello World {count}");
-            }
-            catch
-            {
-                // this write failed; skip it and keep the mod alive
-            }
-
-            count++;
             Thread.Sleep(5000);
+            count++;
+            Log.Info($"still running ({count})");
         }
     }
 }

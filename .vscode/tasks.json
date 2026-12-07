@@ -15,7 +15,18 @@
             "command": "me3",
             "args": ["launch", "-g", "nightreign", "-p", "${workspaceFolder}/Source/Nightclash.Mod/me3-loader.toml"],
             "dependsOn": "Nightclash.Mod: Release Build",
-            "problemMatcher": []
+            // The game keeps this task's terminal alive, so the task never "ends" while the game runs.
+            // Treat it as a background task that is ready once me3 says our DLL initialized: then F5 attaches.
+            "isBackground": true,
+            "problemMatcher": {
+                "owner": "me3",
+                "pattern": { "regexp": "^__no_problems__$" },
+                "background": {
+                    "activeBegins": true,
+                    "beginsPattern": "me3: version",
+                    "endsPattern": "native initialized successfully"
+                }
+            }
         }
     ]
 }
