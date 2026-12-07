@@ -128,8 +128,8 @@ impl TeamCtl {
     }
 
     /// T-020/T-026: one PvPvE pass. Scheme "all": every ChrSet player whose live team_type is [`PVPVE_FROM`] gets
-    /// `pvpve_team`. Scheme "rivals": only rivals of the local player do, and players this tick wrote that are no longer
-    /// rivals (roster change) are restored. Every other value (Roundtable 1, anything a manual experiment set) is left
+    /// `pvpve_team`. Scheme "rivals": only rivals of the local player do, and players this tick wrote that the rosters now
+    /// call allies (roster change) are restored; a written rival with no known relation keeps its team. Every other value (Roundtable 1, anything a manual experiment set) is left
     /// alone. Quiet resolve: resolve errors are logged (deduplicated) by the watcher. Same gated 1-byte write as the
     /// hotkeys.
     pub(super) fn pvpve_tick(&mut self) {
