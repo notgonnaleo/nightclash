@@ -145,7 +145,7 @@ jobs:
           ./scripts/build-gamedata.ps1 -Unpacked "$in/unpacked" -Witchy "$in/tools/WitchyBND/WitchyBND.exe" -Smithbox "$in/tools/Smithbox" -EsdTool "$in/tools/ESDLang/esdtool.exe" -Python (Get-Command python).Source
       - name: Package zip, launcher and manifest
         shell: pwsh
-        run: ./scripts/publish-release.ps1 -Version $env:RELEASE_VERSION -NotesFile releases/notes.txt -MatchPlayers 6 -MinPlayers 2 -Me3Dir "$PWD/dist/ci-inputs/me3" -Repo $env:NRPVP_RELEASES_REPO -DryRun
+        run: ./scripts/publish-release.ps1 -Version $env:RELEASE_VERSION -NotesFile releases/notes.txt -MatchPlayers 6 -MinPlayers 6 -Me3Dir "$PWD/dist/ci-inputs/me3" -Repo $env:NRPVP_RELEASES_REPO -DryRun
       - name: Publish release
         shell: pwsh
         env:

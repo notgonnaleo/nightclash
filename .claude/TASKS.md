@@ -677,7 +677,7 @@ what a second real client shows (research tools: console `memscan`, `peek`; find
 
 Order (Leonardo, 2026-12-03): CLOUD-1 (the API: registering, match submit, log submit on the server) → CLOUD-2 (Send logs in the
 launcher) → CLOUD-3a / CLOUD-3 (the mod sends matches) → CLOUD-5 (heartbeat, "N online") → CLOUD-4. CLOUD-3a needs no server and can go
-any time. One PR at a time. Tables: [`database/tables/`](../database/README.md) (one file per table) (`players`, `matches`, `player_matches`, `logs`; Leonardo applies it).
+any time. Since 2026-12-06 (Leonardo): the launcher-side "offline" first, then CLOUD-6 (mode, team size, `mod_version`). One PR at a time. Tables: [`database/tables/`](../database/README.md) (one file per table) (`players`, `matches`, `player_matches`, `logs`; Leonardo applies it).
 
 ### CLOUD-1 — The API: registering, match submit, log submit
 Owner: OPUS design → SONNET/implementer → OPUS review; HUMAN deploys | Status: todo (`database/tables/` ready) | Phase: now
@@ -728,6 +728,34 @@ Acceptance: API (MVP, no test project: Leonardo 2026-12-04): checked by hand on 
 > 2 KB → 413, a faked `X-Forwarded-For` ignored); against a local
 API one instance shows `online: 1` and its state changes in a scenario; HUMAN-solo: the launcher shows the count.
 Out of scope: a privacy page and first-run notice (needed before it ships to players: Leonardo to decide the wording).
+
+### CLOUD-6 — Mode and team size in the heartbeat; the real `mod_version` (Leonardo 2026-12-06, later)
+Owner: OPUS design → SONNET/implementer → OPUS review; HUMAN applies the SQL and deploys | Status: todo, **not now** (Leonardo's order:
+after the launcher-side "offline") | Depends on: CLOUD-5 | Needs: a mod release | Issue: notgonnaleo/nightclash#77
+Goal: the heartbeat says which mode (Battle Royale, Arena, Free-for-All) and team size (Solo / Duo / Trio) a player is searching,
+playing or practising against bots, and which release they run, so `/v1/stats` and the Discord channels can split the counts.
+Context: CLOUD §9 (heartbeat, known gaps), §10 (bot), `crates/nrpvp/src/features/api/presence.rs`, `crates/nrpvp/src/mm/mod.rs`
+(`Mode`, `phase()`, `arena_match()`, `arena_ffa()`, `arena_bots_size()`), `features/bots::bots_match()`.
+Design (Claude, 2026-12-06): two fields **beside** `state`, not new states, so a new mode is a new value and not a new state per
+combination:
+`{"schema": 2, "state": "searching", "mode": "arena", "team_size": 2, ...}`. `mode` = `br` / `arena` / `ffa` and `team_size` = 1..3
+are sent with `searching`, `in_match` and `bots`, null in `menu` (Free-for-All: 1). Schema 1 bodies (old mods) stay valid: both
+null, counted as unknown.
+Steps: 1. Mod: the worker publishes the queued mode (BR or Arena card + `Mode`) the way it publishes `phase` (today only the worker
+knows it); `presence.rs` fills `mode` / `team_size` from it, from `arena_match` / `arena_ffa` in a match and from
+`bots_match` / `arena_bots_size` against bots. 2. Mod: `mod_version` = the release version (the one in `VERSION.txt`), baked in at
+build time like `NRPVP_API_URL` by the release workflow, falling back to `CARGO_PKG_VERSION`; the same value in the startup log line
+and the console. 3. Database: `players.mode smallint` and `players.team_size smallint`, both nullable (a new numbered file in
+`database/tables/`, Leonardo applies it). 4. API: `PresenceRequest` takes the two fields (schema 1 and 2), C# enum `GameMode`
+(1 br, 2 arena, 3 ffa); `/v1/stats` keeps its totals and adds `breakdown: [{state, mode, team_size, count}]` (one `GROUP BY`).
+5. Bot: one channel per mode in a match, e.g. "Battle Royale: 6 in match", "Arena: 2 in match", "Free for All: 0 in match", next to
+Searching and Menu (new `Discord:Channels` keys). No Solo / Duo / Trio channels: with today's player count most would show 0.
+Acceptance: unit tests for the mod's payload per state (menu, BR Duo search, Arena match, FFA match, Arena Trio vs bots) and for the
+version fallback; against a local API one instance's row shows the right `mode` / `team_size` through a scenario (search, match,
+back to menu); a schema 1 body still answers 200; `/v1/stats` `breakdown` sums to the totals; HUMAN: after the release,
+`players.mod_version` shows the release's version and the Discord channels split by mode.
+Out of scope: Solo / Duo / Trio in Discord (it belongs in the launcher's queue view, with CLOUD-5 step 3), history per heartbeat,
+charts.
 
 ### CLOUD-3a — Safe file writes and a local match history
 Owner: SONNET/implementer → OPUS review | Status: todo | Depends on: nothing (no server needed) | Phase: any time; before CLOUD-3

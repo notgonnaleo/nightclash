@@ -2,6 +2,14 @@
 
 Read when you touch the area named in a bullet, or before debugging something odd. One owner doc for traps; add new ones here (date + what + the rule), not in STATUS.
 
+- **Dokploy reads the Docker File path relative to the Docker Context Path (2026-12-06).** `cloud/` Dockerfiles copy
+  `Nightclash.<Project>/...`, so the context must be `cloud`. Context `.` + Docker File `cloud/Nightclash.Bot/Dockerfile` found the
+  Dockerfile but sent the whole repo as context (`transferring context: 49 MB`, `"/Nightclash.Bot/Nightclash.Bot.csproj": not found`);
+  context `cloud` + the same Docker File looked in `code/cloud/cloud/Nightclash.Bot/` ("Directory nonexistent"). Working pair:
+  **Docker File `Nightclash.Bot/Dockerfile`, Docker Context Path `cloud`**.
+- **The Discord bot token is not the Client Secret (2026-12-06).** The OAuth2 page's Client Secret (32 characters, no dots) makes
+  NetCord stop at start with "'token' is not a valid bot token". The token is on the **Bot** tab (Reset Token), ~70 characters in
+  three dotted parts.
 - **ESDLang's `esdtool.exe` asks for .NET 6 (2026-12-04).** `build-gamedata.ps1` stops at the saved-loadouts step with "You must install or update .NET to run this application" on a PC with only .NET 8 / 10. Set `$env:DOTNET_ROLL_FORWARD = 'Major'` in the shell before the build: esdtool then runs on .NET 8 and the whole package builds. The esdtool path is `Z:\Tools\ESDLang-0.5.1\esdtool-v0.5.1\esdtool.exe` (pass `-EsdTool`).
 - **A foreign loader in the game folder kills `nro` instances at launch (2026-11-06).** At 15:46 something put `winmm.dll` (the same loader as the Nucleus handler's) and a `dlllist.txt` naming `OnlineFix64.dll` (absent) into the real game folder; `nro` stages the loose files, and instance 1 exited with code 0 about 15 s after launch ("P-module failed: alive=false, 0 modules"). Moved to `Z:/nrpvp-backup/game-folder-2026-11-06/`, the next run was fine. On a launch that dies at once, list the game folder for files newer than the game's own before blaming the build.
 - **"The game window is not in front" with no screensaver (2026-11-05):** the Windows search flyout (`SearchHost`) held the foreground and two `mi-duo-party` runs aborted at the title. Look at the foreground process before blaming the build; a person may be using the PC.

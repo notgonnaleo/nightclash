@@ -195,15 +195,47 @@ has to tell us.
   exist** (§3 rule 4): the next release then sends. Code: `crates/nrpvp/src/features/api/presence.rs` (ureq, Windows TLS). Bot matches are sent as `state = bots` (a player at the PC, not in an online match).
 - **The server (built, 2026-12-05):** `POST /v1/presence` is one upsert on `players` by `steam_id` (a new player gets a row):
   `state` (C# enum `PresenceState` as `smallint`: 1 menu, 2 searching, 3 in_match, 4 bots), `heartbeat_at`, `last_seen_at` and
-  `mod_version`. No row per heartbeat. A player is online while `heartbeat_at` is under 5 minutes old (2.5 intervals: one lost
-  heartbeat does not drop a player). `next_s` (`Presence:NextSeconds`, 120) and the window (`Presence:OnlineSeconds`, 300) are
-  settings: raise the window with `next_s`. Code: `cloud/Nightclash.Api/Features/Presence`, `Features/Stats`.
+  `mod_version`. No row per heartbeat. A player is online while `heartbeat_at` is under `Presence:OnlineSeconds` old, 2.5 heartbeat
+  intervals so one lost heartbeat does not drop a player. `next_s` (`Presence:NextSeconds`) and the window are settings, not in
+  `appsettings.json`: user secrets locally, env vars on the server (`Presence__NextSeconds=60`, `Presence__OnlineSeconds=150` since
+  2026-12-06, Leonardo); unset, the code falls back to 120 / 300. Change both together. `GET /v1/stats` is output-cached 30 s.
+  Code: `cloud/Nightclash.Api/Features/Presence`, `Features/Stats`.
+- **Known gap (2026-12-06):** `mod_version` is the crate's `CARGO_PKG_VERSION`, the workspace `0.4.0` the release flow never bumps,
+  so every row says 0.4.0 whatever the release (CLOUD-6 fixes it).
+- **Only `state` is captured:** no mode (Battle Royale, Arena, Free-for-All) and no team size (Solo / Duo / Trio). CLOUD-6 adds them.
 - **Limits:** 60 requests per IP per minute on both routes (several players can share one IP; 429 past it), presence body ≤ 2 KB (413).
   The real IP comes from Traefik's `X-Forwarded-For`, trusted only from the network in `ForwardedHeaders:ProxyNetwork` (set on the
   server); unset, the header is ignored, because ASP.NET trusts every sender when its proxy list is empty.
 - **Not built yet:** a per-minute count (`online_minute`) for `peak_24h` and charts; the launcher's display. The mod's sender is built (2026-12-06, testing-log `2026-12-06-heartbeat.md`).
 - **What it gives:** online now by state and version, daily peak, how fast a release is picked up, daily and weekly active installs
   (distinct `instance_id` with a heartbeat that day). An install is not a person (a reinstall makes a new id); good enough for counts.
-- **Who sees it:** `GET /v1/stats` is public (counts only, no ids): the launcher's "N online, M searching" (CLOUD-5), later the website
-  and a Discord channel name. Charts for us: Grafana or `psql` through the `SELECT`-only role, later.
+- **Who sees it:** `GET /v1/stats` is public (counts only, no ids): the Discord LIVE PLAYERS channels (§10), the launcher's "N online,
+  M searching" (CLOUD-5), later the website. Charts for us: Grafana or `psql` through the `SELECT`-only role, later.
+
+## 10. Discord LIVE PLAYERS channels: `cloud/Nightclash.Bot` (built and deployed 2026-12-06, PR #75)
+
+A category of locked voice channels on the Nightclash Discord whose **names** carry the counts ("Menu: 12", "Searching: 3",
+"In match: 6"); `@everyone` has Connect off, the bot only renames them. Same idea as Twelve Weeks' `tools/discord-bot/live_counts.py`.
+
+- **What it is:** a .NET 10 Worker (no HTTP, no port) with NetCord (`NetCord`, `NetCord.Hosting`, `NetCord.Hosting.Services`, all
+  `1.0.0-beta.32`; the hosting packages are there for slash commands later). Gateway intents: `Guilds` only, no privileged intent.
+- **Where the numbers come from:** `GET /v1/stats` on the API, never the database (the bot has no connection string).
+- **Loop (`Services/LivePlayersWorker.cs`):** reads the stats every 20 s; renames a channel only when its text changed and at least
+  310 s after its last rename attempt, because Discord allows 2 renames per channel per 10 minutes; a rename gives up after 20 s
+  (NetCord would otherwise sleep through a 429 and hold the loop). The API failing for over 2 minutes shows "<label>: offline"; a
+  shorter blip keeps the last number. One log line per outage, not one per tick.
+- **Latency, game to channel name:** heartbeat (≤ 60 s) + API cache (≤ 30 s) + bot tick (≤ 20 s) + the rename gap (0 s, or up to
+  ~5 min when the channel was renamed in the last 310 s). A player who quits still counts for the online window (150 s) until the
+  launcher-side "offline" exists (planned: the launcher stays hidden after Play and reports when `nightreign.exe` ends).
+- **Stats → channels:** keys `Online`, `Menu`, `Searching`, `InMatch`, `Bots` (labels in the worker's `Stats` table). A key not in
+  the table is logged and ignored. Today Menu, Searching and InMatch are set.
+- **Config (user secrets locally, env vars in Dokploy; nothing in `appsettings.json`):** `Discord__Token` (the **Bot** tab's token,
+  ~70 characters in three dotted parts; the OAuth2 Client Secret is 32 characters and NetCord refuses it), `Discord__GuildId`,
+  `Discord__Channels__<Key>` (one per channel), `NightclashApi__BaseUrl` (the API's public base URL with a trailing `/`). A channel id
+  changes with an env var and a restart, no commit.
+- **Discord side:** the bot is invited with View Channels + Manage Channels; each channel denies Connect to `@everyone`.
+- **Dokploy:** its own application, Build Type Dockerfile, **Docker File `Nightclash.Bot/Dockerfile`, Docker Context Path `cloud`**
+  (TRAPS 2026-12-06), no domain, no port. Image `mcr.microsoft.com/dotnet/runtime:10.0`, `DOTNET_gcServer=0` (the box is shared).
+- **Test locally without touching real channels:** `Discord__Channels__<Key>=1` in the shell for every key set in the secrets (a
+  channel id that does not exist: 404, logged, nothing renamed). Any key left on a real id is renamed for real.
 
