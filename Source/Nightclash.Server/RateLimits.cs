@@ -1,6 +1,6 @@
 using System.Threading.RateLimiting;
 
-namespace Nightclash.Api;
+namespace Nightclash.Server;
 
 /// <summary>
 /// Rate limits per client IP (CLOUD.md §9). The IP is the player's real one only when forwarded headers

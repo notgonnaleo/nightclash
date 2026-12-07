@@ -1,9 +1,9 @@
 using System.Text.Json;
 using Dapper;
 using Microsoft.AspNetCore.HttpOverrides;
-using Nightclash.Api;
-using Nightclash.Api.Features.Presence;
-using Nightclash.Api.Features.Stats;
+using Nightclash.Server;
+using Nightclash.Server.Features.Presence;
+using Nightclash.Server.Features.Stats;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);

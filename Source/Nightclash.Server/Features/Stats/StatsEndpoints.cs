@@ -1,9 +1,9 @@
 using Dapper;
-using Nightclash.Api.Enums;
-using Nightclash.Api.Models;
+using Nightclash.Server.Enums;
+using Nightclash.Server.Models;
 using Npgsql;
 
-namespace Nightclash.Api.Features.Stats;
+namespace Nightclash.Server.Features.Stats;
 
 public static class StatsEndpoints
 {

@@ -4,7 +4,7 @@ using Nightclash.Bot.Models;
 
 namespace Nightclash.Bot.Services;
 
-/// <summary>Reads public numbers from Nightclash.Api. The bot never touches the database itself.</summary>
+/// <summary>Reads public numbers from Nightclash.Server. The bot never touches the database itself.</summary>
 public sealed class NightclashApiClient(HttpClient http)
 {
     // The API speaks snake_case JSON (in_match, ...).

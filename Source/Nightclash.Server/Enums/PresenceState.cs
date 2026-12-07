@@ -1,4 +1,4 @@
-namespace Nightclash.Api.Enums;
+namespace Nightclash.Server.Enums;
 
 /// <summary>
 /// What a player's game is doing at a heartbeat (CLOUD.md §9). Stored as smallint in <c>players.state</c>.

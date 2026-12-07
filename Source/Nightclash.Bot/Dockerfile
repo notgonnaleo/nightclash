@@ -1,4 +1,4 @@
-# Build context: cloud/ (same as Nightclash.Api). No ports: the bot only makes outgoing connections.
+# Build context: Source/ (same as Nightclash.Server). No ports: the bot only makes outgoing connections.
 FROM mcr.microsoft.com/dotnet/runtime:10.0 AS base
 WORKDIR /app
 ENV DOTNET_gcServer=0

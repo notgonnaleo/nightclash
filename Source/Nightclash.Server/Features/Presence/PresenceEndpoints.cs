@@ -1,10 +1,10 @@
 using Dapper;
 using Microsoft.AspNetCore.Mvc;
-using Nightclash.Api.Enums;
-using Nightclash.Api.Models;
+using Nightclash.Server.Enums;
+using Nightclash.Server.Models;
 using Npgsql;
 
-namespace Nightclash.Api.Features.Presence;
+namespace Nightclash.Server.Features.Presence;
 
 public static class PresenceEndpoints
 {

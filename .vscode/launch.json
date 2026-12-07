@@ -5,10 +5,10 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "C#: Nightclash.Api [http]",
+            "name": "C#: Nightclash.Server [http]",
             "type": "dotnet",
             "request": "launch",
-            "projectPath": "${workspaceFolder}\\cloud\\Nightclash.Api\\Nightclash.Api.csproj",
+            "projectPath": "${workspaceFolder}\\Source\\Nightclash.Server\\Nightclash.Server.csproj",
             "launchConfigurationId": "TargetFramework=;http"
         },
         {

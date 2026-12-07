@@ -12,4 +12,8 @@
     <PackageReference Include="Npgsql" Version="11.0.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Nightclash.Shared\Nightclash.Shared.csproj" />
+  </ItemGroup>
+
 </Project>
