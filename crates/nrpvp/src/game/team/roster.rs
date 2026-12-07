@@ -221,14 +221,17 @@ fn roster_view(
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct PvpvePlan {
     pub(crate) writes: Vec<usize>,
-    /// Previously written players that are no longer rivals; the executor restores each one's captured
+    /// Previously written players that the rosters now call an ally (or LOCAL); the executor restores each one's captured
     /// original if its value is still `pvpve_team`, and forgets it either way.
     pub(crate) restores: Vec<usize>,
 }
 
 /// `players` = (address, live team_type). Scheme "all": every player at 2 is written (T-020, unchanged).
 /// Scheme "rivals": only rivals of the local player at 2 are written; LOCAL, allies and players with no
-/// known relation (no local player) are never written.
+/// known relation (no local player) are never written. A written rival is restored only when the rosters say it is an
+/// ally (or LOCAL). A rival whose relation is no longer known (neutral: a gap in the roster map) keeps its written team:
+/// the bug report of 2026-12-06 was a rival restored to 2 (an ally that cannot be hit) when he dropped out of the Seamless
+/// Co-op lobby's member list in the middle of a match.
 pub(crate) fn plan_pvpve(
     scheme: Scheme,
     view: &RosterView,
@@ -244,14 +247,13 @@ pub(crate) fn plan_pvpve(
                     plan.writes.push(a);
                 }
             }
-            Scheme::Rivals => {
-                let rival = view.relation.get(&a) == Some(&Relation::Rival);
-                if rival && wants {
-                    plan.writes.push(a);
-                } else if !rival && written.contains(&a) {
-                    plan.restores.push(a);
+            Scheme::Rivals => match view.relation.get(&a) {
+                Some(Relation::Rival) if wants => plan.writes.push(a),
+                Some(Relation::Ally | Relation::Local) if written.contains(&a) => {
+                    plan.restores.push(a)
                 }
-            }
+                _ => {}
+            },
         }
     }
     plan

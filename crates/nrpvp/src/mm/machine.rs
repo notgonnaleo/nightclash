@@ -14,6 +14,7 @@
 //! - Party (Duo/Squad): the Seamless Co-op lobby owner is the leader. It queues for the party and publishes the queue lobby on
 //!   SC's lobby as its own member value `nrpvp_q`; the other members' mods read it and join the same queue lobby.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 mod gate;
@@ -62,6 +63,37 @@ pub(crate) struct Party {
 /// members with one id = the ids are still local ones, so the map must not be used.
 pub(crate) fn ids_are_shared(map: &[(u64, u64, u8)]) -> bool {
     map.windows(2).all(|w| w[0].0 != w[1].0)
+}
+
+/// MM-FILL part B (pure): merge this tick's `(session id, Steam id, team)` claims (members of the Seamless Co-op lobby now) into
+/// `known` (Steam id -> (session id, team)), which lasts the whole match. Returns the Steam ids whose claim was taken this tick.
+/// - A session id claimed by exactly one member is taken: that member's entry is set, and an older entry of another member
+///   with the same id is dropped (the id moved to its new owner).
+/// - A session id claimed by two or more members is refused (Roundtable ids are local, mi-duo-fill 2026-11-08); each of them
+///   keeps its earlier entry, if any.
+/// - A member who no longer claims (gone from the lobby's member list, bug report 2026-12-06) keeps its entry until the match ends.
+///
+/// Every id in `known` stays unique.
+pub(crate) fn merge_team_claims(
+    known: &mut BTreeMap<u64, (u64, u8)>,
+    claims: &[(u64, u64, u8)],
+) -> BTreeSet<u64> {
+    let mut count: BTreeMap<u64, usize> = BTreeMap::new();
+    for &(pid, _, _) in claims {
+        *count.entry(pid).or_default() += 1;
+    }
+    let taken: Vec<(u64, u64, u8)> = claims
+        .iter()
+        .copied()
+        .filter(|(pid, _, _)| count.get(pid) == Some(&1))
+        .collect();
+    let fresh: BTreeSet<u64> = taken.iter().map(|&(_, steam, _)| steam).collect();
+    let fresh_pids: BTreeSet<u64> = taken.iter().map(|&(pid, _, _)| pid).collect();
+    known.retain(|steam, (pid, _)| fresh.contains(steam) || !fresh_pids.contains(pid));
+    for (pid, steam, team) in taken {
+        known.insert(steam, (pid, team));
+    }
+    fresh
 }
 
 /// ARENA-FFA (pure): every player of a Free-for-All is its own team, numbered by Steam id (the roster's order), so every game
@@ -271,6 +303,8 @@ pub(crate) struct Machine {
     pid_pub: Option<(ScLobby, u64)>,
     /// MM-FILL part B: the `(session id, steam id, team)` map last published to the game loop.
     team_map: Option<Vec<(u64, u64, u8)>>,
+    /// MM-FILL part B: Steam id -> (session id, team) for the whole match ([`merge_team_claims`]); cleared when the match ends.
+    team_known: BTreeMap<u64, (u64, u8)>,
     /// ARENA-1: the Battle Royale `need` / `min` from the settings; `cfg.need` / `cfg.min` follow the kind of the current queue.
     br_need_min: (u32, u32),
     /// ARENA-1: the current (or last) queue is for the Arena.
@@ -299,6 +333,7 @@ impl Machine {
             away_since: None,
             pid_pub: None,
             team_map: None,
+            team_known: BTreeMap::new(),
         }
     }
 
@@ -374,8 +409,8 @@ impl Machine {
     }
 
     /// MM-FILL part B: while MATCH READY, publish our session id as `nrpvp_pid` on the Seamless Co-op lobby and build `session id -> roster
-    /// team` from every member's `nrpvp_pid` (members whose Steam id is in the roster). Outside a match both are cleared. Cheap; the
-    /// worker calls it every tick.
+    /// team` from every member's `nrpvp_pid` (members whose Steam id is in the roster); a member's entry lasts the whole match
+    /// ([`merge_team_claims`]). Outside a match both are cleared. Cheap; the worker calls it every tick.
     pub(crate) fn team_tick(&mut self, api: &mut dyn QueueSteam, local_pid: Option<u64>) {
         let State::MatchReady(r) = &self.state else {
             self.team_clear(api);
@@ -394,7 +429,7 @@ impl Machine {
                 self.pid_pub = Some((sc.clone(), pid));
             }
         }
-        let mut map: Vec<(u64, u64, u8)> = Vec::new();
+        let mut claims: Vec<(u64, u64, u8)> = Vec::new();
         for i in 0..api.member_count(sc.id()).clamp(0, 64) {
             let m = api.member_by_index(sc.id(), i);
             let Some(entry) = r.roster.iter().find(|e| e.id == m) else {
@@ -406,26 +441,41 @@ impl Machine {
                 .parse()
                 .unwrap_or(0);
             if pid != 0 {
-                map.push((pid, m, entry.team));
+                claims.push((pid, m, entry.team));
             }
         }
+        claims.sort_unstable();
+        let n = r.roster.len();
+        // Bug report 2026-12-06 (a rival turned ally): a player who drops out of the SC lobby's member list (or goes back to the Roundtable and republishes a
+        // Roundtable id) is still in the match; forgetting his entry made him neutral and his rival team was restored to 2 (an
+        // ally the local player could not hit). The entries now last the whole match.
+        let fresh = merge_team_claims(&mut self.team_known, &claims);
+        let mut map: Vec<(u64, u64, u8)> = self
+            .team_known
+            .iter()
+            .map(|(&m, &(pid, team))| (pid, m, team))
+            .collect();
         map.sort_unstable();
         if self.team_map.as_ref() == Some(&map) {
             return;
         }
-        let n = r.roster.len();
-        if !ids_are_shared(&map) {
+        if map.is_empty() && !ids_are_shared(&claims) {
             tracing::info!(
                 "mm_team: {} member(s) published the same session id (ids are not shared yet, Roundtable); no roster team map",
-                map.len()
+                claims.len()
             );
             super::set_roster_teams(None);
             self.team_map = Some(map);
             return;
         }
         for (pid, m, team) in &map {
+            let kept = if fresh.contains(m) {
+                ""
+            } else {
+                " (kept: no unique id from this member in the Seamless Co-op lobby now)"
+            };
             tracing::info!(
-                "mm_team: pid 0x{pid:X} = {} team {team} ({}/{n} mapped)",
+                "mm_team: pid 0x{pid:X} = {} team {team} ({}/{n} mapped){kept}",
                 idt(*m),
                 map.len()
             );
@@ -439,6 +489,7 @@ impl Machine {
         if let Some((sc, _)) = self.pid_pub.take() {
             api.set_sc_pid_value(&sc, "");
         }
+        self.team_known.clear();
         if self.team_map.take().is_some() {
             tracing::info!("mm_team: the match is over; the roster team map is cleared");
             super::set_roster_teams(None);
@@ -2931,16 +2982,20 @@ mod tests {
         assert_eq!(writes(&s), 2);
         assert_eq!(m.team_map, Some(vec![(222, ME, 0), (555, OTHER, 1)]));
         assert!(ids_are_shared(m.team_map.as_deref().unwrap_or(&[])));
-        // Roundtable ids are local (mi-duo-fill 2026-11-08: both games published 0x6001FFFFFFFF): one id twice = no map.
+        // Bug report 2026-12-06: a member back at the Roundtable republishes a Roundtable id that clashes with ours: the clash is refused
+        // and both keep the entries of this match.
         s.set_member(SC, OTHER, "nrpvp_pid", "222");
         m.team_tick(&mut s, Some(222));
-        assert!(
-            !ids_are_shared(m.team_map.as_deref().unwrap_or(&[])),
-            "duplicate ids: no map is published"
-        );
+        assert_eq!(m.team_map, Some(vec![(222, ME, 0), (555, OTHER, 1)]));
+        assert!(ids_are_shared(m.team_map.as_deref().unwrap_or(&[])));
         s.set_member(SC, OTHER, "nrpvp_pid", "555");
         m.team_tick(&mut s, Some(222));
         assert_eq!(m.team_map, Some(vec![(222, ME, 0), (555, OTHER, 1)]));
+        // Bug report 2026-12-06: the other member drops out of the SC lobby's member list but is still in the match: his team is kept.
+        s.add_lobby(SC, ME, 6, &[ME, 9999], &[]);
+        m.team_tick(&mut s, Some(222));
+        assert_eq!(m.team_map, Some(vec![(222, ME, 0), (555, OTHER, 1)]));
+        s.add_lobby(SC, ME, 6, &[ME, OTHER, 9999], &[]);
         // The match ends: the value and the map are cleared.
         m.leave(&mut s, "test", t);
         m.team_tick(&mut s, Some(222));
@@ -2950,6 +3005,42 @@ mod tests {
         for w in s.writes_to(SC) {
             assert!(matches!(w, Write::ScPid(..) | Write::ScValue(..)), "{w:?}");
         }
+    }
+
+    #[test]
+    fn team_claims_last_the_match_through_lobby_drops_and_roundtable_clashes() {
+        // The timeline of the 2026-12-06 bug report (a solo Battle Royale of 3): A = the host (local), B and C the two rivals.
+        const A: u64 = 7001;
+        const B: u64 = 7002;
+        const C: u64 = 7003;
+        const RT: u64 = 0x6001FFFFFFFF; // every game's own id at the Roundtable
+        let (p1, p2, p3) = (0x6001FFFFFFFF, 0x6002FFFFFFFF, 0x6003FFFFFFFF);
+        let mut known = BTreeMap::new();
+        let map =
+            |k: &BTreeMap<u64, (u64, u8)>| k.iter().map(|(&m, &v)| (m, v)).collect::<Vec<_>>();
+        // Roundtable: everyone publishes the same id: nothing is taken.
+        let fresh = merge_team_claims(&mut known, &[(RT, A, 1), (RT, B, 2), (RT, C, 0)]);
+        assert!(fresh.is_empty() && known.is_empty());
+        // Expedition, 21:22:35: three distinct ids.
+        merge_team_claims(&mut known, &[(p1, A, 1), (p2, B, 2), (p3, C, 0)]);
+        assert_eq!(map(&known), vec![(A, (p1, 1)), (B, (p2, 2)), (C, (p3, 0))]);
+        // 21:25:10: C is gone from the SC lobby's member list (still in the match): kept.
+        let fresh = merge_team_claims(&mut known, &[(p1, A, 1), (p2, B, 2)]);
+        assert!(!fresh.contains(&C));
+        assert_eq!(known.get(&C), Some(&(p3, 0)));
+        // 21:39:43: B is back at the Roundtable and republishes the Roundtable id = ours: the clash is refused, both kept.
+        let fresh = merge_team_claims(&mut known, &[(p1, A, 1), (RT, B, 2)]);
+        assert!(fresh.is_empty());
+        assert_eq!(map(&known), vec![(A, (p1, 1)), (B, (p2, 2)), (C, (p3, 0))]);
+        // An id that moves to a new owner (host migration): the new unique claim wins and the old entry goes.
+        merge_team_claims(&mut known, &[(p3, A, 1)]);
+        assert_eq!(known.get(&A), Some(&(p3, 1)));
+        assert_eq!(known.get(&C), None);
+        let mut ids: Vec<u64> = known.values().map(|&(p, _)| p).collect();
+        ids.sort_unstable();
+        let n = ids.len();
+        ids.dedup();
+        assert_eq!(ids.len(), n, "ids stay unique");
     }
 
     #[test]

@@ -1032,6 +1032,36 @@ fn a_rival_turning_ally_is_planned_for_restore() {
 }
 
 #[test]
+fn a_written_rival_who_becomes_neutral_keeps_his_team() {
+    // Bug report 2026-12-06: a rival dropped out of the roster map (2/3 mapped, others neutral); restoring him to 2 made him an ally
+    // the local player could not hit. A neutral player is left as he is; only a known ally is restored.
+    let (players, _) = synth(&[1, 2, 3], 0, 1);
+    let full = roster_map(&[(1, 1), (2, 2), (3, 0)]);
+    let v = build_view(&players, Some(players[0].0), 1, Some(&full));
+    let live: Vec<_> = players.iter().map(|&(a, _)| (a, Some(2))).collect();
+    let plan = plan_pvpve(Scheme::Rivals, &v, &live, &HashSet::new());
+    assert_eq!(plan.writes, vec![players[1].0, players[2].0]);
+    let written: HashSet<usize> = plan.writes.iter().copied().collect();
+    let live: Vec<_> = vec![
+        (players[0].0, Some(2)),
+        (players[1].0, Some(29)),
+        (players[2].0, Some(29)),
+    ];
+    let partial = roster_map(&[(1, 1), (2, 2)]);
+    let v = build_view(&players, Some(players[0].0), 1, Some(&partial));
+    assert!(!v.relation.contains_key(&players[2].0), "3 is neutral");
+    let plan = plan_pvpve(Scheme::Rivals, &v, &live, &written);
+    assert!(plan.restores.is_empty(), "{plan:?}");
+    assert!(plan.writes.is_empty());
+    // LOCAL's own id not mapped (it changes at a loading screen): nobody has a relation, nothing is restored.
+    let other = roster_map(&[(2, 2), (3, 0)]);
+    let u = build_view(&players, Some(players[0].0), 1, Some(&other));
+    assert!(plan_pvpve(Scheme::Rivals, &u, &live, &written)
+        .restores
+        .is_empty());
+}
+
+#[test]
 fn scheme_all_is_unchanged_and_ignores_the_rosters() {
     let (players, view) = synth(&[1, 2, 3, 4], 0, 2);
     let plan = plan_all_at_2(Scheme::All, &players, &view);
