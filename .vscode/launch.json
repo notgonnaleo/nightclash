@@ -10,6 +10,12 @@
             "request": "launch",
             "projectPath": "${workspaceFolder}\\cloud\\Nightclash.Api\\Nightclash.Api.csproj",
             "launchConfigurationId": "TargetFramework=;http"
+        },
+        {
+            "name": "C#: Nightclash.Mod",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "${workspaceFolder}\\Source\\Nightclash.Mod\\Nightclash.Mod.csproj"
         }
     ]
 }
