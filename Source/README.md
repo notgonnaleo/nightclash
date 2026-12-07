@@ -1,6 +1,6 @@
 # External Dependencies
 - ME3
-- MSVC (Visual Studio SDK)
+- MSVC (Visual Studio SDK) - Make sure your PATHs are working $env:Path += ";C:\Program Files (x86)\Microsoft Visual Studio\Installer"
 - Nightreign Seamless Coop
 
 # Resources
