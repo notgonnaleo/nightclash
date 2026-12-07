@@ -29,6 +29,21 @@ static unsafe partial class Native
         return Path.GetDirectoryName(dllPath)!;
     }
 
+    /// <summary>
+    /// Address where the game's exe (nightreign.exe) starts in memory. Changes on every launch (ASLR).
+    /// </summary>
+    public static nint ExeBaseAddress()
+    {
+        // GetModuleHandleW(null) = "the module of the process's own .exe".
+        nint baseAddress = GetModuleHandleW(null);
+        if (baseAddress == 0)
+            throw new InvalidOperationException($"GetModuleHandleW failed, error {Marshal.GetLastPInvokeError()}");
+        return baseAddress;
+    }
+
+    [LibraryImport("kernel32", SetLastError = true)]
+    private static partial nint GetModuleHandleW(char* moduleName);
+
     [LibraryImport("kernel32", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetModuleHandleExW(uint flags, nint address, out nint module);
