@@ -26,10 +26,6 @@ public static class ModThread
 
         ulong localSteamId = 0;
 
-        // TEMPORARY (Arena test): F9 turns the warp flag ON; event 99100900 warps this player into the arena and turns it OFF.
-        bool warpKeyWasDown = false;
-        bool warpFlagSent = false;
-
         // FYI: We use say last because every iteration means we took a "snapshot" of the player's game info last tick.
         while (true)
         {
