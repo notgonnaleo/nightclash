@@ -1,5 +1,6 @@
 ﻿using Nightclash.Tools.Dialogues;
 using Nightclash.Tools.Events;
+using Nightclash.Tools.Params;
 using Nightclash.Tools.Texts;
 
 namespace Nightclash.Tools.GameData;
@@ -39,6 +40,8 @@ public static class GameDataCommand
         }
 
         LoadoutTexts.Patch.Apply(unpackedDir, targetPath);
+        CardTexts.Patch.Apply(unpackedDir, targetPath);
+        ExpeditionCards.Patch.Apply(unpackedDir, targetPath);
         LoadoutDialogue.Patch.Apply(unpackedDir, targetPath, new EsdTool(esdToolPath, unpackedDir));
 
         Console.WriteLine($"game data ready: {targetPath}");

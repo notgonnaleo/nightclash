@@ -35,7 +35,11 @@ public sealed class TextFilePatch
         foreach (string languageDir in languages)
         {
             string language = Path.GetFileName(languageDir);
-            BND4 bundle = BND4.Read(Path.Combine(languageDir, BundleName));
+            string outputDir = Path.Combine(targetPath, "msg", language);
+            string output = Path.Combine(outputDir, BundleName);
+
+            // Several patches add texts to this same bundle: start from what an earlier patch already wrote, if any.
+            BND4 bundle = BND4.Read(File.Exists(output) ? output : Path.Combine(languageDir, BundleName));
 
             BinderFile file = bundle.Files.FirstOrDefault(f => f.Name.EndsWith($"\\{FmgName}.fmg"))
                 ?? throw new InvalidDataException($"{language}: {FmgName}.fmg is not in {BundleName}");
@@ -50,9 +54,8 @@ public sealed class TextFilePatch
 
             // Put the changed text file back into the bundle, then save the bundle (same compression as read).
             file.Bytes = fmg.Write();
-            string outputDir = Path.Combine(targetPath, "msg", language);
             Directory.CreateDirectory(outputDir);
-            bundle.Write(Path.Combine(outputDir, BundleName));
+            bundle.Write(output);
         }
 
         Console.WriteLine($"{FmgName}: +{Entries.Count} texts in {languages.Length} languages");

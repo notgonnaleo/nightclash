@@ -17,6 +17,17 @@ public static class GameFlags
     }
 
     /// <summary>
+    /// The expedition card list (NightBossMenuParam in regulation.bin).
+    /// </summary>
+    public static class ExpeditionCards
+    {
+        /// <summary>
+        /// NEVER turned on. A card shows only while its unlock flag is ON, so pointing a card's unlock flag here hides it.
+        /// </summary>
+        public const uint Hidden = 10007900;
+    }
+
+    /// <summary>
     /// The saved-loadout menu at the Sparring Equipment: the dialogue asks, the mod answers. Each "First..." flag starts a
     /// row of SlotCount flags, one per slot (slot 1 = First + 0).
     /// </summary>
