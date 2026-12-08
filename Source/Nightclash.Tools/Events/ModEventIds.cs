@@ -1,0 +1,19 @@
+namespace Nightclash.Tools.Events;
+
+/// <summary>
+/// Our event ids which the game uses flags to start them in game. Our events use the 9910xxxx range and our flags the 10007xxx group.
+/// </summary>
+public static class ModEventIds
+{
+    public static class Arena
+    {
+        public const int WarpEvent = 99100900; // waits for WarpFlag, then warps (aka teleports) this game's player into the arena
+        public const int EmptyArenaEvent = 99100901;  // keeps Heolstor and his group disabled in m18
+        public const int HeolstorNightlordBoss_Phase1 = 18000800;
+        
+        // These below are assumptions just FYI but still works to what we need anyways
+        public const int HeolstorNightlordBoss_Phase2 = 18000801;
+        public const int HeolstorNightlordBoss_Group = 18005800; // Can be like a pack of enemies with him or anything else that's together with the boss
+        public const int HeolstorNightlordBoss_FightCharacter = 18000810;
+    }
+}

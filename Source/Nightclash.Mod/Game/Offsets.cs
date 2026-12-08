@@ -3,7 +3,8 @@ namespace Nightclash.Mod.Game;
 /// <summary>
 /// Every game address the mod uses, as an offset from the exe's base address (<see cref="GameModule.Base"/>).
 /// All verified on exe 1.3.3.0 (game 1.03.3); a game patch can move any of them.
-/// Source of each one: .claude/re/MEMORY_MAP.md, section named in its comment.
+/// Source of each one: .claude/re/MEMORY_MAP.md, section named in its comment. - I will probably update the path later.
+/// An offset is never the full value we need, it's just the key piece that we add to the address that we are looking. 
 /// </summary>
 public static class Offsets
 {
@@ -20,6 +21,36 @@ public static class Offsets
     {
         public const int WorldChrManSlot = 0x3C0F0A8;
         public const int PlayerClassTable = 0x2C307F8;
+        public const int EventFlagManager = 0x3C115A8;
+    }
+
+    /// <summary>
+    /// Also known as "CSEventFlagMan"
+    /// </summary>
+    public static class EventFlagManager
+    {
+        public const int Divisor = 0x1C; // flags per group (1000): group = flag / divisor
+        public const int BlockSize = 0x20;
+        public const int BlockCount = 0x24;
+        public const int Blocks = 0x28;
+        public const int TreeHead = 0x38;
+        public const int TreeSize = 0x40;
+    }
+
+    /// <summary>
+    /// Not really a game class library but it's used with the EventFlagManager 
+    /// Anyways, shoutout to Chain's fromsoftware-rs (Elden Ring) for the values for both EventFlagManager 
+    /// and EventFlagTreeNode
+    /// </summary>
+    public static class EventFlagTreeNode
+    {
+        public const int Parent = 0x08; 
+        public const int Left = 0x00; // child with a smaller group
+        public const int Right = 0x10; // child with a bigger group
+        public const int IsEnd = 0x19;
+        public const int Group = 0x20;
+        public const int LocationMode = 0x28; // 1 = block index into Blocks, 2 = the block own address
+        public const int Location = 0x30;
     }
 
     /// <summary>
