@@ -197,31 +197,6 @@ public static class InventoryRepository
     }
 
     /// <summary>
-    /// TEMPORARY (seal spells bug): the first 0x80 bytes of each hand weapon's instance, one line per weapon, as u32 values in hex.
-    /// </summary>
-    public static List<string> DumpHandWeaponInstances(nint exeBase, nint gameData)
-    {
-        var lines = new List<string>();
-        for (int handSlot = 0; handSlot < HandSlotCount; handSlot++)
-        {
-            uint itemId = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponIds + handSlot * 4);
-            if (SavedEquipment.IsEmptyWeapon(itemId))
-                continue;
-
-            uint handle = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponHandles + handSlot * 4);
-            nint instance = FindItemInstance(exeBase, handle);
-            var values = new List<string>();
-            for (int offset = 0; offset < 0x80 && instance != 0; offset += 4)
-            {
-                try { values.Add($"[{offset:X2}] {GameMemory.Read<uint>(instance + offset):X8}"); }
-                catch (InvalidOperationException) { values.Add($"[{offset:X2}] ????????"); }
-            }
-            lines.Add($"hand slot {handSlot} item {itemId} handle {handle:X8} instance 0x{instance:X}: {string.Join(" ", values)}");
-        }
-        return lines;
-    }
-
-    /// <summary>
     /// The ItemManager instance with this handle, or 0. Instances can be freed while we scan, so a failed read just skips one.
     /// </summary>
     static nint FindItemInstance(nint exeBase, uint handle)

@@ -165,10 +165,6 @@ public static class LoadoutModule
     {
         SavedEquipment equipment = CaptureEquipment(exeBase, PlayerRepository.GetGameData(exeBase, local));
 
-        // TEMPORARY (seal spells bug): what the weapon instances hold when saved.
-        foreach (string line in InventoryRepository.DumpHandWeaponInstances(exeBase, PlayerRepository.GetGameData(exeBase, local)))
-            Log.Info($"[LOADOUT] save dump {line}");
-
         // Change a copy and keep it only once the file is written, so a failed write changes nothing.
         var updated = (SavedEquipment?[])slots.Clone();
         updated[slot] = equipment;
@@ -230,10 +226,6 @@ public static class LoadoutModule
 
             Volatile.Write(ref request.Status, LoadSucceeded);
             Log.Info("[LOADOUT] load done");
-
-            // TEMPORARY (seal spells bug): what the weapon instances hold after the load.
-            foreach (string line in InventoryRepository.DumpHandWeaponInstances(exeBase, gameData))
-                Log.Info($"[LOADOUT] load dump {line}");
         }
         catch (Exception error)
         {
