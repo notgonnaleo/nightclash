@@ -18,25 +18,30 @@ public static class GameLoop
             return; // We already have the reason at the log text file.
         }
 
-        Player? lastLocal = null;
+        List<Player>? lastPlayers = new();
         string? lastError = null;
 
+        // FYI: We use say last because every iteration means we took a "snapshot" of the player's game info last tick.
         while (true)
         {
             try
             {
                 // TEMPORARY: proves PlayerRepository reads the right values.
                 var players = PlayerRepository.GetPlayers(gameExe.Base);
-                var local = players.FirstOrDefault(p => p.IsLocalPlayer);
-                if (local != lastLocal)
-                {
-                    Log.Info(local is null
-                        ? "local player: none"
-                        : $"local player: team={local.TeamId} type={local.CharacterTypeId} hp={local.HealthPoints}/{local.MaxHealthPoints} sid=0x{local.SessionId:X} players={players.Count}");
-                    lastLocal = local;
-                }
 
-                lastError = null;
+                string summary = players.Count == 0
+                    ? "players: none"
+                    : $"players: {players.Count}\n" + string.Join("\n", players.Select(p =>
+                        $"  slot={p.Slot} local={p.IsLocalPlayer} team={p.TeamId} type={p.CharacterTypeId} " +
+                        $"hp={p.HealthPoints}/{p.MaxHealthPoints} sid=0x{p.SessionId:X} " +
+                        $"pos=({p.Position.X:F0}, {p.Position.Y:F0}, {p.Position.Z:F0})"));
+
+                if (!players.SequenceEqual(lastPlayers))
+                {
+                    // log every player
+                    Log.Info(summary);
+                    lastPlayers = players;
+                }
             }
             catch (Exception e)
             {

@@ -1,32 +1,18 @@
 {
     "version": "2.0.0",
     "tasks": [
-        {
-            "label": "Nightclash.Mod: Launch [Samuel]",
-            "type": "process",
-            "command": "S:\\SteamLibrary\\steamapps\\common\\ELDEN RING NIGHTREIGN\\Game\\NightreignPvP\\me3\\me3.exe",
-            "args": ["launch", "-g", "nightreign", "-p", "${workspaceFolder}/Source/Nightclash.Mod/me3-loader.samuel.toml"],
-            "dependsOn": "Nightclash.Mod: Release Build",
-            "isBackground": true,
-            "problemMatcher": {
-                "owner": "me3",
-                "pattern": { "regexp": "^__no_problems__$" },
-                "background": {
-                    "activeBegins": true,
-                    "beginsPattern": "me3: version",
-                    "endsPattern": "native initialized successfully.*Nightclash\\.Mod\\.dll"
-                }
-            }
-        },
+        // 1. Always build the latest dll.
         {
             "label": "Nightclash.Mod: Release Build",
             "type": "process",
             "command": "dotnet",
             "args": ["publish", "${workspaceFolder}/Source/Nightclash.Mod", "-c", "Release"],
-            "dependsOn": "Nightclash.Mod: Prepare Loadout Data",
+            //"dependsOn": "Nightclash.Mod: Prepare Loadout Data",
             "problemMatcher": "$msCompile",
             "group": "build"
         },
+
+        // 2. No fucking idea on what Sam was working here tbh.
         {
             "label": "Nightclash.Mod: Prepare Loadout Data",
             "type": "process",
@@ -34,24 +20,42 @@
             "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/Source/Nightclash.Mod/PrepareLoadoutData.ps1"],
             "problemMatcher": []
         },
+
+        // 3. Last step is always start the game using the latest dll built with me3 loader.  
+        // Sam's profile
         {
-            "label": "Nightclash.Mod: Launch",
+            "label": "Nightclash.Mod: Launch [Samuel]",
             "type": "process",
-            "command": "me3",
-            "args": ["launch", "-g", "nightreign", "-p", "${workspaceFolder}/Source/Nightclash.Mod/me3-loader.toml"],
+            "command": "S:\\SteamLibrary\\steamapps\\common\\ELDEN RING NIGHTREIGN\\Game\\NightreignPvP\\me3\\me3.exe",
+            "args": ["launch", "-g", "nightreign", "-p", "${workspaceFolder}/Source/Nightclash.Mod/Profiles/me3-loader.samuel.toml"],
             "dependsOn": "Nightclash.Mod: Release Build",
-            // The game keeps this task's terminal alive, so the task never "ends" while the game runs.
-            // Treat it as a background task that is ready once me3 says our DLL initialized: then F5 attaches.
             "isBackground": true,
             "problemMatcher": {
                 "owner": "me3",
                 "pattern": { "regexp": "^__no_problems__$" },
                 "background": {
-                    "activeBegins": true,
                     "beginsPattern": "me3: version",
                     "endsPattern": "native initialized successfully"
                 }
             }
-        }
+        },
+
+        // Leo's profile
+        {
+            "label": "Nightclash.Mod: Launch [Leo]",
+            "type": "process",
+            "command": "me3",
+            "args": ["launch", "-g", "nightreign", "-p", "${workspaceFolder}/Source/Nightclash.Mod/Profiles/me3-loader.leo.toml"],
+            "dependsOn": "Nightclash.Mod: Release Build",
+            "isBackground": true,
+            "problemMatcher": {
+                "owner": "me3",
+                "pattern": { "regexp": "^__no_problems__$" },
+                "background": {
+                    "beginsPattern": "me3: version",
+                    "endsPattern": "native initialized successfully"
+                }
+            }
+        },
     ]
 }

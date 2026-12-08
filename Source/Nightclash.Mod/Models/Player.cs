@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Nightclash.Mod.Models;
 
 public record Player
@@ -41,6 +43,11 @@ public record Player
     /// Player max health points, the reason we need this is because depending on the player level the max number can increase or decrease.
     /// </summary>
     public uint MaxHealthPoints { get; init; }
+
+    /// <summary>
+    /// Player position on the map in meters (x,y,z).
+    /// </summary>
+    public Vector3 Position { get; init; }
 
     // The POV player also known as "Local Player" will always be the position zero.
     public bool IsLocalPlayer => Slot == 0;

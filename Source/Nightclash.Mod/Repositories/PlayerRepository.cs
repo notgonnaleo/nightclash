@@ -1,3 +1,4 @@
+using System.Numerics;
 using Nightclash.Mod.Game;
 using Nightclash.Mod.Models;
 
@@ -15,7 +16,7 @@ public static class PlayerRepository
         if(worldCharacterManager == 0) 
             return players; 
 
-        // Capacity can read as a random huge number which would make the loop go through
+        // Player capacity can read as a random huge number which would make the loop go through
         // Billions of loops, so we want to cap it to 16, but the true value is always 6. 
         var capacityGarbageGuard = MaxPlayerSlots + 10;
 
@@ -24,6 +25,14 @@ public static class PlayerRepository
             return players;
 
         nint entries = GameMemory.Read<nint>(worldCharacterManager + Offsets.WorldCharacterManager.PlayerListEntries);
+
+        // Get the memory address for the local player (the first player in the list). 
+        nint localPlayerAddress = GameMemory.Read<nint>(entries);
+        if (localPlayerAddress == 0)
+            return players; // Means that we are not at a map yet. (Loading screen possible?)
+
+        // Now we get the actual player position.
+        Vector3 gridOrigin = GameMemory.Read<Vector3>(localPlayerAddress + Offsets.Character.GridOrigin);
 
         for (int slot = 0; slot < capacity; slot++)
         {
@@ -34,7 +43,7 @@ public static class PlayerRepository
 
             try
             {
-                players.Add(GetPlayer(gameExe, slot, address));
+                players.Add(GetPlayer(gameExe, slot, address, gridOrigin));
             }
             catch (InvalidOperationException)
             {
@@ -47,7 +56,7 @@ public static class PlayerRepository
         return players;
     }
 
-    public static Player GetPlayer(nint gameExe, int slot, nint address)
+    public static Player GetPlayer(nint gameExe, int slot, nint address, Vector3 gridOrigin)
     {
         nint classTable = GameMemory.Read<nint>(address);
         
@@ -55,6 +64,8 @@ public static class PlayerRepository
             throw new InvalidOperationException($"slot {slot}: 0x{address:X} is not a player");
 
         nint modules = GameMemory.Read<nint>(address + Offsets.Character.Modules);
+        nint dataModule = GameMemory.Read<nint>(modules + Offsets.CharacterModule.Data);
+        nint physicsModule = GameMemory.Read<nint>(modules + Offsets.CharacterModule.Physics);
         nint characterDataModule = GameMemory.Read<nint>(modules);
 
         return new Player
@@ -67,6 +78,11 @@ public static class PlayerRepository
             TeamId = GameMemory.Read<byte>(address + Offsets.Character.Team),
             HealthPoints = GameMemory.Read<uint>(characterDataModule + Offsets.CharacterDataModule.Hp),
             MaxHealthPoints = GameMemory.Read<uint>(characterDataModule + Offsets.CharacterDataModule.MaxHp),
+
+            // Player position is tricky, the game has some sort of grid around the player which everytime the player 
+            // Goes closer to the end of the grid, the grid resets it's start position closer to the player.
+            // So the the way we actually get the X,Y,Z for the player position is by accessing the game physics memory combined with the position offset and subtracting the value by the current grid origin position.
+            Position = GameMemory.Read<Vector3>(physicsModule + Offsets.CharacterPhysicsModule.Position) - gridOrigin
         };
     }
     

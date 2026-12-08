@@ -2,7 +2,7 @@
 using System.Runtime.InteropServices;
 using Nightclash.Mod.Game;
 using Nightclash.Mod.Globals;
-using Nightclash.Mod.Modules;
+using Nightclash.Mod.Systems;
 using Nightclash.Mod.Threads;
 
 namespace Nightclash.Mod;
@@ -66,7 +66,7 @@ public static class Program
         Log.Info($"Saved loadouts: watching for the Roundtable (game {modVersion}).");
 
 
-        var loadoutSystem = new Loadout();
+        var loadoutSystem = new LoadoutSystem();
 
         string? lastError = null;
 

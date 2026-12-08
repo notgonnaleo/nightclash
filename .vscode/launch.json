@@ -8,11 +8,6 @@
             "name": "Nightclash.Mod [Samuel]",
             "configurations": ["Nightclash.Mod: Auto-attach [Samuel]"],
             "preLaunchTask": "Nightclash.Mod: Launch [Samuel]"
-        },
-        {
-            "name": "Nightclash.Mod",
-            "configurations": ["Nightclash.Mod: Attach to running game"],
-            "preLaunchTask": "Nightclash.Mod: Launch"
         }
     ],
     "configurations": [
@@ -23,10 +18,11 @@
             "processId": "${command:nightclashSamuel.gamePid}"
         },
         {
-            "name": "Nightclash.Mod: Attach to running game",
+            "name": "C# Nightclash.Mod [Leo]",
             "type": "cppvsdbg",
             "request": "attach",
-            "processId": "${command:pickProcess}"
+            "program": "Z:\\SteamLibrary\\steamapps\\common\\ELDEN RING NIGHTREIGN\\Game\\nightreign.exe",
+            "preLaunchTask": "Nightclash.Mod: Launch [Leo]"
         },
         {
             "name": "C#: Nightclash.Server [http]",

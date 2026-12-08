@@ -1,0 +1,19 @@
+# Instance 2 of Z:\nro-instances (two games on one PC, Launch2Instances.bat). Seamless Co-op must come from the
+# instance's own folder: the real game's nrsc.dll crashes an instance exe at startup (0xc0000409 in nrsc.dll, 2026-12-07).
+profileVersion = "v1"
+
+[[supports]]
+game = "nightreign"
+
+[[natives]]
+path = 'Z:\nro-instances\i2\game\SeamlessCoop\nrsc.dll'
+load_early = true
+
+[[natives]]
+path = '../bin/Release/net10.0/win-x64/publish/Nightclash.Mod.dll'
+load_after = [{ id = "nrsc.dll", optional = false }]
+initializer = { function = "nightclash_init" }
+
+[[packages]]
+id = "nightclash-gamedata"
+path = '../../../dist/loadout-gamedata'

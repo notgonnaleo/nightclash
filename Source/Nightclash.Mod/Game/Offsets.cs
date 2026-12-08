@@ -7,7 +7,9 @@ namespace Nightclash.Mod.Game;
 /// </summary>
 public static class Offsets
 {
-    /// <summary>The only exe version these offsets were verified on. Any other version: the mod reads nothing.</summary>
+    /// <summary>
+    /// The only exe version these offsets were verified on. Any other version: the mod reads nothing.
+    /// </summary>
     public const string GameVersion = "1.3.3.0";
 
     /// <summary>
@@ -40,6 +42,17 @@ public static class Offsets
         public const int Team = 0x74;
         public const int SessionId = 0x78;
         public const int Modules = 0x1B8;
+        public const int GridOrigin = 0x80;
+    }
+
+    /// <summary>
+    /// The character's module list: a plain row of pointers, no class (so no name in the exe).
+    /// Elden Ring modders call it "ChrModules".
+    /// </summary>
+    public static class CharacterModule
+    {
+        public const int Data = 0x00; // Not really used at all but it exists so we have it here to remember it makes part of the list.
+        public const int Physics = 0x68;
     }
 
     /// <summary>
@@ -49,5 +62,13 @@ public static class Offsets
     {
         public const int Hp = 0x140;
         public const int MaxHp = 0x144;
+    }
+
+    /// <summary>
+    /// Also knwon as "CSChrPhysicsModule"
+    /// </summary>
+    public static class CharacterPhysicsModule
+    {
+        public const int Position = 0x70;
     }
 }
