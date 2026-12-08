@@ -8,18 +8,26 @@ namespace Nightclash.Mod.Game;
 /// </summary>
 public sealed record GameModule(string Path, nint Base, int Size, string? FileVersion)
 {
-    /// <summary>"MZ": the first two bytes of every Windows exe/DLL.</summary>
+    /// <summary>
+    /// "MZ": the first two bytes of every Windows exe/DLL.
+    /// </summary>
     const ushort MzSignature = 0x5A4D;
-    /// <summary>"PE\0\0": the first four bytes of the PE header.</summary>
+    /// <summary>
+    /// "PE\0\0": the first four bytes of the PE header.
+    /// </summary>
     const uint PeSignature = 0x00004550;
-    /// <summary>Offset in the file start where the PE header's position is stored.</summary>
+    /// <summary>
+    /// Offset in the file start where the PE header's position is stored.
+    /// </summary>
     const int PeHeaderPointerOffset = 0x3C;
-    /// <summary>Offset of SizeOfImage from the start of the PE header (64-bit exe).</summary>
+    /// <summary>
+    /// Offset of SizeOfImage from the start of the PE header (64-bit exe).
+    /// </summary>
     const int SizeOfImageOffset = 0x50;
 
     public static unsafe GameModule Find()
     {
-        string path = Environment.ProcessPath ?? "unknown";
+        string path = Environment.ProcessPath ?? "Unknown";
         nint baseAddress = Native.ExeBaseAddress();
         byte* start = (byte*)baseAddress;
 

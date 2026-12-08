@@ -2,7 +2,7 @@ using System.Diagnostics;
 using Nightclash.Mod.Globals;
 using Nightclash.Mod.Utils;
 
-namespace Nightclash.Mod.Systems;
+namespace Nightclash.Mod.Modules;
 public enum LoadoutActions : uint
 {
     Save = 10007800,
@@ -14,7 +14,7 @@ public enum LoadoutActions : uint
     Refresh = 10007834
 }
 
-public class LoadoutSystem
+public class Loadout
 {
     private readonly string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NightreignPvP", "loadouts.toml");
     private LoadoutStore? store;
@@ -29,7 +29,7 @@ public class LoadoutSystem
         public  readonly long Started = Stopwatch.GetTimestamp();
     }
 
-    public  void Update()
+    public void Update()
     {
         // Pump the game thread to execute any pending loadout jobs.
         GameThread.UpdateThreadExecutionBreakpoints();

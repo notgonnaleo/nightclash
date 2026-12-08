@@ -1,23 +1,22 @@
 ﻿using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Nightclash.Mod.Game;
 using Nightclash.Mod.Globals;
-using Nightclash.Mod.Systems;
+using Nightclash.Mod.Modules;
+using Nightclash.Mod.Threads;
 
 namespace Nightclash.Mod;
 public static class Program
 {
-    public static string CurrentVersion = "1.3.3.0"; // Configure the game version
-
     [UnmanagedCallersOnly(EntryPoint = "nightclash_init", CallConvs = [typeof(CallConvCdecl)])]
     public static byte Init()
     {
         try
         {
-            // Init main game thread
-            var mainGameThread = new Thread(MainGameThread) 
-            { 
+            var mainGameThread = new Thread(GameLoop.Run) 
+            {
                 IsBackground = true, 
-                Name = "nightclash-logger" 
+                Name = "nightclash-main" 
             };
             
             mainGameThread.Start();
@@ -46,9 +45,9 @@ public static class Program
 
         string? executablePath = Environment.ProcessPath;
         string? modVersion = executablePath is null ? null : System.Diagnostics.FileVersionInfo.GetVersionInfo(executablePath).FileVersion;
-        if (modVersion != CurrentVersion)
+        if (modVersion != Offsets.GameVersion)
         {
-            Log.Error($"Saved loadouts require game version {CurrentVersion}; found {modVersion ?? "unknown"}.");
+            Log.Error($"Saved loadouts require game version {Offsets.GameVersion}; found {modVersion ?? "unknown"}.");
             return;
         }
         // Init Game Globals
@@ -67,7 +66,7 @@ public static class Program
         Log.Info($"Saved loadouts: watching for the Roundtable (game {modVersion}).");
 
 
-        var loadoutSystem = new LoadoutSystem();
+        var loadoutSystem = new Loadout();
 
         string? lastError = null;
 
