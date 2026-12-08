@@ -35,7 +35,7 @@ public static class GameLoop
                 string summary = players.Count == 0
                     ? "players: none"
                     : $"players: {players.Count}\n" + string.Join("\n", players.Select(p =>
-                        $" sid={p.SessionId} steamid={p.SteamId} slot={p.Slot} local={p.IsLocalPlayer} team={p.TeamId} type={p.CharacterTypeId} " +
+                        $" sid={p.SessionId} steamid={p.SteamId} slot={p.Slot} local={p.IsLocalPlayer} team={p.Team} type={p.CharacterTypeId} " +
                         $"hp={p.HealthPoints}/{p.MaxHealthPoints} " +
                         $"pos=({p.Position.X:F0}, {p.Position.Y:F0}, {p.Position.Z:F0})"));
 

@@ -1,12 +1,12 @@
 using System.Runtime.InteropServices;
 
-namespace Nightclash.Mod;
+namespace Nightclash.Mod.Game;
 
 /// <summary>Calls into Windows (kernel32) that .NET has no managed API for.</summary>
 static unsafe partial class Native
 {
     /// <summary>
-    /// Folder of OUR DLL. Not <c>AppContext.BaseDirectory</c>: inside the game that can be the game's folder.
+    /// Mod DLL folder. Not <c>AppContext.BaseDirectory</c>: inside the game that can be the game's folder.
     /// </summary>
     public static string DllDirectory()
     {

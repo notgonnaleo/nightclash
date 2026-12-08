@@ -8,11 +8,11 @@ public static class PlayerRepository
 {
     private const int MaxPlayerSlots = 6; // Today we rely on SeamlessCoop, and it's capped to 6 players, So we also work based on that.
 
-    public static List<Player> GetPlayers(nint gameExe, ulong localSteamId)
+    public static List<Player> GetPlayers(nint exeBase, ulong localSteamId)
     {
         var players = new List<Player>();
 
-        nint worldCharacterManager = GameMemory.Read<nint>(gameExe + Offsets.Executable.WorldChrManSlot);
+        nint worldCharacterManager = GameMemory.Read<nint>(exeBase + Offsets.Executable.WorldChrManSlot);
         if(worldCharacterManager == 0) 
             return players; 
 
@@ -43,7 +43,7 @@ public static class PlayerRepository
 
             try
             {
-                players.Add(GetPlayer(gameExe, slot, address, gridOrigin, localSteamId));
+                players.Add(GetPlayer(exeBase, slot, address, gridOrigin, localSteamId));
             }
             catch (InvalidOperationException)
             {
@@ -56,11 +56,11 @@ public static class PlayerRepository
         return players;
     }
 
-    public static Player GetPlayer(nint gameExe, int slot, nint address, Vector3 gridOrigin, ulong localSteamId)
+    public static Player GetPlayer(nint exeBase, int slot, nint address, Vector3 gridOrigin, ulong localSteamId)
     {
         nint classTable = GameMemory.Read<nint>(address);
         
-        if(classTable != gameExe + Offsets.Executable.PlayerClassTable)
+        if(classTable != exeBase + Offsets.Executable.PlayerClassTable)
             throw new InvalidOperationException($"slot {slot}: 0x{address:X} is not a player");
 
         nint modules = GameMemory.Read<nint>(address + Offsets.Character.Modules);
@@ -89,7 +89,7 @@ public static class PlayerRepository
             Handle = GameMemory.Read<ulong>(address + Offsets.Character.Handle),
             SessionId = GameMemory.Read<ulong>(address + Offsets.Character.SessionId),
             CharacterTypeId = GameMemory.Read<int>(address + Offsets.Character.Type),
-            TeamId = GameMemory.Read<byte>(address + Offsets.Character.Team),
+            Team = GameMemory.Read<TeamType>(address + Offsets.Character.Team),
             HealthPoints = GameMemory.Read<uint>(characterDataModule + Offsets.CharacterDataModule.Hp),
             MaxHealthPoints = GameMemory.Read<uint>(characterDataModule + Offsets.CharacterDataModule.MaxHp),
 
@@ -99,6 +99,15 @@ public static class PlayerRepository
             Position = GameMemory.Read<Vector3>(physicsModule + Offsets.CharacterPhysicsModule.Position) - gridOrigin,
             SteamId = steamId,
         };
+    }
+
+    public static void SetTeam(nint exeBase, Player player, TeamType team)
+    {
+        nint classTable = GameMemory.Read<nint>(player.Address);
+        if (classTable != exeBase + Offsets.Executable.PlayerClassTable)
+            throw new InvalidOperationException($"slot {player.Slot}: 0x{player.Address:X} is no longer a player, team not written");
+
+        GameMemory.Write(player.Address + Offsets.Character.Team, team);
     }
     
 }

@@ -37,7 +37,7 @@ public record Player
     /// <summary>
     /// The player team type.
     /// </summary>
-    public byte TeamId { get; init; }
+    public TeamType Team { get; init; }
 
     /// <summary>
     /// Player current health points
