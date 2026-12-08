@@ -14,6 +14,22 @@ public static class GameFlags
         /// the mod turns it ON, used with event 99100900 then warps this player into the arena.
         /// </summary>
         public const uint WarpFlag = 10007500;
+
+        /// <summary>
+        /// The mod turns it ON: this game's screen goes black at once and the player is frozen (the event turns it OFF).
+        /// </summary>
+        public const uint BlackScreenFlag = 10007501;
+
+        /// <summary>
+        /// The mod turns it ON: this game's screen comes back in 1 s and the player can move again (the event turns it OFF).
+        /// </summary>
+        public const uint FadeInFlag = 10007502;
+
+        /// <summary>
+        /// The mod turns one ON after a spawn move: this game's camera turns to look at the other spawn (the event turns it OFF).
+        /// </summary>
+        public const uint CameraSpawnAFlag = 10007503;
+        public const uint CameraSpawnBFlag = 10007504;
     }
 
     /// <summary>

@@ -201,5 +201,6 @@ public static class Offsets
     public static class CharacterPhysicsModule
     {
         public const int Position = 0x70;
+        public const int Orientation = 0x50; // quaternion x, y, z, w; standing up it is a rotation about y (the heading)
     }
 }

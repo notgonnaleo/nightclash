@@ -24,6 +24,13 @@ public static class ArenaEvents
                     WarpPlayer(18, 0, 0, 0, 18002200), // Triggers the second loading screen because puts the player into the 3rd day/arena.
                     Restart()),
 
+                // Screen and camera of this game only, each started by its flag.
+                WhenFlagOn(ModEventIds.Arena.BlackScreenEvent, GameFlags.Arena.BlackScreenFlag, FadeScreen(1.0f, 0.0f, freezePlayer: true)),
+                WhenFlagOn(ModEventIds.Arena.FadeInEvent, GameFlags.Arena.FadeInFlag, FadeScreen(0.0f, 1.0f, freezePlayer: false)),
+                // Y is the player's yaw in degrees: spawn A faces yaw -90 (= 270), spawn B yaw +90 (MEMORY_MAP §27).
+                WhenFlagOn(ModEventIds.Arena.CameraSpawnAEvent, GameFlags.Arena.CameraSpawnAFlag, SetCameraAngle(5.0f, 270.0f)),
+                WhenFlagOn(ModEventIds.Arena.CameraSpawnBEvent, GameFlags.Arena.CameraSpawnBFlag, SetCameraAngle(5.0f, 90.0f)),
+
                 // Tells the mod which of our cards this expedition came from: once a second, the flag of the target card ON, the others OFF.
                 // Every game of the session runs it, so guests know the mode too (they never see the host's card list).
                 NewEvent(ModEventIds.MatchMode.CardEvent,
@@ -74,6 +81,17 @@ public static class ArenaEvents
             },
         }
     ];
+
+    /// <summary>
+    /// An event of this game only: waits for `flag`, turns it OFF, runs `action`, then waits again.
+    /// </summary>
+    static EMEVD.Event WhenFlagOn(long eventId, uint flag, EMEVD.Instruction action) =>
+        NewEvent(eventId,
+            NetworkSyncOff(),
+            WaitForFlagOn(flag),
+            SetFlag(flag, on: false),
+            action,
+            Restart());
 
     /// <summary>
     /// The match mode flag `on` ON (none for null) and the other two OFF, then wait a second and read the card again.

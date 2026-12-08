@@ -14,6 +14,10 @@ public static class ModEventIds
     {
         public const int WarpEvent = 99100900; // waits for WarpFlag, then warps (aka teleports) this game's player into the arena
         public const int EmptyArenaEvent = 99100901;  // keeps Heolstor and his group disabled in m18
+        public const int BlackScreenEvent = 99100902; // BlackScreenFlag: black at once, player frozen
+        public const int FadeInEvent = 99100903;      // FadeInFlag: back in 1 s, player free
+        public const int CameraSpawnAEvent = 99100904; // CameraSpawnAFlag: look from spawn A to spawn B
+        public const int CameraSpawnBEvent = 99100905; // CameraSpawnBFlag: look from spawn B to spawn A
         public const int HeolstorNightlordBoss_Phase1 = 18000800;
         
         // These below are assumptions just FYI but still works to what we need anyways

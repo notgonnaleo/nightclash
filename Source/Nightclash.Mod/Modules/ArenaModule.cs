@@ -1,3 +1,4 @@
+using System.Numerics;
 using Nightclash.Mod.Models;
 using Nightclash.Mod.Repositories;
 using Nightclash.Shared.ModFlags;
@@ -5,8 +6,9 @@ using Nightclash.Shared.ModFlags;
 namespace Nightclash.Mod.Modules;
 
 /// <summary>
-/// The Arena match entry: once the expedition of an Arena card has started, warp the local player into the Nightlord arena,
-/// once per match. Every game of the session does this for its own player (the warp event moves only the local player).
+/// The Arena match entry, once per match: the screen goes black, the local player is warped into the Nightlord arena,
+/// moved to its side's spawn facing the other side, then the screen comes back. Every game of the session does this for
+/// its own player (the events and the position write touch only the local player).
 /// </summary>
 public static class ArenaModule
 {
@@ -16,19 +18,63 @@ public static class ArenaModule
     /// </summary>
     const long WarpDelayMs = 3000;
 
+    /// <summary>
+    /// Heolstor's arrival point 18002200 in world metres (MEMORY_MAP §27) and how near counts as arrived.
+    /// </summary>
+    static readonly Vector3 ArrivalPoint = new(12.2f, 1.3f, 83.6f);
+    const float ArrivedWithinMeters = 15f;
+
+    /// <summary>
+    /// How long the player stands at the arrival point before the spawn move: a move right after a load is undone (TRAPS).
+    /// </summary>
+    const long SettleMs = 3000;
+
+    /// <summary>
+    /// The spawn move counts once the player stays this near the spawn this long (the game can undo a move, TRAPS).
+    /// Until then the move is written again every RetryMoveMs.
+    /// </summary>
+    const float OnSpawnWithinMeters = 2f;
+    const long OnSpawnHoldMs = 1000;
+    const long RetryMoveMs = 1000;
+
+    /// <summary>
+    /// No arrival or no spawn within this long after the warp: the screen comes back wherever the player is.
+    /// </summary>
+    const long GiveUpMs = 60000;
+
+    /// <summary>
+    /// Spawns A and B: 30 m apart on the arena's x axis, facing each other. In this game yaw +90 faces -x,
+    /// so A (x -15) looks towards B with yaw -90 (MEMORY_MAP §27).
+    /// </summary>
+    static readonly (Vector3 Position, float Yaw, uint CameraFlag)[] Spawns =
+    [
+        (new Vector3(-15f, 3f, 0f), -90f, GameFlags.Arena.CameraSpawnAFlag),
+        (new Vector3(15f, 3f, 0f), 90f, GameFlags.Arena.CameraSpawnBFlag),
+    ];
+
     enum Step
     {
         WaitExpedition, // at the Roundtable or in the first seconds of the expedition
-        WaitWarp, // the warp flag is ON, waiting for event 99100900 to take it
-        Warped, // the event took it: this match's entry is done
+        WaitWarp,       // black screen and warp flag ON, waiting for event 99100900 to take the flag
+        WaitArrival,    // warping: waiting for the player to stand at the arrival point
+        CheckSpawn,     // moved to the spawn: waiting for the move to hold
+        Done,           // the screen is back: this match's entry is over
     }
 
     static Step step = Step.WaitExpedition;
 
     /// <summary>
-    /// When the local player was first seen in an Arena expedition (Environment.TickCount64), 0 = not yet.
+    /// Times from Environment.TickCount64; 0 = not yet.
     /// </summary>
     static long inExpeditionSinceMs;
+    static long warpedAtMs;
+    static long heldSinceMs;
+    static long lastMoveMs;
+
+    /// <summary>
+    /// 0 = spawn A, 1 = spawn B. Picked at the warp, while every player is still in the same map.
+    /// </summary>
+    static int spawnIndex;
 
     public static void Update(nint exeBase, List<Player> players)
     {
@@ -51,32 +97,127 @@ public static class ArenaModule
             return;
         }
 
+        long now = Environment.TickCount64;
         switch (step)
         {
             case Step.WaitExpedition:
-                long now = Environment.TickCount64;
                 if (inExpeditionSinceMs == 0)
                     inExpeditionSinceMs = now;
                 if (now - inExpeditionSinceMs < WarpDelayMs)
                     return;
 
+                spawnIndex = PickSpawn(players, local);
+                EventFlagRepository.Set(exeBase, GameFlags.Arena.BlackScreenFlag, true);
                 EventFlagRepository.Set(exeBase, GameFlags.Arena.WarpFlag, true);
                 step = Step.WaitWarp;
-                Log.Info($"[ARENA] Arena expedition for {WarpDelayMs} ms: warp flag {GameFlags.Arena.WarpFlag} ON");
+                Log.Info($"[ARENA] Arena expedition for {WarpDelayMs} ms: screen black, warp flag {GameFlags.Arena.WarpFlag} ON");
                 break;
 
             case Step.WaitWarp:
                 // The warp event turns the flag OFF when it takes it.
                 if (!EventFlagRepository.IsOn(exeBase, GameFlags.Arena.WarpFlag))
                 {
-                    step = Step.Warped;
+                    step = Step.WaitArrival;
+                    warpedAtMs = now;
+                    heldSinceMs = 0;
                     Log.Info("[ARENA] event 99100900 took the warp flag: warping into the arena");
                 }
                 break;
 
-            case Step.Warped:
+            case Step.WaitArrival:
+                if (GaveUp(exeBase, now))
+                    return;
+
+                if (Vector3.Distance(local.Position, ArrivalPoint) > ArrivedWithinMeters)
+                {
+                    heldSinceMs = 0;
+                    return;
+                }
+
+                if (heldSinceMs == 0)
+                {
+                    heldSinceMs = now;
+                    // The map load can clear the black screen: turn it on again before anyone sees the move.
+                    EventFlagRepository.Set(exeBase, GameFlags.Arena.BlackScreenFlag, true);
+                    Log.Info($"[ARENA] arrived at {Format(local.Position)}: screen black until the spawn move holds");
+                }
+
+                if (now - heldSinceMs >= SettleMs)
+                {
+                    MoveToSpawn(exeBase, local, now);
+                    step = Step.CheckSpawn;
+                    heldSinceMs = 0;
+                }
+                break;
+
+            case Step.CheckSpawn:
+                if (GaveUp(exeBase, now))
+                    return;
+
+                var spawn = Spawns[spawnIndex];
+                float offBy = Vector3.Distance(local.Position, spawn.Position);
+                if (offBy > OnSpawnWithinMeters)
+                {
+                    heldSinceMs = 0;
+                    if (now - lastMoveMs >= RetryMoveMs)
+                    {
+                        Log.Info($"[ARENA] at {Format(local.Position)}, {offBy:F1} m off the spawn: moving again");
+                        MoveToSpawn(exeBase, local, now);
+                    }
+                    return;
+                }
+
+                if (heldSinceMs == 0)
+                    heldSinceMs = now;
+
+                if (now - heldSinceMs >= OnSpawnHoldMs)
+                {
+                    EventFlagRepository.Set(exeBase, GameFlags.Arena.FadeInFlag, true);
+                    step = Step.Done;
+                    Log.Info($"[ARENA] on spawn {SpawnName()}: screen back, entry done");
+                }
+                break;
+
+            case Step.Done:
                 break;
         }
+    }
+
+    /// <summary>
+    /// Both games must pick the same split without talking: order the players by Steam ID, the first takes spawn A,
+    /// the second B (1v1 for now; more players alternate A, B, A...).
+    /// </summary>
+    static int PickSpawn(List<Player> players, Player local)
+    {
+        List<ulong> steamIds = players.Select(p => p.SteamId).Order().ToList();
+        int index = steamIds.IndexOf(local.SteamId) % Spawns.Length;
+
+        string warning = steamIds.Contains(0UL) ? " (a Steam ID reads 0: the other game may pick the same spawn)" : "";
+        Log.Info($"[ARENA] {players.Count} player(s) {string.Join(", ", steamIds)}: this player takes spawn {(index == 0 ? "A" : "B")}{warning}");
+        return index;
+    }
+
+    static void MoveToSpawn(nint exeBase, Player local, long now)
+    {
+        var spawn = Spawns[spawnIndex];
+        PlayerRepository.SetLocalPosition(exeBase, local, spawn.Position, spawn.Yaw);
+        EventFlagRepository.Set(exeBase, spawn.CameraFlag, true);
+        lastMoveMs = now;
+        Log.Info($"[ARENA] moved from {Format(local.Position)} to spawn {SpawnName()} {Format(spawn.Position)}, yaw {spawn.Yaw}");
+    }
+
+    /// <summary>
+    /// Past GiveUpMs since the warp: bring the screen back wherever the player is, so nobody stays stuck in black.
+    /// </summary>
+    static bool GaveUp(nint exeBase, long now)
+    {
+        if (now - warpedAtMs < GiveUpMs)
+            return false;
+
+        EventFlagRepository.Set(exeBase, GameFlags.Arena.FadeInFlag, true);
+        Log.Info($"[ARENA] gave up: no arrival or spawn within {GiveUpMs / 1000} s of the warp (step {step}), screen back where the player is");
+        step = Step.Done;
+        return true;
     }
 
     /// <summary>
@@ -90,5 +231,10 @@ public static class ArenaModule
         Log.Info($"[ARENA] back at the Roundtable (entry was {step}): ready for the next match");
         step = Step.WaitExpedition;
         inExpeditionSinceMs = 0;
+        heldSinceMs = 0;
     }
+
+    static string SpawnName() => spawnIndex == 0 ? "A" : "B";
+
+    static string Format(Vector3 position) => $"({position.X:F1}, {position.Y:F1}, {position.Z:F1})";
 }

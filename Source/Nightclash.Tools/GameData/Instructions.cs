@@ -37,6 +37,18 @@ public static class Instructions
     public static EMEVD.Instruction Wait(float seconds) => Make(1001, 0, seconds);
 
     /// <summary>
+    /// This game's screen fades to `blackRatio` (1 black, 0 clear) in `seconds`, optionally freezing the player
+    /// (the last argument, -1, is "no freeze delay", as the m18 events use it).
+    /// </summary>
+    public static EMEVD.Instruction FadeScreen(float blackRatio, float seconds, bool freezePlayer) =>
+        Make(2004, 77, blackRatio, seconds, freezePlayer ? On : Off, -1.0f);
+
+    /// <summary>
+    /// Turns this game's camera: x = pitch, y = the heading in the player's yaw degrees (m18 18002600 uses it after its short warp).
+    /// </summary>
+    public static EMEVD.Instruction SetCameraAngle(float x, float y) => Make(2008, 4, x, y);
+
+    /// <summary>
     /// Jumps to Label(label) when the expedition's target card is this NightBossMenuParam row
     /// (the m12 Shelter events switch on rows 7 / 8 / 9 with it to pick the Nightlord's map).
     /// </summary>
