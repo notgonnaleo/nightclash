@@ -1,0 +1,60 @@
+using System.Security.Cryptography;
+using SoulsFormats;
+
+namespace Nightclash.Tools.GameData;
+
+/// <summary>
+/// This class is responsible for modifying all the text type files from the unpacked game files.
+/// </summary>
+public sealed class TextFilePatch
+{
+    const string BundleName = "menu_dlc01.msgbnd.dcx";
+
+    // The English bundle of game 1.03.3: the version check for all languages (they change together in a game patch).
+    const string EnglishBundleSha256 = "E33F1C338878DA423D95CF54589072D99425F2A92C10603E5C93BDA9323184DB";
+
+    // The text file inside the bundle, without folder and extension (e.g. "EventTextForTalk_dlc01").
+    public required string FmgName { get; init; }
+    public required Dictionary<int, string> Entries { get; init; }
+
+    public void Apply(string unpackedDir, string targetPath)
+    {
+        string msgDir = Path.Combine(unpackedDir, "msg");
+
+        string english = Path.Combine(msgDir, "engus", BundleName);
+        if (!File.Exists(english))
+            throw new FileNotFoundException($"original text bundle not found: {english}");
+        string hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(english)));
+        if (!hash.Equals(EnglishBundleSha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"msg/engus/{BundleName}: hash {hash} is not the pinned game 1.03.3 file");
+
+        string[] languages = Directory.GetDirectories(msgDir)
+            .Where(dir => File.Exists(Path.Combine(dir, BundleName)))
+            .ToArray();
+
+        foreach (string languageDir in languages)
+        {
+            string language = Path.GetFileName(languageDir);
+            BND4 bundle = BND4.Read(Path.Combine(languageDir, BundleName));
+
+            BinderFile file = bundle.Files.FirstOrDefault(f => f.Name.EndsWith($"\\{FmgName}.fmg"))
+                ?? throw new InvalidDataException($"{language}: {FmgName}.fmg is not in {BundleName}");
+            FMG fmg = FMG.Read(file.Bytes);
+
+            foreach ((int id, string text) in Entries)
+            {
+                if (fmg.Entries.Exists(e => e.ID == id))
+                    throw new InvalidDataException($"{language}: {FmgName} already has text id {id}");
+                fmg.Entries.Add(new FMG.Entry(fmg, id, text));
+            }
+
+            // Put the changed text file back into the bundle, then save the bundle (same compression as read).
+            file.Bytes = fmg.Write();
+            string outputDir = Path.Combine(targetPath, "msg", language);
+            Directory.CreateDirectory(outputDir);
+            bundle.Write(Path.Combine(outputDir, BundleName));
+        }
+
+        Console.WriteLine($"{FmgName}: +{Entries.Count} texts in {languages.Length} languages");
+    }
+}

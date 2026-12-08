@@ -10,7 +10,7 @@
 #   4. Puts the registry key back, waits for you to close both games, then four-instances.ps1 -Restore.
 # Keep this window open while you play: its process id is the "Steam pid" the games were given.
 #
-# The two named objects (.claude/orchestrator/MULTI-INSTANCE.md §12 and §15; the Rust mod did this from inside, multi_instance.rs):
+# The two named objects (.claude/orchestrator/MULTI-INSTANCE.md §12 and §15):
 #   - Global\SekiroMutex: the game's own "only one copy" lock; a second game that finds it exits.
 #   - Local\DEARXAN_SCHEDULED_AFTER_ARXAN: made by me3's host (crate dearxan); it holds a pointer into the FIRST game's memory and the
 #     second game's me3 uses it: access violation in ntdll at startup (the crash seen 2026-12-07).

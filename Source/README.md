@@ -5,7 +5,7 @@
 
 ## Saved loadout development
 
-The C# mod loads the me3 package `dist/csharp-gamedata`, built by `dotnet run --project Source/Nightclash.Tools -- gamedata`. It holds the Arena's event scripts, made from the game's unpacked event files (default `Z:\Tools\nr-unpacked\1.03.3`, or `--unpacked <folder>`) with SoulsFormats from a Smithbox install (default `Z:\Tools\Smithbox-2.2.6`, or `-p:SmithboxDir=<folder>`). `Launch.bat`, `Launch2Instances.bat` and the VS Code "Prepare Game Data" task run it. The Visual Studio launch profile requires running it before launching.
+The C# mod loads the me3 package `dist/csharp-gamedata`, built by `dotnet run --project Source/Nightclash.Tools -- gamedata`. It holds the Arena's event scripts and the saved-loadout menu (its texts and the Sparring Equipment dialogue), made from the game's unpacked files (default `Z:\Tools\nr-unpacked\1.03.3`, or `--unpacked <folder>`) with SoulsFormats from a Smithbox install (default `Z:\Tools\Smithbox-2.2.6`, or `-p:SmithboxDir=<folder>`) and ESDLang 0.5.1's esdtool for the dialogue (default `Z:\Tools\ESDLang-0.5.1\esdtool-v0.5.1\esdtool.exe`, or `--esdtool <path>`; it runs on any installed .NET, no .NET 6 needed). `Launch.bat`, `Launch2Instances.bat` and the VS Code "Prepare Game Data" task run it. The Visual Studio launch profile requires running it before launching.
 
 The mod reads and writes `%LOCALAPPDATA%/NightreignPvP/loadouts.toml`. The current implementation targets Nightreign 1.03.3.0.
 

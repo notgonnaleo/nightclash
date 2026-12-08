@@ -7,9 +7,18 @@
             "type": "process",
             "command": "dotnet",
             "args": ["publish", "${workspaceFolder}/Source/Nightclash.Mod", "-c", "Release"],
-            //"dependsOn": "Nightclash.Mod: Prepare Game Data",
+            "dependsOn": "Nightclash.Mod: Prepare Game Data",
             "problemMatcher": "$msCompile",
             "group": "build"
+        },
+
+        // Builds Nightclash.Tools (used by the "Nightclash.Tools: gamedata" launch profile).
+        {
+            "label": "Nightclash.Tools: Build",
+            "type": "process",
+            "command": "dotnet",
+            "args": ["build", "${workspaceFolder}/Source/Nightclash.Tools"],
+            "problemMatcher": "$msCompile"
         },
 
         // 2. Build the game-data package dist/csharp-gamedata (loadout dialogue and messages, Arena event scripts).

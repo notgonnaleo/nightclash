@@ -5,12 +5,32 @@
 /// </summary>
 public static class GameFlags
 {
+    /// <summary>
+    /// Flags that we use for Arena mode, it's the Nightlord Arena so I'm pretty sure it's re-usable.
+    /// </summary>
     public static class Arena
     {
         /// <summary>
-        /// the mod turns it ON, used with event 99100900 then warps this player into the arena
+        /// the mod turns it ON, used with event 99100900 then warps this player into the arena.
         /// </summary>
         public const uint WarpFlag = 10007500;
+    }
+
+    /// <summary>
+    /// The saved-loadout menu at the Sparring Equipment: the dialogue asks, the mod answers. Each "First..." flag starts a
+    /// row of SlotCount flags, one per slot (slot 1 = First + 0).
+    /// </summary>
+    public static class Loadout
+    {
+        public const int SlotCount = 10;
+
+        public const uint FirstSaveRequest = 10007800;  // dialogue -> mod: save into slot N
+        public const uint FirstLoadRequest = 10007810;  // dialogue -> mod: load slot N
+        public const uint FirstOccupiedSlot = 10007820; // mod -> dialogue: slot N holds a saved loadout ("Saved", not "Empty")
+        public const uint MenuReady = 10007830;         // mod -> dialogue: Save and Load are shown only while this is ON
+        public const uint RequestSucceeded = 10007831;  // mod -> dialogue: the last request worked
+        public const uint RequestFailed = 10007832;     // mod -> dialogue: the last request failed
+        public const uint RefreshRequested = 10007834;  // dialogue -> mod: publish the occupied flags again (the mod turns it OFF)
     }
 }
 

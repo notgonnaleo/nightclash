@@ -25,6 +25,17 @@
             "preLaunchTask": "Nightclash.Mod: Launch [Leo]"
         },
         {
+            // Builds dist/csharp-gamedata. Breakpoints in Nightclash.Tools work here.
+            "name": "Nightclash.Tools: gamedata",
+            "type": "coreclr",
+            "request": "launch",
+            "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
+            "args": ["gamedata"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "preLaunchTask": "Nightclash.Tools: Build"
+        },
+        {
             "name": "C#: Nightclash.Server [http]",
             "type": "dotnet",
             "request": "launch",

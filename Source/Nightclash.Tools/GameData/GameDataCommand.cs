@@ -1,4 +1,6 @@
+﻿using Nightclash.Tools.Dialogues;
 using Nightclash.Tools.Events;
+using Nightclash.Tools.Texts;
 
 namespace Nightclash.Tools.GameData;
 
@@ -15,7 +17,8 @@ public static class GameDataCommand
     /// </summary>
     /// <param name="repoRoot">The repository root to path dist/csharp-gamedata.</param>
     /// <param name="unpackedDir">The unpacked game folder (DefaultUnpacked unless --unpacked is given).</param>
-    public static void Run(string repoRoot, string unpackedDir)
+    /// <param name="esdToolPath">esdtool.exe, for the talk scripts (EsdTool.DefaultPath unless --esdtool is given).</param>
+    public static void Run(string repoRoot, string unpackedDir, string esdToolPath)
     {
         var targetPath = Path.Combine(repoRoot, "dist", "csharp-gamedata");
         if (Directory.Exists(targetPath))
@@ -29,8 +32,14 @@ public static class GameDataCommand
         // Output them into the mod dist folder which we use to distribute on release.
         string eventsOut = Path.Combine(targetPath, "event");
 
+        // Below we build all the event, text dialogs files that we want to apply into the gamedata folder the me3 will load.
         foreach (EventFilePatch patch in ArenaEvents.Patches)
+        {
             patch.Apply(eventsIn, eventsOut);
+        }
+
+        LoadoutTexts.Patch.Apply(unpackedDir, targetPath);
+        LoadoutDialogue.Patch.Apply(unpackedDir, targetPath, new EsdTool(esdToolPath, unpackedDir));
 
         Console.WriteLine($"game data ready: {targetPath}");
     }
