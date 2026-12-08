@@ -1,5 +1,6 @@
 using Nightclash.Mod.Game;
 using Nightclash.Mod.Models;
+using Nightclash.Mod.Modules;
 using Nightclash.Mod.Repositories;
 using Nightclash.Mod.Services;
 
@@ -31,6 +32,8 @@ public static class GameLoop
             {
                 // TEMPORARY: proves PlayerRepository reads the right values.
                 var players = PlayerRepository.GetPlayers(gameExe.Base, localSteamId);
+
+                PvpModule.Update(gameExe.Base, players);
 
                 string summary = players.Count == 0
                     ? "players: none"

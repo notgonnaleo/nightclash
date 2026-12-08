@@ -5,6 +5,11 @@ namespace Nightclash.Mod.Modules;
 
 public static class PvpModule
 {
+    /// <summary>
+    /// This applies the team types to the players based on the criteria we define at the upper-level.
+    /// </summary>
+    /// <param name="exeBase"></param>
+    /// <param name="players"></param>
     public static void Update(nint exeBase, List<Player> players)
     {
         Player? local = players.FirstOrDefault(p => p.IsLocalPlayer);
