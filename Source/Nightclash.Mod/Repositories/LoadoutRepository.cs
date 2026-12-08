@@ -8,7 +8,7 @@ namespace Nightclash.Mod.Repositories;
 /// The saved loadouts on disk: %LOCALAPPDATA%\NightreignPvP\loadouts.json.
 /// Every slot is validated on read, so a broken or hand-edited file never reaches the game.
 /// </summary>
-public static class LoadoutFileRepository
+public static class LoadoutRepository
 {
     const int MaxFileSize = 128 * 1024;
 

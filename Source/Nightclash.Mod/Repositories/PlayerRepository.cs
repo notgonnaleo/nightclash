@@ -109,5 +109,23 @@ public static class PlayerRepository
 
         GameMemory.Write(player.Address + Offsets.Character.Team, team);
     }
+
+    /// <summary>
+    /// The player's PlayerGameData (weapons, inventory, pouch). Checks the physics module's class first,
+    /// so a player that is being unloaded is never mistaken for a live one.
+    /// </summary>
+    public static nint GetGameData(nint exeBase, Player player)
+    {
+        nint modules = GameMemory.Read<nint>(player.Address + Offsets.Character.Modules);
+        nint physicsModule = GameMemory.Read<nint>(modules + Offsets.CharacterModule.Physics);
+        if (GameMemory.Read<nint>(physicsModule) != exeBase + Offsets.Executable.PhysicsModuleClassTable)
+            throw new InvalidOperationException($"slot {player.Slot}: physics module layout does not match");
+
+        nint gameData = GameMemory.Read<nint>(player.Address + Offsets.Character.GameData);
+        if (gameData == 0)
+            throw new InvalidOperationException($"slot {player.Slot}: player data unavailable");
+
+        return gameData;
+    }
     
 }

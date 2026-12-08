@@ -4,160 +4,192 @@ using Nightclash.Mod.Models;
 namespace Nightclash.Mod.Repositories;
 
 /// <summary>
-/// Reads what the player has equipped (hand weapons and pouch) and replaces it with a saved loadout.
-/// Capture only reads memory, so any thread may call it. Restore calls game functions: game thread only (GameThreadService).
+/// The local player's inventory, hands and pouch, as small read and write operations. Modules put them together
+/// (a loadout load, a death drop, a starting kit).
+/// Only the local player: the game functions change our own PlayerGameData. Another player's PlayerGameData in our game
+/// is a copy their game sends us, and writing it changes nothing on their side.
+/// The Get methods only read memory, any thread may call them. The others call game functions: GAME THREAD ONLY (GameThreadService).
 /// </summary>
-public static class EquipmentRepository
+public static class InventoryRepository
 {
+    public const int HandSlotCount = 6;
+    public const int PouchSlotCount = 18;
+
     /// <summary>
-    /// The first bytes of the game's RemoveItem function on 1.03.3: if they differ, the exe is not the one we know and we call nothing.
+    /// The first bytes of the game's RemoveItem function on 1.03.3. Different bytes = not the exe we know.
     /// </summary>
     static readonly byte[] RemoveItemSignature = [0x48, 0x89, 0x5C, 0x24, 0x18, 0x55, 0x56, 0x57, 0x41, 0x54];
 
     /// <summary>
-    /// The size of the item definition AddItem takes (only the first field, the item id, is used; the rest stays zero).
+    /// The item definition AddItem takes, in uints: only the first one (the item id) is used, the rest stays zero.
     /// </summary>
-    const int ItemDefinitionSize = 20;
+    const int ItemDefinitionLength = 20;
 
     /// <summary>
     /// The pouch slots in the game's own numbering (FindFreePouchSlot answers 32 to 49).
     /// </summary>
     const int FirstPouchSlot = 32, PouchSlotsEnd = 50;
 
-    public static SavedEquipment Capture(nint exeBase, nint gameData)
+    /// <summary>
+    /// Throws unless the game functions are where we expect them. Call it before the first change of a batch.
+    /// </summary>
+    public static void EnsureGameFunctions(nint exeBase)
     {
-        var weapons = new List<SavedWeapon>();
-        for (uint handSlot = 0; handSlot < SavedEquipment.HandSlotCount; handSlot++)
+        for (int index = 0; index < RemoveItemSignature.Length; index++)
+            if (GameMemory.Read<byte>(exeBase + Offsets.GameFunctions.RemoveItem + index) != RemoveItemSignature[index])
+                throw new InvalidOperationException("RemoveItem signature does not match this game build");
+    }
+
+    public static uint GetInventoryCount(nint gameData) =>
+        GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.InventoryCount);
+
+    /// <summary>
+    /// Every stack in the inventory.
+    /// </summary>
+    public static List<InventoryItem> GetInventory(nint gameData)
+    {
+        uint count = GetInventoryCount(gameData);
+        if (count > 0x1000 || GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.InventoryCapacity) != 0x180)
+            throw new InvalidOperationException("invalid inventory layout");
+
+        nint entries = GameMemory.Read<nint>(gameData + Offsets.PlayerGameData.Inventory);
+        var items = new List<InventoryItem>((int)count);
+        for (int index = 0; index < count; index++)
         {
-            uint itemId = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponIds + (int)handSlot * 4);
+            nint entry = entries + index * Offsets.InventoryEntry.Size;
+            items.Add(new(
+                GameMemory.Read<uint>(entry + Offsets.InventoryEntry.Handle),
+                GameMemory.Read<uint>(entry + Offsets.InventoryEntry.ItemId),
+                GameMemory.Read<uint>(entry + Offsets.InventoryEntry.Quantity)));
+        }
+        return items;
+    }
+
+    /// <summary>
+    /// The weapons in the hands, empty hands left out.
+    /// </summary>
+    public static List<HandWeapon> GetHandWeapons(nint exeBase, nint gameData)
+    {
+        var weapons = new List<HandWeapon>();
+        for (int handSlot = 0; handSlot < HandSlotCount; handSlot++)
+        {
+            uint itemId = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponIds + handSlot * 4);
             if (SavedEquipment.IsEmptyWeapon(itemId))
                 continue;
 
-            uint handle = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponHandles + (int)handSlot * 4);
+            uint handle = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponHandles + handSlot * 4);
             nint instance = FindItemInstance(exeBase, handle);
             if (instance == 0)
                 throw new InvalidOperationException($"hand slot {handSlot}: weapon instance not found");
 
-            weapons.Add(new(handSlot, itemId,
+            weapons.Add(new(handSlot, itemId, handle,
+                GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponInventoryIndices + handSlot * 4),
                 GameMemory.Read<uint>(instance + Offsets.ItemInstance.CustomWeaponRow),
                 GameMemory.Read<uint>(instance + Offsets.ItemInstance.Skill)));
         }
-
-        Dictionary<uint, (uint ItemId, uint Quantity)> inventory = ReadInventory(gameData);
-        var quickItems = new List<SavedQuickItem>();
-        var seen = new HashSet<uint>();
-        for (int pouchSlot = 0; pouchSlot < SavedEquipment.PouchSlotCount; pouchSlot++)
-        {
-            uint handle = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.Pouch + pouchSlot * Offsets.PouchEntry.Size + Offsets.PouchEntry.Handle);
-            if (handle is 0 or uint.MaxValue)
-                continue;
-
-            if (!inventory.TryGetValue(handle, out var item))
-                throw new InvalidOperationException($"pouch slot {pouchSlot}: item not in the inventory");
-            if (item.Quantity > SavedEquipment.MaxQuantity)
-                throw new InvalidOperationException($"pouch slot {pouchSlot}: invalid quantity {item.Quantity}");
-
-            // Only goods are saved, never the flask, and each item once.
-            if (SavedEquipment.IsGoods(item.ItemId) && item.Quantity > 0 && !SavedEquipment.IsFlask(item.ItemId) && seen.Add(item.ItemId))
-                quickItems.Add(new(item.ItemId, item.Quantity));
-        }
-
-        var equipment = new SavedEquipment(weapons, quickItems);
-        equipment.Validate();
-        return equipment;
+        return weapons;
     }
 
     /// <summary>
-    /// Removes the current hand weapons and saved-kind pouch items, then adds and equips the requested ones.
-    /// GAME THREAD ONLY. Everything that can be checked is checked before the first change.
+    /// The items in the pouch, in pouch order, empty slots left out.
     /// </summary>
-    public static unsafe void Restore(nint exeBase, nint gameData, SavedEquipment requested)
+    public static List<PouchItem> GetPouchItems(nint gameData)
     {
-        requested.Validate();
-        for (int index = 0; index < RemoveItemSignature.Length; index++)
-            if (GameMemory.Read<byte>(exeBase + Offsets.GameFunctions.RemoveItem + index) != RemoveItemSignature[index])
-                throw new InvalidOperationException("RemoveItem signature does not match this game build");
+        // Free inventory entries all have handle 0, so the same handle shows up many times: the last one wins (only real handles are looked up).
+        var inventory = new Dictionary<uint, InventoryItem>();
 
-        SavedEquipment current = Capture(exeBase, gameData);
-
-        // Inventory index -> how many to remove. Sorted so the removals always run in the same order.
-        var toRemove = new SortedDictionary<uint, uint>();
-        foreach (SavedWeapon weapon in current.Weapons)
-            toRemove[GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponInventoryIndices + (int)weapon.HandSlot * 4)] = 1;
-
-        Dictionary<uint, (uint ItemId, uint Quantity)> inventory = ReadInventory(gameData);
-        Dictionary<uint, uint> currentQuickItems = current.QuickItems.ToDictionary(item => item.ItemId, item => item.Quantity);
-        int keptPouchSlots = 0;
-        for (int pouchSlot = 0; pouchSlot < SavedEquipment.PouchSlotCount; pouchSlot++)
+        foreach (InventoryItem item in GetInventory(gameData))
         {
-            nint pouchEntry = gameData + Offsets.PlayerGameData.Pouch + pouchSlot * Offsets.PouchEntry.Size;
-            uint handle = GameMemory.Read<uint>(pouchEntry + Offsets.PouchEntry.Handle);
-            uint inventoryIndex = GameMemory.Read<uint>(pouchEntry + Offsets.PouchEntry.InventoryIndex);
-            if (inventoryIndex == uint.MaxValue)
-                continue;
-
-            if (inventory.TryGetValue(handle, out var item) && currentQuickItems.TryGetValue(item.ItemId, out uint quantity))
-                toRemove[inventoryIndex] = quantity;
-            else
-                keptPouchSlots++; // the flask and anything a loadout does not save stay where they are
+            inventory[item.Handle] = item;
         }
 
-        if (keptPouchSlots + requested.QuickItems.Count > SavedEquipment.PouchSlotCount)
-            throw new InvalidOperationException("the saved quick items do not fit in the pouch");
-        if (toRemove.Any(pair => pair.Key == uint.MaxValue || pair.Value > SavedEquipment.MaxQuantity))
-            throw new InvalidOperationException("invalid inventory removal");
+        var items = new List<PouchItem>();
+        for (int pouchSlot = 0; pouchSlot < PouchSlotCount; pouchSlot++)
+        {
+            nint entry = gameData + Offsets.PlayerGameData.Pouch + pouchSlot * Offsets.PouchEntry.Size;
+            uint handle = GameMemory.Read<uint>(entry + Offsets.PouchEntry.Handle);
+            uint inventoryIndex = GameMemory.Read<uint>(entry + Offsets.PouchEntry.InventoryIndex);
+            if (handle is 0 or uint.MaxValue || inventoryIndex == uint.MaxValue)
+                continue;
 
-        nint equipment = gameData + Offsets.PlayerGameData.Equipment;
-        var removeItem = (delegate* unmanaged<nint, uint, int, byte, int>)(exeBase + Offsets.GameFunctions.RemoveItem);
-        var equipWeapon = (delegate* unmanaged<nint, int, int, byte, ulong>)(exeBase + Offsets.GameFunctions.EquipWeapon);
+            if (!inventory.TryGetValue(handle, out InventoryItem item))
+                throw new InvalidOperationException($"pouch slot {pouchSlot}: item not in the inventory");
+
+            items.Add(new(pouchSlot, handle, inventoryIndex, item.ItemId, item.Quantity));
+        }
+        return items;
+    }
+
+    /// <summary>
+    /// GAME THREAD. Adds a stack and answers its inventory index.
+    /// </summary>
+    public static unsafe uint AddItem(nint exeBase, nint gameData, uint itemId, uint quantity)
+    {
         var addItem = (delegate* unmanaged<nint, uint*, uint, byte, byte, byte, uint>)(exeBase + Offsets.GameFunctions.AddItem);
+        uint* itemDefinition = stackalloc uint[ItemDefinitionLength];
+        new Span<uint>(itemDefinition, ItemDefinitionLength).Clear();
+        itemDefinition[0] = itemId;
+        return addItem(gameData + Offsets.PlayerGameData.Equipment, itemDefinition, quantity, 0, 0, 0);
+    }
+
+    /// <summary>
+    /// GAME THREAD. Takes quantity off the stack; the stack leaves the inventory when it reaches zero.
+    /// </summary>
+    public static unsafe void RemoveItem(nint exeBase, nint gameData, uint inventoryIndex, uint quantity)
+    {
+        var removeItem = (delegate* unmanaged<nint, uint, int, byte, int>)(exeBase + Offsets.GameFunctions.RemoveItem);
+        removeItem(gameData + Offsets.PlayerGameData.Equipment, inventoryIndex, -(int)quantity, 1);
+    }
+
+    /// <summary>
+    /// GAME THREAD. Puts the inventory stack in a hand slot and checks the hand now holds it.
+    /// </summary>
+    public static unsafe void EquipWeapon(nint exeBase, nint gameData, int handSlot, uint inventoryIndex, uint expectedItemId)
+    {
+        var equipWeapon = (delegate* unmanaged<nint, int, int, byte, ulong>)(exeBase + Offsets.GameFunctions.EquipWeapon);
+        equipWeapon(gameData + Offsets.PlayerGameData.Equipment, handSlot, (int)inventoryIndex, 0);
+
+        if (GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponIds + handSlot * 4) != expectedItemId)
+            throw new InvalidOperationException($"hand slot {handSlot}: cannot equip weapon {expectedItemId}");
+    }
+
+    /// <summary>
+    /// GAME THREAD. Empties a hand slot (the weapon stays in the inventory).
+    /// </summary>
+    public static unsafe void ClearHand(nint exeBase, nint gameData, int handSlot)
+    {
+        var equipWeapon = (delegate* unmanaged<nint, int, int, byte, ulong>)(exeBase + Offsets.GameFunctions.EquipWeapon);
+        equipWeapon(gameData + Offsets.PlayerGameData.Equipment, handSlot, -1, 0);
+    }
+
+    /// <summary>
+    /// Writes the rolled extras of the weapon in a hand slot. A freshly added weapon has the defaults.
+    /// </summary>
+    public static void SetWeaponExtras(nint exeBase, nint gameData, int handSlot, uint customWeaponRow, uint skill)
+    {
+        uint handle = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponHandles + handSlot * 4);
+        nint instance = FindItemInstance(exeBase, handle);
+        if (instance == 0)
+            throw new InvalidOperationException($"hand slot {handSlot}: weapon instance not found");
+
+        GameMemory.Write(instance + Offsets.ItemInstance.CustomWeaponRow, customWeaponRow);
+        GameMemory.Write(instance + Offsets.ItemInstance.Skill, skill);
+    }
+
+    /// <summary>
+    /// GAME THREAD. Puts an inventory stack in the first free pouch slot. Added goods stay invisible until they sit in the pouch.
+    /// </summary>
+    public static unsafe void PutInPouch(nint exeBase, nint gameData, uint inventoryIndex)
+    {
+        nint equipment = gameData + Offsets.PlayerGameData.Equipment;
         var findFreePouchSlot = (delegate* unmanaged<nint, int>)(exeBase + Offsets.GameFunctions.FindFreePouchSlot);
         var assignPouchItem = (delegate* unmanaged<nint, int, uint, ulong>)(exeBase + Offsets.GameFunctions.AssignPouchItem);
 
-        // From here on the inventory changes.
-        foreach (var (inventoryIndex, quantity) in toRemove)
-            removeItem(equipment, inventoryIndex, -(int)quantity, 1);
+        int pouchSlot = findFreePouchSlot(equipment);
+        if (pouchSlot is < FirstPouchSlot or >= PouchSlotsEnd)
+            throw new InvalidOperationException("pouch is full");
 
-        for (int handSlot = 0; handSlot < SavedEquipment.HandSlotCount; handSlot++)
-            equipWeapon(equipment, handSlot, -1, 0); // -1 = empty hand
-
-        uint* itemDefinition = stackalloc uint[ItemDefinitionSize];
-        foreach (SavedWeapon weapon in requested.Weapons)
-        {
-            new Span<uint>(itemDefinition, ItemDefinitionSize).Clear();
-            itemDefinition[0] = weapon.ItemId;
-
-            uint countBefore = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.InventoryCount);
-            uint inventoryIndex = addItem(equipment, itemDefinition, 1, 0, 0, 0);
-            if (GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.InventoryCount) <= countBefore)
-                throw new InvalidOperationException($"cannot add weapon {weapon.ItemId}");
-
-            equipWeapon(equipment, (int)weapon.HandSlot, (int)inventoryIndex, 0);
-            if (GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponIds + (int)weapon.HandSlot * 4) != weapon.ItemId)
-                throw new InvalidOperationException($"cannot equip weapon {weapon.ItemId}");
-
-            // The new weapon got the default extras: write back the custom row and skill it was saved with.
-            uint handle = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponHandles + (int)weapon.HandSlot * 4);
-            nint instance = FindItemInstance(exeBase, handle);
-            if (instance == 0)
-                throw new InvalidOperationException($"weapon {weapon.ItemId}: instance not found");
-
-            GameMemory.Write(instance + Offsets.ItemInstance.CustomWeaponRow, weapon.CustomWeaponRow);
-            GameMemory.Write(instance + Offsets.ItemInstance.Skill, weapon.Skill);
-        }
-
-        foreach (SavedQuickItem item in requested.QuickItems)
-        {
-            new Span<uint>(itemDefinition, ItemDefinitionSize).Clear();
-            itemDefinition[0] = item.ItemId;
-            uint inventoryIndex = addItem(equipment, itemDefinition, item.Quantity, 0, 0, 0);
-
-            // Added goods stay invisible until they sit in a pouch slot.
-            int pouchSlot = findFreePouchSlot(equipment);
-            if (pouchSlot is < FirstPouchSlot or >= PouchSlotsEnd)
-                throw new InvalidOperationException("pouch is full");
-            assignPouchItem(equipment, pouchSlot, inventoryIndex);
-        }
+        assignPouchItem(equipment, pouchSlot, inventoryIndex);
     }
 
     /// <summary>
@@ -180,25 +212,5 @@ public static class EquipmentRepository
             catch (InvalidOperationException) { }
         }
         return 0;
-    }
-
-    /// <summary>
-    /// The inventory by item handle: (item id, quantity).
-    /// </summary>
-    static Dictionary<uint, (uint ItemId, uint Quantity)> ReadInventory(nint gameData)
-    {
-        uint count = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.InventoryCount);
-        if (count > 0x1000 || GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.InventoryCapacity) != 0x180)
-            throw new InvalidOperationException("invalid inventory layout");
-
-        nint entries = GameMemory.Read<nint>(gameData + Offsets.PlayerGameData.Inventory);
-        var inventory = new Dictionary<uint, (uint, uint)>();
-        for (int index = 0; index < count; index++)
-        {
-            nint entry = entries + index * Offsets.InventoryEntry.Size;
-            inventory[GameMemory.Read<uint>(entry + Offsets.InventoryEntry.Handle)] =
-                (GameMemory.Read<uint>(entry + Offsets.InventoryEntry.ItemId), GameMemory.Read<uint>(entry + Offsets.InventoryEntry.Quantity));
-        }
-        return inventory;
     }
 }

@@ -7,7 +7,7 @@ using Nightclash.Shared.ModFlags;
 
 namespace Nightclash.Mod.Threads;
 
-public static class GameLoop
+public static class ModThread
 {
     const int TickMs = 100;
 
@@ -35,6 +35,9 @@ public static class GameLoop
         {
             try
             {
+                // Arms the game-thread breakpoint while a job waits, removes it once the queue is empty.
+                GameThreadService.UpdateThreadExecutionBreakpoints();
+
                 // TEMPORARY: proves PlayerRepository reads the right values.
                 var players = PlayerRepository.GetPlayers(gameExe.Base, localSteamId);
 
@@ -78,6 +81,9 @@ public static class GameLoop
                     if (localSteamId != 0)
                         Log.Info($"[PLAYER] Local Steam ID: {localSteamId}");
                 }
+
+                // Last: a broken loadouts.json throws here every tick and must not stop the steps above.
+                LoadoutModule.Update(gameExe.Base, players);
             }
             catch (Exception e)
             {
@@ -131,6 +137,16 @@ public static class GameLoop
 
         // At this point it means that the game started properly.
         Log.Info($"game found: base=0x{game.Base:X} version={game.FileVersion}");
+
+        // Without it, loads never reach the game thread: they time out and the dialogue shows the failure. The rest still works.
+        try
+        {
+            GameThreadService.Init(game.Base);
+        }
+        catch (Exception e)
+        {
+            Log.Error($"game-thread service off, loadouts cannot load: {e.Message}");
+        }
 
         return game;
     } 

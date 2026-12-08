@@ -22,6 +22,94 @@ public static class Offsets
         public const int WorldChrManSlot = 0x3C0F0A8;
         public const int PlayerClassTable = 0x2C307F8;
         public const int EventFlagManager = 0x3C115A8;
+        public const int ItemManager = 0x3C131C8; // "CSGaitemImp": the item instances (a weapon's custom row and skill live here)
+        public const int ParamRepository = 0x3C28880; // the loaded params, to check a weapon exists in this build
+        public const int PhysicsModuleClassTable = 0x2C13720; // vtable of CSChrPhysicsModule, proves a pointer really is the player's
+    }
+
+    /// <summary>
+    /// Addresses of game functions we call (not fields). They use the game's per-thread heap,
+    /// so they must only run on the game's own thread (GameThreadService): calling them from our thread crashed the game.
+    /// </summary>
+    public static class GameFunctions
+    {
+        public const int FrameUpdate = 0x53E600; // runs every frame on the game thread: the breakpoint goes here
+        public const int RemoveItem = 0x1F3E90; // (EquipGameData*, inventory index, signed quantity change, u8)
+        public const int EquipWeapon = 0x1F3430; // (EquipGameData*, hand slot 0..5, inventory index or -1 to clear, bool)
+        public const int AddItem = 0x1F05F0; // (EquipGameData*, item definition*, quantity, u8, u8, u8) -> inventory index
+        public const int FindFreePouchSlot = 0x1F2540; // (EquipGameData*) -> first free pouch slot (32..49), -1 when full
+        public const int AssignPouchItem = 0x1F3960; // (EquipGameData*, pouch slot, inventory index)
+    }
+
+    /// <summary>
+    /// Also known as "CSGaitemImp": a table of item instance pointers.
+    /// </summary>
+    public static class ItemManager
+    {
+        public const int FirstInstance = 0x08;
+        public const int InstancesEnd = 0x19020;
+    }
+
+    /// <summary>
+    /// One item instance in the ItemManager (a weapon as it was rolled).
+    /// </summary>
+    public static class ItemInstance
+    {
+        public const int Handle = 0x08;
+        public const int CustomWeaponRow = 0x18; // EquipParamCustomWeapon row, -1 = none
+        public const int Skill = 0x1C; // SwordArtsParam row, -1 = the weapon's default skill
+    }
+
+    /// <summary>
+    /// The loaded params: one entry per param table.
+    /// </summary>
+    public static class ParamRepository
+    {
+        public const int EntrySize = 0x48;
+        public const int IsLoaded = 0x80;
+        public const int Resource = 0x88;
+        public const int FileHolder = 0x80; // inside the resource, and again inside the holder to reach the file
+        public const int FileSize = -0x10; // before the file start
+        public const int RowCount = -0x0C; // before the file start
+        public const int RowEntrySize = 0x08; // sorted { int id, int row } after the file, aligned to 16
+        public const int EquipParamWeapon = 0x00;
+        public const int EquipParamCustomWeapon = 0x9E;
+    }
+
+    /// <summary>
+    /// Also known as "PlayerGameData": what the player carries.
+    /// </summary>
+    public static class PlayerGameData
+    {
+        public const int Equipment = 0x1D8; // "EquipGameData": what the game functions take
+        public const int WeaponInventoryIndices = 0x1E0; // 24 bytes = 6 x u32 (uint) in slot order 0 to 5 = L1 R1 L2 R2 L3 R3 (L/R = left/right hand, 1-3 = that hand's 1st/2nd/3rd weapon)
+        public const int WeaponHandles = 0x28C; // 24 bytes = 6 x u32 (uint)
+        public const int WeaponIds = 0x30C; // 24 bytes = 6 x u32 (uint)
+        public const int InventoryCount = 0x3B8;
+        public const int InventoryCapacity = 0x3BC; // always 0x180, used as a layout check
+        public const int Inventory = 0x3D0;
+        public const int Pouch = 0x428; // 18 x PouchEntry
+    }
+
+    /// <summary>
+    /// One entry of the PlayerGameData inventory.
+    /// </summary>
+    public static class InventoryEntry
+    {
+        public const int Size = 0x14;
+        public const int Handle = 0x00;
+        public const int ItemId = 0x04;
+        public const int Quantity = 0x08;
+    }
+
+    /// <summary>
+    /// One quick item slot in the pouch.
+    /// </summary>
+    public static class PouchEntry
+    {
+        public const int Size = 0x08;
+        public const int Handle = 0x00;
+        public const int InventoryIndex = 0x04;
     }
 
     /// <summary>
@@ -75,6 +163,7 @@ public static class Offsets
         public const int SessionId = 0x78;
         public const int Modules = 0x1B8;
         public const int GridOrigin = 0x80;
+        public const int GameData = 0x5A0; // PlayerGameData
     }
 
     /// <summary>

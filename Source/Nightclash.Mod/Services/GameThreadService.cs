@@ -1,12 +1,17 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Nightclash.Mod.Globals;
+using Nightclash.Mod.Game;
 
-namespace Nightclash.Mod;
+namespace Nightclash.Mod.Services;
 
-// Dispatches jobs at the game's per-frame update using a hardware execute breakpoint.
-internal static unsafe partial class GameThread
+/// <summary>
+/// Runs jobs on the game's own thread. Some game functions (adding items, equipping) use the game thread's
+/// own memory heap and crash when called from our ModThread, so they go through here.
+/// How: while a job waits, a hardware execute breakpoint sits on the game's per-frame update; the game thread hits it,
+/// our exception handler runs one job there, and the game carries on. ModThread calls UpdateThreadExecutionBreakpoints every tick.
+/// </summary>
+public static unsafe partial class GameThreadService
 {
     private const uint ContextDebugRegisters = 0x00100010;
     private const uint ThreadAccess = 0x0002 | 0x0008 | 0x0010 | 0x0040;
@@ -25,24 +30,24 @@ internal static unsafe partial class GameThread
     [LibraryImport("kernel32")] private static partial uint GetCurrentThreadId();
     [LibraryImport("kernel32")] private static partial nint AddVectoredExceptionHandler(uint first, delegate* unmanaged[Stdcall]<nint, int> callback);
 
-    internal static void Init()
+    public static void Init(nint exeBase)
     {
         if (handler != 0) return;
-        frameAddress = GameGlobals.BaseAddress + 0x53e600;
+        frameAddress = exeBase + Offsets.GameFunctions.FrameUpdate;
         handler = AddVectoredExceptionHandler(1, &OnException);
         if (handler == 0) throw new InvalidOperationException("Cannot install game-thread handler.");
     }
 
-    internal static void Enqueue(Action job) => Jobs.Enqueue(job);
+    public static void Enqueue(Action job) => Jobs.Enqueue(job);
 
-    internal static void CancelQueued()
+    public static void CancelQueued()
     {
         while (Jobs.TryDequeue(out _)) { }
     }
 
     // The worker calls this to set up or remove breakpoints
     // depending on whether we have jobs waiting to run.
-    internal static void UpdateThreadExecutionBreakpoints()
+    public static void UpdateThreadExecutionBreakpoints()
     {
         // Do we have anything waiting to be executed?
         bool arm = !Jobs.IsEmpty;
@@ -205,7 +210,7 @@ internal static unsafe partial class GameThread
         if (Jobs.TryDequeue(out var job))
         {
             try { job(); }
-            catch (Exception error) { Log.Error($"Game-thread loadout failed: {error}"); }
+            catch (Exception error) { Log.Error($"game-thread job failed: {error}"); }
         }
         return -1;
     }
