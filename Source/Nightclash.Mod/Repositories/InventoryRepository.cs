@@ -85,7 +85,9 @@ public static class InventoryRepository
             weapons.Add(new(handSlot, itemId, handle,
                 GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponInventoryIndices + handSlot * 4),
                 GameMemory.Read<uint>(instance + Offsets.ItemInstance.CustomWeaponRow),
-                GameMemory.Read<uint>(instance + Offsets.ItemInstance.Skill)));
+                GameMemory.Read<uint>(instance + Offsets.ItemInstance.Skill),
+                GameMemory.Read<uint>(instance + Offsets.ItemInstance.Spell1),
+                GameMemory.Read<uint>(instance + Offsets.ItemInstance.Spell2)));
         }
         return weapons;
     }
@@ -165,7 +167,7 @@ public static class InventoryRepository
     /// <summary>
     /// Writes the rolled extras of the weapon in a hand slot. A freshly added weapon has the defaults.
     /// </summary>
-    public static void SetWeaponExtras(nint exeBase, nint gameData, int handSlot, uint customWeaponRow, uint skill)
+    public static void SetWeaponExtras(nint exeBase, nint gameData, int handSlot, uint customWeaponRow, uint skill, uint spell1, uint spell2)
     {
         uint handle = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponHandles + handSlot * 4);
         nint instance = FindItemInstance(exeBase, handle);
@@ -174,6 +176,8 @@ public static class InventoryRepository
 
         GameMemory.Write(instance + Offsets.ItemInstance.CustomWeaponRow, customWeaponRow);
         GameMemory.Write(instance + Offsets.ItemInstance.Skill, skill);
+        GameMemory.Write(instance + Offsets.ItemInstance.Spell1, spell1);
+        GameMemory.Write(instance + Offsets.ItemInstance.Spell2, spell2);
     }
 
     /// <summary>
@@ -190,6 +194,31 @@ public static class InventoryRepository
             throw new InvalidOperationException("pouch is full");
 
         assignPouchItem(equipment, pouchSlot, inventoryIndex);
+    }
+
+    /// <summary>
+    /// TEMPORARY (seal spells bug): the first 0x80 bytes of each hand weapon's instance, one line per weapon, as u32 values in hex.
+    /// </summary>
+    public static List<string> DumpHandWeaponInstances(nint exeBase, nint gameData)
+    {
+        var lines = new List<string>();
+        for (int handSlot = 0; handSlot < HandSlotCount; handSlot++)
+        {
+            uint itemId = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponIds + handSlot * 4);
+            if (SavedEquipment.IsEmptyWeapon(itemId))
+                continue;
+
+            uint handle = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponHandles + handSlot * 4);
+            nint instance = FindItemInstance(exeBase, handle);
+            var values = new List<string>();
+            for (int offset = 0; offset < 0x80 && instance != 0; offset += 4)
+            {
+                try { values.Add($"[{offset:X2}] {GameMemory.Read<uint>(instance + offset):X8}"); }
+                catch (InvalidOperationException) { values.Add($"[{offset:X2}] ????????"); }
+            }
+            lines.Add($"hand slot {handSlot} item {itemId} handle {handle:X8} instance 0x{instance:X}: {string.Join(" ", values)}");
+        }
+        return lines;
     }
 
     /// <summary>

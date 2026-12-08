@@ -7,7 +7,9 @@ namespace Nightclash.Mod.Models;
 /// <param name="ItemId">The weapon id (EquipParamWeapon row).</param>
 /// <param name="CustomWeaponRow">EquipParamCustomWeapon row, uint.MaxValue = none.</param>
 /// <param name="Skill">SwordArtsParam row, uint.MaxValue = the weapon's default skill.</param>
-public readonly record struct SavedWeapon(uint HandSlot, uint ItemId, uint CustomWeaponRow, uint Skill);
+/// <param name="Spell1">Magic row of a seal or staff, uint.MaxValue = the weapon's default spells. Missing in version 1 files (LoadoutRepository.ReadAll fixes those).</param>
+/// <param name="Spell2">Second Magic row, same rules as Spell1.</param>
+public readonly record struct SavedWeapon(uint HandSlot, uint ItemId, uint CustomWeaponRow, uint Skill, uint Spell1 = uint.MaxValue, uint Spell2 = uint.MaxValue);
 
 /// <summary>
 /// One quick item in the pouch: the item id (category 4 in the top 4 bits) and how many.
@@ -19,7 +21,10 @@ public readonly record struct SavedQuickItem(uint ItemId, uint Quantity);
 /// </summary>
 public sealed record LoadoutFile(int Version, Dictionary<int, SavedEquipment> Slots)
 {
-    public const int CurrentVersion = 1;
+    /// <summary>
+    /// 2 = weapons keep their spells. Version 1 files have no spell fields.
+    /// </summary>
+    public const int CurrentVersion = 2;
 }
 
 /// <summary>

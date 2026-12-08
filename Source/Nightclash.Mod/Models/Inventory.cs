@@ -16,7 +16,9 @@ public readonly record struct InventoryItem(uint Handle, uint ItemId, uint Quant
 /// <param name="InventoryIndex">What RemoveItem and EquipWeapon take.</param>
 /// <param name="CustomWeaponRow">EquipParamCustomWeapon row, uint.MaxValue = none.</param>
 /// <param name="Skill">SwordArtsParam row, uint.MaxValue = the weapon's default skill.</param>
-public readonly record struct HandWeapon(int HandSlot, uint ItemId, uint Handle, uint InventoryIndex, uint CustomWeaponRow, uint Skill);
+/// <param name="Spell1">Magic row of a seal or staff, uint.MaxValue = the weapon's default spells.</param>
+/// <param name="Spell2">Second Magic row, same rules as Spell1.</param>
+public readonly record struct HandWeapon(int HandSlot, uint ItemId, uint Handle, uint InventoryIndex, uint CustomWeaponRow, uint Skill, uint Spell1, uint Spell2);
 
 /// <summary>
 /// An item sitting in one of the 18 pouch (quick item) slots.

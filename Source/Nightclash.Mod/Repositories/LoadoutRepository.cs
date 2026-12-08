@@ -35,11 +35,21 @@ public static class LoadoutRepository
         LoadoutFile file = JsonSerializer.Deserialize(bytes, LoadoutJsonContext.Default.LoadoutFile)
             ?? throw new InvalidDataException("Invalid loadout file.");
 
-        if (file.Version != LoadoutFile.CurrentVersion)
+        if (file.Version is not (1 or LoadoutFile.CurrentVersion))
             throw new InvalidDataException($"Unsupported loadout file version {file.Version}.");
 
-        foreach (var (slotNumber, equipment) in file.Slots)
+        foreach (var (slotNumber, savedEquipment) in file.Slots)
         {
+            SavedEquipment equipment = savedEquipment;
+
+            // Version 1 has no spells and the generated reader fills a missing field with 0 (not the default in SavedWeapon),
+            // so set "the weapon's default spells" here.
+            if (file.Version == 1)
+                equipment = equipment with
+                {
+                    Weapons = equipment.Weapons.Select(weapon => weapon with { Spell1 = uint.MaxValue, Spell2 = uint.MaxValue }).ToList()
+                };
+
             if (slotNumber < 1 || slotNumber > slotCount)
                 throw new InvalidDataException($"Invalid loadout slot {slotNumber}.");
 

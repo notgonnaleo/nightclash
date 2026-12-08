@@ -58,6 +58,8 @@ public static class Offsets
         public const int Handle = 0x08;
         public const int CustomWeaponRow = 0x18; // EquipParamCustomWeapon row, -1 = none
         public const int Skill = 0x1C; // SwordArtsParam row, -1 = the weapon's default skill
+        public const int Spell1 = 0x2C; // Magic row of a seal or staff, -1 = the weapon's default spells
+        public const int Spell2 = 0x30; // Magic row of a seal or staff, -1 = the weapon's default spells
     }
 
     /// <summary>
