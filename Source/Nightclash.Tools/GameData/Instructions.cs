@@ -36,6 +36,17 @@ public static class Instructions
 
     public static EMEVD.Instruction Wait(float seconds) => Make(1001, 0, seconds);
 
+    /// <summary>
+    /// Jumps to Label(label) when the expedition's target card is this NightBossMenuParam row
+    /// (the m12 Shelter events switch on rows 7 / 8 / 9 with it to pick the Nightlord's map).
+    /// </summary>
+    public static EMEVD.Instruction GotoIfExpeditionCard(byte label, int cardRow) => Make(1003, 252, label, checked((byte)cardRow), (byte)0, (byte)0);
+
+    /// <summary>
+    /// A jump target for the Goto instructions, numbered 0 to 20.
+    /// </summary>
+    public static EMEVD.Instruction Label(int label) => Make(1014, label);
+
     public static EMEVD.Instruction End() => Make(1000, 4, (byte)0);
 
     public static EMEVD.Instruction Restart() => Make(1000, 4, (byte)1);

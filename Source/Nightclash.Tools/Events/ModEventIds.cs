@@ -5,6 +5,11 @@ namespace Nightclash.Tools.Events;
 /// </summary>
 public static class ModEventIds
 {
+    public static class MatchMode
+    {
+        public const int CardEvent = 99101100; // keeps the GameFlags.MatchMode flag of the expedition's card ON
+    }
+
     public static class Arena
     {
         public const int WarpEvent = 99100900; // waits for WarpFlag, then warps (aka teleports) this game's player into the arena

@@ -1,5 +1,7 @@
 using Nightclash.Tools.GameData;
 using Nightclash.Shared.ModFlags;
+using Nightclash.Tools.Params;
+using SoulsFormats;
 using static Nightclash.Tools.GameData.Instructions;
 
 namespace Nightclash.Tools.Events;
@@ -21,6 +23,23 @@ public static class ArenaEvents
                     SetFlag(GameFlags.Arena.WarpFlag, on: false),
                     WarpPlayer(18, 0, 0, 0, 18002200), // Triggers the second loading screen because puts the player into the 3rd day/arena.
                     Restart()),
+
+                // Tells the mod which of our cards this expedition came from: once a second, the flag of the target card ON, the others OFF.
+                // Every game of the session runs it, so guests know the mode too (they never see the host's card list).
+                NewEvent(ModEventIds.MatchMode.CardEvent,
+                [
+                    NetworkSyncOff(),
+                    GotoIfExpeditionCard(0, ExpeditionCards.ArenaRow),
+                    GotoIfExpeditionCard(1, ExpeditionCards.BattleRoyaleRow),
+                    GotoIfExpeditionCard(2, ExpeditionCards.FreeForAllRow),
+                    .. KeepOnlyModeFlag(null), // any other card
+                    Label(0),
+                    .. KeepOnlyModeFlag(GameFlags.MatchMode.Arena),
+                    Label(1),
+                    .. KeepOnlyModeFlag(GameFlags.MatchMode.BattleRoyale),
+                    Label(2),
+                    .. KeepOnlyModeFlag(GameFlags.MatchMode.FreeForAll),
+                ]),
             ]
         },
         // Event to remove the Nightlord from the Arena
@@ -54,5 +73,17 @@ public static class ArenaEvents
                 [90075704] = [End()],
             },
         }
+    ];
+
+    /// <summary>
+    /// The match mode flag `on` ON (none for null) and the other two OFF, then wait a second and read the card again.
+    /// </summary>
+    static EMEVD.Instruction[] KeepOnlyModeFlag(uint? on) =>
+    [
+        SetFlag(GameFlags.MatchMode.Arena, on == GameFlags.MatchMode.Arena),
+        SetFlag(GameFlags.MatchMode.BattleRoyale, on == GameFlags.MatchMode.BattleRoyale),
+        SetFlag(GameFlags.MatchMode.FreeForAll, on == GameFlags.MatchMode.FreeForAll),
+        Wait(1.0f),
+        Restart(),
     ];
 }

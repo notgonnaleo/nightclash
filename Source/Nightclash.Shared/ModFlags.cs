@@ -17,6 +17,17 @@ public static class GameFlags
     }
 
     /// <summary>
+    /// Which of our cards the current expedition was started from. Event 99101100 (common) reads the expedition's target card
+    /// once a second and keeps exactly one of these ON (or none for any other card). Every game of the session runs it.
+    /// </summary>
+    public static class MatchMode
+    {
+        public const uint Arena = 10007600;
+        public const uint BattleRoyale = 10007601;
+        public const uint FreeForAll = 10007602;
+    }
+
+    /// <summary>
     /// The expedition card list (NightBossMenuParam in regulation.bin).
     /// </summary>
     public static class ExpeditionCards
