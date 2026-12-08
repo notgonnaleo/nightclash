@@ -14,7 +14,7 @@
                 "background": {
                     "activeBegins": true,
                     "beginsPattern": "me3: version",
-                    "endsPattern": "native initialized successfully"
+                    "endsPattern": "native initialized successfully.*Nightclash\\.Mod\\.dll"
                 }
             }
         },

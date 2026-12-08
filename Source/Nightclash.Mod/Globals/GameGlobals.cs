@@ -12,9 +12,14 @@ public static class GameGlobals
 
     public static void Update()
     {
-        CurrentWorldAddress = EventFlags.Read<nint>(GameGlobals.BaseAddress + 0x3c0f0a8); 
-        CurrentEntriesAddress = EventFlags.Read<nint>(CurrentWorldAddress + 0x9a58);
-        CurrentPlayerAddress = EventFlags.Read<nint>(CurrentEntriesAddress);
+        EventFlags.TryRead(BaseAddress + 0x3c0f0a8, out nint world);
+        nint entries = 0;
+        nint player = 0;
+        if (world != 0 && EventFlags.TryRead(world + 0x9a58, out entries))
+            EventFlags.TryRead(entries, out player);
+        CurrentWorldAddress = world;
+        CurrentEntriesAddress = entries;
+        CurrentPlayerAddress = player;
     }
 
 }
