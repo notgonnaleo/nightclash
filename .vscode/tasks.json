@@ -7,17 +7,17 @@
             "type": "process",
             "command": "dotnet",
             "args": ["publish", "${workspaceFolder}/Source/Nightclash.Mod", "-c", "Release"],
-            //"dependsOn": "Nightclash.Mod: Prepare Loadout Data",
+            //"dependsOn": "Nightclash.Mod: Prepare Game Data",
             "problemMatcher": "$msCompile",
             "group": "build"
         },
 
-        // 2. No fucking idea on what Sam was working here tbh.
+        // 2. Build the game-data package dist/csharp-gamedata (loadout dialogue and messages, Arena event scripts).
         {
-            "label": "Nightclash.Mod: Prepare Loadout Data",
+            "label": "Nightclash.Mod: Prepare Game Data",
             "type": "process",
-            "command": "powershell",
-            "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/Source/Nightclash.Mod/PrepareLoadoutData.ps1"],
+            "command": "dotnet",
+            "args": ["run", "--project", "${workspaceFolder}/Source/Nightclash.Tools", "--", "gamedata"],
             "problemMatcher": []
         },
 

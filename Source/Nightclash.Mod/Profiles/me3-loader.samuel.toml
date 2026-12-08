@@ -14,4 +14,4 @@ initializer = { function = "nightclash_init" }
 
 [[packages]]
 id = "nightclash-gamedata"
-path = '../../../dist/loadout-gamedata'
+path = '../../../dist/csharp-gamedata'

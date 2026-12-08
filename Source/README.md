@@ -5,7 +5,7 @@
 
 ## Saved loadout development
 
-The C# mod uses the existing Sparring Grounds dialogue and message bundles. Build `dist/gamedata` using the game-data instructions in `BUILDING.md`, then run `Source/Nightclash.Mod/PrepareLoadoutData.ps1`. The VS Code launch task and `Launch.bat` prepare these assets automatically. The Visual Studio launch profile requires the preparation script to be run before launching.
+The C# mod loads the me3 package `dist/csharp-gamedata`, built by `dotnet run --project Source/Nightclash.Tools -- gamedata`. It holds the Arena's event scripts, made from the game's unpacked event files (default `Z:\Tools\nr-unpacked\1.03.3`, or `--unpacked <folder>`) with SoulsFormats from a Smithbox install (default `Z:\Tools\Smithbox-2.2.6`, or `-p:SmithboxDir=<folder>`). `Launch.bat`, `Launch2Instances.bat` and the VS Code "Prepare Game Data" task run it. The Visual Studio launch profile requires running it before launching.
 
 The mod reads and writes `%LOCALAPPDATA%/NightreignPvP/loadouts.toml`. The current implementation targets Nightreign 1.03.3.0.
 

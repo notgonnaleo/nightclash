@@ -152,8 +152,8 @@ public static class GameHandles
 }
 '@
 
-& powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\PrepareLoadoutData.ps1"
-if ($LASTEXITCODE -ne 0) { throw 'PrepareLoadoutData.ps1 failed' }
+& dotnet run --project "$PSScriptRoot\..\Nightclash.Tools" -- gamedata
+if ($LASTEXITCODE -ne 0) { throw 'Nightclash.Tools gamedata failed' }
 & dotnet publish "$PSScriptRoot\Nightclash.Mod.csproj" -c Release
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
 & powershell -NoProfile -ExecutionPolicy Bypass -File "$repo\scripts\four-instances.ps1" -Prepare
