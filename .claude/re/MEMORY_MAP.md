@@ -331,6 +331,7 @@ Full story and the static reading: `archive/research/ORCH-R2-net-player-creation
 | Destroy a character | `exe+0x51B2B0(WorldChrMan, chr)`: unlinks from the sets at `+0x9B48`, `+0x9A40`, `+0x9A98`, `+0x9AF0` and frees | | `[VERIFIED: static + trace]` |
 | Seamless Co-op's player-slot sweep | every frame, slots 1..5: `[chr+0x5D0]+8` must match an active SC member (`+8` key, `+0x128` bit 0), else SC calls the destroy above (return address `nrsc.dll+0x62AB4`, ...) | All 5 members inactive in solo; a null `+0x5D0` is skipped by SC but crashes the game (`exe+0x676227` calls `[chr+0x5D0]->vf[0x30]` every frame) | `[VERIFIED: live code read + traces]` |
 | `PlayerIns+0x5D0` | session object | LOCAL: `PlayerDebugSession` (vtable `exe+0x2CA49C8`); a bot-made PlayerIns: the static `PlayerNullSession` (vtable `exe+0x2CA4A60`); key `+8` = 0 for both | `[VERIFIED: live]` |
+| **`[PlayerIns+0x5D0]+0x08`** | u64 | **The player's Steam ID.** In a Seamless Co-op session every player's object (LOCAL included) has vtable `exe+0x2CA4A10`, and `+8` holds that player's Steam ID: on both games each character maps to its own account (instance 1 = `...438`, instance 2 = `...439`), matching `CSSessionManager` entry `+0x10` (§25). The session entries themselves hold no pointer to the character or its `PlayerGameData` | `[VERIFIED: live read, two emulated instances in one expedition, 2026-12-07]`. **Roundtable:** the OTHER players carry their Steam ID there too (same value as later in the expedition), but LOCAL reads 0 there, alone or in a session, until the expedition load (on the host it turned non-zero ~1 s before the load) `[VERIFIED: C# mod logs, two instances, 2026-12-07]`. Why (LOCAL keeps `PlayerDebugSession` until then): `[HYPOTHESIS]`. Real Steam: not checked yet |
 | `PlayerIns+0x78` | player id | The creator copies LOCAL's `0x6001...`; puppets get `0x600N...` (N = slot + 1) | `[VERIFIED: live]` |
 | Solo death vs down | SpEffect **8970061** | With it, 0 HP downs (bar 40, clock 15 s) instead of killing; while it stays, the character stands up again after about 5 s (solo auto-revive); without it while downed, the bleed-out runs out and the character dies (stays dead) | `[VERIFIED: live]` |
 | Bot set read directly | `WorldChrMan+0x9AF0`: inline ChrSet (`+0x10` capacity, `+0x18` entries, 16 bytes each), same layout as the player set | The bot-made PlayerIns are its entries; HP `DATA_MODULE_HP` works; **`DATA_MODULE_MAX_HP` (+0x14C) reads exactly 1/3 of the HP at spawn** for every bot (240 vs 720): not their max HP `[UNKNOWN meaning]` | `[VERIFIED: live, bots-fill 2026-11-06]` |
@@ -341,8 +342,7 @@ Full story and the static reading: `archive/research/ORCH-R2-net-player-creation
 - The table that says which team is hostile to which (we only know the values in §4 from testing).
 - Level and rune count (expected inside `CS::PlayerGameData`; not read yet).
 - Inventory and the game's "drop item" function.
-- Each player's Steam ID inside the game (needed to map the queue roster to expedition players for Duo/Squad teams, MM-6). The
-  Steam IDs themselves are known from the lobbies.
+- ~~Each player's Steam ID inside the game~~: found, `[PlayerIns+0x5D0]+0x08` (§18 table, 2026-12-07).
 
 ## 19. Enemy scaling table and menu text history (RW, game 1.03.3)
 

@@ -25,6 +25,11 @@ public record Player
     public ulong SessionId { get; init; }
 
     /// <summary>
+    /// The player Steam Profile ID
+    /// </summary>
+    public ulong SteamId { get; set; }
+
+    /// <summary>
     /// The player itself can be two types, 0 when at Roundtable and 13 when at an Expedition.
     /// </summary>
     public int CharacterTypeId { get; init; }

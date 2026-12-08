@@ -8,7 +8,7 @@ public static class PlayerRepository
 {
     private const int MaxPlayerSlots = 6; // Today we rely on SeamlessCoop, and it's capped to 6 players, So we also work based on that.
 
-    public static List<Player> GetPlayers(nint gameExe)
+    public static List<Player> GetPlayers(nint gameExe, ulong localSteamId)
     {
         var players = new List<Player>();
 
@@ -43,7 +43,7 @@ public static class PlayerRepository
 
             try
             {
-                players.Add(GetPlayer(gameExe, slot, address, gridOrigin));
+                players.Add(GetPlayer(gameExe, slot, address, gridOrigin, localSteamId));
             }
             catch (InvalidOperationException)
             {
@@ -56,7 +56,7 @@ public static class PlayerRepository
         return players;
     }
 
-    public static Player GetPlayer(nint gameExe, int slot, nint address, Vector3 gridOrigin)
+    public static Player GetPlayer(nint gameExe, int slot, nint address, Vector3 gridOrigin, ulong localSteamId)
     {
         nint classTable = GameMemory.Read<nint>(address);
         
@@ -64,9 +64,23 @@ public static class PlayerRepository
             throw new InvalidOperationException($"slot {slot}: 0x{address:X} is not a player");
 
         nint modules = GameMemory.Read<nint>(address + Offsets.Character.Modules);
-        nint dataModule = GameMemory.Read<nint>(modules + Offsets.CharacterModule.Data);
         nint physicsModule = GameMemory.Read<nint>(modules + Offsets.CharacterModule.Physics);
         nint characterDataModule = GameMemory.Read<nint>(modules);
+
+        // Picks the parent (Character's Session), We do this to grab the Steam ID with the data provided by the 
+        // game own network and character memory addresses
+        nint session = GameMemory.Read<nint>(address + Offsets.Character.Session);
+        
+        ulong gameSessionSteamId = 0;
+        if(session != 0)
+            gameSessionSteamId = GameMemory.Read<ulong>(session + Offsets.CharacterSession.SteamId);
+
+        // The game data only fills the local player Steam ID once we are at an expedition, during the Roundtable it's zero.
+        // Since the Steam API knows only our own local account we fill that gap at the start of the game.
+        // FYI: Other players (where Slot is not position zero) can still have Steam ID zero which means unknown player.
+        ulong steamId = gameSessionSteamId;
+        if (steamId == 0 && slot == 0) // This means that everytime the local player Steam ID is zero we will fetch Steam API
+            steamId = localSteamId;
 
         return new Player
         {
@@ -82,7 +96,8 @@ public static class PlayerRepository
             // Player position is tricky, the game has some sort of grid around the player which everytime the player 
             // Goes closer to the end of the grid, the grid resets it's start position closer to the player.
             // So the the way we actually get the X,Y,Z for the player position is by accessing the game physics memory combined with the position offset and subtracting the value by the current grid origin position.
-            Position = GameMemory.Read<Vector3>(physicsModule + Offsets.CharacterPhysicsModule.Position) - gridOrigin
+            Position = GameMemory.Read<Vector3>(physicsModule + Offsets.CharacterPhysicsModule.Position) - gridOrigin,
+            SteamId = steamId,
         };
     }
     

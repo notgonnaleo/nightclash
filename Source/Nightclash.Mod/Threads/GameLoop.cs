@@ -1,6 +1,7 @@
 using Nightclash.Mod.Game;
 using Nightclash.Mod.Models;
 using Nightclash.Mod.Repositories;
+using Nightclash.Mod.Services;
 
 namespace Nightclash.Mod.Threads;
 
@@ -21,19 +22,21 @@ public static class GameLoop
         List<Player>? lastPlayers = new();
         string? lastError = null;
 
+        ulong localSteamId = 0;
+        
         // FYI: We use say last because every iteration means we took a "snapshot" of the player's game info last tick.
         while (true)
         {
             try
             {
                 // TEMPORARY: proves PlayerRepository reads the right values.
-                var players = PlayerRepository.GetPlayers(gameExe.Base);
+                var players = PlayerRepository.GetPlayers(gameExe.Base, localSteamId);
 
                 string summary = players.Count == 0
                     ? "players: none"
                     : $"players: {players.Count}\n" + string.Join("\n", players.Select(p =>
-                        $"  slot={p.Slot} local={p.IsLocalPlayer} team={p.TeamId} type={p.CharacterTypeId} " +
-                        $"hp={p.HealthPoints}/{p.MaxHealthPoints} sid=0x{p.SessionId:X} " +
+                        $" sid={p.SessionId} steamid={p.SteamId} slot={p.Slot} local={p.IsLocalPlayer} team={p.TeamId} type={p.CharacterTypeId} " +
+                        $"hp={p.HealthPoints}/{p.MaxHealthPoints} " +
                         $"pos=({p.Position.X:F0}, {p.Position.Y:F0}, {p.Position.Z:F0})"));
 
                 if (!players.SequenceEqual(lastPlayers))
@@ -41,6 +44,14 @@ public static class GameLoop
                     // log every player
                     Log.Info(summary);
                     lastPlayers = players;
+                }
+
+                // Check and store user SteamID
+                if (localSteamId == 0)
+                {
+                    localSteamId = SteamService.GetLocalInstanceSteamId();
+                    if (localSteamId != 0)
+                        Log.Info($"Local Steam ID: {localSteamId}");
                 }
             }
             catch (Exception e)

@@ -37,12 +37,21 @@ public static class Offsets
     /// </summary>
     public static class Character
     {
+        public const int Session = 0x5D0;
         public const int Handle = 0x08;
         public const int Type = 0x70;
         public const int Team = 0x74;
         public const int SessionId = 0x78;
         public const int Modules = 0x1B8;
         public const int GridOrigin = 0x80;
+    }
+
+    /// <summary>
+    /// Player session object, for now identified through SeamlessCoop as (vtable exe+0x2CA4A10)
+    /// </summary>
+    public static class CharacterSession
+    {
+        public const int SteamId = 0x08;
     }
 
     /// <summary>
