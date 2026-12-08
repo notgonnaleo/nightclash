@@ -88,13 +88,10 @@ public static class EventFlagRepository
 
         (nint address, byte mask) = Locate(exeBase, flag);
         byte value = GameMemory.Read<byte>(address);
+        
         // Only this flag's bit changes; the other 7 bits of the byte are other flags.
         byte updated = on ? (byte)(value | mask) : (byte)(value & ~mask);
         if (updated != value)
             GameMemory.Write(address, updated);
     }
-
-    
-
-
 }

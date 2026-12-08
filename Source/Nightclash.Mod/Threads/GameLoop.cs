@@ -3,6 +3,7 @@ using Nightclash.Mod.Models;
 using Nightclash.Mod.Modules;
 using Nightclash.Mod.Repositories;
 using Nightclash.Mod.Services;
+using Nightclash.Shared.ModFlags;
 
 namespace Nightclash.Mod.Threads;
 
@@ -24,7 +25,11 @@ public static class GameLoop
         string? lastError = null;
 
         ulong localSteamId = 0;
-        
+
+        // TEMPORARY (Arena test): F9 turns the warp flag ON; event 99100900 warps this player into the arena and turns it OFF.
+        bool warpKeyWasDown = false;
+        bool warpFlagSent = false;
+
         // FYI: We use say last because every iteration means we took a "snapshot" of the player's game info last tick.
         while (true)
         {
@@ -34,6 +39,23 @@ public static class GameLoop
                 var players = PlayerRepository.GetPlayers(gameExe.Base, localSteamId);
 
                 PvpModule.Update(gameExe.Base, players);
+
+                // TEMPORARY (Arena test): act once per press, not on every tick the key is held.
+                bool warpKeyDown = KeyboardService.IsDown(KeyboardService.F9);
+                if (warpKeyDown && !warpKeyWasDown)
+                {
+                    EventFlagRepository.Set(gameExe.Base, GameFlags.Arena.WarpFlag, true);
+                    warpFlagSent = true;
+                    Log.Info($"[ARENA] F9, warp flag {GameFlags.Arena.WarpFlag} ON");
+                }
+                warpKeyWasDown = warpKeyDown;
+
+                // The event turning the flag OFF again proves it ran.
+                if (warpFlagSent && !EventFlagRepository.IsOn(gameExe.Base, GameFlags.Arena.WarpFlag))
+                {
+                    warpFlagSent = false;
+                    Log.Info("[ARENA] warp flag back OFF, event 99100900 took it");
+                }
 
                 string summary = players.Count == 0
                     ? "players: none"
@@ -54,7 +76,7 @@ public static class GameLoop
                 {
                     localSteamId = SteamService.GetLocalInstanceSteamId();
                     if (localSteamId != 0)
-                        Log.Info($"Local Steam ID: {localSteamId}");
+                        Log.Info($"[PLAYER] Local Steam ID: {localSteamId}");
                 }
             }
             catch (Exception e)
