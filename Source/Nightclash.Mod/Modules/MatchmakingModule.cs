@@ -47,6 +47,7 @@ public static partial class MatchmakingModule
     const long GiveUpAfterMs = 120000;
 
     const long ArenaReconnectMs = 15000;
+    const uint RoundtableMapId = 0x0A000000;
     const long LegacyDepartureTimeoutMs = 120000;
     const long LegacyReadyRetryMs = 5000;
     const int LegacyReadyAttempts = 3;
@@ -175,7 +176,7 @@ public static partial class MatchmakingModule
                 CheckArenaEntry(exeBase, local, players, now);
                 break;
             case Step.Returning:
-                if (local is { IsPlayerAtRoundtable: true })
+                if (local is { IsPlayerAtRoundtable: true, MapId: RoundtableMapId })
                     MissMatch(exeBase, "the multiplayer session did not survive the arena warp");
                 break;
             case Step.InMatch:
@@ -618,7 +619,10 @@ public static partial class MatchmakingModule
 
         if (!local.IsInArena)
         {
-            if (arenaArrivalAtMs != 0 || now - warpRequestedAtMs >= ArenaModule.EntryTimeoutMs)
+            // Character type is already 0 during the reload while the map ID is still FFFFFFFF.
+            // Wait for m10 before leaving the game lobby on a return initiated by Nightreign.
+            if (local is { IsPlayerAtRoundtable: true, MapId: RoundtableMapId } &&
+                (arenaArrivalAtMs != 0 || now - warpRequestedAtMs >= ArenaModule.EntryTimeoutMs))
             {
                 ArenaModule.CancelDirectEntry(exeBase);
                 MissMatch(exeBase, arenaArrivalAtMs != 0 ? "the game left the arena during entry" : "the arena warp timed out");

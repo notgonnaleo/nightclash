@@ -16,6 +16,10 @@ internal static unsafe class ArenaTransferDiagnostics
     const int ProtocolState = 0x10, MigrationEnabled = 0x1E, HostSteamId = 0xA0;
     const int PlayersBegin = 0x78, PlayersEnd = 0x80, PlayerEntrySize = 0xF0, PlayerSteamId = 0x10;
     const int MaxSessionPlayers = 6;
+    // The map-load callers at exe+0x604DC8, +0x6062A2 and +0x610077 only enter +0xDF2910 from
+    // protocol 7. That native routine switches to 8 and coordinates the peer reload.
+    const int MapReentryReadyProtocol = 7, MapReentryProtocol = 8;
+    const int MapReentryCounter = 0x74C; // cleared by the native protocol-7 initializer at exe+0xDF28E0
 
     // Confirmed departure/reset entry points from MEMORY_MAP §§12 and 25, for the version pinned by ModThread.
     const int DepartOffset = 0xDF9B60, ResetOffset = 0xDF61E0;
@@ -170,7 +174,7 @@ internal static unsafe class ArenaTransferDiagnostics
 
         var dump = new StringBuilder();
         dump.Append($"[ARENA-MEMORY] path={path} +{elapsed} ms tick={Environment.TickCount64} utc={DateTime.UtcNow:O} exe=0x{exeBase:X} {summary}");
-        AppendObject(dump, exeBase, "session", Offsets.Executable.SessionManager, 0x720, PlayersBegin, PlayersEnd, PlayerEntrySize);
+        AppendObject(dump, exeBase, "session", Offsets.Executable.SessionManager, 0x750, PlayersBegin, PlayersEnd, PlayerEntrySize);
         AppendObject(dump, exeBase, "gameLobby", Offsets.Executable.GameLobby, 0x100,
             Offsets.GameLobby.Members, Offsets.GameLobby.Members + 8, Offsets.GameLobby.MemberSize);
         AppendObject(dump, exeBase, "party", 0x3C21F48, 0x100);
@@ -262,7 +266,14 @@ internal static unsafe class ArenaTransferDiagnostics
         byte migration = GameMemory.Read<byte>(session + MigrationEnabled);
         ulong host = GameMemory.Read<ulong>(session + HostSteamId);
         string peers = ReadSection(() => ReadPeers(session));
-        return $"role={role} protocol={protocol} migration=0x{migration:X2} host={host} peers={peers}";
+        string mapReentry = protocol switch
+        {
+            MapReentryReadyProtocol => "ready",
+            MapReentryProtocol => "loading",
+            _ => "inactive",
+        };
+        string counter = ReadSection(() => GameMemory.Read<uint>(session + MapReentryCounter).ToString(), "?");
+        return $"role={role} protocol={protocol} mapReentry={mapReentry} reentryCounter={counter} migration=0x{migration:X2} host={host} peers={peers}";
     }
 
     static string ReadPeers(nint session)
