@@ -47,6 +47,7 @@ public static class GameDataCommand
         LoadoutDialogue.Patch.Apply(unpackedDir, targetPath, esdTool);
         RoundtableShortcuts.Texts.Apply(unpackedDir, targetPath);
         RoundtableShortcuts.Talk.Apply(unpackedDir, targetPath, esdTool);
+        MenuArtworkPatch.Apply(repoRoot, unpackedDir, targetPath);
         // RoundtableArmoryPatch.Apply(unpackedDir, targetPath); Removed for now because we added it to round table
 
 
