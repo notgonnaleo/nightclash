@@ -418,21 +418,28 @@ public static partial class MatchmakingModule
             }
         }
 
-        // Everyone in the game's lobby is enough: the opponent loads into the host's world only when the expedition starts.
-        bool present = gameLobby != 0 && local is { IsPlayerAtRoundtable: true } && SteamService.GetMembers(gameLobby) is { } members && members.Contains(ownId) && members.Count >= Need;
+        // Being in the Steam lobby is not enough: the game's own session must hold both players too. With real Steam the
+        // opponent's game joins the session about 5 s after it enters the Steam lobby; a ready mark before that starts the
+        // host alone (all members of its session, itself only, are ready) and the opponent's mark never reaches it (2026-12-09).
+        bool inSession = isHost ? GameLobbyRepository.Read(exeBase).Members >= Need : SessionRepository.GetRole(exeBase) == SessionRole.Client;
+        bool present = gameLobby != 0 && local is { IsPlayerAtRoundtable: true } && inSession &&
+                       SteamService.GetMembers(gameLobby) is { } members && members.Contains(ownId) && members.Count >= Need;
         if (present && presentAtMs == 0)
         {
             presentAtMs = now;
             LeaveQueueLobby();
-            Log.Info($"[MATCHMAKING] ALL PRESENT in the game's lobby {gameLobby} ({playerCount} players in the world)");
+            Log.Info($"[MATCHMAKING] ALL PRESENT in the game's lobby {gameLobby} and in the game's session ({playerCount} players in the world)");
             ToastService.Show("The match is starting");
         }
 
         if (presentAtMs != 0 && readyTries < ReadyTries && now - presentAtMs >= ReadyAfterMs + readyTries * ReadyAgainMs)
         {
-            // The host sends the settings on every try: the first one goes out before the game's session has formed (2026-12-09 logs).
-            MarkReady(exeBase, sendSettings: isHost, CommenceService.ArenaCardRow);
-            readyTries++;
+            // A try while out of the session waits for the next tick (not counted): the mark must reach the other game.
+            if (inSession)
+            {
+                MarkReady(exeBase, sendSettings: isHost, CommenceService.ArenaCardRow);
+                readyTries++;
+            }
         }
 
         if (local is { IsPlayerAtRoundtable: false })
@@ -442,9 +449,10 @@ public static partial class MatchmakingModule
             return;
         }
 
-        if (presentAtMs == 0 && now - matchedAtMs >= GiveUpAfterMs)
+        // Nobody came, or nobody got into the game's session to be marked ready.
+        if (readyTries == 0 && now - matchedAtMs >= GiveUpAfterMs)
         {
-            Log.Info($"[MATCHMAKING] nobody came in {GiveUpAfterMs / 1000} s: match missed");
+            Log.Info($"[MATCHMAKING] nobody came in {GiveUpAfterMs / 1000} s (present: {presentAtMs != 0}, in the session: {inSession}): match missed");
             LeaveQueueLobby();
             step = Step.Idle;
             ToastService.Show("Match missed: press Commence to search again");
