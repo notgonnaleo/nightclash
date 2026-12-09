@@ -67,6 +67,7 @@ public static class ArenaEvents
                 NewEvent(ModEventIds.MatchMode.CardEvent,
                 [
                     NetworkSyncOff(),
+                    // Direct Arena has no selected expedition card. Battle Royale uses the card checks below.
                     GotoIfFlagOn(0, GameFlags.Arena.DirectMatchFlag),
                     GotoIfExpeditionCard(0, ExpeditionCards.ArenaRow),
                     GotoIfExpeditionCard(1, ExpeditionCards.BattleRoyaleRow),
@@ -140,6 +141,7 @@ public static class ArenaEvents
             FadeScreen(0.0f, 0.0f, freezePlayer: true),
             ShowBanner(banner),
             Wait(BannerSeconds),
+            // Direct Arena has no expedition result to finalize, so it requests its own Roundtable warp.
             GotoIfFlagOn(0, GameFlags.Arena.DirectMatchFlag),
             SetFlag(resultFlag, on: true),
             End(),

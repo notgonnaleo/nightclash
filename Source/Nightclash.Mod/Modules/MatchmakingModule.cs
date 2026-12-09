@@ -18,6 +18,8 @@ namespace Nightclash.Mod.Modules;
 /// 4. Both games confirm the expected opponent is connected at the Roundtable. The host commits the start through the
 ///    queue lobby, then each game warps its local player straight to the arena.
 /// 5. Back at the Roundtable after the match: each game leaves that match's lobby (the opponent was a stranger), the queue is idle.
+/// This queue is Arena-only. Battle Royale will use the game's normal party-ready and expedition start flow.
+/// The Steam queue can supply the roster for either mode, but the Arena warp and its recovery belong only to Arena.
 /// The status is shown in toasts; the Commence dialog says what a press did (CommenceService).
 /// </summary>
 public static partial class MatchmakingModule
@@ -52,6 +54,7 @@ public static partial class MatchmakingModule
     /// The queue supplies the mode for the direct warp and the arena match.
     /// </summary>
     public static MatchMode MatchedMode => step is Step.Warping or Step.InMatch ? MatchMode.Arena : MatchMode.None;
+    // Arena can reach m18 before the game restores its multiplayer session. Rounds wait for both players.
     public static bool WaitingForArenaSession => step is Step.Warping or Step.Returning;
 
     static bool unavailable; // Steam's matchmaking is not there: Commence stays vanilla for this run
@@ -442,7 +445,8 @@ public static partial class MatchmakingModule
             guestReady = present;
         }
 
-        // The guest's acknowledgement lets the host commit only once both games have loaded the party.
+        // Both clients must see the party before the host signals the direct Arena warp.
+        // The normal expedition flow coordinates departure through the game's own party-ready state.
         bool start = isHost
             ? present && SteamService.GetMemberData(queueLobby, opponent, KeyArenaReady) == Go &&
               SteamService.SetData(queueLobby, KeyArenaStart, Go)
@@ -475,6 +479,7 @@ public static partial class MatchmakingModule
         Log.Info($"[ARENA-TRANSFER] +{now - warpRequestedAtMs} ms {snapshot}");
     }
 
+    // These checks cover the direct warp. The normal expedition transition owns its own session setup.
     static void CheckArenaEntry(nint exeBase, Player? local, List<Player> players, long now)
     {
         if (local is null)

@@ -63,6 +63,7 @@ public static class ArenaModule
     }
 
     static Step step = Step.WaitExpedition;
+    // Direct matchmaking enters from the Roundtable. Card-based Arena still waits for a loaded expedition.
     static bool directEntry;
 
     /// <summary>
@@ -83,6 +84,9 @@ public static class ArenaModule
     /// </summary>
     public static bool OnSpawn => step == Step.Done;
 
+    /// <summary>
+    /// Starts only the matchmade Arena path. Battle Royale will let the game depart through its normal expedition flow.
+    /// </summary>
     public static void BeginDirectEntry(nint exeBase, bool isHost, long now)
     {
         spawnIndex = isHost ? 0 : 1;

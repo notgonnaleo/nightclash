@@ -21,7 +21,8 @@ public static class MatchModeModule
         if (!players.Any(p => p.IsLocalPlayer))
             return;
 
-        // A matchmade match: the mode comes from the matchmaking queue; otherwise from the expedition's card (our event).
+        // Direct Arena has no expedition card, so its queue supplies the mode.
+        // Normal expeditions, including Battle Royale, get their mode from the card event.
         MatchMode mode = MatchmakingModule.MatchedMode != MatchMode.None ? MatchmakingModule.MatchedMode : ReadMode(exeBase);
         if (mode == Current)
             return;
