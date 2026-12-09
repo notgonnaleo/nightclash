@@ -130,7 +130,7 @@ public static class ArenaRoundModule
         switch (step)
         {
             case Step.Off:
-                if (MatchmakingModule.WaitingForArenaSession || !ArenaModule.OnSpawn || ArenaLoadoutModule.ApplyPending)
+                if (!ArenaModule.OnSpawn || ArenaLoadoutModule.ApplyPending)
                     return;
                 if (MatchmakingModule.MatchedMode == MatchMode.Arena && rival is not { Team: TeamType.Indiscriminate })
                     return;

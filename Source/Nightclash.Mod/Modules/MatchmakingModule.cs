@@ -16,7 +16,7 @@ namespace Nightclash.Mod.Modules;
 ///    publishes its id on the queue lobby (sc_lobby); the opponent's game joins it through a steam://joinlobby link (and, if that
 ///    did not bring it in after InviteAfterMs, a Steam invite from the host).
 /// 4. Both games confirm the expected opponent is connected at the Roundtable. The host commits the start through the
-///    queue lobby, then each game warps its local player straight to the arena.
+///    queue lobby, then each player readies through the native expedition flow before the arena warp.
 /// 5. Back at the Roundtable after the match: each game leaves that match's lobby (the opponent was a stranger), the queue is idle.
 /// This queue is Arena-only. Battle Royale will use the game's normal party-ready and expedition start flow.
 /// The Steam queue can supply the roster for either mode, but the Arena warp and its recovery belong only to Arena.
@@ -30,8 +30,7 @@ public static partial class MatchmakingModule
     const string KeyTag = "nrpvp", KeyProto = "proto", KeyMode = "mode", KeyNeed = "need";
     const string KeyHost = "host", KeyRoster = "roster", KeyState = "state", KeyGameLobby = "sc_lobby";
     const string KeyArenaReady = "arena_ready", KeyArenaStart = "arena_start";
-    const string KeyReentryPrepared = "reentry_prepared", KeyWarpGo = "warp_go";
-    const string Proto = "cs3", Go = "go";
+    const string Proto = "cs4", Go = "go";
     static string QueueMode => legacyArena ? "arena1v1-legacy" : "arena1v1";
     const string SeamlessLobbyKey = "nrsc_lobby_type"; // Seamless Co-op's mark on the game's lobby
 
@@ -47,14 +46,12 @@ public static partial class MatchmakingModule
     static readonly bool EmulatedSteam = Directory.Exists(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? "", "steam_settings"));
     const long GiveUpAfterMs = 120000;
 
-    const long ArenaReconnectMs = 15000;
-    const long PrepareWarpTimeoutMs = 10000;
     const uint RoundtableMapId = 0x0A000000;
-    const long LegacyDepartureTimeoutMs = 120000;
-    const long LegacyReadyRetryMs = 5000;
-    const int LegacyReadyAttempts = 3;
+    const long DepartureTimeoutMs = 120000;
+    const long ReadyRetryMs = 5000;
+    const int ReadyAttempts = 3;
 
-    enum Step { Off, Idle, Searching, Matched, Departing, PreparingWarp, Warping, InMatch, Returning }
+    enum Step { Off, Idle, Searching, Matched, Departing, InMatch }
     enum Call { None, Search, Create, Join }
 
     static Step step = Step.Off;
@@ -63,18 +60,17 @@ public static partial class MatchmakingModule
     internal static (ulong Queue, ulong Game) DebugLobbies => (queueLobby, gameLobby);
 
     /// <summary>
-    /// The queue supplies the mode for the direct warp and the arena match.
+    /// Both Arena cards use the queue to identify the match during expedition loading.
     /// </summary>
-    public static MatchMode MatchedMode => step is Step.Departing or Step.Warping or Step.InMatch ? MatchMode.Arena : MatchMode.None;
-    // Arena can reach m18 before the game restores its multiplayer session. Rounds wait for both players.
-    public static bool WaitingForArenaSession => step is Step.Warping or Step.Returning;
+    public static MatchMode MatchedMode => step is Step.Departing or Step.InMatch ? MatchMode.Arena : MatchMode.None;
+    internal static bool AwaitingFastArenaDeparture => step == Step.Departing && !legacyArena;
 
     static bool unavailable; // Steam's matchmaking is not there: Commence stays vanilla for this run
     static ulong ownId;
     static bool legacyArena;
-    static long nextLegacyReadyAt;
-    static int legacyReadyAttempts;
-    static long legacyExpeditionAt;
+    static long nextReadyAt;
+    static int readyAttempts;
+    static long expeditionAt;
 
     // Searching
     static ulong queueLobby;
@@ -98,9 +94,6 @@ public static partial class MatchmakingModule
     static long lastInviteAtMs;
     static string? lastJoinSnapshot;
     static long warpRequestedAtMs;
-    static long arenaArrivalAtMs;
-    static int warpPreparationResult;
-    static bool guestPreparedPublished;
     static string? lastTransferSnapshot;
     static long nextTransferDumpAt;
 
@@ -155,9 +148,9 @@ public static partial class MatchmakingModule
         long now = Environment.TickCount64;
         ArenaTransferDiagnostics.Update(exeBase, players, step == Step.Idle, now);
 
-        if (step is Step.Departing or Step.PreparingWarp or Step.Warping or Step.Returning ||
+        if (step == Step.Departing ||
             ArenaTransferDiagnostics.Enabled && (step is Step.Searching or Step.Matched ||
-                legacyArena && step == Step.InMatch && now - legacyExpeditionAt < 30000))
+                step == Step.InMatch && now - expeditionAt < 30000))
             TraceArenaTransfer(exeBase, players, now, step.ToString());
 
         switch (step)
@@ -174,20 +167,10 @@ public static partial class MatchmakingModule
                 Match(exeBase, local, players, now);
                 break;
             case Step.Departing:
-                UpdateLegacyDeparture(exeBase, local, players, now);
-                break;
-            case Step.PreparingWarp:
-                UpdateWarpPreparation(exeBase, local, players, now);
-                break;
-            case Step.Warping:
-                CheckArenaEntry(exeBase, local, players, now);
-                break;
-            case Step.Returning:
-                if (local is { IsPlayerAtRoundtable: true, MapId: RoundtableMapId })
-                    MissMatch(exeBase, "the multiplayer session did not survive the arena warp");
+                UpdateDeparture(exeBase, local, players, now);
                 break;
             case Step.InMatch:
-                if (local is { IsPlayerAtRoundtable: true })
+                if (local is { IsPlayerAtRoundtable: true, MapId: RoundtableMapId })
                 {
                     LeaveQueueLobby();
                     step = Step.Idle;
@@ -200,7 +183,7 @@ public static partial class MatchmakingModule
         CommenceService.CurrentPhase = step switch
         {
             Step.Searching => CommenceService.Phase.Searching,
-            Step.Matched or Step.Departing or Step.PreparingWarp or Step.Warping or Step.InMatch or Step.Returning => CommenceService.Phase.Matched,
+            Step.Matched or Step.Departing or Step.InMatch => CommenceService.Phase.Matched,
             _ => CommenceService.Phase.Idle,
         };
     }
@@ -245,6 +228,11 @@ public static partial class MatchmakingModule
         if (held)
             LeaveGameLobby(exeBase, "a lobby left over from an earlier match, alone in it");
 
+        if (!legacy && !ArenaDepartureService.Install(exeBase))
+        {
+            ToastService.Show("Arena departure hooks unavailable. See the mod log.");
+            return;
+        }
         legacyArena = legacy;
         searchStartedAtMs = Environment.TickCount64;
         lastTransferSnapshot = null;
@@ -509,8 +497,7 @@ public static partial class MatchmakingModule
             guestReady = present;
         }
 
-        // Both clients must see the party before the host signals the direct Arena warp.
-        // The normal expedition flow coordinates departure through the game's own party-ready state.
+        // Both clients must see their opponent before either readies for the native departure.
         bool start = isHost
             ? present && SteamService.GetMemberData(queueLobby, opponent, KeyArenaReady) == Go &&
               SteamService.SetData(queueLobby, KeyArenaStart, Go)
@@ -521,37 +508,14 @@ public static partial class MatchmakingModule
             lastTransferSnapshot = null;
             nextTransferDumpAt = 0;
             Log.Info($"[ARENA-TRANSFER] queue={queueLobby} gameLobby={gameLobby} local={ownId} host={host} opponent={opponent}");
-            if (legacyArena)
-            {
-                step = Step.Departing;
-                nextLegacyReadyAt = now;
-                legacyReadyAttempts = 0;
-                TraceArenaTransfer(exeBase, players, now, "legacy-start");
-                ToastService.Show("Starting Legacy Arena");
-                return;
-            }
-
-            step = Step.PreparingWarp;
-            guestPreparedPublished = false;
-            Volatile.Write(ref warpPreparationResult, 0);
-            TraceArenaTransfer(exeBase, players, now, "before-reentry-prepare");
-            ulong expectedOpponent = opponent;
-            GameThreadService.Enqueue(() =>
-            {
-                if (Environment.TickCount64 - now >= PrepareWarpTimeoutMs)
-                    return;
-
-                try
-                {
-                    bool prepared = SessionRepository.PrepareArenaMapReentry(exeBase, isHost, ownId, expectedOpponent);
-                    Volatile.Write(ref warpPreparationResult, prepared ? 1 : -1);
-                }
-                catch (Exception error)
-                {
-                    Log.Error($"[MATCHMAKING] native map reentry preparation failed: {error.Message}");
-                    Volatile.Write(ref warpPreparationResult, -1);
-                }
-            });
+            // Both modes need the native departure handshake. The fast Arena queue alone
+            // expires the character choice and skips playback during that departure.
+            ArenaDepartureService.Begin(!legacyArena);
+            step = Step.Departing;
+            nextReadyAt = now;
+            readyAttempts = 0;
+            TraceArenaTransfer(exeBase, players, now, "native-start");
+            ToastService.Show(legacyArena ? "Starting Legacy Arena" : "Starting Arena");
             return;
         }
 
@@ -559,48 +523,9 @@ public static partial class MatchmakingModule
             MissMatch(exeBase, "both players did not connect at the Roundtable");
     }
 
-    static void UpdateWarpPreparation(nint exeBase, Player? local, List<Player> players, long now)
-    {
-        int result = Volatile.Read(ref warpPreparationResult);
-        if (result < 0 || now - warpRequestedAtMs >= PrepareWarpTimeoutMs)
-        {
-            MissMatch(exeBase, "the two players could not prepare the native map reentry together");
-            return;
-        }
-
-        if (result == 0 || local is not { IsPlayerAtRoundtable: true, MapId: RoundtableMapId } ||
-            !SessionRepository.IsMapReentryReady(exeBase))
-            return;
-
-        bool isHost = ownId == host;
-        if (!isHost && !guestPreparedPublished)
-        {
-            SteamService.SetMemberData(queueLobby, KeyReentryPrepared, Go);
-            guestPreparedPublished = true;
-            Log.Info("[MATCHMAKING] guest prepared native map reentry");
-        }
-
-        bool warp = isHost
-            ? SteamService.GetMemberData(queueLobby, opponent, KeyReentryPrepared) == Go &&
-              SteamService.SetData(queueLobby, KeyWarpGo, Go)
-            : SteamService.GetData(queueLobby, KeyWarpGo) == Go;
-        if (!warp)
-            return;
-
-        warpRequestedAtMs = now;
-        arenaArrivalAtMs = 0;
-        TraceArenaTransfer(exeBase, players, now, "reentry-prepared");
-        ArenaModule.BeginDirectEntry(exeBase, isHost, now);
-        step = Step.Warping;
-        TraceArenaTransfer(exeBase, players, now, "warp-armed");
-        ToastService.Show("Entering the arena");
-    }
-
     static void TraceArenaTransfer(nint exeBase, List<Player> players, long now, string phase)
     {
         long elapsed = now - (step is Step.Searching or Step.Matched ? searchStartedAtMs : warpRequestedAtMs);
-        if (phase is "before-reentry-prepare" or "reentry-prepared" or "warp-armed")
-            elapsed = now - warpRequestedAtMs;
         string snapshot = $"{phase} {ArenaTransferDiagnostics.Capture(exeBase, players)}";
         bool changed = snapshot != lastTransferSnapshot;
         if (changed)
@@ -614,41 +539,44 @@ public static partial class MatchmakingModule
             nextTransferDumpAt = now + ArenaTransferDiagnostics.DumpIntervalMs;
             ArenaTransferDiagnostics.LogRaw(exeBase, players, legacyArena ? "LEGACY" : "DIRECT", elapsed,
                 $"{snapshot} step={step} queue={queueLobby} gameLobby={gameLobby} local={ownId} host={host} opponent={opponent}" +
-                $" matchedAt={matchedAtMs} lobbyKnownAt={gameLobbyKnownAtMs} warpRequestedAt={warpRequestedAtMs} arenaArrivalAt={arenaArrivalAtMs}" +
+                $" matchedAt={matchedAtMs} lobbyKnownAt={gameLobbyKnownAtMs} warpRequestedAt={warpRequestedAtMs}" +
                 $" pendingCall={pendingKind}/{pendingCall} joinTarget={joinTarget} memberCount={lastMemberCount} lastSearchAt={lastSearchMs}" +
                 $" lobbyJobTries={lobbyJobTries} inviteAttempts={inviteAttempts} inviteSent={inviteSent} guestReady={guestReady}" +
-                $" legacyReadyAttempts={legacyReadyAttempts} arena={ArenaModule.DebugStatus} onSpawn={ArenaModule.OnSpawn}");
+                $" readyAttempts={readyAttempts} screenSkips={ArenaDepartureService.Status} arena={ArenaModule.DebugStatus} onSpawn={ArenaModule.OnSpawn}");
         }
     }
 
     // Both clients ready their own player through the native party flow. ArenaModule warps
     // the party only after the normal expedition load.
-    static void UpdateLegacyDeparture(nint exeBase, Player? local, List<Player> players, long now)
+    static void UpdateDeparture(nint exeBase, Player? local, List<Player> players, long now)
     {
-        if (local is { IsPlayerAtRoundtable: false, Team: TeamType.Coop } &&
-            SessionRepository.GetRole(exeBase) != SessionRole.None)
+        if (local is { CharacterTypeId: 13, Team: TeamType.Coop } && local.MapId != RoundtableMapId && local.MapId != uint.MaxValue &&
+            SessionRepository.GetRole(exeBase) != SessionRole.None &&
+            (legacyArena || SessionRepository.IsMapReentryReady(exeBase)))
         {
-            legacyExpeditionAt = now;
+            ArenaDepartureService.End();
+            expeditionAt = now;
             step = Step.InMatch;
             LeaveQueueLobby();
-            Log.Info("[MATCHMAKING] Legacy Arena expedition loaded");
+            Log.Info("[MATCHMAKING] Arena expedition loaded");
             return;
         }
 
-        if (now - warpRequestedAtMs >= LegacyDepartureTimeoutMs && local is { IsPlayerAtRoundtable: true })
+        if (now - warpRequestedAtMs >= DepartureTimeoutMs)
         {
-            MissMatch(exeBase, "Legacy Arena expedition did not start");
+            MissMatch(exeBase, "Arena expedition did not start");
             return;
         }
 
-        if (legacyReadyAttempts >= LegacyReadyAttempts || now < nextLegacyReadyAt || local is not { IsPlayerAtRoundtable: true } ||
+        if (readyAttempts >= ReadyAttempts || now < nextReadyAt || local is not { IsPlayerAtRoundtable: true } ||
             !players.Any(p => !p.IsLocalPlayer && p.SteamId == opponent))
             return;
 
-        nextLegacyReadyAt = now + LegacyReadyRetryMs;
-        legacyReadyAttempts++;
+        nextReadyAt = now + ReadyRetryMs;
+        readyAttempts++;
         bool isHost = ownId == host;
         ulong expectedOpponent = opponent;
+        int card = legacyArena ? CommenceService.LegacyArenaCardRow : CommenceService.ArenaCardRow;
         GameThreadService.Enqueue(() =>
         {
             try
@@ -661,64 +589,19 @@ public static partial class MatchmakingModule
                     !current.Any(p => !p.IsLocalPlayer && p.SteamId == expectedOpponent))
                     return;
 
-                GameLobbyRepository.MarkReady(exeBase, isHost, CommenceService.LegacyArenaCardRow);
-                Log.Info("[MATCHMAKING] Legacy Arena native ready sent");
+                GameLobbyRepository.MarkReady(exeBase, isHost, card);
+                Log.Info("[MATCHMAKING] Arena native ready sent");
             }
             catch (Exception error)
             {
-                Log.Error($"[MATCHMAKING] Legacy Arena native ready failed: {error.Message}");
+                Log.Error($"[MATCHMAKING] Arena native ready failed: {error.Message}");
             }
         });
     }
 
-    // These checks cover the direct warp. The normal expedition transition owns its own session setup.
-    static void CheckArenaEntry(nint exeBase, Player? local, List<Player> players, long now)
-    {
-        if (local is null)
-            return;
-
-        if (!local.IsInArena)
-        {
-            // Character type is already 0 during the reload while the map ID is still FFFFFFFF.
-            // Wait for m10 before leaving the game lobby on a return initiated by Nightreign.
-            if (local is { IsPlayerAtRoundtable: true, MapId: RoundtableMapId } &&
-                (arenaArrivalAtMs != 0 || now - warpRequestedAtMs >= ArenaModule.EntryTimeoutMs))
-            {
-                ArenaModule.CancelDirectEntry(exeBase);
-                MissMatch(exeBase, arenaArrivalAtMs != 0 ? "the game left the arena during entry" : "the arena warp timed out");
-            }
-            return;
-        }
-
-        if (arenaArrivalAtMs == 0)
-        {
-            arenaArrivalAtMs = now;
-            Log.Info("[MATCHMAKING] arrived in the arena, waiting for the multiplayer session");
-        }
-
-        SessionRole role = SessionRepository.GetRole(exeBase);
-        bool opponentPresent = players.Any(p => !p.IsLocalPlayer && p.SteamId == opponent);
-        if (role != SessionRole.None && opponentPresent && ArenaModule.OnSpawn)
-        {
-            step = Step.InMatch;
-            LeaveQueueLobby();
-            Log.Info($"[MATCHMAKING] both players in the arena session ({role})");
-            return;
-        }
-
-        if (now - warpRequestedAtMs < ArenaModule.EntryTimeoutMs &&
-            (role != SessionRole.None && opponentPresent || now - arenaArrivalAtMs < ArenaReconnectMs))
-            return;
-
-        Log.Info($"[MATCHMAKING] arena entry failed (session role {role}, opponent present: {opponentPresent}, on spawn: {ArenaModule.OnSpawn})");
-        ArenaModule.AbortDirectEntry(exeBase);
-        step = Step.Returning;
-        LeaveQueueLobby();
-        ToastService.Show("Arena connection failed. Returning to the Roundtable");
-    }
-
     static void MissMatch(nint exeBase, string reason)
     {
+        ArenaDepartureService.End();
         Log.Info($"[MATCHMAKING] match missed: {reason}");
         LeaveQueueLobby();
         LeaveGameLobby(exeBase, reason);
