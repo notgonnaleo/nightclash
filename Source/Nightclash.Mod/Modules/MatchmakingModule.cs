@@ -37,6 +37,8 @@ public static partial class MatchmakingModule
     const long LobbyJobEveryMs = 5000;
     const int LobbyJobTries = 3;
     const long InviteAfterMs = 25000;
+    const long InviteRetryMs = 10000;
+    const int MaxInviteAttempts = 3;
 
     // An emulated Steam (gbe_fork, the steam_settings folder next to the game: two instances on one PC) reports the overlay on, but
     // a steam:// link goes to the real Steam, which starts the game a second time (seen 2026-12-09). There the host invites at once.
@@ -78,7 +80,11 @@ public static partial class MatchmakingModule
     static long gameLobbyKnownAtMs;
     static int lobbyJobTries;
     static long lastLobbyJobMs;
-    static bool linkOpened, invited, guestReady;
+    static bool linkOpened, guestReady;
+    static bool gameLobbyPublished, inviteSent;
+    static int inviteAttempts;
+    static long lastInviteAtMs;
+    static string? lastJoinSnapshot;
     static long warpRequestedAtMs;
     static long arenaArrivalAtMs;
     static string? lastTransferSnapshot;
@@ -386,7 +392,10 @@ public static partial class MatchmakingModule
         gameLobbyKnownAtMs = 0;
         lobbyJobTries = 0;
         lastLobbyJobMs = 0;
-        linkOpened = invited = guestReady = false;
+        linkOpened = guestReady = gameLobbyPublished = inviteSent = false;
+        inviteAttempts = 0;
+        lastInviteAtMs = 0;
+        lastJoinSnapshot = null;
         Log.Info($"[MATCHMAKING] MATCH READY: host {host} ({(host == ownId ? "this game" : "the opponent")}), opponent {opponent}");
         ToastService.Show("Opponent found! Starting the match...");
     }
@@ -402,9 +411,6 @@ public static partial class MatchmakingModule
                 if (gameLobby != 0)
                 {
                     gameLobbyKnownAtMs = now;
-                    if (queueLobby != 0)
-                        SteamService.SetData(queueLobby, KeyGameLobby, gameLobby.ToString());
-                    Log.Info($"[MATCHMAKING] host: the game's lobby is {gameLobby}, published for the opponent");
                 }
                 else if (lobbyJobTries < LobbyJobTries && now - lastLobbyJobMs >= LobbyJobEveryMs && !GameLobbyRepository.Read(exeBase).Held)
                 {
@@ -414,11 +420,12 @@ public static partial class MatchmakingModule
                     StartGameLobby(exeBase);
                 }
             }
-            else if (!invited && (EmulatedSteam || now - gameLobbyKnownAtMs >= InviteAfterMs) && !SteamService.GetMembers(gameLobby).Contains(opponent))
+
+            if (gameLobby != 0 && !gameLobbyPublished && queueLobby != 0 &&
+                SteamService.SetData(queueLobby, KeyGameLobby, gameLobby.ToString()))
             {
-                invited = true;
-                bool sent = SteamService.Invite(gameLobby, opponent);
-                Log.Info($"[MATCHMAKING] host: {(EmulatedSteam ? "emulated Steam, no join link" : $"the opponent is not in after {InviteAfterMs / 1000} s")}: Steam invite {(sent ? "sent" : "NOT sent")}");
+                gameLobbyPublished = true;
+                Log.Info($"[MATCHMAKING] host: the game's lobby is {gameLobby}, published for the opponent");
             }
         }
         else
@@ -435,13 +442,34 @@ public static partial class MatchmakingModule
             }
         }
 
-        bool inSession = isHost ? GameLobbyRepository.Read(exeBase).Members >= Need
-                                : SessionRepository.GetRole(exeBase) == SessionRole.Client;
-        bool present = queueLobby != 0 && gameLobby != 0 && local is { IsPlayerAtRoundtable: true } &&
-                       inSession &&
-                       SteamService.GetMembers(gameLobby) is { Count: Need } members &&
-                       members.Contains(ownId) && members.Contains(opponent) &&
-                       players.Any(p => !p.IsLocalPlayer && p.SteamId == opponent);
+        SessionRole role = SessionRepository.GetRole(exeBase);
+        List<ulong> members = gameLobby == 0 ? [] : SteamService.GetMembers(gameLobby);
+        bool opponentLoaded = players.Any(p => !p.IsLocalPlayer && p.SteamId == opponent);
+        bool inSession = role == (isHost ? SessionRole.Host : SessionRole.Client);
+        bool present = queueLobby != 0 && local is { IsPlayerAtRoundtable: true } &&
+                       inSession && opponentLoaded && members.Count == Need &&
+                       members.Contains(ownId) && members.Contains(opponent);
+
+        if (gameLobby != 0)
+        {
+            string snapshot = $"lobby={gameLobby} steamMembers=[{string.Join(", ", members)}] role={role} opponentLoaded={opponentLoaded}";
+            if (snapshot != lastJoinSnapshot)
+            {
+                lastJoinSnapshot = snapshot;
+                Log.Info($"[MATCHMAKING] waiting for Roundtable session: {snapshot}");
+            }
+        }
+
+        // Steam can report LobbyEnter before Nightreign loads the party. A Steam member may still need an invite.
+        if (isHost && gameLobbyPublished && !(inSession && opponentLoaded) && !inviteSent && inviteAttempts < MaxInviteAttempts &&
+            (EmulatedSteam || now - gameLobbyKnownAtMs >= InviteAfterMs) && now - lastInviteAtMs >= InviteRetryMs)
+        {
+            lastInviteAtMs = now;
+            inviteAttempts++;
+            inviteSent = SteamService.Invite(gameLobby, opponent);
+            Log.Info($"[MATCHMAKING] host: fallback Steam invite {(inviteSent ? "sent" : "failed")} (try {inviteAttempts}, opponent in Steam lobby: {members.Contains(opponent)}, session role: {role})");
+        }
+
         if (!isHost && queueLobby != 0 && guestReady != present)
         {
             SteamService.SetMemberData(queueLobby, KeyArenaReady, present ? Go : "");
@@ -586,7 +614,9 @@ public static partial class MatchmakingModule
         for (int index = enteredLobbies.Count - 1; index >= 0; index--)
         {
             ulong lobby = enteredLobbies[index];
+            // Seamless Co-op also tags our Steam queue lobbies. Only a game-created lobby has inviteParam.
             if (lobby != queueLobby && SteamService.GetData(lobby, SeamlessLobbyKey) != "" &&
+                SteamService.GetData(lobby, "inviteParam") != "" &&
                 SteamService.GetOwner(lobby) == ownId && SteamService.GetMembers(lobby).Contains(ownId))
                 return lobby;
         }
