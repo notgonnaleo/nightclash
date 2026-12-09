@@ -30,7 +30,8 @@ public static partial class MatchmakingModule
     const string KeyTag = "nrpvp", KeyProto = "proto", KeyMode = "mode", KeyNeed = "need";
     const string KeyHost = "host", KeyRoster = "roster", KeyState = "state", KeyGameLobby = "sc_lobby";
     const string KeyArenaReady = "arena_ready", KeyArenaStart = "arena_start";
-    const string Proto = "cs2", Go = "go";
+    const string KeyReentryPrepared = "reentry_prepared", KeyWarpGo = "warp_go";
+    const string Proto = "cs3", Go = "go";
     static string QueueMode => legacyArena ? "arena1v1-legacy" : "arena1v1";
     const string SeamlessLobbyKey = "nrsc_lobby_type"; // Seamless Co-op's mark on the game's lobby
 
@@ -47,12 +48,13 @@ public static partial class MatchmakingModule
     const long GiveUpAfterMs = 120000;
 
     const long ArenaReconnectMs = 15000;
+    const long PrepareWarpTimeoutMs = 10000;
     const uint RoundtableMapId = 0x0A000000;
     const long LegacyDepartureTimeoutMs = 120000;
     const long LegacyReadyRetryMs = 5000;
     const int LegacyReadyAttempts = 3;
 
-    enum Step { Off, Idle, Searching, Matched, Departing, Warping, InMatch, Returning }
+    enum Step { Off, Idle, Searching, Matched, Departing, PreparingWarp, Warping, InMatch, Returning }
     enum Call { None, Search, Create, Join }
 
     static Step step = Step.Off;
@@ -97,6 +99,8 @@ public static partial class MatchmakingModule
     static string? lastJoinSnapshot;
     static long warpRequestedAtMs;
     static long arenaArrivalAtMs;
+    static int warpPreparationResult;
+    static bool guestPreparedPublished;
     static string? lastTransferSnapshot;
     static long nextTransferDumpAt;
 
@@ -151,7 +155,7 @@ public static partial class MatchmakingModule
         long now = Environment.TickCount64;
         ArenaTransferDiagnostics.Update(exeBase, players, step == Step.Idle, now);
 
-        if (step is Step.Departing or Step.Warping or Step.Returning ||
+        if (step is Step.Departing or Step.PreparingWarp or Step.Warping or Step.Returning ||
             ArenaTransferDiagnostics.Enabled && (step is Step.Searching or Step.Matched ||
                 legacyArena && step == Step.InMatch && now - legacyExpeditionAt < 30000))
             TraceArenaTransfer(exeBase, players, now, step.ToString());
@@ -171,6 +175,9 @@ public static partial class MatchmakingModule
                 break;
             case Step.Departing:
                 UpdateLegacyDeparture(exeBase, local, players, now);
+                break;
+            case Step.PreparingWarp:
+                UpdateWarpPreparation(exeBase, local, players, now);
                 break;
             case Step.Warping:
                 CheckArenaEntry(exeBase, local, players, now);
@@ -193,7 +200,7 @@ public static partial class MatchmakingModule
         CommenceService.CurrentPhase = step switch
         {
             Step.Searching => CommenceService.Phase.Searching,
-            Step.Matched or Step.Departing or Step.Warping or Step.InMatch or Step.Returning => CommenceService.Phase.Matched,
+            Step.Matched or Step.Departing or Step.PreparingWarp or Step.Warping or Step.InMatch or Step.Returning => CommenceService.Phase.Matched,
             _ => CommenceService.Phase.Idle,
         };
     }
@@ -472,7 +479,8 @@ public static partial class MatchmakingModule
         bool opponentLoaded = players.Any(p => !p.IsLocalPlayer && p.SteamId == opponent);
         bool inSession = role == (isHost ? SessionRole.Host : SessionRole.Client);
         bool present = queueLobby != 0 && local is { IsPlayerAtRoundtable: true } &&
-                       inSession && opponentLoaded && members.Count == Need &&
+                       inSession && (legacyArena || SessionRepository.IsRoundtableProtocol(exeBase)) &&
+                       opponentLoaded && members.Count == Need &&
                        members.Contains(ownId) && members.Contains(opponent);
 
         if (gameLobby != 0)
@@ -507,7 +515,7 @@ public static partial class MatchmakingModule
             ? present && SteamService.GetMemberData(queueLobby, opponent, KeyArenaReady) == Go &&
               SteamService.SetData(queueLobby, KeyArenaStart, Go)
             : queueLobby != 0 && SteamService.GetData(queueLobby, KeyArenaStart) == Go;
-        if (start && inSession && local is { IsPlayerAtRoundtable: true })
+        if (start && present)
         {
             warpRequestedAtMs = now;
             lastTransferSnapshot = null;
@@ -523,12 +531,27 @@ public static partial class MatchmakingModule
                 return;
             }
 
-            TraceArenaTransfer(exeBase, players, now, "before-warp");
-            ArenaModule.BeginDirectEntry(exeBase, isHost, now);
-            TraceArenaTransfer(exeBase, players, now, "warp-armed");
-            arenaArrivalAtMs = 0;
-            step = Step.Warping;
-            ToastService.Show("Entering the arena");
+            step = Step.PreparingWarp;
+            guestPreparedPublished = false;
+            Volatile.Write(ref warpPreparationResult, 0);
+            TraceArenaTransfer(exeBase, players, now, "before-reentry-prepare");
+            ulong expectedOpponent = opponent;
+            GameThreadService.Enqueue(() =>
+            {
+                if (Environment.TickCount64 - now >= PrepareWarpTimeoutMs)
+                    return;
+
+                try
+                {
+                    bool prepared = SessionRepository.PrepareArenaMapReentry(exeBase, isHost, ownId, expectedOpponent);
+                    Volatile.Write(ref warpPreparationResult, prepared ? 1 : -1);
+                }
+                catch (Exception error)
+                {
+                    Log.Error($"[MATCHMAKING] native map reentry preparation failed: {error.Message}");
+                    Volatile.Write(ref warpPreparationResult, -1);
+                }
+            });
             return;
         }
 
@@ -536,10 +559,47 @@ public static partial class MatchmakingModule
             MissMatch(exeBase, "both players did not connect at the Roundtable");
     }
 
+    static void UpdateWarpPreparation(nint exeBase, Player? local, List<Player> players, long now)
+    {
+        int result = Volatile.Read(ref warpPreparationResult);
+        if (result < 0 || now - warpRequestedAtMs >= PrepareWarpTimeoutMs)
+        {
+            MissMatch(exeBase, "the two players could not prepare the native map reentry together");
+            return;
+        }
+
+        if (result == 0 || local is not { IsPlayerAtRoundtable: true, MapId: RoundtableMapId } ||
+            !SessionRepository.IsMapReentryReady(exeBase))
+            return;
+
+        bool isHost = ownId == host;
+        if (!isHost && !guestPreparedPublished)
+        {
+            SteamService.SetMemberData(queueLobby, KeyReentryPrepared, Go);
+            guestPreparedPublished = true;
+            Log.Info("[MATCHMAKING] guest prepared native map reentry");
+        }
+
+        bool warp = isHost
+            ? SteamService.GetMemberData(queueLobby, opponent, KeyReentryPrepared) == Go &&
+              SteamService.SetData(queueLobby, KeyWarpGo, Go)
+            : SteamService.GetData(queueLobby, KeyWarpGo) == Go;
+        if (!warp)
+            return;
+
+        warpRequestedAtMs = now;
+        arenaArrivalAtMs = 0;
+        TraceArenaTransfer(exeBase, players, now, "reentry-prepared");
+        ArenaModule.BeginDirectEntry(exeBase, isHost, now);
+        step = Step.Warping;
+        TraceArenaTransfer(exeBase, players, now, "warp-armed");
+        ToastService.Show("Entering the arena");
+    }
+
     static void TraceArenaTransfer(nint exeBase, List<Player> players, long now, string phase)
     {
         long elapsed = now - (step is Step.Searching or Step.Matched ? searchStartedAtMs : warpRequestedAtMs);
-        if (phase is "before-warp" or "warp-armed")
+        if (phase is "before-reentry-prepare" or "reentry-prepared" or "warp-armed")
             elapsed = now - warpRequestedAtMs;
         string snapshot = $"{phase} {ArenaTransferDiagnostics.Capture(exeBase, players)}";
         bool changed = snapshot != lastTransferSnapshot;
