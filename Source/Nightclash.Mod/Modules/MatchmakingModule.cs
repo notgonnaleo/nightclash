@@ -71,6 +71,7 @@ public static partial class MatchmakingModule
     static Call pendingKind;
     static ulong joinTarget;
     static long lastSearchMs;
+    static long searchStartedAtMs;
     static int lastMemberCount;
 
     // Matched
@@ -88,6 +89,7 @@ public static partial class MatchmakingModule
     static long warpRequestedAtMs;
     static long arenaArrivalAtMs;
     static string? lastTransferSnapshot;
+    static long nextTransferDumpAt;
 
     // What the game's lobby and session looked like last tick (logged on a change: a held lobby sends Commence down the party path).
     static string lastLobbyState = "";
@@ -137,7 +139,8 @@ public static partial class MatchmakingModule
         long now = Environment.TickCount64;
         ArenaTransferDiagnostics.Update(exeBase, players, step == Step.Idle, now);
 
-        if (step is Step.Warping or Step.Returning)
+        if (step is Step.Warping or Step.Returning ||
+            ArenaTransferDiagnostics.Enabled && step is Step.Searching or Step.Matched)
             TraceArenaTransfer(exeBase, players, now, step.ToString());
 
         switch (step)
@@ -219,6 +222,9 @@ public static partial class MatchmakingModule
         if (held)
             LeaveGameLobby(exeBase, "a lobby left over from an earlier match, alone in it");
 
+        searchStartedAtMs = Environment.TickCount64;
+        lastTransferSnapshot = null;
+        nextTransferDumpAt = 0;
         step = Step.Searching;
         lastSearchMs = 0;
         lastMemberCount = 0;
@@ -488,6 +494,7 @@ public static partial class MatchmakingModule
         {
             warpRequestedAtMs = now;
             lastTransferSnapshot = null;
+            nextTransferDumpAt = 0;
             Log.Info($"[ARENA-TRANSFER] queue={queueLobby} gameLobby={gameLobby} local={ownId} host={host} opponent={opponent}");
             TraceArenaTransfer(exeBase, players, now, "before-warp");
             ArenaModule.BeginDirectEntry(exeBase, isHost, now);
@@ -504,12 +511,27 @@ public static partial class MatchmakingModule
 
     static void TraceArenaTransfer(nint exeBase, List<Player> players, long now, string phase)
     {
+        long elapsed = now - (step is Step.Searching or Step.Matched ? searchStartedAtMs : warpRequestedAtMs);
+        if (phase is "before-warp" or "warp-armed")
+            elapsed = now - warpRequestedAtMs;
         string snapshot = $"{phase} {ArenaTransferDiagnostics.Capture(exeBase, players)}";
-        if (snapshot == lastTransferSnapshot)
-            return;
+        bool changed = snapshot != lastTransferSnapshot;
+        if (changed)
+        {
+            lastTransferSnapshot = snapshot;
+            Log.Info($"[ARENA-TRANSFER] +{elapsed} ms {snapshot}");
+        }
 
-        lastTransferSnapshot = snapshot;
-        Log.Info($"[ARENA-TRANSFER] +{now - warpRequestedAtMs} ms {snapshot}");
+        if (ArenaTransferDiagnostics.Enabled && (changed || now >= nextTransferDumpAt))
+        {
+            nextTransferDumpAt = now + ArenaTransferDiagnostics.DumpIntervalMs;
+            ArenaTransferDiagnostics.LogRaw(exeBase, players, "DIRECT", elapsed,
+                $"{snapshot} step={step} queue={queueLobby} gameLobby={gameLobby} local={ownId} host={host} opponent={opponent}" +
+                $" matchedAt={matchedAtMs} lobbyKnownAt={gameLobbyKnownAtMs} warpRequestedAt={warpRequestedAtMs} arenaArrivalAt={arenaArrivalAtMs}" +
+                $" pendingCall={pendingKind}/{pendingCall} joinTarget={joinTarget} memberCount={lastMemberCount} lastSearchAt={lastSearchMs}" +
+                $" lobbyJobTries={lobbyJobTries} inviteAttempts={inviteAttempts} inviteSent={inviteSent} guestReady={guestReady}" +
+                $" arena={ArenaModule.DebugStatus} onSpawn={ArenaModule.OnSpawn}");
+        }
     }
 
     // These checks cover the direct warp. The normal expedition transition owns its own session setup.

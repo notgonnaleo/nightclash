@@ -60,6 +60,16 @@ public static unsafe partial class GameMemory
         return value;
     }
 
+    /// <summary>Reads an entire memory range, returning false if it became unreadable.</summary>
+    internal static bool TryReadBytes(nint address, Span<byte> destination)
+    {
+        fixed (byte* buffer = destination)
+        {
+            return ReadProcessMemory(GetCurrentProcess(), address, buffer, (nuint)destination.Length, out nuint bytesRead)
+                && bytesRead == (nuint)destination.Length;
+        }
+    }
+
     /// <summary>
     /// Inserts value bytes into the specified address  
     /// </summary>
