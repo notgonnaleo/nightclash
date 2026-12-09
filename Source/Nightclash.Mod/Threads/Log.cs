@@ -7,6 +7,7 @@ namespace Nightclash.Mod;
 public static class Log
 {
     static readonly object _lock = new();
+    static readonly Queue<string> recent = new();
     static string? _path;
 
     /// <summary>Starts a fresh log in <paramref name="directory"/>. Lines written before this are dropped.</summary>
@@ -26,6 +27,12 @@ public static class Log
     public static void Info(string message) => Write("INFO", message);
     public static void Error(string message) => Write("ERROR", message);
 
+    internal static string[] Recent()
+    {
+        lock (_lock)
+            return recent.ToArray();
+    }
+
     static void Write(string level, string message)
     {
         if (_path is null) return;
@@ -33,7 +40,14 @@ public static class Log
         {
             lock (_lock)
             {
-                File.AppendAllText(_path, $"{DateTime.Now:HH:mm:ss.fff} {level} {message}\n");
+                string line = $"{DateTime.Now:HH:mm:ss.fff} {level} {message}";
+                if (!message.StartsWith("players:", StringComparison.Ordinal))
+                {
+                    if (recent.Count == 100)
+                        recent.Dequeue();
+                    recent.Enqueue(line);
+                }
+                File.AppendAllText(_path, line + "\n");
             }
         }
         catch

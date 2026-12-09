@@ -83,12 +83,12 @@ public static class ModThread
 
             try
             {
-                DebugOverlay.Update(gameExe, players);
+                DeveloperConsole.Update(gameExe, players);
             }
             catch (Exception e)
             {
-                DebugOverlay.Close();
-                Log.Error($"[DEBUG OVERLAY] {e.Message}");
+                DeveloperConsole.Close();
+                Log.Error($"[CONSOLE] {e.Message}");
             }
 
             Thread.Sleep(TickMs);
