@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 using Nightclash.Mod.Game;
 using Nightclash.Mod.Models;
 using Nightclash.Mod.Repositories;
@@ -15,10 +16,24 @@ internal static unsafe class ArenaTransferDiagnostics
     const int ProtocolState = 0x10, MigrationEnabled = 0x1E, HostSteamId = 0xA0;
     const int PlayersBegin = 0x78, PlayersEnd = 0x80, PlayerEntrySize = 0xF0, PlayerSteamId = 0x10;
     const int MaxSessionPlayers = 6;
+    // The map-load callers at exe+0x604DC8, +0x6062A2 and +0x610077 only enter +0xDF2910 from
+    // protocol 7. That native routine switches to 8 and coordinates the peer reload.
+    const int MapReentryReadyProtocol = 7, MapReentryProtocol = 8;
+    const int MapReentryCounter = 0x74C; // cleared by the native protocol-7 initializer at exe+0xDF28E0
 
     // Confirmed departure/reset entry points from MEMORY_MAP §§12 and 25, for the version pinned by ModThread.
     const int DepartOffset = 0xDF9B60, ResetOffset = 0xDF61E0;
-    static readonly uint[] ComparedFlags = [69990, 7500, 7502, 7503, 7505, 7507, 7508, 7510, 9052, GameFlags.Arena.DirectMatchFlag];
+    static readonly uint[] ComparedFlags =
+    [
+        69990, 6020, 7000, 7001, 7500, 7501, 7502, 7503, 7504, 7505, 7506, 7507, 7508, 7509,
+        7510, 7511, 7512, 7513, 7521, 7523, 7525, 7530, 9015, 9052, 9089, 9095, 9097, 9098,
+        GameFlags.Arena.WarpFlag, GameFlags.Arena.BlackScreenFlag, GameFlags.Arena.FadeInFlag,
+        GameFlags.Arena.CameraSpawnAFlag, GameFlags.Arena.CameraSpawnBFlag, GameFlags.Arena.HealFlag,
+        GameFlags.Arena.RefillFlasksFlag, GameFlags.Arena.ImmortalFlag, GameFlags.Arena.WinFlag,
+        GameFlags.Arena.LoseFlag, GameFlags.Arena.InvincibleFlag, GameFlags.Arena.DirectMatchFlag,
+        GameFlags.Arena.ReturnToRoundtableFlag, GameFlags.MatchMode.Arena, GameFlags.MatchMode.BattleRoyale,
+        GameFlags.MatchMode.FreeForAll,
+    ];
     static long nextArmAt;
     static nint departAddress, resetAddress;
     static int departHits, resetHits;
@@ -26,6 +41,10 @@ internal static unsafe class ArenaTransferDiagnostics
     static bool enabled, armedReported;
     static long baselineStartedAt, baselineFinishAt, missingSessionSince;
     static string? lastBaseline;
+    static long nextBaselineDumpAt;
+    internal const long DumpIntervalMs = 750;
+
+    public static bool Enabled => enabled;
 
     public static void Init(nint exeBase, string dllDirectory)
     {
@@ -53,7 +72,11 @@ internal static unsafe class ArenaTransferDiagnostics
         if (!enabled)
             return;
 
-        if (departAddress != 0 && now >= nextArmAt)
+        // Wait for a real party before touching the extra debug registers. The session is still
+        // being negotiated when Steam first reports lobby membership.
+        bool partyLoaded = players.Any(p => !p.IsLocalPlayer);
+        if (departAddress != 0 && now >= nextArmAt && (partyLoaded || baselineStartedAt != 0) &&
+            (baselineStartedAt != 0 || SessionRepository.GetRole(exeBase) != SessionRole.None))
         {
             nextArmAt = now + 2000;
             int departureThreads = DebugRegisters.Apply(2, departAddress, out _);
@@ -69,13 +92,15 @@ internal static unsafe class ArenaTransferDiagnostics
         {
             baselineStartedAt = baselineFinishAt = missingSessionSince = 0;
             lastBaseline = null;
+            nextBaselineDumpAt = 0;
             return;
         }
 
         Player? local = players.FirstOrDefault(p => p.IsLocalPlayer);
         if (baselineStartedAt == 0)
         {
-            if (local is not { IsPlayerAtRoundtable: true } || !players.Any(p => !p.IsLocalPlayer))
+            if (local is not { IsPlayerAtRoundtable: true } ||
+                (!partyLoaded && !GameLobbyRepository.Read(exeBase).Held && SessionRepository.GetRole(exeBase) == SessionRole.None))
                 return;
             baselineStartedAt = now;
         }
@@ -89,10 +114,17 @@ internal static unsafe class ArenaTransferDiagnostics
             missingSessionSince = now;
 
         string snapshot = Capture(exeBase, players);
-        if (snapshot != lastBaseline)
+        bool changed = snapshot != lastBaseline;
+        if (changed)
         {
             lastBaseline = snapshot;
             Log.Info($"[ARENA-BASELINE] +{now - baselineStartedAt} ms {snapshot}");
+        }
+
+        if (changed || now >= nextBaselineDumpAt)
+        {
+            nextBaselineDumpAt = now + DumpIntervalMs;
+            LogRaw(exeBase, players, "LEGACY", now - baselineStartedAt, snapshot);
         }
 
         if ((baselineFinishAt != 0 && now >= baselineFinishAt) ||
@@ -101,6 +133,7 @@ internal static unsafe class ArenaTransferDiagnostics
             Log.Info("[ARENA-BASELINE] recording complete");
             baselineStartedAt = baselineFinishAt = missingSessionSince = 0;
             lastBaseline = null;
+            nextBaselineDumpAt = 0;
         }
     }
 
@@ -133,6 +166,82 @@ internal static unsafe class ArenaTransferDiagnostics
         return $"world={world} warpFlag={warpFlag} session=({session}) gameLobby=({lobby}) characters=[{characters}]{details}";
     }
 
+    /// <summary>Bounded dumps of the objects involved in departure and reload. Pointers are read, never written.</summary>
+    public static void LogRaw(nint exeBase, List<Player> players, string path, long elapsed, string summary)
+    {
+        if (!enabled)
+            return;
+
+        var dump = new StringBuilder();
+        dump.Append($"[ARENA-MEMORY] path={path} +{elapsed} ms tick={Environment.TickCount64} utc={DateTime.UtcNow:O} exe=0x{exeBase:X} {summary}");
+        AppendObject(dump, exeBase, "session", Offsets.Executable.SessionManager, 0x750, PlayersBegin, PlayersEnd, PlayerEntrySize);
+        AppendObject(dump, exeBase, "gameLobby", Offsets.Executable.GameLobby, 0x100,
+            Offsets.GameLobby.Members, Offsets.GameLobby.Members + 8, Offsets.GameLobby.MemberSize);
+        AppendObject(dump, exeBase, "party", 0x3C21F48, 0x100);
+        AppendObject(dump, exeBase, "world", Offsets.Executable.WorldChrManSlot, 0x100);
+        AppendObject(dump, exeBase, "eventFlagManager", Offsets.Executable.EventFlagManager, 0x80);
+
+        foreach (Player player in players.Take(MaxSessionPlayers))
+        {
+            dump.Append($"\n  player[{player.Slot}] pos={player.Position} hp={player.HealthPoints}/{player.MaxHealthPoints}");
+            AppendRange(dump, $"player[{player.Slot}].character", player.Address, 0x200);
+            string playerData = ReadSection(() =>
+            {
+                nint data = PlayerRepository.GetGameData(exeBase, player);
+                AppendRange(dump, $"player[{player.Slot}].gameData", data, 0x8A0);
+                return "";
+            });
+            if (playerData.Length > 0)
+                dump.Append($"\n  player[{player.Slot}].gameData {playerData}");
+        }
+
+        Log.Info(dump.ToString());
+    }
+
+    static void AppendObject(StringBuilder dump, nint exeBase, string name, int slot, int size,
+        int beginOffset = 0, int endOffset = 0, int entrySize = 0)
+    {
+        try
+        {
+            nint address = GameMemory.Read<nint>(exeBase + slot);
+            AppendRange(dump, name, address, size);
+            if (address == 0 || entrySize == 0)
+                return;
+
+            nint begin = GameMemory.Read<nint>(address + beginOffset);
+            nint end = GameMemory.Read<nint>(address + endOffset);
+            long length = end - begin;
+            if (length == 0)
+                return;
+            if (begin == 0 || length < 0 || length > MaxSessionPlayers * entrySize || length % entrySize != 0)
+            {
+                dump.Append($"\n  {name}.members invalid vector begin=0x{begin:X} end=0x{end:X}");
+                return;
+            }
+            AppendRange(dump, $"{name}.members", begin, (int)length);
+        }
+        catch (InvalidOperationException error)
+        {
+            dump.Append($"\n  {name} unavailable: {error.Message}");
+        }
+    }
+
+    static void AppendRange(StringBuilder dump, string name, nint address, int length)
+    {
+        Span<byte> bytes = stackalloc byte[length];
+        if (address == 0 || !GameMemory.TryReadBytes(address, bytes))
+        {
+            dump.Append($"\n  {name} at 0x{address:X} unavailable");
+            return;
+        }
+
+        for (int offset = 0; offset < bytes.Length; offset += 32)
+        {
+            ReadOnlySpan<byte> line = bytes.Slice(offset, Math.Min(32, bytes.Length - offset));
+            dump.Append($"\n  {name} 0x{address:X}+0x{offset:X4} {Convert.ToHexString(line)}");
+        }
+    }
+
     static string CaptureDetails(nint exeBase, List<Player> players)
     {
         string flags = string.Join(",", ComparedFlags.Select(flag =>
@@ -157,7 +266,14 @@ internal static unsafe class ArenaTransferDiagnostics
         byte migration = GameMemory.Read<byte>(session + MigrationEnabled);
         ulong host = GameMemory.Read<ulong>(session + HostSteamId);
         string peers = ReadSection(() => ReadPeers(session));
-        return $"role={role} protocol={protocol} migration=0x{migration:X2} host={host} peers={peers}";
+        string mapReentry = protocol switch
+        {
+            MapReentryReadyProtocol => "ready",
+            MapReentryProtocol => "loading",
+            _ => "inactive",
+        };
+        string counter = ReadSection(() => GameMemory.Read<uint>(session + MapReentryCounter).ToString(), "?");
+        return $"role={role} protocol={protocol} mapReentry={mapReentry} reentryCounter={counter} migration=0x{migration:X2} host={host} peers={peers}";
     }
 
     static string ReadPeers(nint session)

@@ -83,6 +83,8 @@ public static class GameFlags
     /// </summary>
     public static class ExpeditionCards
     {
+        public const int LegacyArenaRow = 6;
+        public const int ArenaRow = 8;
         /// <summary>
         /// NEVER turned on. A card shows only while its unlock flag is ON, so pointing a card's unlock flag here hides it.
         /// </summary>

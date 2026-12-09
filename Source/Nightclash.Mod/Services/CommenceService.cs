@@ -17,7 +17,7 @@ namespace Nightclash.Mod.Services;
 /// </summary>
 public static unsafe class CommenceService
 {
-    public enum Request { None, StartSearch, StopSearch }
+    public enum Request { None, StartSearch, StartLegacySearch, StopSearch }
 
     /// <summary>
     /// What the matchmaking is doing, as the handler needs it (MatchmakingModule writes it).
@@ -39,7 +39,8 @@ public static unsafe class CommenceService
     /// <summary>
     /// The card row the Arena is started from (Nightclash.Tools ExpeditionCards.ArenaRow).
     /// </summary>
-    public const int ArenaCardRow = 8;
+    public const int ArenaCardRow = Nightclash.Shared.ModFlags.GameFlags.ExpeditionCards.ArenaRow;
+    public const int LegacyArenaCardRow = Nightclash.Shared.ModFlags.GameFlags.ExpeditionCards.LegacyArenaRow;
 
     static nint checksAddress, noticeAddress, dialoguesTable, noticeSlot;
     static nint searchingText, stoppedText, matchedText;
@@ -98,7 +99,7 @@ public static unsafe class CommenceService
             for (int index = 0; index < Math.Min(lastCardCount, 4); index++)
                 cards.Add((int)((lastCards >> (index * 16)) & 0xFFFF));
             Log.Info($"[MATCHMAKING] Commence pressed (hit {seen}): {(lastCardCount < 0 ? "menu not readable" : $"{lastCardCount} card(s) [{string.Join(", ", cards)}]")}, " +
-                     $"Arena card {ArenaCardRow} {(cards.Contains(ArenaCardRow) ? "chosen: ours" : "not chosen: the game's own Commence")}, phase {CurrentPhase}");
+                     $"phase {CurrentPhase}");
         }
         return true;
     }
@@ -165,13 +166,14 @@ public static unsafe class CommenceService
         {
             Interlocked.Increment(ref hits);
             nint menu = *(nint*)(context + ContextR14);
-            if (IsArenaCard(menu))
+            int card = ReadArenaCard(menu);
+            if (card != -1)
             {
                 nint text;
                 switch (CurrentPhase)
                 {
                     case Phase.Idle:
-                        Interlocked.Exchange(ref pendingRequest, (int)Request.StartSearch);
+                        Interlocked.Exchange(ref pendingRequest, (int)(card == LegacyArenaCardRow ? Request.StartLegacySearch : Request.StartSearch));
                         text = searchingText;
                         break;
                     case Phase.Searching:
@@ -196,34 +198,35 @@ public static unsafe class CommenceService
     }
 
     /// <summary>
-    /// The Arena card is among the cards chosen in the menu's settings.
+    /// Finds the selected Arena card. Keep the direct path when the selection includes both cards.
     /// </summary>
-    static bool IsArenaCard(nint menu)
+    static int ReadArenaCard(nint menu)
     {
         lastCardCount = -1;
         if (menu == 0)
-            return false;
+            return -1;
         nint settings = GameMemory.Read<nint>(menu + Offsets.ExpeditionMenu.Settings);
         if (settings == 0)
-            return false;
+            return -1;
         nint begin = GameMemory.Read<nint>(settings + Offsets.ExpeditionSettings.TargetsBegin);
         nint end = GameMemory.Read<nint>(settings + Offsets.ExpeditionSettings.TargetsEnd);
         long count = (end - begin) / 4;
         if (count is < 0 or > 20)
-            return false;
+            return -1;
 
-        bool found = false;
+        int selected = -1;
         long cards = -1;
         for (int index = 0; index < count; index++)
         {
             int card = GameMemory.Read<int>(begin + index * 4);
             if (index < 4)
                 cards = (cards & ~(0xFFFFL << (index * 16))) | ((long)(card & 0xFFFF) << (index * 16));
-            found |= card == ArenaCardRow;
+            if (card == ArenaCardRow || (card == LegacyArenaCardRow && selected == -1))
+                selected = card;
         }
         lastCards = cards;
         lastCardCount = (int)count;
-        return found;
+        return selected;
     }
 
     static bool Matches(nint address, byte[] expected)

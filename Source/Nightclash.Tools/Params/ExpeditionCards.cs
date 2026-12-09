@@ -13,8 +13,8 @@ namespace Nightclash.Tools.Params;
 /// </summary>
 public static class ExpeditionCards
 {
-    public const int LegacyArenaRow = 0; // vanilla opening expedition, used for a normal multiplayer departure
-    public const int ArenaRow = 8; // vanilla: a Nightlord unlocked by flag 135
+    public const int LegacyArenaRow = GameFlags.ExpeditionCards.LegacyArenaRow; // regular expedition row, keeps the original default row hidden
+    public const int ArenaRow = GameFlags.ExpeditionCards.ArenaRow; // vanilla: a Nightlord unlocked by flag 135
     public const int BattleRoyaleRow = 9; // vanilla: an empty placeholder (no name, flag 136), our Battle Royale card since UI-3
     public const int FreeForAllRow = 7; // vanilla: the final Nightlord, unlocked by flag 115
 
@@ -54,7 +54,7 @@ public static class ExpeditionCards
     static void Edit(ParamTable table)
     {
         // The vanilla rows we take over must still be what we know (a game patch may move them).
-        table.Expect(LegacyArenaRow, Field.ExpeditionNameId, 131050);
+        table.Expect(LegacyArenaRow, Field.ExpeditionNameId, 131056);
         table.Expect(FreeForAllRow, Field.ExpeditionNameId, 131057);
         table.Expect(ArenaRow, Field.ExpeditionNameId, 131058);
         table.Expect(BattleRoyaleRow, Field.ExpeditionNameId, 131059);
@@ -71,7 +71,7 @@ public static class ExpeditionCards
 
         WriteCard(table, LegacyArenaRow, sortId: 4, CardTexts.LegacyArenaName, CardTexts.LegacyArenaDescription);
 
-        // Give the former row 0 default marker to the direct Arena card (HYPOTHESIS, see Field.Unknown0).
+        // Row 0 is hidden. Keep its default marker on the direct Arena card.
         table.WriteInt32(ArenaRow, Field.Unknown0, 1);
     }
 

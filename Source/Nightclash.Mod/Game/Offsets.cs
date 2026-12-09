@@ -28,7 +28,7 @@ public static class Offsets
         public const int SessionManager = 0x3C21EC8; // "CSSessionManager": the online session this game is in
         public const int MessageRepository = 0x3C246A8; // "MsgRepository": every text table (FMG) the game has loaded
         public const int GameLobby = 0x3C21FC8; // the game's multiplayer lobby object (not CSSessionManager): see GameLobby
-        // public const int Party = 0x3C21F48; // the party object the Commence button sends the settings and the ready mark through - Disabled on skip cutscene update
+        public const int Party = 0x3C21F48; // native expedition settings and ready call
 
     }
 
