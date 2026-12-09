@@ -131,11 +131,15 @@ public static unsafe class CommenceService
             noticeSlot = slot;
             noticeAddress = exeBase + Offsets.GameFunctions.CommenceNotice;
             checksAddress = exeBase + Offsets.GameFunctions.CommenceChecks;
-            if (AddVectoredExceptionHandler(1, &OnException) == 0)
+            try
+            {
+                BreakpointExceptionHandler.Install(checksAddress, &OnException);
+            }
+            catch (InvalidOperationException error)
             {
                 installFailed = true;
                 checksAddress = 0;
-                Log.Error("[MATCHMAKING] cannot install the Commence handler: no matchmaking");
+                Log.Error($"[MATCHMAKING] cannot install the Commence handler: {error.Message}");
                 return false;
             }
             Log.Info("[MATCHMAKING] Commence on the Arena card is ours (breakpoint at exe+0x9EEBFB)");
@@ -229,7 +233,4 @@ public static unsafe class CommenceService
                 return false;
         return true;
     }
-
-    [DllImport("kernel32")]
-    static extern nint AddVectoredExceptionHandler(uint first, delegate* unmanaged[Stdcall]<nint, int> handler);
 }

@@ -8,6 +8,7 @@ namespace Nightclash.Mod.Services;
 /// </summary>
 public static partial class KeyboardService
 {
+    public const int F8 = 0x77;
     public const int F9 = 0x78; // Windows virtual-key code for F9
 
     [LibraryImport("user32")]
@@ -19,12 +20,14 @@ public static partial class KeyboardService
     [LibraryImport("user32")]
     private static partial uint GetWindowThreadProcessId(nint window, out uint processId);
 
-    public static bool IsDown(int virtualKey)
+    internal static nint FocusedWindow()
     {
-        GetWindowThreadProcessId(GetForegroundWindow(), out uint processId);
-        if (processId != (uint)Environment.ProcessId)
-            return false;
-
-        return (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
+        nint window = GetForegroundWindow();
+        return window != 0 && GetWindowThreadProcessId(window, out uint processId) != 0 &&
+            processId == (uint)Environment.ProcessId ? window : 0;
     }
+
+    internal static bool IsPhysicallyDown(int virtualKey) => (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
+
+    public static bool IsDown(int virtualKey) => FocusedWindow() != 0 && IsPhysicallyDown(virtualKey);
 }

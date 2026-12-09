@@ -27,6 +27,10 @@ public static class LoadoutModule
     static bool menuPublished;
     static PendingLoad? pendingLoad;
 
+    internal static string DebugStatus => menuPublished
+        ? $"Ready  |  Saved slots {slots?.Count(slot => slot is not null) ?? 0}/{SlotCount}  |  Load pending: {pendingLoad is not null}"
+        : "Menu unavailable";
+
     // Status values of a load. ints, not an enum, because Interlocked works on int.
     const int LoadQueued = 0, LoadRunning = 1, LoadSucceeded = 2, LoadFailed = 3, LoadCancelled = 4;
 

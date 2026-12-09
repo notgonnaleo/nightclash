@@ -66,6 +66,8 @@ public static class ArenaModule
     // Direct matchmaking enters from the Roundtable. Card-based Arena still waits for a loaded expedition.
     static bool directEntry;
 
+    internal static string DebugStatus => $"{step}{(directEntry ? " (direct)" : "")}";
+
     /// <summary>
     /// Times from Environment.TickCount64; 0 = not yet.
     /// </summary>

@@ -29,13 +29,14 @@ public static class ModThread
         // FYI: We use say last because every iteration means we took a "snapshot" of the player's game info last tick.
         while (true)
         {
+            List<Player> players = [];
             try
             {
                 // Arms the game-thread breakpoint while a job waits, removes it once the queue is empty.
                 GameThreadService.UpdateThreadExecutionBreakpoints();
 
                 // TEMPORARY: proves PlayerRepository reads the right values.
-                var players = PlayerRepository.GetPlayers(gameExe.Base, localSteamId);
+                players = PlayerRepository.GetPlayers(gameExe.Base, localSteamId);
 
                 PvpModule.Update(gameExe.Base, players);
                 MatchModeModule.Update(gameExe.Base, players);
@@ -78,6 +79,16 @@ public static class ModThread
                 if (message != lastError)
                     Log.Error(message);
                 lastError = message;
+            }
+
+            try
+            {
+                DebugOverlay.Update(gameExe, players);
+            }
+            catch (Exception e)
+            {
+                DebugOverlay.Close();
+                Log.Error($"[DEBUG OVERLAY] {e.Message}");
             }
 
             Thread.Sleep(TickMs);

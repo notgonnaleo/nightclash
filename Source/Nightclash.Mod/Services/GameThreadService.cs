@@ -28,14 +28,12 @@ public static unsafe partial class GameThreadService
     [LibraryImport("kernel32", SetLastError = true)] private static partial int SetThreadContext(nint thread, void* context);
     [LibraryImport("kernel32")] private static partial int CloseHandle(nint handle);
     [LibraryImport("kernel32")] private static partial uint GetCurrentThreadId();
-    [LibraryImport("kernel32")] private static partial nint AddVectoredExceptionHandler(uint first, delegate* unmanaged[Stdcall]<nint, int> callback);
 
     public static void Init(nint exeBase)
     {
         if (handler != 0) return;
         frameAddress = exeBase + Offsets.GameFunctions.FrameUpdate;
-        handler = AddVectoredExceptionHandler(1, &OnException);
-        if (handler == 0) throw new InvalidOperationException("Cannot install game-thread handler.");
+        handler = BreakpointExceptionHandler.Install(frameAddress, &OnException);
     }
 
     public static void Enqueue(Action job) => Jobs.Enqueue(job);

@@ -82,6 +82,10 @@ public static class ArenaRoundModule
 
     static Step step = Step.Off;
     static int localWins, rivalWins;
+
+    internal static string DebugStatus => step == Step.Off
+        ? step.ToString()
+        : $"{step}  {localWins}-{rivalWins}  ({ClockSeconds(Environment.TickCount64)}s)";
     static bool bothSeenUp; // both players above BeatenHp since this round started
     static long fightSinceMs; // when this round started (the screen came back)
     static bool warned, overtimeSaid;

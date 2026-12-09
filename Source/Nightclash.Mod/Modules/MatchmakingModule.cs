@@ -50,6 +50,9 @@ public static partial class MatchmakingModule
 
     static Step step = Step.Off;
 
+    internal static string DebugStatus => unavailable ? "Unavailable" : $"{step} (queue {lastMemberCount}/{Need})";
+    internal static (ulong Queue, ulong Game) DebugLobbies => (queueLobby, gameLobby);
+
     /// <summary>
     /// The queue supplies the mode for the direct warp and the arena match.
     /// </summary>
