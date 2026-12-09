@@ -19,9 +19,9 @@ public static class ArenaModule
     const long WarpDelayMs = 3000;
 
     /// <summary>
-    /// Heolstor's arrival point 18002200 in world metres (MEMORY_MAP §27) and how near counts as arrived.
+    /// The Tourney arena's arrival point 13202100 in map metres (MEMORY_MAP §31) and how near counts as arrived.
     /// </summary>
-    static readonly Vector3 ArrivalPoint = new(12.2f, 1.3f, 83.6f);
+    static readonly Vector3 ArrivalPoint = new(0f, -0.9f, 19.0f);
     const float ArrivedWithinMeters = 15f;
 
     /// <summary>
@@ -43,13 +43,14 @@ public static class ArenaModule
     public const long EntryTimeoutMs = 60000;
 
     /// <summary>
-    /// Spawns A and B: 30 m apart on the arena's x axis, facing each other. In this game yaw +90 faces -x,
-    /// so A (x -15) looks towards B with yaw -90 (MEMORY_MAP §27).
+    /// Spawns A and B: the Tourney's own player and opponent points, ~35 m apart on the arena's z axis, facing each other.
+    /// Yaw 0 faces -z (the map's own start point, rotation 0, faces its opponent), so A (z +19) uses 0 and B (z -15.8) 180
+    /// (MEMORY_MAP §31). Y is a little above the floor (-0.86): the player lands within OnSpawnWithinMeters.
     /// </summary>
     static readonly (Vector3 Position, float Yaw, uint CameraFlag)[] Spawns =
     [
-        (new Vector3(-15f, 3f, 0f), -90f, GameFlags.Arena.CameraSpawnAFlag),
-        (new Vector3(15f, 3f, 0f), 90f, GameFlags.Arena.CameraSpawnBFlag),
+        (new Vector3(0f, 0f, 19.0f), 0f, GameFlags.Arena.CameraSpawnAFlag),
+        (new Vector3(0f, 0f, -15.8f), 180f, GameFlags.Arena.CameraSpawnBFlag),
     ];
 
     enum Step

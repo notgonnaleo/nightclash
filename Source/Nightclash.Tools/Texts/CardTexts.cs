@@ -24,13 +24,13 @@ public static class CardTexts
         Entries = new Dictionary<int, string>
         {
             [ArenaName] = "Arena",
-            [ArenaDescription] = "Face to face. Best of three.\n\nStraight into Heolstor's arena with the build you chose at the Sparring Grounds. Win two rounds to take the match.",
+            [ArenaDescription] = "Face to face. Best of three.\n\nStraight into the Tourney arena with the build you chose at the Sparring Grounds. Win two rounds to take the match.",
             [BattleRoyaleName] = "Battle Royale",
             [BattleRoyaleDescription] = "Rival teams. One victor.\n\nDefeat the other teams, take what they drop and outlast them all: the last team standing wins. Day 1 is free of the Night's Tide, so make it count; from Day 2 the Tide closes in.",
             [LegacyArenaName] = "Legacy Arena",
             [LegacyArenaDescription] = "Join a Roundtable party first. Starts a normal co-op expedition with character select, then warps the party to the Arena.",
             [FreeForAllName] = "Free-for-All",
-            [FreeForAllDescription] = "Everyone for themselves. 3 to 6 players.\n\nStraight into Heolstor's arena with the build you chose at the Sparring Grounds. The last one standing wins the round; the first to win two rounds takes the match.",
+            [FreeForAllDescription] = "Everyone for themselves. 3 to 6 players.\n\nStraight into the Tourney arena with the build you chose at the Sparring Grounds. The last one standing wins the round; the first to win two rounds takes the match.",
         },
     };
 }

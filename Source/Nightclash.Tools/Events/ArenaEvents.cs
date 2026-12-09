@@ -26,7 +26,7 @@ public static class ArenaEvents
 
     public static readonly EventFilePatch[] Patches =
     [
-        // Event to teleport (aka Warp) into Nightlord arena when the mod turns WarpFlag ON.
+        // Event to teleport (aka Warp) into the Arena map (the Raider's Tourney arena, m13_20_00_00) when the mod turns WarpFlag ON.
         new()
         {
             FileName = "common.emevd.dcx",
@@ -37,7 +37,7 @@ public static class ArenaEvents
                     NetworkSyncOff(),
                     WaitForFlagOn(GameFlags.Arena.WarpFlag),
                     SetFlag(GameFlags.Arena.WarpFlag, on: false),
-                    WarpPlayer(18, 0, 0, 0, 18002200),
+                    WarpPlayer(13, 20, 0, 0, ModEventIds.Arena.TourneyStartPoint),
                     Restart()),
 
                 WhenFlagOn(ModEventIds.Arena.ReturnToRoundtableEvent, GameFlags.Arena.ReturnToRoundtableFlag,
@@ -46,9 +46,9 @@ public static class ArenaEvents
                 // Screen and camera of this game only, each started by its flag.
                 WhenFlagOn(ModEventIds.Arena.BlackScreenEvent, GameFlags.Arena.BlackScreenFlag, FadeScreen(1.0f, 0.0f, freezePlayer: true)),
                 WhenFlagOn(ModEventIds.Arena.FadeInEvent, GameFlags.Arena.FadeInFlag, FadeScreen(0.0f, 1.0f, freezePlayer: false)),
-                // Y is the player's yaw in degrees: spawn A faces yaw -90 (= 270), spawn B yaw +90 (MEMORY_MAP §27).
-                WhenFlagOn(ModEventIds.Arena.CameraSpawnAEvent, GameFlags.Arena.CameraSpawnAFlag, SetCameraAngle(5.0f, 270.0f)),
-                WhenFlagOn(ModEventIds.Arena.CameraSpawnBEvent, GameFlags.Arena.CameraSpawnBFlag, SetCameraAngle(5.0f, 90.0f)),
+                // Y is the player's yaw in degrees: spawn A faces yaw 0 (towards -z), spawn B yaw 180 (MEMORY_MAP §27, §31).
+                WhenFlagOn(ModEventIds.Arena.CameraSpawnAEvent, GameFlags.Arena.CameraSpawnAFlag, SetCameraAngle(5.0f, 0.0f)),
+                WhenFlagOn(ModEventIds.Arena.CameraSpawnBEvent, GameFlags.Arena.CameraSpawnBFlag, SetCameraAngle(5.0f, 180.0f)),
                 WhenFlagOn(ModEventIds.Arena.HealEvent, GameFlags.Arena.HealFlag, RecoverPlayer()),
                 WhenFlagOn(ModEventIds.Arena.RefillFlasksEvent, GameFlags.Arena.RefillFlasksFlag, RefillFlasks()),
 
@@ -103,6 +103,25 @@ public static class ArenaEvents
                 Wait(1.0f),
                 Restart())
             ]
+        },
+        // The Tourney arena without the Raider's remembrance: its four events (MEMORY_MAP §31) would put one of the four
+        // opponents in, and warp the player back to the Roundtable when that opponent or the player dies, or on flag 72100.
+        // Only the opponents' disable is kept.
+        new()
+        {
+            FileName = "m13_20_00_00.emevd.dcx",
+            OriginalSha256 = "87196053644856B0FD8C65CA5BCAB4C46EA1C466FDE1A86BEE161EBDF824C334",
+            NewBodies =
+            {
+                [ModEventIds.Arena.TourneyOpponentsEvent] =
+                [
+                    .. ModEventIds.Arena.TourneyOpponents.SelectMany(id => new[] { DisableCharacter(id), DisableCharacterAi(id) }),
+                    End(),
+                ],
+                [ModEventIds.Arena.TourneyResultEvent] = [End()],
+                [ModEventIds.Arena.TourneyLeaveOnFlagEvent] = [End()],
+                [ModEventIds.Arena.TourneyLeaveOnDeathEvent] = [End()],
+            },
         },
         // Event to block the boss fight to be triggered
         new()

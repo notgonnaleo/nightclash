@@ -25,6 +25,23 @@ public static class ModEventIds
         public const int LoseEvent = 99100910;        // LoseFlag: frozen, failure banner, then the expedition ends as a loss
         public const int InvincibleEvent = 99100911;  // InvincibleFlag: the player takes no damage while the flag is ON
         public const int ReturnToRoundtableEvent = 99100912;
+
+        // The Arena map: the Raider's Tourney arena m13_20_00_00 (MEMORY_MAP §31).
+        public const uint TourneyStartPoint = 13202100; // the remembrance's start point, used as our arrival point (spawn A)
+        public const int TourneyOpponentsEvent = 132002800;     // disables the opponents, then enables one of them (Raider only)
+        public const int TourneyResultEvent = 132002801;        // the opponent dead: buff, flags, back to the Roundtable
+        public const int TourneyLeaveOnFlagEvent = 132002802;   // flag 72100: back to the Roundtable
+        public const int TourneyLeaveOnDeathEvent = 132002810;  // the player dead: back to the Roundtable after 3 s
+        public static readonly int[] TourneyOpponents =
+        [
+            13200800, // Grave Warden Duelist (c3400)
+            13200801, // Elder Lion (c4270)
+            13200802, // human champion (c0000)
+            13200803, // Ulcerated Tree Spirit (c4640)
+            13200700, // c0000 behind the arena (z 44), the final match's boss bar
+        ];
+
+        // Heolstor's arena m18, the Arena map until 2026-12-09.
         public const int HeolstorNightlordBoss_Phase1 = 18000800;
         
         // These below are assumptions just FYI but still works to what we need anyways
