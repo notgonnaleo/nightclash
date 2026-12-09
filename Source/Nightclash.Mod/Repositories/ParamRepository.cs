@@ -8,15 +8,26 @@ namespace Nightclash.Mod.Repositories;
 public static class ParamRepository
 {
     /// <summary>
-    /// True when the param table holds this row. Each table keeps a list of (row id, row index) sorted by id
-    /// right after its file, so this is a binary search over that list.
+    /// A weapon id ends in its upgrade level (last two digits, at most +25); the hundreds are the affinity.
     /// </summary>
-    public static bool HasRow(nint exeBase, int paramIndex, uint rowId)
+    const uint UpgradeLevelSpan = 100;
+    const int MaxUpgradeLevel = 25;
+
+    /// <summary>
+    /// True when the param table holds this row.
+    /// </summary>
+    public static bool HasRow(nint exeBase, int paramIndex, uint rowId) => GetRow(exeBase, paramIndex, rowId) != 0;
+
+    /// <summary>
+    /// The address of a row's data, 0 when the table has no such row. Each table keeps a list of (row id, row index) sorted
+    /// by id right after its file, so this is a binary search over that list; the row index then gives the data offset.
+    /// </summary>
+    public static nint GetRow(nint exeBase, int paramIndex, uint rowId)
     {
         nint repository = GameMemory.Read<nint>(exeBase + Offsets.Executable.ParamRepository);
         nint entry = repository + paramIndex * Offsets.ParamRepository.EntrySize;
         if (GameMemory.Read<uint>(entry + Offsets.ParamRepository.IsLoaded) == 0)
-            return false;
+            return 0;
 
         nint resource = GameMemory.Read<nint>(entry + Offsets.ParamRepository.Resource);
         nint holder = GameMemory.Read<nint>(resource + Offsets.ParamRepository.FileHolder);
@@ -36,12 +47,47 @@ public static class ParamRepository
             int id = GameMemory.Read<int>(row);
 
             if (id == (int)rowId)
-                return GameMemory.Read<int>(row + 4) >= 0; // a negative row index = the row was removed
+            {
+                int rowIndex = GameMemory.Read<int>(row + 4);
+                if (rowIndex < 0)
+                    return 0; // a negative row index = the row was removed
+
+                long dataOffset = GameMemory.Read<long>(file + Offsets.ParamRepository.RowDataTable + rowIndex * Offsets.ParamRepository.RowDataEntrySize);
+                return file + (nint)dataOffset;
+            }
             if (id < (int)rowId)
                 first = middle + 1;
             else
                 last = middle - 1;
         }
-        return false;
+        return 0;
+    }
+
+    /// <summary>
+    /// The weapon id at the highest upgrade its rarity allows: the weapon's reinforce type names a set of ReinforceParamWeapon
+    /// rows (type + level), and the highest existing row is the maximum (common +3 ... legendary +0, Nightfarer weapons +14).
+    /// The id comes back unchanged when anything is missing.
+    /// </summary>
+    public static uint GetMaxUpgradeWeaponId(nint exeBase, uint weaponId)
+    {
+        uint plainId = weaponId - weaponId % UpgradeLevelSpan;
+        short reinforceType = GetWeaponReinforceType(exeBase, weaponId);
+        if (reinforceType < 0)
+            return weaponId;
+
+        for (int level = MaxUpgradeLevel; level >= 0; level--)
+            if (HasRow(exeBase, Offsets.ParamRepository.ReinforceParamWeapon, (uint)(reinforceType + level)))
+                return plainId + (uint)level;
+
+        return weaponId;
+    }
+
+    /// <summary>
+    /// The weapon's reinforce type (EquipParamWeapon.reinforceTypeId of its +0 row), -1 when unknown.
+    /// </summary>
+    public static short GetWeaponReinforceType(nint exeBase, uint weaponId)
+    {
+        nint weaponRow = GetRow(exeBase, Offsets.ParamRepository.EquipParamWeapon, weaponId - weaponId % UpgradeLevelSpan);
+        return weaponRow == 0 ? (short)-1 : GameMemory.Read<short>(weaponRow + Offsets.ParamRepository.WeaponReinforceTypeId);
     }
 }

@@ -30,6 +30,7 @@ public static class ArenaEvents
                 // Y is the player's yaw in degrees: spawn A faces yaw -90 (= 270), spawn B yaw +90 (MEMORY_MAP §27).
                 WhenFlagOn(ModEventIds.Arena.CameraSpawnAEvent, GameFlags.Arena.CameraSpawnAFlag, SetCameraAngle(5.0f, 270.0f)),
                 WhenFlagOn(ModEventIds.Arena.CameraSpawnBEvent, GameFlags.Arena.CameraSpawnBFlag, SetCameraAngle(5.0f, 90.0f)),
+                WhenFlagOn(ModEventIds.Arena.HealEvent, GameFlags.Arena.HealFlag, RecoverPlayer()),
 
                 // Tells the mod which of our cards this expedition came from: once a second, the flag of the target card ON, the others OFF.
                 // Every game of the session runs it, so guests know the mode too (they never see the host's card list).

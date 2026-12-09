@@ -39,6 +39,7 @@ public static class ModThread
 
                 PvpModule.Update(gameExe.Base, players);
                 MatchModeModule.Update(gameExe.Base, players);
+                ArenaLoadoutModule.Update(gameExe.Base, players);
                 ArenaModule.Update(gameExe.Base, players);
 
                 string summary = players.Count == 0

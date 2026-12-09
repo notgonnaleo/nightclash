@@ -39,6 +39,9 @@ public static class Offsets
         public const int AddItem = 0x1F05F0; // (EquipGameData*, item definition*, quantity, u8, u8, u8) -> inventory index
         public const int FindFreePouchSlot = 0x1F2540; // (EquipGameData*) -> first free pouch slot (32..49), -1 when full
         public const int AssignPouchItem = 0x1F3960; // (EquipGameData*, pouch slot, inventory index)
+        public const int SetLevel = 0x209E20; // (PlayerGameData*, level): writes the level and the attributes, not max HP / FP
+        public const int RecalculateStats = 0x20DCD0; // (PlayerGameData*): max HP / FP / stamina from the attributes
+        public const int SendPlayerData = 0xDE20E0; // (): sends the local PlayerGameData to the session, what the other games draw
     }
 
     /// <summary>
@@ -75,7 +78,12 @@ public static class Offsets
         public const int RowCount = -0x0C; // before the file start
         public const int RowEntrySize = 0x08; // sorted { int id, int row } after the file, aligned to 16
         public const int EquipParamWeapon = 0x00;
+        public const int RowDataTable = 0x48; // inside the file: one entry per row, the row data offset (u64) at its start
+        public const int RowDataEntrySize = 0x18;
+        public const int ReinforceParamWeapon = 0x04;
         public const int EquipParamCustomWeapon = 0x9E;
+
+        public const int WeaponReinforceTypeId = 0xDA; // EquipParamWeapon.reinforceTypeId (s16): the set of ReinforceParamWeapon rows, type + level
     }
 
     /// <summary>
@@ -83,6 +91,9 @@ public static class Offsets
     /// </summary>
     public static class PlayerGameData
     {
+        public const int MaxHp = 0x14;
+        public const int Level = 0x68;
+        public const int LevelReached = 0x10C; // what weapon skills check their level requirement against (SetLevel leaves it)
         public const int Equipment = 0x1D8; // "EquipGameData": what the game functions take
         public const int WeaponInventoryIndices = 0x1E0; // 24 bytes = 6 x u32 (uint) in slot order 0 to 5 = L1 R1 L2 R2 L3 R3 (L/R = left/right hand, 1-3 = that hand's 1st/2nd/3rd weapon)
         public const int WeaponHandles = 0x28C; // 24 bytes = 6 x u32 (uint)

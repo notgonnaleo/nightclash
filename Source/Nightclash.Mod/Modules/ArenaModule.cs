@@ -172,6 +172,7 @@ public static class ArenaModule
 
                 if (now - heldSinceMs >= OnSpawnHoldMs)
                 {
+                    ArenaLoadoutModule.QueueApply(exeBase, local);
                     EventFlagRepository.Set(exeBase, GameFlags.Arena.FadeInFlag, true);
                     step = Step.Done;
                     Log.Info($"[ARENA] on spawn {SpawnName()}: screen back, entry done");

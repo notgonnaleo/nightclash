@@ -73,6 +73,14 @@ public sealed record SavedEquipment(List<SavedWeapon> Weapons, List<SavedQuickIt
     }
 
     /// <summary>
+    /// One line for the log: each weapon with its extras, then the quick items. -1 = none / the game's default.
+    /// </summary>
+    public override string ToString() =>
+        $"weapons [{string.Join(", ", Weapons.Select(w =>
+            $"hand {w.HandSlot} item {w.ItemId} custom {(int)w.CustomWeaponRow} skill {(int)w.Skill} spells {(int)w.Spell1}/{(int)w.Spell2}"))}] " +
+        $"quick items [{string.Join(", ", QuickItems.Select(i => $"{i.ItemId:X8} x{i.Quantity}"))}]";
+
+    /// <summary>
     /// Same weapons (in any hand order) and the same pouch (in order).
     /// </summary>
     public bool SameAs(SavedEquipment other) =>

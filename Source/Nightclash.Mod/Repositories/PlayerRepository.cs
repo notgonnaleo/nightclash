@@ -138,6 +138,40 @@ public static class PlayerRepository
     }
 
     /// <summary>
+    /// First bytes of SendPlayerData on game 1.03.3 (mov [rsp+8],rbx; push rdi; sub rsp,0x240): a patched game would move it.
+    /// </summary>
+    static readonly byte[] SendPlayerDataSignature = [0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0x48, 0x81, 0xEC, 0x40, 0x02, 0x00];
+
+    /// <summary>
+    /// GAME THREAD. Sets the local player's level and everything that follows from it: the game's SetLevel writes the level
+    /// and the attributes but not the max HP / FP / stamina, so the game's own stat recalculation runs after it; the "level
+    /// reached" is written too, or weapon skills that need a level stay locked. Current HP / FP are not refilled.
+    /// </summary>
+    public static unsafe void SetLevel(nint exeBase, nint gameData, int level)
+    {
+        var setLevel = (delegate* unmanaged<nint, int, ulong>)(exeBase + Offsets.GameFunctions.SetLevel);
+        var recalculateStats = (delegate* unmanaged<nint, ulong>)(exeBase + Offsets.GameFunctions.RecalculateStats);
+
+        setLevel(gameData, level);
+        GameMemory.Write(gameData + Offsets.PlayerGameData.LevelReached, level);
+        recalculateStats(gameData);
+    }
+
+    /// <summary>
+    /// GAME THREAD. Sends the local player's data (equipment, level) to the other games of the session. Our add and equip
+    /// calls never send it, so without this the other players keep drawing our old weapons. Does nothing outside a session.
+    /// </summary>
+    public static unsafe void SendPlayerData(nint exeBase)
+    {
+        for (int index = 0; index < SendPlayerDataSignature.Length; index++)
+            if (GameMemory.Read<byte>(exeBase + Offsets.GameFunctions.SendPlayerData + index) != SendPlayerDataSignature[index])
+                throw new InvalidOperationException("SendPlayerData signature does not match this game build");
+
+        var sendPlayerData = (delegate* unmanaged<byte>)(exeBase + Offsets.GameFunctions.SendPlayerData);
+        sendPlayerData();
+    }
+
+    /// <summary>
     /// The player's PlayerGameData (weapons, inventory, pouch). Checks the physics module's class first,
     /// so a player that is being unloaded is never mistaken for a live one.
     /// </summary>

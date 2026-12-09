@@ -44,6 +44,11 @@ public static class Instructions
         Make(2004, 77, blackRatio, seconds, freezePlayer ? On : Off, -1.0f);
 
     /// <summary>
+    /// Refills the local player as a Site of Grace does ("Bonfire-like Recovery", no arguments).
+    /// </summary>
+    public static EMEVD.Instruction RecoverPlayer() => Make(2004, 47);
+
+    /// <summary>
     /// Turns this game's camera: x = pitch, y = the heading in the player's yaw degrees (m18 18002600 uses it after its short warp).
     /// </summary>
     public static EMEVD.Instruction SetCameraAngle(float x, float y) => Make(2008, 4, x, y);

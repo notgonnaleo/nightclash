@@ -30,6 +30,11 @@ public static class GameFlags
         /// </summary>
         public const uint CameraSpawnAFlag = 10007503;
         public const uint CameraSpawnBFlag = 10007504;
+
+        /// <summary>
+        /// The mod turns it ON: this game's player gets HP / FP / flasks back as at a Site of Grace (the event turns it OFF).
+        /// </summary>
+        public const uint HealFlag = 10007505;
     }
 
     /// <summary>

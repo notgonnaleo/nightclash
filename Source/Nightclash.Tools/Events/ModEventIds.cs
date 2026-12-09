@@ -18,6 +18,7 @@ public static class ModEventIds
         public const int FadeInEvent = 99100903;      // FadeInFlag: back in 1 s, player free
         public const int CameraSpawnAEvent = 99100904; // CameraSpawnAFlag: look from spawn A to spawn B
         public const int CameraSpawnBEvent = 99100905; // CameraSpawnBFlag: look from spawn B to spawn A
+        public const int HealEvent = 99100906;        // HealFlag: HP / FP / flasks refilled as at a Site of Grace
         public const int HeolstorNightlordBoss_Phase1 = 18000800;
         
         // These below are assumptions just FYI but still works to what we need anyways
