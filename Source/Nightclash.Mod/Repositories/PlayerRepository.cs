@@ -88,6 +88,7 @@ public static class PlayerRepository
             Address = address, 
             Handle = GameMemory.Read<ulong>(address + Offsets.Character.Handle),
             SessionId = GameMemory.Read<ulong>(address + Offsets.Character.SessionId),
+            MapId = GameMemory.Read<uint>(address + Offsets.Character.MapId),
             CharacterTypeId = GameMemory.Read<int>(address + Offsets.Character.Type),
             Team = GameMemory.Read<TeamType>(address + Offsets.Character.Team),
             HealthPoints = GameMemory.Read<uint>(characterDataModule + Offsets.CharacterDataModule.Hp),

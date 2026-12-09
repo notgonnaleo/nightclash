@@ -128,6 +128,8 @@ public static class ArenaRoundModule
             case Step.Off:
                 if (!ArenaModule.OnSpawn || ArenaLoadoutModule.ApplyPending)
                     return;
+                if (MatchmakingModule.MatchedMode == MatchMode.Arena && rival is not { Team: TeamType.Indiscriminate })
+                    return;
 
                 EventFlagRepository.Set(exeBase, GameFlags.Arena.ImmortalFlag, true);
                 localWins = rivalWins = 0;

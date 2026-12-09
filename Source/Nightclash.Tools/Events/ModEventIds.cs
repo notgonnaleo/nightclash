@@ -24,6 +24,7 @@ public static class ModEventIds
         public const int WinEvent = 99100909;         // WinFlag: frozen, victory banner, then the expedition ends as a win
         public const int LoseEvent = 99100910;        // LoseFlag: frozen, failure banner, then the expedition ends as a loss
         public const int InvincibleEvent = 99100911;  // InvincibleFlag: the player takes no damage while the flag is ON
+        public const int ReturnToRoundtableEvent = 99100912;
         public const int HeolstorNightlordBoss_Phase1 = 18000800;
         
         // These below are assumptions just FYI but still works to what we need anyways

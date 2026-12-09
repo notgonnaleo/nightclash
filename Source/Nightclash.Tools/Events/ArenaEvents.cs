@@ -21,6 +21,9 @@ public static class ArenaEvents
     const uint ExpeditionWonFlag = 7000, ExpeditionLostFlag = 7001;
     const float BannerSeconds = 10.0f;
 
+    // Roundtable destination used by m10 event 100009304.
+    const uint RoundtableArrivalEntity = 10002970;
+
     public static readonly EventFilePatch[] Patches =
     [
         // Event to teleport (aka Warp) into Nightlord arena when the mod turns WarpFlag ON.
@@ -34,8 +37,11 @@ public static class ArenaEvents
                     NetworkSyncOff(),
                     WaitForFlagOn(GameFlags.Arena.WarpFlag),
                     SetFlag(GameFlags.Arena.WarpFlag, on: false),
-                    WarpPlayer(18, 0, 0, 0, 18002200), // Triggers the second loading screen because puts the player into the 3rd day/arena.
+                    WarpPlayer(18, 0, 0, 0, 18002200),
                     Restart()),
+
+                WhenFlagOn(ModEventIds.Arena.ReturnToRoundtableEvent, GameFlags.Arena.ReturnToRoundtableFlag,
+                    WarpPlayerWithoutPlayerOffset(10, 0, 0, 0, RoundtableArrivalEntity)),
 
                 // Screen and camera of this game only, each started by its flag.
                 WhenFlagOn(ModEventIds.Arena.BlackScreenEvent, GameFlags.Arena.BlackScreenFlag, FadeScreen(1.0f, 0.0f, freezePlayer: true)),
@@ -52,7 +58,7 @@ public static class ArenaEvents
                 WhileFlagOn(ModEventIds.Arena.InvincibleEvent, GameFlags.Arena.InvincibleFlag,
                     SetCharacterInvincibility(LocalPlayerEntity, on: true), SetCharacterInvincibility(LocalPlayerEntity, on: false)),
 
-                // The match ending of this game: frozen, the banner, then the game's own expedition result.
+                // The match ending of this game: frozen, the banner, then the return to the Roundtable.
                 MatchEnding(ModEventIds.Arena.WinEvent, GameFlags.Arena.WinFlag, VictoryBanner, ExpeditionWonFlag),
                 MatchEnding(ModEventIds.Arena.LoseEvent, GameFlags.Arena.LoseFlag, FailureBanner, ExpeditionLostFlag),
 
@@ -61,6 +67,7 @@ public static class ArenaEvents
                 NewEvent(ModEventIds.MatchMode.CardEvent,
                 [
                     NetworkSyncOff(),
+                    GotoIfFlagOn(0, GameFlags.Arena.DirectMatchFlag),
                     GotoIfExpeditionCard(0, ExpeditionCards.ArenaRow),
                     GotoIfExpeditionCard(1, ExpeditionCards.BattleRoyaleRow),
                     GotoIfExpeditionCard(2, ExpeditionCards.FreeForAllRow),
@@ -123,7 +130,7 @@ public static class ArenaEvents
 
     /// <summary>
     /// An event of this game only: waits for `flag`, freezes the player with the screen clear, shows the banner, and after
-    /// BannerSeconds ends the expedition with `resultFlag`. Runs once.
+    /// BannerSeconds goes back to the Roundtable directly or ends the expedition with `resultFlag`.
     /// </summary>
     static EMEVD.Event MatchEnding(long eventId, uint flag, int banner, uint resultFlag) =>
         NewEvent(eventId,
@@ -133,8 +140,12 @@ public static class ArenaEvents
             FadeScreen(0.0f, 0.0f, freezePlayer: true),
             ShowBanner(banner),
             Wait(BannerSeconds),
+            GotoIfFlagOn(0, GameFlags.Arena.DirectMatchFlag),
             SetFlag(resultFlag, on: true),
-            End());
+            End(),
+            Label(0),
+            SetFlag(GameFlags.Arena.ReturnToRoundtableFlag, on: true),
+            Restart());
 
     /// <summary>
     /// An event of this game only: waits for `flag`, turns it OFF, runs `action`, then waits again.

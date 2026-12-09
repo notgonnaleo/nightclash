@@ -14,8 +14,13 @@ public static class PvpModule
     {
         Player? local = players.FirstOrDefault(p => p.IsLocalPlayer);
 
-        // Only in an expedition, where the local player is Coop. At the Roundtable (or loading) we touch nothing.
-        if (local is null || local.Team != TeamType.Coop)
+        if (local is null)
+            return;
+
+        bool directArena = local.IsInArena && MatchmakingModule.MatchedMode == MatchMode.Arena;
+        if (directArena && local.Team == TeamType.RoundtablePlayer)
+            PlayerRepository.SetTeam(exeBase, local, TeamType.Coop);
+        else if (local.Team != TeamType.Coop)
             return;
 
         foreach (Player player in players)
@@ -23,7 +28,7 @@ public static class PvpModule
             if (player.IsLocalPlayer)
                 continue; // never mark ourselves: Sites of Grace stop working
 
-            if (player.Team != TeamType.Coop)
+            if (player.Team != TeamType.Coop && !(directArena && player.Team == TeamType.RoundtablePlayer))
                 continue; // already a Rival, or something we do not understand: leave it alone
 
             if (player.SteamId == 0)

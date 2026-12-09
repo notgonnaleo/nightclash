@@ -34,6 +34,8 @@ public record Player
     /// </summary>
     public int CharacterTypeId { get; init; }
 
+    public uint MapId { get; init; }
+
     /// <summary>
     /// The player team type.
     /// </summary>
@@ -56,5 +58,6 @@ public record Player
 
     // The POV player also known as "Local Player" will always be the position zero.
     public bool IsLocalPlayer => Slot == 0;
-    public bool IsPlayerAtRoundtable => CharacterTypeId == 0;
+    public bool IsInArena => MapId == 0x12000000; // m18_00_00_00
+    public bool IsPlayerAtRoundtable => CharacterTypeId == 0 && !IsInArena;
 }

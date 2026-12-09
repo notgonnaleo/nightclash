@@ -40,7 +40,7 @@ public static class ArenaModule
     /// <summary>
     /// No arrival or no spawn within this long after the warp: the screen comes back wherever the player is.
     /// </summary>
-    const long GiveUpMs = 60000;
+    public const long EntryTimeoutMs = 60000;
 
     /// <summary>
     /// Spawns A and B: 30 m apart on the arena's x axis, facing each other. In this game yaw +90 faces -x,
@@ -58,10 +58,12 @@ public static class ArenaModule
         WaitWarp,       // black screen and warp flag ON, waiting for event 99100900 to take the flag
         WaitArrival,    // warping: waiting for the player to stand at the arrival point
         CheckSpawn,     // moved to the spawn: waiting for the move to hold
+        Failed,         // the entry timed out before reaching a spawn
         Done,           // the screen is back: this match's entry is over
     }
 
     static Step step = Step.WaitExpedition;
+    static bool directEntry;
 
     /// <summary>
     /// Times from Environment.TickCount64; 0 = not yet.
@@ -80,6 +82,29 @@ public static class ArenaModule
     /// The player stands on its spawn and the screen is back: the match entry, or a round reset, is over.
     /// </summary>
     public static bool OnSpawn => step == Step.Done;
+
+    public static void BeginDirectEntry(nint exeBase, bool isHost, long now)
+    {
+        spawnIndex = isHost ? 0 : 1;
+        warpedAtMs = now;
+        heldSinceMs = 0;
+        EventFlagRepository.Set(exeBase, GameFlags.Arena.WinFlag, false);
+        EventFlagRepository.Set(exeBase, GameFlags.Arena.LoseFlag, false);
+        EventFlagRepository.Set(exeBase, GameFlags.Arena.DirectMatchFlag, true);
+        EventFlagRepository.Set(exeBase, GameFlags.Arena.BlackScreenFlag, true);
+        EventFlagRepository.Set(exeBase, GameFlags.Arena.WarpFlag, true);
+        directEntry = true;
+        step = Step.WaitWarp;
+        Log.Info($"[ARENA] direct warp requested for spawn {SpawnName()}");
+    }
+
+    public static void CancelDirectEntry(nint exeBase)
+    {
+        EventFlagRepository.Set(exeBase, GameFlags.Arena.WarpFlag, false);
+        EventFlagRepository.Set(exeBase, GameFlags.Arena.BlackScreenFlag, false);
+        EventFlagRepository.Set(exeBase, GameFlags.Arena.FadeInFlag, true);
+        Reset(exeBase);
+    }
 
     /// <summary>
     /// Between two rounds (the screen already black): the player goes back to its spawn, and once the move holds the kit
@@ -100,16 +125,17 @@ public static class ArenaModule
         if (local is null)
             return; // title screen or loading
 
-        // Back at the Roundtable: the match is over, the next Arena expedition warps again.
-        if (local.IsPlayerAtRoundtable)
+        if (local.IsPlayerAtRoundtable && !(directEntry && step is Step.WaitWarp or Step.WaitArrival))
         {
             if (step != Step.WaitExpedition)
                 Reset(exeBase);
+            else if (EventFlagRepository.IsOn(exeBase, GameFlags.Arena.DirectMatchFlag))
+                CancelDirectEntry(exeBase);
             return;
         }
 
         // The mode flag is ON already at the Roundtable, so the expedition itself is checked too.
-        if (MatchModeModule.Current != MatchMode.Arena || local.Team != TeamType.Coop)
+        if (!directEntry && (MatchModeModule.Current != MatchMode.Arena || local.Team != TeamType.Coop))
         {
             inExpeditionSinceMs = 0;
             return;
@@ -131,26 +157,29 @@ public static class ArenaModule
 
                 spawnIndex = PickSpawn(exeBase, players);
                 EventFlagRepository.Set(exeBase, GameFlags.Arena.WarpFlag, true);
+                warpedAtMs = now;
                 step = Step.WaitWarp;
                 Log.Info($"[ARENA] Arena expedition for {WarpDelayMs} ms: warp flag {GameFlags.Arena.WarpFlag} ON");
                 break;
 
             case Step.WaitWarp:
+                if (GaveUp(exeBase, local, now))
+                    return;
+
                 // The warp event turns the flag OFF when it takes it.
                 if (!EventFlagRepository.IsOn(exeBase, GameFlags.Arena.WarpFlag))
                 {
                     step = Step.WaitArrival;
-                    warpedAtMs = now;
                     heldSinceMs = 0;
                     Log.Info("[ARENA] event 99100900 took the warp flag: warping into the arena");
                 }
                 break;
 
             case Step.WaitArrival:
-                if (GaveUp(exeBase, now))
+                if (GaveUp(exeBase, local, now))
                     return;
 
-                if (Vector3.Distance(local.Position, ArrivalPoint) > ArrivedWithinMeters)
+                if (!local.IsInArena || Vector3.Distance(local.Position, ArrivalPoint) > ArrivedWithinMeters)
                 {
                     heldSinceMs = 0;
                     return;
@@ -173,7 +202,7 @@ public static class ArenaModule
                 break;
 
             case Step.CheckSpawn:
-                if (GaveUp(exeBase, now))
+                if (GaveUp(exeBase, local, now))
                     return;
 
                 var spawn = Spawns[spawnIndex];
@@ -201,6 +230,7 @@ public static class ArenaModule
                 }
                 break;
 
+            case Step.Failed:
             case Step.Done:
                 break;
         }
@@ -230,16 +260,20 @@ public static class ArenaModule
     }
 
     /// <summary>
-    /// Past GiveUpMs since the warp: bring the screen back wherever the player is, so nobody stays stuck in black.
+    /// Past EntryTimeoutMs since the warp: bring the screen back wherever the player is, so nobody stays stuck in black.
     /// </summary>
-    static bool GaveUp(nint exeBase, long now)
+    static bool GaveUp(nint exeBase, Player local, long now)
     {
-        if (now - warpedAtMs < GiveUpMs)
+        if (now - warpedAtMs < EntryTimeoutMs)
             return false;
 
+        EventFlagRepository.Set(exeBase, GameFlags.Arena.WarpFlag, false);
+        EventFlagRepository.Set(exeBase, GameFlags.Arena.BlackScreenFlag, false);
         EventFlagRepository.Set(exeBase, GameFlags.Arena.FadeInFlag, true);
-        Log.Info($"[ARENA] gave up: no arrival or spawn within {GiveUpMs / 1000} s of the warp (step {step}), screen back where the player is");
-        step = Step.Done;
+        Log.Info($"[ARENA] gave up: no arrival or spawn within {EntryTimeoutMs / 1000} s of the warp (step {step}), screen back where the player is");
+        if (directEntry && local.IsInArena)
+            EventFlagRepository.Set(exeBase, GameFlags.Arena.ReturnToRoundtableFlag, true);
+        step = Step.Failed;
         return true;
     }
 
@@ -252,6 +286,9 @@ public static class ArenaModule
             EventFlagRepository.Set(exeBase, GameFlags.Arena.WarpFlag, false);
 
         Log.Info($"[ARENA] back at the Roundtable (entry was {step}): ready for the next match");
+        EventFlagRepository.Set(exeBase, GameFlags.Arena.DirectMatchFlag, false);
+        EventFlagRepository.Set(exeBase, GameFlags.Arena.ReturnToRoundtableFlag, false);
+        directEntry = false;
         step = Step.WaitExpedition;
         inExpeditionSinceMs = 0;
         heldSinceMs = 0;

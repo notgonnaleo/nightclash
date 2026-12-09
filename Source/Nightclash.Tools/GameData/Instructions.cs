@@ -30,6 +30,9 @@ public static class Instructions
     public static EMEVD.Instruction WarpPlayer(byte area, byte block, byte region, byte index, uint entity) =>
         Make(2003, 93, area, block, region, index, entity);
 
+    public static EMEVD.Instruction WarpPlayerWithoutPlayerOffset(byte area, byte block, byte region, byte index, uint entity) =>
+        Make(2003, 14, area, block, region, index, entity, 0);
+
     public static EMEVD.Instruction DisableCharacter(int entity) => Make(2004, 5, entity, Off);
 
     public static EMEVD.Instruction DisableCharacterAi(int entity) => Make(2004, 1, entity, Off);
@@ -83,6 +86,8 @@ public static class Instructions
     /// (the m12 Shelter events switch on rows 7 / 8 / 9 with it to pick the Nightlord's map).
     /// </summary>
     public static EMEVD.Instruction GotoIfExpeditionCard(byte label, int cardRow) => Make(1003, 252, label, checked((byte)cardRow), (byte)0, (byte)0);
+
+    public static EMEVD.Instruction GotoIfFlagOn(byte label, uint flag) => Make(1003, 101, label, On, (byte)0, flag);
 
     /// <summary>
     /// A jump target for the Goto instructions, numbered 0 to 20.

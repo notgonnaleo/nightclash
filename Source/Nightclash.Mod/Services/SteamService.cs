@@ -102,6 +102,12 @@ public static unsafe partial class SteamService
     public static int GetMemberCount(ulong lobby) => SteamAPI_ISteamMatchmaking_GetNumLobbyMembers(matchmaking, lobby);
     public static ulong GetMember(ulong lobby, int index) => SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex(matchmaking, lobby, index);
     public static bool SetData(ulong lobby, string key, string value) => SteamAPI_ISteamMatchmaking_SetLobbyData(matchmaking, lobby, key, value) != 0;
+    public static void SetMemberData(ulong lobby, string key, string value) =>
+        SteamAPI_ISteamMatchmaking_SetLobbyMemberData(matchmaking, lobby, key, value);
+
+    public static string GetMemberData(ulong lobby, ulong member, string key) =>
+        Marshal.PtrToStringUTF8(SteamAPI_ISteamMatchmaking_GetLobbyMemberData(matchmaking, lobby, member, key)) ?? "";
+
     public static bool SetJoinable(ulong lobby, bool joinable) => SteamAPI_ISteamMatchmaking_SetLobbyJoinable(matchmaking, lobby, (byte)(joinable ? 1 : 0)) != 0;
     public static bool Invite(ulong lobby, ulong user) => SteamAPI_ISteamMatchmaking_InviteUserToLobby(matchmaking, lobby, user) != 0;
 
@@ -219,6 +225,8 @@ public static unsafe partial class SteamService
     [LibraryImport(Dll)] private static partial ulong SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex(nint self, ulong lobby, int index);
     [LibraryImport(Dll, StringMarshalling = StringMarshalling.Utf8)] private static partial nint SteamAPI_ISteamMatchmaking_GetLobbyData(nint self, ulong lobby, string key);
     [LibraryImport(Dll, StringMarshalling = StringMarshalling.Utf8)] private static partial byte SteamAPI_ISteamMatchmaking_SetLobbyData(nint self, ulong lobby, string key, string value);
+    [LibraryImport(Dll, StringMarshalling = StringMarshalling.Utf8)] private static partial void SteamAPI_ISteamMatchmaking_SetLobbyMemberData(nint self, ulong lobby, string key, string value);
+    [LibraryImport(Dll, StringMarshalling = StringMarshalling.Utf8)] private static partial nint SteamAPI_ISteamMatchmaking_GetLobbyMemberData(nint self, ulong lobby, ulong member, string key);
     [LibraryImport(Dll)] private static partial byte SteamAPI_ISteamMatchmaking_SetLobbyJoinable(nint self, ulong lobby, byte joinable);
     [LibraryImport(Dll)] private static partial byte SteamAPI_ISteamMatchmaking_InviteUserToLobby(nint self, ulong lobby, ulong user);
     [LibraryImport(Dll)] private static partial byte SteamAPI_ISteamUtils_IsAPICallCompleted(nint self, ulong call, byte* failed);

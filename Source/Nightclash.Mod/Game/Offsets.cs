@@ -28,7 +28,8 @@ public static class Offsets
         public const int SessionManager = 0x3C21EC8; // "CSSessionManager": the online session this game is in
         public const int MessageRepository = 0x3C246A8; // "MsgRepository": every text table (FMG) the game has loaded
         public const int GameLobby = 0x3C21FC8; // the game's multiplayer lobby object (not CSSessionManager): see GameLobby
-        public const int Party = 0x3C21F48; // the party object the Commence button sends the settings and the ready mark through
+        // public const int Party = 0x3C21F48; // the party object the Commence button sends the settings and the ready mark through - Disabled on skip cutscene update
+
     }
 
     /// <summary>
@@ -281,6 +282,7 @@ public static class Offsets
     {
         public const int Session = 0x5D0;
         public const int Handle = 0x08;
+        public const int MapId = 0x38; // m18 arena map id (MEMORY_MAP §27)
         public const int Type = 0x70;
         public const int Team = 0x74;
         public const int SessionId = 0x78;

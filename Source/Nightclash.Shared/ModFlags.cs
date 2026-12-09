@@ -59,6 +59,12 @@ public static class GameFlags
         /// so an attack thrown at the end of a round cannot land in the next one. The mod never holds it longer than a few seconds.
         /// </summary>
         public const uint InvincibleFlag = 10007510;
+
+        /// <summary>A matchmade arena uses this mode override because it has no expedition card.</summary>
+        public const uint DirectMatchFlag = 10007511;
+
+        /// <summary>Returns the local player to the Roundtable after a direct match.</summary>
+        public const uint ReturnToRoundtableFlag = 10007512;
     }
 
     /// <summary>
