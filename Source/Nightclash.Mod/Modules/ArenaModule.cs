@@ -120,15 +120,19 @@ public static class ArenaModule
         {
             case Step.WaitExpedition:
                 if (inExpeditionSinceMs == 0)
+                {
+                    // Black from the first tick in the expedition, so the player never sees Limveld before the warp.
                     inExpeditionSinceMs = now;
+                    EventFlagRepository.Set(exeBase, GameFlags.Arena.BlackScreenFlag, true);
+                    Log.Info("[ARENA] Arena expedition loaded: screen black until the arena");
+                }
                 if (now - inExpeditionSinceMs < WarpDelayMs)
                     return;
 
                 spawnIndex = PickSpawn(exeBase, players);
-                EventFlagRepository.Set(exeBase, GameFlags.Arena.BlackScreenFlag, true);
                 EventFlagRepository.Set(exeBase, GameFlags.Arena.WarpFlag, true);
                 step = Step.WaitWarp;
-                Log.Info($"[ARENA] Arena expedition for {WarpDelayMs} ms: screen black, warp flag {GameFlags.Arena.WarpFlag} ON");
+                Log.Info($"[ARENA] Arena expedition for {WarpDelayMs} ms: warp flag {GameFlags.Arena.WarpFlag} ON");
                 break;
 
             case Step.WaitWarp:

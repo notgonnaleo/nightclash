@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Nightclash.Mod.Game;
 using Nightclash.Mod.Models;
 using Nightclash.Mod.Repositories;
 using Nightclash.Mod.Services;
@@ -34,6 +35,10 @@ public static partial class MatchmakingModule
     const long LobbyJobEveryMs = 5000;
     const int LobbyJobTries = 3;
     const long InviteAfterMs = 25000;
+
+    // An emulated Steam (gbe_fork, the steam_settings folder next to the game: two instances on one PC) reports the overlay on, but
+    // a steam:// link goes to the real Steam, which starts the game a second time (seen 2026-12-09). There the host invites at once.
+    static readonly bool EmulatedSteam = Directory.Exists(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? "", "steam_settings"));
     const long GiveUpAfterMs = 120000;
     const long ReadyAfterMs = 2000, ReadyAgainMs = 10000;
     const int ReadyTries = 3;
@@ -42,6 +47,13 @@ public static partial class MatchmakingModule
     enum Call { None, Search, Create, Join }
 
     static Step step = Step.Off;
+
+    /// <summary>
+    /// The mode of the match this game was matched into (the queue's mode, the same for both players), from MATCH READY until
+    /// back at the Roundtable; None otherwise. The match starts the game's expedition without our card (the game's own card
+    /// value is not set by our start yet), so this is how both games know the mode.
+    /// </summary>
+    public static MatchMode MatchedMode => step is Step.Matched or Step.InMatch ? MatchMode.Arena : MatchMode.None;
     static bool unavailable; // Steam's matchmaking is not there: Commence stays vanilla for this run
     static ulong ownId;
 
@@ -63,6 +75,9 @@ public static partial class MatchmakingModule
     static bool linkOpened, invited;
     static long presentAtMs;
     static int readyTries;
+
+    // What the game's lobby and session looked like last tick (logged on a change: a held lobby sends Commence down the party path).
+    static string lastLobbyState = "";
 
     // The lobbies this game entered (newest last), from Steam's LobbyEnter_t.
     static readonly List<ulong> enteredLobbies = [];
@@ -90,7 +105,10 @@ public static partial class MatchmakingModule
         }
 
         if (local is not null)
+        {
             CommenceService.Update(exeBase);
+            LogLobbyState(exeBase);
+        }
 
         switch (CommenceService.TakeRequest())
         {
@@ -174,6 +192,22 @@ public static partial class MatchmakingModule
         }
         if (held)
             LeaveGameLobby(exeBase, "a lobby left over from an earlier match, alone in it");
+
+        // The game's own Commence copies the menu's settings into the expedition object; ours is taken over, so do it here,
+        // on the next frame, while the menu (and the dialog our Commence opened) is still up.
+        GameThreadService.Enqueue(() =>
+        {
+            try
+            {
+                string cards = GameLobbyRepository.ApplyMenuSettings(exeBase, CommenceService.ArenaCardRow, CommenceService.MenuExpedition, CommenceService.MenuSettings, SettingsSnapshot);
+                snapshotTaken = cards.Contains("->");
+                Log.Info($"[MATCHMAKING] menu settings: {cards}");
+            }
+            catch (Exception error)
+            {
+                Log.Error($"[MATCHMAKING] menu settings not copied: {error.Message}");
+            }
+        });
 
         step = Step.Searching;
         lastSearchMs = 0;
@@ -380,11 +414,11 @@ public static partial class MatchmakingModule
                     StartGameLobby(exeBase);
                 }
             }
-            else if (!invited && presentAtMs == 0 && now - gameLobbyKnownAtMs >= InviteAfterMs && !SteamService.GetMembers(gameLobby).Contains(opponent))
+            else if (!invited && presentAtMs == 0 && (EmulatedSteam || now - gameLobbyKnownAtMs >= InviteAfterMs) && !SteamService.GetMembers(gameLobby).Contains(opponent))
             {
                 invited = true;
                 bool sent = SteamService.Invite(gameLobby, opponent);
-                Log.Info($"[MATCHMAKING] host: the opponent is not in after {InviteAfterMs / 1000} s: Steam invite {(sent ? "sent" : "NOT sent")}");
+                Log.Info($"[MATCHMAKING] host: {(EmulatedSteam ? "emulated Steam, no join link" : $"the opponent is not in after {InviteAfterMs / 1000} s")}: Steam invite {(sent ? "sent" : "NOT sent")}");
             }
         }
         else
@@ -401,7 +435,8 @@ public static partial class MatchmakingModule
             }
         }
 
-        bool present = gameLobby != 0 && local is { IsPlayerAtRoundtable: true } && playerCount >= Need && SteamService.GetMembers(gameLobby) is { } members && members.Contains(ownId) && members.Count >= Need;
+        // Everyone in the game's lobby is enough: the opponent loads into the host's world only when the expedition starts.
+        bool present = gameLobby != 0 && local is { IsPlayerAtRoundtable: true } && SteamService.GetMembers(gameLobby) is { } members && members.Contains(ownId) && members.Count >= Need;
         if (present && presentAtMs == 0)
         {
             presentAtMs = now;
@@ -412,8 +447,8 @@ public static partial class MatchmakingModule
 
         if (presentAtMs != 0 && readyTries < ReadyTries && now - presentAtMs >= ReadyAfterMs + readyTries * ReadyAgainMs)
         {
-            // Only the first try sends the settings; a later one only marks ready again (no effect when nothing changed).
-            MarkReady(exeBase, sendSettings: isHost && readyTries == 0, CommenceService.ArenaCardRow);
+            // The host sends the settings on every try: the first one goes out before the game's session has formed (2026-12-09 logs).
+            MarkReady(exeBase, sendSettings: isHost, CommenceService.ArenaCardRow);
             readyTries++;
         }
 
@@ -431,6 +466,37 @@ public static partial class MatchmakingModule
             step = Step.Idle;
             ToastService.Show("Match missed: press Commence to search again");
         }
+    }
+
+    /// <summary>
+    /// Logs the game's lobby and session when they change. With a lobby held the Commence button takes the party path,
+    /// which our Commence breakpoint never sees.
+    /// </summary>
+    static void LogLobbyState(nint exeBase)
+    {
+        (bool held, int members) = GameLobbyRepository.Read(exeBase);
+        string state = $"game lobby {(held ? $"held, {members} member(s)" : "not held")}, session role {SessionRepository.GetRole(exeBase)}, " +
+                       $"game's card {GameCard(exeBase)}";
+        if (state == lastLobbyState)
+            return;
+        lastLobbyState = state;
+        Log.Info($"[MATCHMAKING] {state}");
+    }
+
+    // The menu's settings copied at the Commence press (GameLobbyRepository.ApplyMenuSettings), used by the host at the start.
+    static readonly nint SettingsSnapshot = Marshal.AllocHGlobal(Offsets.ExpeditionSettings.Size);
+    static bool snapshotTaken;
+
+    // The vanilla event 1312 (common) turns ON flag 9089 + the expedition's card row (0..9) in an expedition: the card the game
+    // really started, whatever our own event says.
+    const uint FirstGameCardFlag = 9089;
+
+    static string GameCard(nint exeBase)
+    {
+        for (uint row = 0; row < 10; row++)
+            if (EventFlagRepository.IsOn(exeBase, FirstGameCardFlag + row))
+                return $"row {row}";
+        return "none";
     }
 
     // The game's lobby and start functions run on the game thread (they allocate): each one is queued for the next frame.
@@ -467,8 +533,9 @@ public static partial class MatchmakingModule
     {
         try
         {
-            GameLobbyRepository.MarkReady(exeBase, sendSettings, targetCard);
-            Log.Info($"[MATCHMAKING] ready sent (settings sent: {sendSettings}, card {targetCard})");
+            string done = GameLobbyRepository.MarkReady(exeBase, sendSettings, targetCard, CommenceService.MenuExpedition, snapshotTaken ? SettingsSnapshot : 0, CommenceService.MenuSettings);
+            Log.Info($"[MATCHMAKING] ready sent (settings sent: {sendSettings}, card {targetCard}); " +
+                     (done != "" ? done : $"expedition cards now {GameLobbyRepository.ReadExpeditionCards(CommenceService.MenuExpedition)}"));
         }
         catch (Exception error)
         {
@@ -498,9 +565,9 @@ public static partial class MatchmakingModule
     {
         // Guards: a link with another app id, or with the overlay off, could make Steam start a second copy of a game.
         uint appId = SteamService.AppId;
-        if (appId != SteamService.NightreignAppId || !SteamService.OverlayEnabled)
+        if (appId != SteamService.NightreignAppId || !SteamService.OverlayEnabled || EmulatedSteam)
         {
-            Log.Error($"[MATCHMAKING] no join link (app {appId}, overlay {SteamService.OverlayEnabled}): waiting for the host's invite");
+            Log.Error($"[MATCHMAKING] no join link (app {appId}, overlay {SteamService.OverlayEnabled}, emulated Steam {EmulatedSteam}): waiting for the host's invite");
             return;
         }
         string url = $"steam://joinlobby/{SteamService.NightreignAppId}/{lobby}/{lobbyHost}";

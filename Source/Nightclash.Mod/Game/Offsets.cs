@@ -96,6 +96,7 @@ public static class Offsets
         public const int SetTargets = 0x8DEE80; // (unused, target list object, u8 0): keeps the leader's own chosen cards
         public const int SendSettings = 0xDF9E90; // (Party*, settings*): the party leader sends the expedition settings to everyone
         public const int SetReady = 0xDFA0A0; // (Party*, u8 ready): marks this player ready; all ready = the game departs
+        public const int ApplySettings = 0x8DEF10; // (expedition*, settings*, u8 0): the leader's own copy of the settings; the game's Commence calls it right after SendSettings
     }
 
     /// <summary>
@@ -114,7 +115,18 @@ public static class Offsets
     /// </summary>
     public static class ExpeditionMenu
     {
+        public const int Expedition = 0xFC0; // pointer to the expedition object ApplySettings fills (given to the menu when it is built)
         public const int Settings = 0xFC8; // pointer to the matchmaking settings the menu edits
+    }
+
+    /// <summary>
+    /// The expedition object ApplySettings fills from the settings (static read of exe+0x8DEF10, game 1.03.3).
+    /// HYPOTHESIS: its card list is what the expedition starts from and what event instruction 1003[252] reads.
+    /// </summary>
+    public static class Expedition
+    {
+        public const int TargetsBegin = 0x70; // i32 card rows, copied from the settings' list at +0x50
+        public const int TargetsEnd = 0x78;
     }
 
     /// <summary>
@@ -128,6 +140,7 @@ public static class Offsets
         public const int TargetList = 0x50; // the list object SetTargets takes; its begin / end pointers follow
         public const int TargetsBegin = 0x58; // i32 card rows (NightBossMenuParam) chosen in the expedition list
         public const int TargetsEnd = 0x60;
+        public const int TargetsCapacityEnd = 0x68; // end of the list's storage
     }
 
     /// <summary>

@@ -21,7 +21,8 @@ public static class MatchModeModule
         if (!players.Any(p => p.IsLocalPlayer))
             return;
 
-        MatchMode mode = ReadMode(exeBase);
+        // A matchmade match: the mode comes from the matchmaking queue; otherwise from the expedition's card (our event).
+        MatchMode mode = MatchmakingModule.MatchedMode != MatchMode.None ? MatchmakingModule.MatchedMode : ReadMode(exeBase);
         if (mode == Current)
             return;
 

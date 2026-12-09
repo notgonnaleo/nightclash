@@ -49,6 +49,19 @@ public static unsafe class CommenceService
     static int pendingRequest;
 
     /// <summary>
+    /// The menu's expedition object and settings at the last Commence on the Arena card (0 = none yet). The game's own Commence
+    /// copies the settings into the expedition object; the matchmaking does the same at the start (GameLobbyRepository.MarkReady).
+    /// </summary>
+    public static nint MenuExpedition, MenuSettings;
+    static nint loggedExpedition;
+
+    // What the handler saw, for the log (written on the game thread, read by the main loop).
+    static int hits, loggedHits;
+    static long lastCards; // the first 4 chosen cards, 16 bits each (0xFFFF = none)
+    static int lastCardCount = -1; // -1 = the menu could not be read
+    static int lastThreads;
+
+    /// <summary>
     /// The request a Commence press made since the last call (main loop).
     /// </summary>
     public static Request TakeRequest() => (Request)Interlocked.Exchange(ref pendingRequest, (int)Request.None);
@@ -69,9 +82,48 @@ public static unsafe class CommenceService
         if (now - lastApplyMs >= 2000)
         {
             lastApplyMs = now;
-            DebugRegisters.Apply(DebugRegisterSlot, checksAddress);
+            int threads = DebugRegisters.Apply(DebugRegisterSlot, checksAddress, out int lost);
+            if (lost > 0)
+                Log.Info($"[MATCHMAKING] Commence breakpoint put back on {lost} thread(s) that had lost it");
+            if (threads != lastThreads)
+            {
+                Log.Info($"[MATCHMAKING] Commence breakpoint on {threads} thread(s)");
+                lastThreads = threads;
+            }
+        }
+
+        if (MenuExpedition != 0 && MenuExpedition != loggedExpedition)
+        {
+            loggedExpedition = MenuExpedition;
+            Log.Info($"[MATCHMAKING] menu objects: expedition 0x{MenuExpedition:X} (held by {FindGlobals(exeBase, MenuExpedition)}), " +
+                     $"settings 0x{MenuSettings:X} (held by {FindGlobals(exeBase, MenuSettings)})");
+        }
+
+        int seen = Volatile.Read(ref hits);
+        if (seen != loggedHits)
+        {
+            loggedHits = seen;
+            var cards = new List<int>();
+            for (int index = 0; index < Math.Min(lastCardCount, 4); index++)
+                cards.Add((int)((lastCards >> (index * 16)) & 0xFFFF));
+            Log.Info($"[MATCHMAKING] Commence pressed (hit {seen}): {(lastCardCount < 0 ? "menu not readable" : $"{lastCardCount} card(s) [{string.Join(", ", cards)}]")}, " +
+                     $"Arena card {ArenaCardRow} {(cards.Contains(ArenaCardRow) ? "chosen: ours" : "not chosen: the game's own Commence")}, phase {CurrentPhase}");
         }
         return true;
+    }
+
+    /// <summary>
+    /// The exe's .data slots that hold `pointer` (game 1.03.3 section bounds), for the log: a slot = the object outlives the menu.
+    /// </summary>
+    static string FindGlobals(nint exeBase, nint pointer)
+    {
+        const int DataStart = 0x3985000, DataSize = 0xD87D0C;
+        var found = new List<string>();
+        nint* slot = (nint*)(exeBase + DataStart);
+        for (int index = 0; index < DataSize / 8 && found.Count < 4; index++)
+            if (slot[index] == pointer)
+                found.Add($"exe+0x{DataStart + index * 8:X}");
+        return found.Count == 0 ? "no exe slot" : string.Join(", ", found);
     }
 
     static bool installFailed;
@@ -130,9 +182,12 @@ public static unsafe class CommenceService
 
         try
         {
+            Interlocked.Increment(ref hits);
             nint menu = *(nint*)(context + ContextR14);
             if (IsArenaCard(menu))
             {
+                MenuExpedition = GameMemory.Read<nint>(menu + Offsets.ExpeditionMenu.Expedition);
+                MenuSettings = GameMemory.Read<nint>(menu + Offsets.ExpeditionMenu.Settings);
                 nint text;
                 switch (CurrentPhase)
                 {
@@ -166,6 +221,7 @@ public static unsafe class CommenceService
     /// </summary>
     static bool IsArenaCard(nint menu)
     {
+        lastCardCount = -1;
         if (menu == 0)
             return false;
         nint settings = GameMemory.Read<nint>(menu + Offsets.ExpeditionMenu.Settings);
@@ -176,10 +232,19 @@ public static unsafe class CommenceService
         long count = (end - begin) / 4;
         if (count is < 0 or > 20)
             return false;
+
+        bool found = false;
+        long cards = -1;
         for (int index = 0; index < count; index++)
-            if (GameMemory.Read<int>(begin + index * 4) == ArenaCardRow)
-                return true;
-        return false;
+        {
+            int card = GameMemory.Read<int>(begin + index * 4);
+            if (index < 4)
+                cards = (cards & ~(0xFFFFL << (index * 16))) | ((long)(card & 0xFFFF) << (index * 16));
+            found |= card == ArenaCardRow;
+        }
+        lastCards = cards;
+        lastCardCount = (int)count;
+        return found;
     }
 
     static bool Matches(nint address, byte[] expected)

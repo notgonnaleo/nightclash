@@ -6,6 +6,8 @@ namespace Nightclash.Mod.Game;
 /// Keeps one hardware execute breakpoint (a debug register slot, DR1 to DR3) on every thread of the game. GameThreadService
 /// owns DR0; the other slots are left alone. A thread that starts later gets it on the next Apply. Each user keeps its own
 /// vectored exception handler that answers only for its own address.
+/// Every Apply reads every thread again: a thread can lose the breakpoint after we set it (the game thread returning from an
+/// exception handler gets back the debug registers it had when the exception was raised).
 /// </summary>
 public static unsafe partial class DebugRegisters
 {
@@ -16,14 +18,16 @@ public static unsafe partial class DebugRegisters
     static readonly HashSet<uint>[] ArmedThreads = [[], [], [], []];
 
     /// <summary>
-    /// Puts an execute breakpoint on `address` in `slot` (1 to 3) of every thread that does not have it yet. A thread whose slot
-    /// holds another address is left alone (someone else uses it). Returns how many threads hold it.
+    /// Puts an execute breakpoint on `address` in `slot` (1 to 3) of every thread that does not have it. A thread whose slot
+    /// holds another address is left alone (someone else uses it). Returns how many threads hold it; `lost` = how many had it
+    /// at the last Apply and had lost it now.
     /// </summary>
-    public static int Apply(int slot, nint address)
+    public static int Apply(int slot, nint address, out int lost)
     {
         if (slot is < 1 or > 3)
             throw new ArgumentOutOfRangeException(nameof(slot));
 
+        lost = 0;
         uint own = GetCurrentThreadId();
         HashSet<uint> armed = ArmedThreads[slot];
         var live = new HashSet<uint>();
@@ -34,7 +38,7 @@ public static unsafe partial class DebugRegisters
         {
             uint id = (uint)thread.Id;
             live.Add(id);
-            if (id == own || armed.Contains(id))
+            if (id == own)
                 continue;
 
             nint handle = OpenThread(ThreadAccess, 0, id);
@@ -55,8 +59,18 @@ public static unsafe partial class DebugRegisters
                     ulong* drSlot = (ulong*)(context + Dr0At) + slot;
                     ulong dr7 = *(ulong*)(context + Dr7At);
                     bool enabled = (dr7 & (1ul << (slot * 2))) != 0;
-                    if (enabled && *drSlot != (ulong)address)
+                    if (enabled && *drSlot == (ulong)address)
+                    {
+                        armed.Add(id);
+                        continue; // still ours
+                    }
+                    if (enabled)
+                    {
+                        armed.Remove(id);
                         continue; // another user's breakpoint
+                    }
+                    if (armed.Remove(id))
+                        lost++;
 
                     *drSlot = (ulong)address;
                     // Local enable bit of the slot; its condition and length bits (16 + slot * 4) at 0 = execute.
