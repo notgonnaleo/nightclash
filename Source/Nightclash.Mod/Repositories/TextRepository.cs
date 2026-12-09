@@ -41,6 +41,35 @@ public static class TextRepository
         return 0;
     }
 
+    /// <summary>
+    /// The text table of `category` and the address of the u64 slot that holds text `id`'s offset from that table's start
+    /// (writing the slot makes the game show another text for that id). (0, 0) when the table or the id is not there.
+    /// </summary>
+    public static (nint Table, nint OffsetSlot) FindOffsetSlot(nint exeBase, int category, int id)
+    {
+        nint repository = GameMemory.Read<nint>(exeBase + Offsets.Executable.MessageRepository);
+        if (repository == 0 || category >= GameMemory.Read<int>(repository + Offsets.MessageRepository.CategoryCount))
+            return (0, 0);
+        nint tables = GameMemory.Read<nint>(GameMemory.Read<nint>(repository + Offsets.MessageRepository.Table));
+        nint table = tables == 0 ? 0 : GameMemory.Read<nint>(tables + category * 8);
+        if (table == 0)
+            return (0, 0);
+
+        int groups = GameMemory.Read<int>(table + Offsets.TextTable.GroupCount);
+        if (groups is <= 0 or > MaxGroups)
+            return (0, 0);
+        for (int group = 0; group < groups; group++)
+        {
+            nint entry = table + Offsets.TextTable.Groups + group * Offsets.TextTable.GroupSize;
+            int firstOffsetIndex = GameMemory.Read<int>(entry);
+            int firstId = GameMemory.Read<int>(entry + 4);
+            int lastId = GameMemory.Read<int>(entry + 8);
+            if (id >= firstId && id <= lastId)
+                return (table, GameMemory.Read<nint>(table + Offsets.TextTable.TextOffsets) + (nint)(firstOffsetIndex + id - firstId) * 8);
+        }
+        return (0, 0);
+    }
+
     static nint FindTextIn(nint table, int id)
     {
         int groups = GameMemory.Read<int>(table + Offsets.TextTable.GroupCount);

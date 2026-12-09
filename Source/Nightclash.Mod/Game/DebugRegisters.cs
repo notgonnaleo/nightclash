@@ -1,0 +1,89 @@
+using System.Runtime.InteropServices;
+
+namespace Nightclash.Mod.Game;
+
+/// <summary>
+/// Keeps one hardware execute breakpoint (a debug register slot, DR1 to DR3) on every thread of the game. GameThreadService
+/// owns DR0; the other slots are left alone. A thread that starts later gets it on the next Apply. Each user keeps its own
+/// vectored exception handler that answers only for its own address.
+/// </summary>
+public static unsafe partial class DebugRegisters
+{
+    const uint ContextDebugRegisters = 0x00100010;
+    const uint ThreadAccess = 0x0002 | 0x0008 | 0x0010 | 0x0040;
+    const int ContextFlagsAt = 48, Dr0At = 72, Dr7At = 112;
+
+    static readonly HashSet<uint>[] ArmedThreads = [[], [], [], []];
+
+    /// <summary>
+    /// Puts an execute breakpoint on `address` in `slot` (1 to 3) of every thread that does not have it yet. A thread whose slot
+    /// holds another address is left alone (someone else uses it). Returns how many threads hold it.
+    /// </summary>
+    public static int Apply(int slot, nint address)
+    {
+        if (slot is < 1 or > 3)
+            throw new ArgumentOutOfRangeException(nameof(slot));
+
+        uint own = GetCurrentThreadId();
+        HashSet<uint> armed = ArmedThreads[slot];
+        var live = new HashSet<uint>();
+        byte* raw = stackalloc byte[1248 + 16];
+
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        foreach (System.Diagnostics.ProcessThread thread in process.Threads)
+        {
+            uint id = (uint)thread.Id;
+            live.Add(id);
+            if (id == own || armed.Contains(id))
+                continue;
+
+            nint handle = OpenThread(ThreadAccess, 0, id);
+            if (handle == 0)
+                continue;
+            try
+            {
+                if (SuspendThread(handle) == uint.MaxValue)
+                    continue;
+                try
+                {
+                    byte* context = (byte*)(((nuint)raw + 15) & ~(nuint)15);
+                    new Span<byte>(context, 1248).Clear();
+                    *(uint*)(context + ContextFlagsAt) = ContextDebugRegisters;
+                    if (GetThreadContext(handle, context) == 0)
+                        continue;
+
+                    ulong* drSlot = (ulong*)(context + Dr0At) + slot;
+                    ulong dr7 = *(ulong*)(context + Dr7At);
+                    bool enabled = (dr7 & (1ul << (slot * 2))) != 0;
+                    if (enabled && *drSlot != (ulong)address)
+                        continue; // another user's breakpoint
+
+                    *drSlot = (ulong)address;
+                    // Local enable bit of the slot; its condition and length bits (16 + slot * 4) at 0 = execute.
+                    *(ulong*)(context + Dr7At) = (dr7 & ~(0xFul << (16 + slot * 4))) | (1ul << (slot * 2));
+                    if (SetThreadContext(handle, context) != 0)
+                        armed.Add(id);
+                }
+                finally
+                {
+                    ResumeThread(handle);
+                }
+            }
+            finally
+            {
+                CloseHandle(handle);
+            }
+        }
+
+        armed.RemoveWhere(id => !live.Contains(id));
+        return armed.Count;
+    }
+
+    [LibraryImport("kernel32", SetLastError = true)] private static partial nint OpenThread(uint access, int inherit, uint id);
+    [LibraryImport("kernel32")] private static partial uint SuspendThread(nint thread);
+    [LibraryImport("kernel32")] private static partial uint ResumeThread(nint thread);
+    [LibraryImport("kernel32", SetLastError = true)] private static partial int GetThreadContext(nint thread, void* context);
+    [LibraryImport("kernel32", SetLastError = true)] private static partial int SetThreadContext(nint thread, void* context);
+    [LibraryImport("kernel32")] private static partial int CloseHandle(nint handle);
+    [LibraryImport("kernel32")] private static partial uint GetCurrentThreadId();
+}

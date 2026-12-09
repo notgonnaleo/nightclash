@@ -27,6 +27,8 @@ public static class Offsets
         public const int PhysicsModuleClassTable = 0x2C13720; // vtable of CSChrPhysicsModule, proves a pointer really is the player's
         public const int SessionManager = 0x3C21EC8; // "CSSessionManager": the online session this game is in
         public const int MessageRepository = 0x3C246A8; // "MsgRepository": every text table (FMG) the game has loaded
+        public const int GameLobby = 0x3C21FC8; // the game's multiplayer lobby object (not CSSessionManager): see GameLobby
+        public const int Party = 0x3C21F48; // the party object the Commence button sends the settings and the ready mark through
     }
 
     /// <summary>
@@ -87,6 +89,45 @@ public static class Offsets
         public const int AddMapPin = 0x9040E0; // (view model, out, marker record + 4, a4) -> bool: false = the pin is not added
         public const int AddWorldMarker = 0x7D7030; // (marker list, marker record): collects the marker drawn in the 3D world
         public const int SyncMarkerBeam = 0xEDBBD0; // (context, u32 index, marker record): the marker's beam of light
+        public const int CommenceChecks = 0x9EEBFB; // first instruction after the prologue of the Commence checks; r14 = the expedition menu
+        public const int CommenceNotice = 0x9EEC1D; // the Commence checks' own branch that shows an OK dialog with CL_Dialogues text 506040 and returns
+        public const int StartLobbyJob = 0xDFD0C0; // (GameLobby*) -> u8: makes the game's multiplayer lobby, as Invite Members does, with no window
+        public const int LeaveLobby = 0xDFD940; // (GameLobby*, u8 reason): leaves the game's lobby (the game's callers pass 0)
+        public const int SetTargets = 0x8DEE80; // (unused, target list object, u8 0): keeps the leader's own chosen cards
+        public const int SendSettings = 0xDF9E90; // (Party*, settings*): the party leader sends the expedition settings to everyone
+        public const int SetReady = 0xDFA0A0; // (Party*, u8 ready): marks this player ready; all ready = the game departs
+    }
+
+    /// <summary>
+    /// The game's multiplayer lobby object (Executable.GameLobby).
+    /// </summary>
+    public static class GameLobby
+    {
+        public const int Active = 0x00; // u32: not 0 while a lobby is held
+        public const int Members = 0x30; // begin / end pointers (+0x38) of the members, MemberSize bytes each
+        public const int MemberSize = 0xF0;
+        public const int State = 0x70; // u8: 3 = held, 8 = leaving; a new lobby job only when (state & 0xF9) == 0 and state != 4
+    }
+
+    /// <summary>
+    /// The expedition menu at the Roundtable table (r14 in the Commence checks).
+    /// </summary>
+    public static class ExpeditionMenu
+    {
+        public const int Settings = 0xFC8; // pointer to the matchmaking settings the menu edits
+    }
+
+    /// <summary>
+    /// The expedition settings (what the Commence button sends).
+    /// </summary>
+    public static class ExpeditionSettings
+    {
+        public const int Size = 0x80; // as far as SendSettings reads it
+        public const int Kind = 0x00;
+        public const int NumberOfPlayers = 0x49; // 2 = one player, 1 = two, 0 = three
+        public const int TargetList = 0x50; // the list object SetTargets takes; its begin / end pointers follow
+        public const int TargetsBegin = 0x58; // i32 card rows (NightBossMenuParam) chosen in the expedition list
+        public const int TargetsEnd = 0x60;
     }
 
     /// <summary>
