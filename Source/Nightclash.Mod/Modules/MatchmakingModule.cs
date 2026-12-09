@@ -135,6 +135,8 @@ public static partial class MatchmakingModule
         }
 
         long now = Environment.TickCount64;
+        ArenaTransferDiagnostics.Update(exeBase, players, step == Step.Idle, now);
+
         if (step is Step.Warping or Step.Returning)
             TraceArenaTransfer(exeBase, players, now, step.ToString());
 

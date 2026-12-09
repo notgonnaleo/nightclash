@@ -32,12 +32,12 @@
 
         // 3. Launch the game with the latest mod build using Leo's ME3 profile.
         {
-            "label": "Nightclash.Mod: Launch Without Debugging [Leo]",
-            "dependsOn": "Nightclash.Mod: Launch [Leo]",
+            "label": "Nightclash.Mod: Launch Without Debugging",
+            "dependsOn": "Nightclash.Mod: Launch",
             "problemMatcher": []
         },
         {
-            "label": "Nightclash.Mod: Launch [Leo]",
+            "label": "Nightclash.Mod: Launch",
             "type": "process",
             "command": "me3",
             "args": ["launch", "-g", "nightreign", "-p", "${workspaceFolder}/Source/Nightclash.Mod/Profiles/me3-loader.leo.toml"],

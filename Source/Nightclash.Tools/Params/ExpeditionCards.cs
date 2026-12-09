@@ -5,14 +5,15 @@ using Nightclash.Tools.Texts;
 namespace Nightclash.Tools.Params;
 
 /// <summary>
-/// The expedition card list shows only our three modes, always unlocked: 1 Arena, 2 Battle Royale, 3 Free-for-All.
+/// The expedition card list shows the three modes and the Legacy Arena comparison card, all unlocked.
 /// How the list is built (MEMORY_MAP §28): the rows at positions 0..9, then the Everdark rows of the current rotation, then
 /// row 100; a row whose unlock flag is not 0 shows only while that flag is ON. Added row ids never show, so our cards
-/// take over three existing rows, and every other row points its unlock flag at a flag that is never ON.
+/// take over existing rows, and every other row points its unlock flag at a flag that is never ON.
 /// The row id is still what the game starts: picking the Arena card starts row 8's expedition, and the mod takes it from there.
 /// </summary>
 public static class ExpeditionCards
 {
+    public const int LegacyArenaRow = 0; // vanilla opening expedition, used for a normal multiplayer departure
     public const int ArenaRow = 8; // vanilla: a Nightlord unlocked by flag 135
     public const int BattleRoyaleRow = 9; // vanilla: an empty placeholder (no name, flag 136), our Battle Royale card since UI-3
     public const int FreeForAllRow = 7; // vanilla: the final Nightlord, unlocked by flag 115
@@ -53,6 +54,7 @@ public static class ExpeditionCards
     static void Edit(ParamTable table)
     {
         // The vanilla rows we take over must still be what we know (a game patch may move them).
+        table.Expect(LegacyArenaRow, Field.ExpeditionNameId, 131050);
         table.Expect(FreeForAllRow, Field.ExpeditionNameId, 131057);
         table.Expect(ArenaRow, Field.ExpeditionNameId, 131058);
         table.Expect(BattleRoyaleRow, Field.ExpeditionNameId, 131059);
@@ -67,7 +69,9 @@ public static class ExpeditionCards
         WriteCard(table, BattleRoyaleRow, sortId: 2, CardTexts.BattleRoyaleName, CardTexts.BattleRoyaleDescription);
         WriteCard(table, FreeForAllRow, sortId: 3, CardTexts.FreeForAllName, CardTexts.FreeForAllDescription);
 
-        // Row 0 carried 1 here and is hidden now: give it to the first card (HYPOTHESIS, see Field.Unknown0).
+        WriteCard(table, LegacyArenaRow, sortId: 4, CardTexts.LegacyArenaName, CardTexts.LegacyArenaDescription);
+
+        // Give the former row 0 default marker to the direct Arena card (HYPOTHESIS, see Field.Unknown0).
         table.WriteInt32(ArenaRow, Field.Unknown0, 1);
     }
 

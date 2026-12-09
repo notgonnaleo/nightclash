@@ -5,14 +5,14 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "C# Nightclash.Mod [Leo]",
+            "name": "C# Nightclash.Mod",
             "type": "cppvsdbg",
             "request": "attach",
             "program": "Z:\\SteamLibrary\\steamapps\\common\\ELDEN RING NIGHTREIGN\\Game\\nightreign.exe",
-            "preLaunchTask": "Nightclash.Mod: Launch [Leo]"
+            "preLaunchTask": "Nightclash.Mod: Launch"
         },
         {
-            "name": "C# Nightclash.Mod [Leo] (Without Attach)",
+            "name": "C# Nightclash.Mod (Without Attach)",
             "type": "cppvsdbg",
             "request": "launch",
             "noDebug": true,
