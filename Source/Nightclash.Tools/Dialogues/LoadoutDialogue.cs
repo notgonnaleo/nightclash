@@ -48,7 +48,24 @@ public static class LoadoutDialogue
         // The stock x2 keeps calling x3 (with its distance and death checks): x3 becomes our top menu, the stock one moves to 903.
         source = source.Replace($"def {Script}_x3():", $"def {Script}_x{StockEquipmentMenu}():");
 
-        source += Machine(3, ["while True:", .. Indent(TopMenu())]);
+        return source + LoadoutMachines(3, LoadoutTexts.Back);
+    }
+
+    internal static string ForRoundtable(string script, int menu)
+    {
+        string equipment = Machine(StockEquipmentMenu,
+        [
+            "OpenSparringEquipmentMenu()",
+            "assert not (CheckSpecificPersonMenuIsOpen(40, 0) and not CheckSpecificPersonGenericDialogIsOpen(0))",
+            "return 0",
+        ]);
+        return (LoadoutMachines(menu, LoadoutTexts.Cancel) + equipment)
+            .Replace(Script + "_x", script + "_x", StringComparison.Ordinal);
+    }
+
+    static string LoadoutMachines(int menu, int exitText)
+    {
+        string source = Machine(menu, ["while True:", .. Indent(TopMenu(exitText))]);
         source += Machine(SaveMenu, SlotMenu(save: true));
         source += Machine(LoadMenu, SlotMenu(save: false));
 
@@ -66,14 +83,14 @@ public static class LoadoutDialogue
     }
 
     // Change sparring equipment / Save loadout / Load loadout / Back. Save and Load show only while the mod says it is ready.
-    static List<string> TopMenu() =>
+    static List<string> TopMenu(int exitText) =>
     [
         .. ChoicesMenu(
         [
             $"AddTalkListDataAlt(1, {LoadoutTexts.ChangeEquipment}, -1, 0, False)",
             $"AddTalkListDataAltIf(GetEventFlag({Flags.MenuReady}), 2, {LoadoutTexts.SaveLoadout}, -1, 0, False)",
             $"AddTalkListDataAltIf(GetEventFlag({Flags.MenuReady}), 3, {LoadoutTexts.LoadLoadout}, -1, 0, False)",
-            $"AddTalkListDataAlt(4, {LoadoutTexts.Back}, -1, 0, False)",
+            $"AddTalkListDataAlt(4, {exitText}, -1, 0, False)",
         ]),
         "if GetTalkListEntryResult() == 1:",
         $"    assert {Script}_x{StockEquipmentMenu}()",
@@ -85,7 +102,7 @@ public static class LoadoutDialogue
         "    return 0",
     ];
 
-    // The ten slots ("Slot N: Empty" or "Slot N: Saved") and Back. Asks the mod to refresh the slots first (up to 3 s).
+    // Save lists all slots, Load lists saved slots, and both end with Back.
     static List<string> SlotMenu(bool save)
     {
         List<string> lines =
@@ -102,7 +119,8 @@ public static class LoadoutDialogue
         for (int slot = 0; slot < Flags.SlotCount; slot++)
         {
             uint occupied = Flags.FirstOccupiedSlot + (uint)slot;
-            choices.Add($"AddTalkListDataAltIf(not GetEventFlag({occupied}), {slot + 1}, {LoadoutTexts.FirstEmptySlotText + slot}, -1, 0, False)");
+            if (save)
+                choices.Add($"AddTalkListDataAltIf(not GetEventFlag({occupied}), {slot + 1}, {LoadoutTexts.FirstEmptySlotText + slot}, -1, 0, False)");
             choices.Add($"AddTalkListDataAltIf(GetEventFlag({occupied}), {slot + 1}, {LoadoutTexts.FirstSavedSlotText + slot}, -1, 0, False)");
         }
         choices.Add($"AddTalkListDataAlt(11, {LoadoutTexts.Back}, -1, 0, False)");

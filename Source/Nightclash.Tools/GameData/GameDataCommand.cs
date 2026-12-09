@@ -43,8 +43,12 @@ public static class GameDataCommand
         CardTexts.Patch.Apply(unpackedDir, targetPath);
         ToastTexts.Patch.Apply(unpackedDir, targetPath);
         ExpeditionCards.Patch.Apply(unpackedDir, targetPath);
-        LoadoutDialogue.Patch.Apply(unpackedDir, targetPath, new EsdTool(esdToolPath, unpackedDir));
-        RoundtableArmoryPatch.Apply(unpackedDir, targetPath);
+        var esdTool = new EsdTool(esdToolPath, unpackedDir);
+        LoadoutDialogue.Patch.Apply(unpackedDir, targetPath, esdTool);
+        RoundtableShortcuts.Texts.Apply(unpackedDir, targetPath);
+        RoundtableShortcuts.Talk.Apply(unpackedDir, targetPath, esdTool);
+        // RoundtableArmoryPatch.Apply(unpackedDir, targetPath); Removed for now because we added it to round table
+
 
         Console.WriteLine($"game data ready: {targetPath}");
     }

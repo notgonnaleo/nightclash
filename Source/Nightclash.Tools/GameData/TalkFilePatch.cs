@@ -32,7 +32,8 @@ public sealed class TalkFilePatch
         if (!hash.Equals(OriginalSha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"{BundlePath}: hash {hash} is not the pinned game 1.03.3 file");
 
-        BND4 bundle = BND4.Read(original);
+        string output = Path.Combine(targetPath, BundlePath);
+        BND4 bundle = File.Exists(output) ? BND4.Read(output) : BND4.Read(original);
         BinderFile script = bundle.Files.FirstOrDefault(f => f.Name.EndsWith($"\\{ScriptName}.esd"))
             ?? throw new InvalidDataException($"{BundlePath}: has no {ScriptName}.esd");
 
@@ -60,7 +61,6 @@ public sealed class TalkFilePatch
             Directory.Delete(work, recursive: true);
         }
 
-        string output = Path.Combine(targetPath, BundlePath);
         Directory.CreateDirectory(Path.GetDirectoryName(output)!);
         // Same compression as read (DCX_KRAK); each script keeps its own compression inside the bundle.
         bundle.Write(output);
