@@ -48,18 +48,12 @@ public static unsafe class CommenceService
     public static volatile Phase CurrentPhase = Phase.Idle;
     static int pendingRequest;
 
-    /// <summary>
-    /// The menu's expedition object and settings at the last Commence on the Arena card (0 = none yet). The game's own Commence
-    /// copies the settings into the expedition object; the matchmaking does the same at the start (GameLobbyRepository.MarkReady).
-    /// </summary>
-    public static nint MenuExpedition, MenuSettings;
-    static nint loggedExpedition;
-
     // What the handler saw, for the log (written on the game thread, read by the main loop).
     static int hits, loggedHits;
     static long lastCards; // the first 4 chosen cards, 16 bits each (0xFFFF = none)
     static int lastCardCount = -1; // -1 = the menu could not be read
     static int lastThreads;
+    static bool loggedLost;
 
     /// <summary>
     /// The request a Commence press made since the last call (main loop).
@@ -83,20 +77,17 @@ public static unsafe class CommenceService
         {
             lastApplyMs = now;
             int threads = DebugRegisters.Apply(DebugRegisterSlot, checksAddress, out int lost);
-            if (lost > 0)
-                Log.Info($"[MATCHMAKING] Commence breakpoint put back on {lost} thread(s) that had lost it");
+            // Something outside the mod clears the debug registers of every thread within 2 s, all the time (2026-12-09): logged once.
+            if (lost > 0 && !loggedLost)
+            {
+                loggedLost = true;
+                Log.Info($"[MATCHMAKING] Commence breakpoint put back on {lost} thread(s) that had lost it (logged once; it happens all the time)");
+            }
             if (threads != lastThreads)
             {
                 Log.Info($"[MATCHMAKING] Commence breakpoint on {threads} thread(s)");
                 lastThreads = threads;
             }
-        }
-
-        if (MenuExpedition != 0 && MenuExpedition != loggedExpedition)
-        {
-            loggedExpedition = MenuExpedition;
-            Log.Info($"[MATCHMAKING] menu objects: expedition 0x{MenuExpedition:X} (held by {FindGlobals(exeBase, MenuExpedition)}), " +
-                     $"settings 0x{MenuSettings:X} (held by {FindGlobals(exeBase, MenuSettings)})");
         }
 
         int seen = Volatile.Read(ref hits);
@@ -110,20 +101,6 @@ public static unsafe class CommenceService
                      $"Arena card {ArenaCardRow} {(cards.Contains(ArenaCardRow) ? "chosen: ours" : "not chosen: the game's own Commence")}, phase {CurrentPhase}");
         }
         return true;
-    }
-
-    /// <summary>
-    /// The exe's .data slots that hold `pointer` (game 1.03.3 section bounds), for the log: a slot = the object outlives the menu.
-    /// </summary>
-    static string FindGlobals(nint exeBase, nint pointer)
-    {
-        const int DataStart = 0x3985000, DataSize = 0xD87D0C;
-        var found = new List<string>();
-        nint* slot = (nint*)(exeBase + DataStart);
-        for (int index = 0; index < DataSize / 8 && found.Count < 4; index++)
-            if (slot[index] == pointer)
-                found.Add($"exe+0x{DataStart + index * 8:X}");
-        return found.Count == 0 ? "no exe slot" : string.Join(", ", found);
     }
 
     static bool installFailed;
@@ -186,8 +163,6 @@ public static unsafe class CommenceService
             nint menu = *(nint*)(context + ContextR14);
             if (IsArenaCard(menu))
             {
-                MenuExpedition = GameMemory.Read<nint>(menu + Offsets.ExpeditionMenu.Expedition);
-                MenuSettings = GameMemory.Read<nint>(menu + Offsets.ExpeditionMenu.Settings);
                 nint text;
                 switch (CurrentPhase)
                 {

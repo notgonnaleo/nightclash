@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using Nightclash.Mod.Game;
 using Nightclash.Mod.Models;
 using Nightclash.Mod.Repositories;
 using Nightclash.Mod.Services;
@@ -50,8 +49,8 @@ public static partial class MatchmakingModule
 
     /// <summary>
     /// The mode of the match this game was matched into (the queue's mode, the same for both players), from MATCH READY until
-    /// back at the Roundtable; None otherwise. The match starts the game's expedition without our card (the game's own card
-    /// value is not set by our start yet), so this is how both games know the mode.
+    /// back at the Roundtable; None otherwise. Our start does not set the expedition's card (re/MEMORY_MAP §12), so this is
+    /// how both games know the mode.
     /// </summary>
     public static MatchMode MatchedMode => step is Step.Matched or Step.InMatch ? MatchMode.Arena : MatchMode.None;
     static bool unavailable; // Steam's matchmaking is not there: Commence stays vanilla for this run
@@ -192,22 +191,6 @@ public static partial class MatchmakingModule
         }
         if (held)
             LeaveGameLobby(exeBase, "a lobby left over from an earlier match, alone in it");
-
-        // The game's own Commence copies the menu's settings into the expedition object; ours is taken over, so do it here,
-        // on the next frame, while the menu (and the dialog our Commence opened) is still up.
-        GameThreadService.Enqueue(() =>
-        {
-            try
-            {
-                string cards = GameLobbyRepository.ApplyMenuSettings(exeBase, CommenceService.ArenaCardRow, CommenceService.MenuExpedition, CommenceService.MenuSettings, SettingsSnapshot);
-                snapshotTaken = cards.Contains("->");
-                Log.Info($"[MATCHMAKING] menu settings: {cards}");
-            }
-            catch (Exception error)
-            {
-                Log.Error($"[MATCHMAKING] menu settings not copied: {error.Message}");
-            }
-        });
 
         step = Step.Searching;
         lastSearchMs = 0;
@@ -475,28 +458,11 @@ public static partial class MatchmakingModule
     static void LogLobbyState(nint exeBase)
     {
         (bool held, int members) = GameLobbyRepository.Read(exeBase);
-        string state = $"game lobby {(held ? $"held, {members} member(s)" : "not held")}, session role {SessionRepository.GetRole(exeBase)}, " +
-                       $"game's card {GameCard(exeBase)}";
+        string state = $"game lobby {(held ? $"held, {members} member(s)" : "not held")}, session role {SessionRepository.GetRole(exeBase)}";
         if (state == lastLobbyState)
             return;
         lastLobbyState = state;
         Log.Info($"[MATCHMAKING] {state}");
-    }
-
-    // The menu's settings copied at the Commence press (GameLobbyRepository.ApplyMenuSettings), used by the host at the start.
-    static readonly nint SettingsSnapshot = Marshal.AllocHGlobal(Offsets.ExpeditionSettings.Size);
-    static bool snapshotTaken;
-
-    // The vanilla event 1312 (common) turns ON flag 9089 + the expedition's card row (0..9) in an expedition: the card the game
-    // really started, whatever our own event says.
-    const uint FirstGameCardFlag = 9089;
-
-    static string GameCard(nint exeBase)
-    {
-        for (uint row = 0; row < 10; row++)
-            if (EventFlagRepository.IsOn(exeBase, FirstGameCardFlag + row))
-                return $"row {row}";
-        return "none";
     }
 
     // The game's lobby and start functions run on the game thread (they allocate): each one is queued for the next frame.
@@ -533,9 +499,8 @@ public static partial class MatchmakingModule
     {
         try
         {
-            string done = GameLobbyRepository.MarkReady(exeBase, sendSettings, targetCard, CommenceService.MenuExpedition, snapshotTaken ? SettingsSnapshot : 0, CommenceService.MenuSettings);
-            Log.Info($"[MATCHMAKING] ready sent (settings sent: {sendSettings}, card {targetCard}); " +
-                     (done != "" ? done : $"expedition cards now {GameLobbyRepository.ReadExpeditionCards(CommenceService.MenuExpedition)}"));
+            GameLobbyRepository.MarkReady(exeBase, sendSettings, targetCard);
+            Log.Info($"[MATCHMAKING] ready sent (settings sent: {sendSettings}, card {targetCard})");
         }
         catch (Exception error)
         {
