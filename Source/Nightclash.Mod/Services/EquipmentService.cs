@@ -10,7 +10,8 @@ namespace Nightclash.Mod.Services;
 public static class EquipmentService
 {
     /// <summary>
-    /// What a loadout keeps of the player right now: the hand weapons and the pouch goods (not the flask, each item once).
+    /// What a loadout keeps of the player right now: the hand weapons and the pouch goods (not the flask), one entry per
+    /// pouch slot. A good in several slots is one stack in the inventory, so its entries repeat the same quantity.
     /// Only reads memory.
     /// </summary>
     public static SavedEquipment Capture(nint exeBase, nint gameData)
@@ -20,13 +21,12 @@ public static class EquipmentService
             .ToList();
 
         var quickItems = new List<SavedQuickItem>();
-        var seen = new HashSet<uint>();
         foreach (PouchItem item in InventoryRepository.GetPouchItems(gameData))
         {
             if (item.Quantity > SavedEquipment.MaxQuantity)
                 throw new InvalidOperationException($"pouch slot {item.PouchSlot}: invalid quantity {item.Quantity}");
 
-            if (IsLoadoutGoods(item) && seen.Add(item.ItemId))
+            if (IsLoadoutGoods(item))
                 quickItems.Add(new(item.ItemId, item.Quantity));
         }
 
@@ -77,9 +77,15 @@ public static class EquipmentService
             InventoryRepository.SetWeaponExtras(exeBase, gameData, (int)weapon.HandSlot, weapon.CustomWeaponRow, weapon.Skill, weapon.Spell1, weapon.Spell2);
         }
 
+        // A good saved in several pouch slots is one stack: added once, then put in each of its slots.
+        var addedStacks = new Dictionary<uint, uint>(); // item id -> inventory index
         foreach (SavedQuickItem item in requested.QuickItems)
         {
-            uint inventoryIndex = InventoryRepository.AddItem(exeBase, gameData, item.ItemId, item.Quantity);
+            if (!addedStacks.TryGetValue(item.ItemId, out uint inventoryIndex))
+            {
+                inventoryIndex = InventoryRepository.AddItem(exeBase, gameData, item.ItemId, item.Quantity);
+                addedStacks[item.ItemId] = inventoryIndex;
+            }
             InventoryRepository.PutInPouch(exeBase, gameData, inventoryIndex);
         }
     }

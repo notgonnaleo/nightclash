@@ -25,6 +25,15 @@ public static class Offsets
         public const int ItemManager = 0x3C131C8; // "CSGaitemImp": the item instances (a weapon's custom row and skill live here)
         public const int ParamRepository = 0x3C28880; // the loaded params, to check a weapon exists in this build
         public const int PhysicsModuleClassTable = 0x2C13720; // vtable of CSChrPhysicsModule, proves a pointer really is the player's
+        public const int SessionManager = 0x3C21EC8; // "CSSessionManager": the online session this game is in
+    }
+
+    /// <summary>
+    /// Also known as "CSSessionManager".
+    /// </summary>
+    public static class SessionManager
+    {
+        public const int Role = 0x0C; // int: 3 = host, 6 = client, 0 = no session (a host migration flips it on the new host)
     }
 
     /// <summary>

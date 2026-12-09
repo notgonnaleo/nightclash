@@ -106,7 +106,7 @@ public static class ArenaModule
                 if (now - inExpeditionSinceMs < WarpDelayMs)
                     return;
 
-                spawnIndex = PickSpawn(players, local);
+                spawnIndex = PickSpawn(exeBase, players);
                 EventFlagRepository.Set(exeBase, GameFlags.Arena.BlackScreenFlag, true);
                 EventFlagRepository.Set(exeBase, GameFlags.Arena.WarpFlag, true);
                 step = Step.WaitWarp;
@@ -185,16 +185,14 @@ public static class ArenaModule
     }
 
     /// <summary>
-    /// Both games must pick the same split without talking: order the players by Steam ID, the first takes spawn A,
-    /// the second B (1v1 for now; more players alternate A, B, A...).
+    /// Both games must pick different spawns without talking, and without waiting for the other player's character to load:
+    /// the session host takes spawn A, a client B (1v1; with more players every client takes B). No session: A.
     /// </summary>
-    static int PickSpawn(List<Player> players, Player local)
+    static int PickSpawn(nint exeBase, List<Player> players)
     {
-        List<ulong> steamIds = players.Select(p => p.SteamId).Order().ToList();
-        int index = steamIds.IndexOf(local.SteamId) % Spawns.Length;
-
-        string warning = steamIds.Contains(0UL) ? " (a Steam ID reads 0: the other game may pick the same spawn)" : "";
-        Log.Info($"[ARENA] {players.Count} player(s) {string.Join(", ", steamIds)}: this player takes spawn {(index == 0 ? "A" : "B")}{warning}");
+        SessionRole role = SessionRepository.GetRole(exeBase);
+        int index = role == SessionRole.Client ? 1 : 0;
+        Log.Info($"[ARENA] session role {role}, {players.Count} player(s) loaded: this player takes spawn {(index == 0 ? "A" : "B")}");
         return index;
     }
 

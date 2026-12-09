@@ -64,10 +64,12 @@ public sealed record SavedEquipment(List<SavedWeapon> Weapons, List<SavedQuickIt
         if (QuickItems.Count > PouchSlotCount)
             throw new InvalidDataException("Too many quick items.");
 
-        var usedItemIds = new HashSet<uint>();
+        // The same good may fill several pouch slots, but it is one stack: every entry of it holds the same quantity.
+        var stackQuantities = new Dictionary<uint, uint>();
         foreach (SavedQuickItem item in QuickItems)
         {
-            if (!IsGoods(item.ItemId) || item.Quantity is 0 or > MaxQuantity || IsFlask(item.ItemId) || !usedItemIds.Add(item.ItemId))
+            if (!IsGoods(item.ItemId) || item.Quantity is 0 or > MaxQuantity || IsFlask(item.ItemId) ||
+                !stackQuantities.TryAdd(item.ItemId, item.Quantity) && stackQuantities[item.ItemId] != item.Quantity)
                 throw new InvalidDataException("Invalid quick item.");
         }
     }
