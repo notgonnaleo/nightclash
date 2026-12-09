@@ -98,6 +98,13 @@ public static class ArenaModule
         Log.Info($"[ARENA] direct warp requested for spawn {SpawnName()}");
     }
 
+    public static void AbortDirectEntry(nint exeBase)
+    {
+        CancelDirectEntry(exeBase);
+        step = Step.Failed;
+        EventFlagRepository.Set(exeBase, GameFlags.Arena.ReturnToRoundtableFlag, true);
+    }
+
     public static void CancelDirectEntry(nint exeBase)
     {
         EventFlagRepository.Set(exeBase, GameFlags.Arena.WarpFlag, false);
@@ -163,7 +170,7 @@ public static class ArenaModule
                 break;
 
             case Step.WaitWarp:
-                if (GaveUp(exeBase, local, now))
+                if (GaveUp(exeBase, now))
                     return;
 
                 // The warp event turns the flag OFF when it takes it.
@@ -176,7 +183,7 @@ public static class ArenaModule
                 break;
 
             case Step.WaitArrival:
-                if (GaveUp(exeBase, local, now))
+                if (GaveUp(exeBase, now))
                     return;
 
                 if (!local.IsInArena || Vector3.Distance(local.Position, ArrivalPoint) > ArrivedWithinMeters)
@@ -202,7 +209,7 @@ public static class ArenaModule
                 break;
 
             case Step.CheckSpawn:
-                if (GaveUp(exeBase, local, now))
+                if (GaveUp(exeBase, now))
                     return;
 
                 var spawn = Spawns[spawnIndex];
@@ -262,7 +269,7 @@ public static class ArenaModule
     /// <summary>
     /// Past EntryTimeoutMs since the warp: bring the screen back wherever the player is, so nobody stays stuck in black.
     /// </summary>
-    static bool GaveUp(nint exeBase, Player local, long now)
+    static bool GaveUp(nint exeBase, long now)
     {
         if (now - warpedAtMs < EntryTimeoutMs)
             return false;
@@ -271,8 +278,6 @@ public static class ArenaModule
         EventFlagRepository.Set(exeBase, GameFlags.Arena.BlackScreenFlag, false);
         EventFlagRepository.Set(exeBase, GameFlags.Arena.FadeInFlag, true);
         Log.Info($"[ARENA] gave up: no arrival or spawn within {EntryTimeoutMs / 1000} s of the warp (step {step}), screen back where the player is");
-        if (directEntry && local.IsInArena)
-            EventFlagRepository.Set(exeBase, GameFlags.Arena.ReturnToRoundtableFlag, true);
         step = Step.Failed;
         return true;
     }

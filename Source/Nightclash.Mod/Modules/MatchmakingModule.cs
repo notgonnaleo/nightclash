@@ -41,7 +41,9 @@ public static partial class MatchmakingModule
     static readonly bool EmulatedSteam = Directory.Exists(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? "", "steam_settings"));
     const long GiveUpAfterMs = 120000;
 
-    enum Step { Off, Idle, Searching, Matched, Warping, InMatch }
+    const long ArenaReconnectMs = 15000;
+
+    enum Step { Off, Idle, Searching, Matched, Warping, InMatch, Returning }
     enum Call { None, Search, Create, Join }
 
     static Step step = Step.Off;
@@ -50,6 +52,8 @@ public static partial class MatchmakingModule
     /// The queue supplies the mode for the direct warp and the arena match.
     /// </summary>
     public static MatchMode MatchedMode => step is Step.Warping or Step.InMatch ? MatchMode.Arena : MatchMode.None;
+    public static bool WaitingForArenaSession => step is Step.Warping or Step.Returning;
+
     static bool unavailable; // Steam's matchmaking is not there: Commence stays vanilla for this run
     static ulong ownId;
 
@@ -70,6 +74,8 @@ public static partial class MatchmakingModule
     static long lastLobbyJobMs;
     static bool linkOpened, invited, guestReady;
     static long warpRequestedAtMs;
+    static long arenaArrivalAtMs;
+    static string? lastTransferSnapshot;
 
     // What the game's lobby and session looked like last tick (logged on a change: a held lobby sends Commence down the party path).
     static string lastLobbyState = "";
@@ -117,6 +123,9 @@ public static partial class MatchmakingModule
         }
 
         long now = Environment.TickCount64;
+        if (step is Step.Warping or Step.Returning)
+            TraceArenaTransfer(exeBase, players, now, step.ToString());
+
         switch (step)
         {
             case Step.Searching:
@@ -131,20 +140,13 @@ public static partial class MatchmakingModule
                 Match(exeBase, local, players, now);
                 break;
             case Step.Warping:
-                if (local is { IsInArena: true })
-                {
-                    step = Step.InMatch;
-                    Log.Info("[MATCHMAKING] arrived in the arena");
-                }
-                else if (local is not null && now - warpRequestedAtMs >= ArenaModule.EntryTimeoutMs)
-                {
-                    ArenaModule.CancelDirectEntry(exeBase);
-                    MissMatch(exeBase, "the arena warp timed out");
-                }
+                CheckArenaEntry(exeBase, local, players, now);
+                break;
+            case Step.Returning:
+                if (local is { IsPlayerAtRoundtable: true })
+                    MissMatch(exeBase, "the multiplayer session did not survive the arena warp");
                 break;
             case Step.InMatch:
-                if (ArenaModule.OnSpawn)
-                    LeaveQueueLobby();
                 if (local is { IsPlayerAtRoundtable: true })
                 {
                     LeaveQueueLobby();
@@ -158,7 +160,7 @@ public static partial class MatchmakingModule
         CommenceService.CurrentPhase = step switch
         {
             Step.Searching => CommenceService.Phase.Searching,
-            Step.Matched or Step.Warping or Step.InMatch => CommenceService.Phase.Matched,
+            Step.Matched or Step.Warping or Step.InMatch or Step.Returning => CommenceService.Phase.Matched,
             _ => CommenceService.Phase.Idle,
         };
     }
@@ -447,8 +449,13 @@ public static partial class MatchmakingModule
             : queueLobby != 0 && SteamService.GetData(queueLobby, KeyArenaStart) == Go;
         if (start && inSession && local is { IsPlayerAtRoundtable: true })
         {
-            ArenaModule.BeginDirectEntry(exeBase, isHost, now);
             warpRequestedAtMs = now;
+            lastTransferSnapshot = null;
+            Log.Info($"[ARENA-TRANSFER] queue={queueLobby} gameLobby={gameLobby} local={ownId} host={host} opponent={opponent}");
+            TraceArenaTransfer(exeBase, players, now, "before-warp");
+            ArenaModule.BeginDirectEntry(exeBase, isHost, now);
+            TraceArenaTransfer(exeBase, players, now, "warp-armed");
+            arenaArrivalAtMs = 0;
             step = Step.Warping;
             ToastService.Show("Entering the arena");
             return;
@@ -456,6 +463,58 @@ public static partial class MatchmakingModule
 
         if (now - matchedAtMs >= GiveUpAfterMs)
             MissMatch(exeBase, "both players did not connect at the Roundtable");
+    }
+
+    static void TraceArenaTransfer(nint exeBase, List<Player> players, long now, string phase)
+    {
+        string snapshot = $"{phase} {ArenaTransferDiagnostics.Capture(exeBase, players)}";
+        if (snapshot == lastTransferSnapshot)
+            return;
+
+        lastTransferSnapshot = snapshot;
+        Log.Info($"[ARENA-TRANSFER] +{now - warpRequestedAtMs} ms {snapshot}");
+    }
+
+    static void CheckArenaEntry(nint exeBase, Player? local, List<Player> players, long now)
+    {
+        if (local is null)
+            return;
+
+        if (!local.IsInArena)
+        {
+            if (arenaArrivalAtMs != 0 || now - warpRequestedAtMs >= ArenaModule.EntryTimeoutMs)
+            {
+                ArenaModule.CancelDirectEntry(exeBase);
+                MissMatch(exeBase, arenaArrivalAtMs != 0 ? "the game left the arena during entry" : "the arena warp timed out");
+            }
+            return;
+        }
+
+        if (arenaArrivalAtMs == 0)
+        {
+            arenaArrivalAtMs = now;
+            Log.Info("[MATCHMAKING] arrived in the arena, waiting for the multiplayer session");
+        }
+
+        SessionRole role = SessionRepository.GetRole(exeBase);
+        bool opponentPresent = players.Any(p => !p.IsLocalPlayer && p.SteamId == opponent);
+        if (role != SessionRole.None && opponentPresent && ArenaModule.OnSpawn)
+        {
+            step = Step.InMatch;
+            LeaveQueueLobby();
+            Log.Info($"[MATCHMAKING] both players in the arena session ({role})");
+            return;
+        }
+
+        if (now - warpRequestedAtMs < ArenaModule.EntryTimeoutMs &&
+            (role != SessionRole.None && opponentPresent || now - arenaArrivalAtMs < ArenaReconnectMs))
+            return;
+
+        Log.Info($"[MATCHMAKING] arena entry failed (session role {role}, opponent present: {opponentPresent}, on spawn: {ArenaModule.OnSpawn})");
+        ArenaModule.AbortDirectEntry(exeBase);
+        step = Step.Returning;
+        LeaveQueueLobby();
+        ToastService.Show("Arena connection failed. Returning to the Roundtable");
     }
 
     static void MissMatch(nint exeBase, string reason)
