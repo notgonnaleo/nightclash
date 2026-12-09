@@ -35,6 +35,30 @@ public static class GameFlags
         /// The mod turns it ON: this game's player gets HP / FP / flasks back as at a Site of Grace (the event turns it OFF).
         /// </summary>
         public const uint HealFlag = 10007505;
+
+        /// <summary>
+        /// The mod turns it ON: this game's player gets its flasks back (the event turns it OFF).
+        /// </summary>
+        public const uint RefillFlasksFlag = 10007506;
+
+        /// <summary>
+        /// The mod holds it ON for the whole Arena match: this game's player cannot drop below 1 HP, so a round ends at 1 HP
+        /// instead of a down. The event re-applies it every half second (a recovery or a level change can clear it).
+        /// </summary>
+        public const uint ImmortalFlag = 10007507;
+
+        /// <summary>
+        /// The mod turns one ON when the match is decided: this game's player is frozen, sees the victory or failure banner,
+        /// and 10 s later the expedition ends as a win or a loss (the result screen, then the Roundtable).
+        /// </summary>
+        public const uint WinFlag = 10007508;
+        public const uint LoseFlag = 10007509;
+
+        /// <summary>
+        /// The mod holds it ON between two rounds (from the round end to shortly after the screen is back): hits take no HP,
+        /// so an attack thrown at the end of a round cannot land in the next one. The mod never holds it longer than a few seconds.
+        /// </summary>
+        public const uint InvincibleFlag = 10007510;
     }
 
     /// <summary>

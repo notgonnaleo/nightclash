@@ -26,6 +26,36 @@ public static class Offsets
         public const int ParamRepository = 0x3C28880; // the loaded params, to check a weapon exists in this build
         public const int PhysicsModuleClassTable = 0x2C13720; // vtable of CSChrPhysicsModule, proves a pointer really is the player's
         public const int SessionManager = 0x3C21EC8; // "CSSessionManager": the online session this game is in
+        public const int MessageRepository = 0x3C246A8; // "MsgRepository": every text table (FMG) the game has loaded
+    }
+
+    /// <summary>
+    /// Also known as "MsgRepository": the loaded text tables (FMG), one per category.
+    /// </summary>
+    public static class MessageRepository
+    {
+        public const int Table = 0x08; // pointer to a row of pointers; its first one points at the FMG addresses, one per category
+        public const int CategoryCount = 0x14;
+    }
+
+    /// <summary>
+    /// A text table (FMG file) as loaded in memory.
+    /// </summary>
+    public static class TextTable
+    {
+        public const int GroupCount = 0x0C;
+        public const int TextOffsets = 0x18; // pointer to the u64 offsets of each text, from the table start
+        public const int Groups = 0x28; // GroupCount x { u32 first offset index, u32 first id, u32 last id, pad }
+        public const int GroupSize = 0x10;
+    }
+
+    /// <summary>
+    /// One row of UserDispLogParam: a toast (the messages at the bottom right).
+    /// </summary>
+    public static class ToastRow
+    {
+        public const int TextId = 0x00; // a CL_MenuText id; the toast function shows nothing when it is negative
+        public const int IconId = 0x18; // 0 or less = no icon
     }
 
     /// <summary>
@@ -51,6 +81,7 @@ public static class Offsets
         public const int SetLevel = 0x209E20; // (PlayerGameData*, level): writes the level and the attributes, not max HP / FP
         public const int RecalculateStats = 0x20DCD0; // (PlayerGameData*): max HP / FP / stamina from the attributes
         public const int SendPlayerData = 0xDE20E0; // (): sends the local PlayerGameData to the session, what the other games draw
+        public const int ShowToast = 0x86833F; // (UserDispLogParam row, chr, u8 kind, u32 id, a5, a6): shows that row as a toast
     }
 
     /// <summary>
@@ -102,6 +133,7 @@ public static class Offsets
     {
         public const int MaxHp = 0x14;
         public const int Level = 0x68;
+        public const int Runes = 0x6C; // the rune count the HUD shows at the top right
         public const int LevelReached = 0x10C; // what weapon skills check their level requirement against (SetLevel leaves it)
         public const int Equipment = 0x1D8; // "EquipGameData": what the game functions take
         public const int WeaponInventoryIndices = 0x1E0; // 24 bytes = 6 x u32 (uint) in slot order 0 to 5 = L1 R1 L2 R2 L3 R3 (L/R = left/right hand, 1-3 = that hand's 1st/2nd/3rd weapon)
@@ -204,6 +236,16 @@ public static class Offsets
     {
         public const int Data = 0x00; // Not really used at all but it exists so we have it here to remember it makes part of the list.
         public const int Physics = 0x68;
+        public const int Gauges = 0x148; // the ultimate art and skill charge
+    }
+
+    /// <summary>
+    /// The ultimate art and skill charge of a character (the HUD reads it from here).
+    /// </summary>
+    public static class CharacterGauges
+    {
+        public const int UltimateCharge = 0x14; // float: the charge now
+        public const int UltimateNeeded = 0x18; // float: the charge a full gauge holds
     }
 
     /// <summary>

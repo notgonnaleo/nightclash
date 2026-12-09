@@ -76,6 +76,24 @@ public static class ArenaModule
     /// </summary>
     static int spawnIndex;
 
+    /// <summary>
+    /// The player stands on its spawn and the screen is back: the match entry, or a round reset, is over.
+    /// </summary>
+    public static bool OnSpawn => step == Step.Done;
+
+    /// <summary>
+    /// Between two rounds (the screen already black): the player goes back to its spawn, and once the move holds the kit
+    /// is applied again and the screen comes back, as at the match entry.
+    /// </summary>
+    public static void ReturnToSpawn(nint exeBase, Player local)
+    {
+        long now = Environment.TickCount64;
+        warpedAtMs = now; // the give-up timer counts from here
+        heldSinceMs = 0;
+        MoveToSpawn(exeBase, local, now);
+        step = Step.CheckSpawn;
+    }
+
     public static void Update(nint exeBase, List<Player> players)
     {
         Player? local = players.FirstOrDefault(p => p.IsLocalPlayer);
@@ -175,7 +193,7 @@ public static class ArenaModule
                     ArenaLoadoutModule.QueueApply(exeBase, local);
                     EventFlagRepository.Set(exeBase, GameFlags.Arena.FadeInFlag, true);
                     step = Step.Done;
-                    Log.Info($"[ARENA] on spawn {SpawnName()}: screen back, entry done");
+                    Log.Info($"[ARENA] on spawn {SpawnName()}: screen back");
                 }
                 break;
 
@@ -191,6 +209,8 @@ public static class ArenaModule
     static int PickSpawn(nint exeBase, List<Player> players)
     {
         SessionRole role = SessionRepository.GetRole(exeBase);
+
+        // Couldn't this be just a mere boolean try parse? 
         int index = role == SessionRole.Client ? 1 : 0;
         Log.Info($"[ARENA] session role {role}, {players.Count} player(s) loaded: this player takes spawn {(index == 0 ? "A" : "B")}");
         return index;

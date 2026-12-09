@@ -41,6 +41,7 @@ public static class GameDataCommand
 
         LoadoutTexts.Patch.Apply(unpackedDir, targetPath);
         CardTexts.Patch.Apply(unpackedDir, targetPath);
+        ToastTexts.Patch.Apply(unpackedDir, targetPath);
         ExpeditionCards.Patch.Apply(unpackedDir, targetPath);
         LoadoutDialogue.Patch.Apply(unpackedDir, targetPath, new EsdTool(esdToolPath, unpackedDir));
 

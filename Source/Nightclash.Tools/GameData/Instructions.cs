@@ -49,6 +49,31 @@ public static class Instructions
     public static EMEVD.Instruction RecoverPlayer() => Make(2004, 47);
 
     /// <summary>
+    /// Refills the local player's flasks ("Refill Estus", no arguments).
+    /// </summary>
+    public static EMEVD.Instruction RefillFlasks() => Make(2004, 87);
+
+    /// <summary>
+    /// While ON, hits stop at 1 HP: the character never drops to 0 ("Set Character Immortality").
+    /// </summary>
+    public static EMEVD.Instruction SetCharacterImmortality(int entity, bool on) => Make(2004, 12, entity, on ? On : Off);
+
+    /// <summary>
+    /// While ON, hits do no damage at all ("Set Character Invincibility").
+    /// </summary>
+    public static EMEVD.Instruction SetCharacterInvincibility(int entity, bool on) => Make(2004, 15, entity, on ? On : Off);
+
+    /// <summary>
+    /// Shows a big banner on this game's screen (a TextEffectParam row: 4000 victory, 4010 failure, as the Nightlord maps use them).
+    /// </summary>
+    public static EMEVD.Instruction ShowBanner(int textEffectId) => Make(2007, 19, textEffectId);
+
+    /// <summary>
+    /// Restarts the event when the flag is ON, else goes on to the next line ("End If Event Flag", end type 1 = restart).
+    /// </summary>
+    public static EMEVD.Instruction RestartIfFlagOn(uint flag) => Make(1003, 2, (byte)1, On, (byte)0, flag);
+
+    /// <summary>
     /// Turns this game's camera: x = pitch, y = the heading in the player's yaw degrees (m18 18002600 uses it after its short warp).
     /// </summary>
     public static EMEVD.Instruction SetCameraAngle(float x, float y) => Make(2008, 4, x, y);

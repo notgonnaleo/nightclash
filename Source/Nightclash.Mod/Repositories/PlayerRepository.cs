@@ -172,6 +172,45 @@ public static class PlayerRepository
     }
 
     /// <summary>
+    /// Writes the local player's current HP (the character data module's field, what the HP bar and the hits use).
+    /// </summary>
+    public static void SetLocalHp(Player local, uint hp)
+    {
+        if (!local.IsLocalPlayer)
+            throw new InvalidOperationException("only the local player's HP is written");
+
+        nint characterDataModule = GameMemory.Read<nint>(GameMemory.Read<nint>(local.Address + Offsets.Character.Modules) + Offsets.CharacterModule.Data);
+        GameMemory.Write(characterDataModule + Offsets.CharacterDataModule.Hp, hp);
+    }
+
+    /// <summary>
+    /// A charge needed above this is not a real gauge (a guard before any write).
+    /// </summary>
+    const float MaxUltimateNeeded = 1.0e6f;
+
+    /// <summary>
+    /// The player's ultimate art charge now and the charge a full gauge holds; false when it does not read as a real gauge.
+    /// </summary>
+    public static bool TryGetUltimate(Player player, out nint gauges, out float charge, out float needed)
+    {
+        gauges = GameMemory.Read<nint>(GameMemory.Read<nint>(player.Address + Offsets.Character.Modules) + Offsets.CharacterModule.Gauges);
+        charge = needed = 0;
+        if (gauges == 0)
+            return false;
+
+        charge = GameMemory.Read<float>(gauges + Offsets.CharacterGauges.UltimateCharge);
+        needed = GameMemory.Read<float>(gauges + Offsets.CharacterGauges.UltimateNeeded);
+        return float.IsFinite(needed) && needed > 0 && needed <= MaxUltimateNeeded &&
+               float.IsFinite(charge) && charge >= 0 && charge <= needed;
+    }
+
+    /// <summary>
+    /// Sets the local player's ultimate art charge (the gauge address from TryGetUltimate).
+    /// </summary>
+    public static void SetUltimateCharge(nint gauges, float charge) =>
+        GameMemory.Write(gauges + Offsets.CharacterGauges.UltimateCharge, charge);
+
+    /// <summary>
     /// The player's PlayerGameData (weapons, inventory, pouch). Checks the physics module's class first,
     /// so a player that is being unloaded is never mistaken for a live one.
     /// </summary>

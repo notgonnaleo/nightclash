@@ -8,6 +8,19 @@ namespace Nightclash.Tools.Events;
 
 public static class ArenaEvents
 {
+    /// <summary>
+    /// The entity id that means "this game's own player" in an event.
+    /// </summary>
+    const int LocalPlayerEntity = 10000;
+
+    /// <summary>
+    /// The Nightlord maps end an expedition with these: the banner (TextEffectParam), then the result flag
+    /// (7000 = expedition won, 7001 = failed), which brings the result screen and the way back to the Roundtable.
+    /// </summary>
+    const int VictoryBanner = 4000, FailureBanner = 4010;
+    const uint ExpeditionWonFlag = 7000, ExpeditionLostFlag = 7001;
+    const float BannerSeconds = 10.0f;
+
     public static readonly EventFilePatch[] Patches =
     [
         // Event to teleport (aka Warp) into Nightlord arena when the mod turns WarpFlag ON.
@@ -31,6 +44,17 @@ public static class ArenaEvents
                 WhenFlagOn(ModEventIds.Arena.CameraSpawnAEvent, GameFlags.Arena.CameraSpawnAFlag, SetCameraAngle(5.0f, 270.0f)),
                 WhenFlagOn(ModEventIds.Arena.CameraSpawnBEvent, GameFlags.Arena.CameraSpawnBFlag, SetCameraAngle(5.0f, 90.0f)),
                 WhenFlagOn(ModEventIds.Arena.HealEvent, GameFlags.Arena.HealFlag, RecoverPlayer()),
+                WhenFlagOn(ModEventIds.Arena.RefillFlasksEvent, GameFlags.Arena.RefillFlasksFlag, RefillFlasks()),
+
+                // Immortal (whole match) and invincible (between rounds) while the mod holds the flag ON.
+                WhileFlagOn(ModEventIds.Arena.ImmortalEvent, GameFlags.Arena.ImmortalFlag,
+                    SetCharacterImmortality(LocalPlayerEntity, on: true), SetCharacterImmortality(LocalPlayerEntity, on: false)),
+                WhileFlagOn(ModEventIds.Arena.InvincibleEvent, GameFlags.Arena.InvincibleFlag,
+                    SetCharacterInvincibility(LocalPlayerEntity, on: true), SetCharacterInvincibility(LocalPlayerEntity, on: false)),
+
+                // The match ending of this game: frozen, the banner, then the game's own expedition result.
+                MatchEnding(ModEventIds.Arena.WinEvent, GameFlags.Arena.WinFlag, VictoryBanner, ExpeditionWonFlag),
+                MatchEnding(ModEventIds.Arena.LoseEvent, GameFlags.Arena.LoseFlag, FailureBanner, ExpeditionLostFlag),
 
                 // Tells the mod which of our cards this expedition came from: once a second, the flag of the target card ON, the others OFF.
                 // Every game of the session runs it, so guests know the mode too (they never see the host's card list).
@@ -82,6 +106,35 @@ public static class ArenaEvents
             },
         }
     ];
+
+    /// <summary>
+    /// An event of this game only: `on` while the mod holds `flag` ON, applied again every half second (a recovery or a level
+    /// change can clear it); `off` once the flag is OFF.
+    /// </summary>
+    static EMEVD.Event WhileFlagOn(long eventId, uint flag, EMEVD.Instruction on, EMEVD.Instruction off) =>
+        NewEvent(eventId,
+            NetworkSyncOff(),
+            WaitForFlagOn(flag),
+            on,
+            Wait(0.5f),
+            RestartIfFlagOn(flag),
+            off,
+            Restart());
+
+    /// <summary>
+    /// An event of this game only: waits for `flag`, freezes the player with the screen clear, shows the banner, and after
+    /// BannerSeconds ends the expedition with `resultFlag`. Runs once.
+    /// </summary>
+    static EMEVD.Event MatchEnding(long eventId, uint flag, int banner, uint resultFlag) =>
+        NewEvent(eventId,
+            NetworkSyncOff(),
+            WaitForFlagOn(flag),
+            SetFlag(flag, on: false),
+            FadeScreen(0.0f, 0.0f, freezePlayer: true),
+            ShowBanner(banner),
+            Wait(BannerSeconds),
+            SetFlag(resultFlag, on: true),
+            End());
 
     /// <summary>
     /// An event of this game only: waits for `flag`, turns it OFF, runs `action`, then waits again.

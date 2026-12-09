@@ -19,6 +19,11 @@ public static class ModEventIds
         public const int CameraSpawnAEvent = 99100904; // CameraSpawnAFlag: look from spawn A to spawn B
         public const int CameraSpawnBEvent = 99100905; // CameraSpawnBFlag: look from spawn B to spawn A
         public const int HealEvent = 99100906;        // HealFlag: HP / FP / flasks refilled as at a Site of Grace
+        public const int RefillFlasksEvent = 99100907; // RefillFlasksFlag: the flasks refilled
+        public const int ImmortalEvent = 99100908;    // ImmortalFlag: the player stays immortal while the flag is ON
+        public const int WinEvent = 99100909;         // WinFlag: frozen, victory banner, then the expedition ends as a win
+        public const int LoseEvent = 99100910;        // LoseFlag: frozen, failure banner, then the expedition ends as a loss
+        public const int InvincibleEvent = 99100911;  // InvincibleFlag: the player takes no damage while the flag is ON
         public const int HeolstorNightlordBoss_Phase1 = 18000800;
         
         // These below are assumptions just FYI but still works to what we need anyways

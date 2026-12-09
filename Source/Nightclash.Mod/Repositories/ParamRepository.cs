@@ -83,6 +83,29 @@ public static class ParamRepository
     }
 
     /// <summary>
+    /// The index of the first loaded param whose `rowId` row starts with `firstInt`, -1 when none. For a param whose index we
+    /// do not know: a row with a known value tells it apart.
+    /// </summary>
+    public static int FindParamIndex(nint exeBase, uint rowId, int firstInt)
+    {
+        const int MaxParamIndex = 0x200;
+        for (int paramIndex = 0; paramIndex < MaxParamIndex; paramIndex++)
+        {
+            try
+            {
+                nint row = GetRow(exeBase, paramIndex, rowId);
+                if (row != 0 && GameMemory.Read<int>(row) == firstInt)
+                    return paramIndex;
+            }
+            catch (InvalidOperationException)
+            {
+                // past the last param, or one that is not loaded: try the next index
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>
     /// The weapon's reinforce type (EquipParamWeapon.reinforceTypeId of its +0 row), -1 when unknown.
     /// </summary>
     public static short GetWeaponReinforceType(nint exeBase, uint weaponId)

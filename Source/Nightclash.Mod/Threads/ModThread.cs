@@ -41,6 +41,8 @@ public static class ModThread
                 MatchModeModule.Update(gameExe.Base, players);
                 ArenaLoadoutModule.Update(gameExe.Base, players);
                 ArenaModule.Update(gameExe.Base, players);
+                ArenaRoundModule.Update(gameExe.Base, players);
+                ToastService.Update(gameExe.Base);
 
                 string summary = players.Count == 0
                     ? "players: none"
