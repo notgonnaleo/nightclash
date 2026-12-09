@@ -1,0 +1,92 @@
+using System.Runtime.InteropServices;
+
+namespace Nightclash.Mod.Game;
+
+/// <summary>
+/// Points a call instruction of the game (E8 rel32) at our own function. A rel32 call only reaches 2 GB, so it goes through
+/// a trampoline ("mov rax, our function; jmp rax") in a page we allocate near the exe. Only the 4 displacement bytes of the
+/// call change, in one store, so a game thread running the call sees the old or the new target, never a mix.
+/// </summary>
+public static unsafe partial class CallSitePatcher
+{
+    const int TrampolineSize = 16;
+    const int PageSize = 0x1000;
+
+    static nint page;
+    static int usedTrampolines;
+
+    /// <summary>
+    /// Makes the call at `site` go to `hook` instead of `callee`. Nothing is changed when the site does not hold a call to
+    /// `callee` (another game version, or another mod patched it): that throws.
+    /// </summary>
+    public static void Redirect(nint exeBase, nint site, nint callee, nint hook)
+    {
+        if (GameMemory.Read<byte>(site) != 0xE8 || GameMemory.Read<int>(site + 1) != Displacement(site, callee))
+            throw new InvalidOperationException($"exe+0x{site - exeBase:X} is not a call to exe+0x{callee - exeBase:X} (another game version or another mod?)");
+
+        if (page == 0)
+            page = AllocateNear(exeBase);
+        if ((usedTrampolines + 1) * TrampolineSize > PageSize)
+            throw new InvalidOperationException("no room left for another trampoline");
+
+        // mov rax, imm64 (48 B8 + 8 bytes); jmp rax (FF E0)
+        nint trampoline = page + usedTrampolines++ * TrampolineSize;
+        byte* code = (byte*)trampoline;
+        code[0] = 0x48;
+        code[1] = 0xB8;
+        *(long*)(code + 2) = hook;
+        code[10] = 0xFF;
+        code[11] = 0xE0;
+
+        if (!VirtualProtect(site, 5, PageExecuteReadWrite, out uint oldProtection))
+            throw new InvalidOperationException($"VirtualProtect failed, error {Marshal.GetLastPInvokeError()}");
+        *(int*)(site + 1) = Displacement(site, trampoline);
+        VirtualProtect(site, 5, oldProtection, out _);
+        FlushInstructionCache(GetCurrentProcess(), site, 5);
+    }
+
+    /// <summary>
+    /// The rel32 of a 5-byte call at `site` that lands on `destination`.
+    /// </summary>
+    static int Displacement(nint site, nint destination)
+    {
+        long distance = (long)destination - ((long)site + 5);
+        if (distance is < int.MinValue or > int.MaxValue)
+            throw new InvalidOperationException("the destination is farther than a rel32 call reaches");
+        return (int)distance;
+    }
+
+    /// <summary>
+    /// One executable page within reach of the exe's calls, tried in 64 KiB steps below the exe and above its image.
+    /// </summary>
+    static nint AllocateNear(nint exeBase)
+    {
+        const long Step = 0x10000, ImageSpan = 0x8000000, Reach = 0x60000000;
+        for (long offset = Step; offset < Reach; offset += Step)
+        {
+            foreach (long hint in new[] { (long)exeBase - offset, (long)exeBase + ImageSpan + offset })
+            {
+                nint allocated = VirtualAlloc((nint)hint, PageSize, MemReserve | MemCommit, PageExecuteReadWrite);
+                if (allocated != 0)
+                    return allocated;
+            }
+        }
+        throw new InvalidOperationException("no free page near the exe for the trampolines");
+    }
+
+    const uint MemCommit = 0x1000, MemReserve = 0x2000, PageExecuteReadWrite = 0x40;
+
+    [LibraryImport("kernel32", SetLastError = true)]
+    private static partial nint VirtualAlloc(nint address, nuint size, uint allocationType, uint protection);
+
+    [LibraryImport("kernel32", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool VirtualProtect(nint address, nuint size, uint newProtection, out uint oldProtection);
+
+    [LibraryImport("kernel32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool FlushInstructionCache(nint process, nint address, nuint size);
+
+    [LibraryImport("kernel32")]
+    private static partial nint GetCurrentProcess();
+}

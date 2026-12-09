@@ -82,6 +82,33 @@ public static class Offsets
         public const int RecalculateStats = 0x20DCD0; // (PlayerGameData*): max HP / FP / stamina from the attributes
         public const int SendPlayerData = 0xDE20E0; // (): sends the local PlayerGameData to the session, what the other games draw
         public const int ShowToast = 0x86833F; // (UserDispLogParam row, chr, u8 kind, u32 id, a5, a6): shows that row as a toast
+        public const int FindCharacterByMapId = 0x5197E0; // (WorldChrMan*, u32 map id) -> character or null
+        public const int FindCharacterByHandle = 0x518F30; // (WorldChrMan*, u64* handle) -> character or null
+        public const int AddMapPin = 0x9040E0; // (view model, out, marker record + 4, a4) -> bool: false = the pin is not added
+        public const int AddWorldMarker = 0x7D7030; // (marker list, marker record): collects the marker drawn in the 3D world
+        public const int SyncMarkerBeam = 0xEDBBD0; // (context, u32 index, marker record): the marker's beam of light
+    }
+
+    /// <summary>
+    /// Calls (E8 rel32) inside the HUD's per-frame code that look up who to draw. Each one is pointed at our hook, which calls
+    /// the same game function and answers "nothing" for a rival. The function each site calls is in GameFunctions.
+    /// </summary>
+    public static class HudCallSites
+    {
+        public const int MapAndCompass = 0xC3C04D; // FindCharacterByMapId, in the map pin loop: the player on the world map and the compass
+        public const int PartyBar = 0x7DAAA4; // FindCharacterByHandle, in the party bar producer: portrait, name and HP at the top left
+        public const int NameTag = 0x7DA1F9; // FindCharacterByHandle, in the overhead tag producer: the name over the head and its arrow
+        public const int MarkerOnMap = 0x911B13; // AddMapPin, in the view model's pin sync: a placed marker on the map and the compass
+        public const int MarkerInWorld = 0x7D9908; // AddWorldMarker, in the 3D marker producer: the placed marker in the world
+        public const int MarkerBeam = 0xEE220B; // SyncMarkerBeam, in the marker sfx sync: the placed marker's green beam
+    }
+
+    /// <summary>
+    /// A placed map marker's record (what every game receives when a player places one).
+    /// </summary>
+    public static class MarkerRecord
+    {
+        public const int OwnerMapId = 0x02; // u16: the map id of the player who placed it (PlayerGameData.MapId)
     }
 
     /// <summary>
@@ -131,6 +158,7 @@ public static class Offsets
     /// </summary>
     public static class PlayerGameData
     {
+        public const int MapId = 0x08; // the id a placed map marker names its owner by (MarkerRecord.OwnerMapId)
         public const int MaxHp = 0x14;
         public const int Level = 0x68;
         public const int Runes = 0x6C; // the rune count the HUD shows at the top right

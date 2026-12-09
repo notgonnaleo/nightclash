@@ -122,7 +122,7 @@ public static unsafe class ToastService
 
         int paramIndex = ParamRepository.FindParamIndex(exeBase, KnownRow, KnownRowText);
         nint row = paramIndex < 0 ? 0 : ParamRepository.GetRow(exeBase, paramIndex, ToastRow);
-        if (row == 0 || GameMemory.Read<int>(row + Offsets.ToastRow.TextId) != ToastRowText)
+        if (row == 0 || GameMemory.Read<int>(row + Offsets.ToastRow.TextId) is not ToastRowText and not -1) // -1: RivalHudModule turned that toast off
             throw new InvalidOperationException($"toast row {ToastRow} not found");
 
         var found = new nint[TextCount];
