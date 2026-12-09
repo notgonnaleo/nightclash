@@ -64,36 +64,35 @@ public static unsafe class GameLobbyRepository
         return true;
     }
 
-    // Disabled on warp to arena update
-    // /// <summary>
-    // /// GAME THREAD. Marks this player ready; with `sendSettings` (the leader) it first sends the settings with `targetCard` as
-    // /// the expedition's only card. The start does not take that card yet (re/MEMORY_MAP §12): the mode comes from the queue.
-    // /// </summary>
-    // public static void MarkReady(nint exeBase, bool sendSettings, int targetCard)
-    // {
-    //     Check(exeBase, Offsets.GameFunctions.SendSettings, SendSettingsBytes);
-    //     Check(exeBase, Offsets.GameFunctions.SetReady, SetReadyBytes);
-    //     Check(exeBase, Offsets.GameFunctions.SetTargets, SetTargetsBytes);
-    //     nint party = GameMemory.Read<nint>(exeBase + Offsets.Executable.Party);
-    //     if (party == 0)
-    //         throw new InvalidOperationException("no party object");
+    /// <summary>
+    /// GAME THREAD. Marks this player ready; with `sendSettings` (the leader) it first sends the settings with `targetCard` as
+    /// the expedition's only card. The start does not take that card yet (re/MEMORY_MAP §12): the mode comes from the queue.
+    /// </summary>
+    public static void MarkReady(nint exeBase, bool sendSettings, int targetCard)
+    {
+        Check(exeBase, Offsets.GameFunctions.SendSettings, SendSettingsBytes);
+        Check(exeBase, Offsets.GameFunctions.SetReady, SetReadyBytes);
+        Check(exeBase, Offsets.GameFunctions.SetTargets, SetTargetsBytes);
+        nint party = GameMemory.Read<nint>(exeBase + Offsets.Executable.Party);
+        if (party == 0)
+            throw new InvalidOperationException("no party object");
 
-    //     if (sendSettings)
-    //     {
-    //         // Only the fields SendSettings reads; the card list is a vector<int> over `target`. Both outlive the calls.
-    //         int* target = stackalloc int[1];
-    //         *target = targetCard;
-    //         byte* settings = stackalloc byte[Offsets.ExpeditionSettings.Size];
-    //         new Span<byte>(settings, Offsets.ExpeditionSettings.Size).Clear();
-    //         settings[Offsets.ExpeditionSettings.NumberOfPlayers] = AnyNumberOfPlayers;
-    //         *(nint*)(settings + Offsets.ExpeditionSettings.TargetsBegin) = (nint)target;
-    //         *(nint*)(settings + Offsets.ExpeditionSettings.TargetsEnd) = (nint)(target + 1);
+        if (sendSettings)
+        {
+            // Only the fields SendSettings reads; the card list is a vector<int> over `target`. Both outlive the calls.
+            int* target = stackalloc int[1];
+            *target = targetCard;
+            byte* settings = stackalloc byte[Offsets.ExpeditionSettings.Size];
+            new Span<byte>(settings, Offsets.ExpeditionSettings.Size).Clear();
+            settings[Offsets.ExpeditionSettings.NumberOfPlayers] = AnyNumberOfPlayers;
+            *(nint*)(settings + Offsets.ExpeditionSettings.TargetsBegin) = (nint)target;
+            *(nint*)(settings + Offsets.ExpeditionSettings.TargetsEnd) = (nint)(target + 1);
 
-    //         ((delegate* unmanaged<nint, byte*, byte, void>)(exeBase + Offsets.GameFunctions.SetTargets))(0, settings + Offsets.ExpeditionSettings.TargetList, 0);
-    //         ((delegate* unmanaged<nint, byte*, void>)(exeBase + Offsets.GameFunctions.SendSettings))(party, settings);
-    //     }
-    //     ((delegate* unmanaged<nint, byte, void>)(exeBase + Offsets.GameFunctions.SetReady))(party, 1);
-    // }
+            ((delegate* unmanaged<nint, byte*, byte, void>)(exeBase + Offsets.GameFunctions.SetTargets))(0, settings + Offsets.ExpeditionSettings.TargetList, 0);
+            ((delegate* unmanaged<nint, byte*, void>)(exeBase + Offsets.GameFunctions.SendSettings))(party, settings);
+        }
+        ((delegate* unmanaged<nint, byte, void>)(exeBase + Offsets.GameFunctions.SetReady))(party, 1);
+    }
     static void Check(nint exeBase, int function, byte[] expected)
     {
         for (int index = 0; index < expected.Length; index++)

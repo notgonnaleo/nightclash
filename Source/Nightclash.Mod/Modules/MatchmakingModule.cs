@@ -30,7 +30,8 @@ public static partial class MatchmakingModule
     const string KeyTag = "nrpvp", KeyProto = "proto", KeyMode = "mode", KeyNeed = "need";
     const string KeyHost = "host", KeyRoster = "roster", KeyState = "state", KeyGameLobby = "sc_lobby";
     const string KeyArenaReady = "arena_ready", KeyArenaStart = "arena_start";
-    const string Proto = "cs2", Mode = "arena1v1", Go = "go";
+    const string Proto = "cs2", Go = "go";
+    static string QueueMode => legacyArena ? "arena1v1-legacy" : "arena1v1";
     const string SeamlessLobbyKey = "nrsc_lobby_type"; // Seamless Co-op's mark on the game's lobby
 
     const long SearchEveryMs = 5000;
@@ -46,8 +47,11 @@ public static partial class MatchmakingModule
     const long GiveUpAfterMs = 120000;
 
     const long ArenaReconnectMs = 15000;
+    const long LegacyDepartureTimeoutMs = 120000;
+    const long LegacyReadyRetryMs = 5000;
+    const int LegacyReadyAttempts = 3;
 
-    enum Step { Off, Idle, Searching, Matched, Warping, InMatch, Returning }
+    enum Step { Off, Idle, Searching, Matched, Departing, Warping, InMatch, Returning }
     enum Call { None, Search, Create, Join }
 
     static Step step = Step.Off;
@@ -58,12 +62,16 @@ public static partial class MatchmakingModule
     /// <summary>
     /// The queue supplies the mode for the direct warp and the arena match.
     /// </summary>
-    public static MatchMode MatchedMode => step is Step.Warping or Step.InMatch ? MatchMode.Arena : MatchMode.None;
+    public static MatchMode MatchedMode => step is Step.Departing or Step.Warping or Step.InMatch ? MatchMode.Arena : MatchMode.None;
     // Arena can reach m18 before the game restores its multiplayer session. Rounds wait for both players.
     public static bool WaitingForArenaSession => step is Step.Warping or Step.Returning;
 
     static bool unavailable; // Steam's matchmaking is not there: Commence stays vanilla for this run
     static ulong ownId;
+    static bool legacyArena;
+    static long nextLegacyReadyAt;
+    static int legacyReadyAttempts;
+    static long legacyExpeditionAt;
 
     // Searching
     static ulong queueLobby;
@@ -128,7 +136,10 @@ public static partial class MatchmakingModule
         switch (CommenceService.TakeRequest())
         {
             case CommenceService.Request.StartSearch:
-                StartSearch(exeBase, local);
+                StartSearch(exeBase, local, legacy: false);
+                break;
+            case CommenceService.Request.StartLegacySearch:
+                StartSearch(exeBase, local, legacy: true);
                 break;
             case CommenceService.Request.StopSearch:
                 StopSearch("Commence pressed again");
@@ -139,8 +150,9 @@ public static partial class MatchmakingModule
         long now = Environment.TickCount64;
         ArenaTransferDiagnostics.Update(exeBase, players, step == Step.Idle, now);
 
-        if (step is Step.Warping or Step.Returning ||
-            ArenaTransferDiagnostics.Enabled && step is Step.Searching or Step.Matched)
+        if (step is Step.Departing or Step.Warping or Step.Returning ||
+            ArenaTransferDiagnostics.Enabled && (step is Step.Searching or Step.Matched ||
+                legacyArena && step == Step.InMatch && now - legacyExpeditionAt < 30000))
             TraceArenaTransfer(exeBase, players, now, step.ToString());
 
         switch (step)
@@ -155,6 +167,9 @@ public static partial class MatchmakingModule
                 break;
             case Step.Matched:
                 Match(exeBase, local, players, now);
+                break;
+            case Step.Departing:
+                UpdateLegacyDeparture(exeBase, local, players, now);
                 break;
             case Step.Warping:
                 CheckArenaEntry(exeBase, local, players, now);
@@ -177,7 +192,7 @@ public static partial class MatchmakingModule
         CommenceService.CurrentPhase = step switch
         {
             Step.Searching => CommenceService.Phase.Searching,
-            Step.Matched or Step.Warping or Step.InMatch or Step.Returning => CommenceService.Phase.Matched,
+            Step.Matched or Step.Departing or Step.Warping or Step.InMatch or Step.Returning => CommenceService.Phase.Matched,
             _ => CommenceService.Phase.Idle,
         };
     }
@@ -196,7 +211,7 @@ public static partial class MatchmakingModule
         return true;
     }
 
-    static void StartSearch(nint exeBase, Player? local)
+    static void StartSearch(nint exeBase, Player? local, bool legacy)
     {
         if (step != Step.Idle)
             return;
@@ -222,13 +237,14 @@ public static partial class MatchmakingModule
         if (held)
             LeaveGameLobby(exeBase, "a lobby left over from an earlier match, alone in it");
 
+        legacyArena = legacy;
         searchStartedAtMs = Environment.TickCount64;
         lastTransferSnapshot = null;
         nextTransferDumpAt = 0;
         step = Step.Searching;
         lastSearchMs = 0;
         lastMemberCount = 0;
-        Log.Info("[MATCHMAKING] searching (Arena 1v1)");
+        Log.Info($"[MATCHMAKING] searching ({QueueMode})");
         ToastService.Show("Searching for an opponent...");
     }
 
@@ -301,7 +317,7 @@ public static partial class MatchmakingModule
     {
         lastSearchMs = now;
         pendingKind = Call.Search;
-        pendingCall = SteamService.RequestLobbyList([(KeyTag, "1"), (KeyProto, Proto), (KeyMode, Mode), (KeyNeed, Need.ToString())], freeSlots: 1);
+        pendingCall = SteamService.RequestLobbyList([(KeyTag, "1"), (KeyProto, Proto), (KeyMode, QueueMode), (KeyNeed, Need.ToString())], freeSlots: 1);
     }
 
     static void PollCall(long now)
@@ -356,7 +372,7 @@ public static partial class MatchmakingModule
                 queueLobby = lobby.Value;
                 SteamService.SetData(queueLobby, KeyTag, "1");
                 SteamService.SetData(queueLobby, KeyProto, Proto);
-                SteamService.SetData(queueLobby, KeyMode, Mode);
+                SteamService.SetData(queueLobby, KeyMode, QueueMode);
                 SteamService.SetData(queueLobby, KeyNeed, Need.ToString());
                 Log.Info($"[MATCHMAKING] created the queue lobby {queueLobby}");
                 break;
@@ -496,6 +512,16 @@ public static partial class MatchmakingModule
             lastTransferSnapshot = null;
             nextTransferDumpAt = 0;
             Log.Info($"[ARENA-TRANSFER] queue={queueLobby} gameLobby={gameLobby} local={ownId} host={host} opponent={opponent}");
+            if (legacyArena)
+            {
+                step = Step.Departing;
+                nextLegacyReadyAt = now;
+                legacyReadyAttempts = 0;
+                TraceArenaTransfer(exeBase, players, now, "legacy-start");
+                ToastService.Show("Starting Legacy Arena");
+                return;
+            }
+
             TraceArenaTransfer(exeBase, players, now, "before-warp");
             ArenaModule.BeginDirectEntry(exeBase, isHost, now);
             TraceArenaTransfer(exeBase, players, now, "warp-armed");
@@ -525,13 +551,63 @@ public static partial class MatchmakingModule
         if (ArenaTransferDiagnostics.Enabled && (changed || now >= nextTransferDumpAt))
         {
             nextTransferDumpAt = now + ArenaTransferDiagnostics.DumpIntervalMs;
-            ArenaTransferDiagnostics.LogRaw(exeBase, players, "DIRECT", elapsed,
+            ArenaTransferDiagnostics.LogRaw(exeBase, players, legacyArena ? "LEGACY" : "DIRECT", elapsed,
                 $"{snapshot} step={step} queue={queueLobby} gameLobby={gameLobby} local={ownId} host={host} opponent={opponent}" +
                 $" matchedAt={matchedAtMs} lobbyKnownAt={gameLobbyKnownAtMs} warpRequestedAt={warpRequestedAtMs} arenaArrivalAt={arenaArrivalAtMs}" +
                 $" pendingCall={pendingKind}/{pendingCall} joinTarget={joinTarget} memberCount={lastMemberCount} lastSearchAt={lastSearchMs}" +
                 $" lobbyJobTries={lobbyJobTries} inviteAttempts={inviteAttempts} inviteSent={inviteSent} guestReady={guestReady}" +
-                $" arena={ArenaModule.DebugStatus} onSpawn={ArenaModule.OnSpawn}");
+                $" legacyReadyAttempts={legacyReadyAttempts} arena={ArenaModule.DebugStatus} onSpawn={ArenaModule.OnSpawn}");
         }
+    }
+
+    // Both clients ready their own player through the native party flow. ArenaModule warps
+    // the party only after the normal expedition load.
+    static void UpdateLegacyDeparture(nint exeBase, Player? local, List<Player> players, long now)
+    {
+        if (local is { IsPlayerAtRoundtable: false, Team: TeamType.Coop } &&
+            SessionRepository.GetRole(exeBase) != SessionRole.None)
+        {
+            legacyExpeditionAt = now;
+            step = Step.InMatch;
+            LeaveQueueLobby();
+            Log.Info("[MATCHMAKING] Legacy Arena expedition loaded");
+            return;
+        }
+
+        if (now - warpRequestedAtMs >= LegacyDepartureTimeoutMs && local is { IsPlayerAtRoundtable: true })
+        {
+            MissMatch(exeBase, "Legacy Arena expedition did not start");
+            return;
+        }
+
+        if (legacyReadyAttempts >= LegacyReadyAttempts || now < nextLegacyReadyAt || local is not { IsPlayerAtRoundtable: true } ||
+            !players.Any(p => !p.IsLocalPlayer && p.SteamId == opponent))
+            return;
+
+        nextLegacyReadyAt = now + LegacyReadyRetryMs;
+        legacyReadyAttempts++;
+        bool isHost = ownId == host;
+        ulong expectedOpponent = opponent;
+        GameThreadService.Enqueue(() =>
+        {
+            try
+            {
+                if (SessionRepository.GetRole(exeBase) != (isHost ? SessionRole.Host : SessionRole.Client))
+                    return;
+
+                List<Player> current = PlayerRepository.GetPlayers(exeBase, 0);
+                if (!current.Any(p => p.IsLocalPlayer && p.IsPlayerAtRoundtable) ||
+                    !current.Any(p => !p.IsLocalPlayer && p.SteamId == expectedOpponent))
+                    return;
+
+                GameLobbyRepository.MarkReady(exeBase, isHost, CommenceService.LegacyArenaCardRow);
+                Log.Info("[MATCHMAKING] Legacy Arena native ready sent");
+            }
+            catch (Exception error)
+            {
+                Log.Error($"[MATCHMAKING] Legacy Arena native ready failed: {error.Message}");
+            }
+        });
     }
 
     // These checks cover the direct warp. The normal expedition transition owns its own session setup.

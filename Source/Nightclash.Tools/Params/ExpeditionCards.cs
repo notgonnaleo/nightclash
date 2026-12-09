@@ -13,8 +13,8 @@ namespace Nightclash.Tools.Params;
 /// </summary>
 public static class ExpeditionCards
 {
-    public const int LegacyArenaRow = 6; // regular expedition row, keeps the original default row hidden
-    public const int ArenaRow = 8; // vanilla: a Nightlord unlocked by flag 135
+    public const int LegacyArenaRow = GameFlags.ExpeditionCards.LegacyArenaRow; // regular expedition row, keeps the original default row hidden
+    public const int ArenaRow = GameFlags.ExpeditionCards.ArenaRow; // vanilla: a Nightlord unlocked by flag 135
     public const int BattleRoyaleRow = 9; // vanilla: an empty placeholder (no name, flag 136), our Battle Royale card since UI-3
     public const int FreeForAllRow = 7; // vanilla: the final Nightlord, unlocked by flag 115
 
