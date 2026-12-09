@@ -3,26 +3,24 @@
     // Hover to view descriptions of existing attributes.
     // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
-    "compounds": [
-        {
-            "name": "Nightclash.Mod [Samuel]",
-            "configurations": ["Nightclash.Mod: Auto-attach [Samuel]"],
-            "preLaunchTask": "Nightclash.Mod: Launch [Samuel]"
-        }
-    ],
     "configurations": [
-        {
-            "name": "Nightclash.Mod: Auto-attach [Samuel]",
-            "type": "cppvsdbg",
-            "request": "attach",
-            "processId": "${command:nightclashSamuel.gamePid}"
-        },
         {
             "name": "C# Nightclash.Mod [Leo]",
             "type": "cppvsdbg",
             "request": "attach",
             "program": "Z:\\SteamLibrary\\steamapps\\common\\ELDEN RING NIGHTREIGN\\Game\\nightreign.exe",
             "preLaunchTask": "Nightclash.Mod: Launch [Leo]"
+        },
+        {
+            "name": "C# Nightclash.Mod [Leo] (Without Attach)",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "noDebug": true,
+            "program": "${env:SystemRoot}\\System32\\cmd.exe",
+            "args": ["/d", "/c", "me3", "launch", "-g", "nightreign", "-p", "Source/Nightclash.Mod/Profiles/me3-loader.leo.toml"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "preLaunchTask": "Nightclash.Mod: Release Build"
         },
         {
             // Builds dist/csharp-gamedata. Breakpoints in Nightclash.Tools work here.
