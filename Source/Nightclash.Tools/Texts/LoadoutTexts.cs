@@ -34,7 +34,7 @@ public static class LoadoutTexts
     {
         var texts = new Dictionary<int, string>
         {
-            [ChangeEquipment] = "Change sparring equipment",
+            [ChangeEquipment] = "Change current equipment",
             [SaveLoadout] = "Save loadout",
             [LoadLoadout] = "Load loadout",
             [Back] = "Back",

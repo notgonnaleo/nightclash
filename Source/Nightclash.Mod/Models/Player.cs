@@ -1,4 +1,5 @@
 using System.Numerics;
+using Nightclash.Shared;
 
 namespace Nightclash.Mod.Models;
 
@@ -58,6 +59,6 @@ public record Player
 
     // The POV player also known as "Local Player" will always be the position zero.
     public bool IsLocalPlayer => Slot == 0;
-    public bool IsInArena => MapId == 0x0D140000; // m13_20_00_00, the Raider's Tourney arena (MEMORY_MAP §31)
-    public bool IsPlayerAtRoundtable => CharacterTypeId == 0 && !IsInArena;
+    public bool IsInArena => MapId == MapIds.RaidersTourney;
+    public bool IsPlayerAtRoundtable => MapId == MapIds.Roundtable;
 }

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Nightclash.Mod.Models;
 using Nightclash.Mod.Repositories;
 using Nightclash.Mod.Services;
+using Nightclash.Shared;
 
 namespace Nightclash.Mod.Modules;
 
@@ -52,7 +53,6 @@ public static partial class MatchmakingModule
     static readonly bool EmulatedSteam = Directory.Exists(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? "", "steam_settings"));
     const long GiveUpAfterMs = 120000;
 
-    const uint RoundtableMapId = 0x0A000000;
     const long DepartureTimeoutMs = 120000;
     const long ReadyRetryMs = 5000;
     const int ReadyAttempts = 3;
@@ -181,7 +181,7 @@ public static partial class MatchmakingModule
                 break;
             case Step.InMatch:
                 // The character type reads 0 during a map load too (map id FFFFFFFF), so wait for the m10 map id.
-                if (local is { IsPlayerAtRoundtable: true, MapId: RoundtableMapId })
+                if (local is { IsPlayerAtRoundtable: true })
                 {
                     LeaveQueueLobby();
                     step = Step.Idle;
@@ -565,7 +565,7 @@ public static partial class MatchmakingModule
     {
         string name = experimentalArena ? "Experimental Arena" : "Arena";
         bool loaded = experimentalArena
-            ? local is { CharacterTypeId: 13, Team: TeamType.Coop } && local.MapId != RoundtableMapId && local.MapId != uint.MaxValue &&
+            ? local is { CharacterTypeId: 13, Team: TeamType.Coop } && local.MapId != MapIds.Roundtable && local.MapId != uint.MaxValue &&
               SessionRepository.GetRole(exeBase) != SessionRole.None && SessionRepository.IsMapReentryReady(exeBase)
             : local is { IsPlayerAtRoundtable: false, Team: TeamType.Coop } && SessionRepository.GetRole(exeBase) != SessionRole.None;
         if (loaded)

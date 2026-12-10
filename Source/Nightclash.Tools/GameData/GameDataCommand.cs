@@ -33,21 +33,19 @@ public static class GameDataCommand
         // Output them into the mod dist folder which we use to distribute on release.
         string eventsOut = Path.Combine(targetPath, "event");
 
-        // Below we build all the event, text dialogs files that we want to apply into the gamedata folder the me3 will load.
-        foreach (EventFilePatch patch in ArenaEvents.Patches)
-        {
-            patch.Apply(eventsIn, eventsOut);
-        }
-
-        LoadoutTexts.Patch.Apply(unpackedDir, targetPath);
-        CardTexts.Patch.Apply(unpackedDir, targetPath);
-        ToastTexts.Patch.Apply(unpackedDir, targetPath);
-        ExpeditionCards.Patch.Apply(unpackedDir, targetPath);
-        var esdTool = new EsdTool(esdToolPath, unpackedDir);
-        LoadoutDialogue.Patch.Apply(unpackedDir, targetPath, esdTool);
-        RoundtableShortcuts.Texts.Apply(unpackedDir, targetPath);
-        RoundtableShortcuts.Talk.Apply(unpackedDir, targetPath, esdTool);
-        MenuArtworkPatch.Apply(repoRoot, unpackedDir, targetPath);
+        Parallel.Invoke(
+            () => Parallel.ForEach(ArenaEvents.Patches, patch => patch.Apply(eventsIn, eventsOut)),
+            () => TextFilePatch.ApplyAll(unpackedDir, targetPath,
+                LoadoutTexts.Patch, CardTexts.Patch, ToastTexts.Patch, RoundtableShortcuts.Texts),
+            () => ExpeditionCards.Patch.Apply(unpackedDir, targetPath),
+            () =>
+            {
+                // Both scripts write the same talk bundle. The second patch reads the first one's output.
+                var esdTool = new EsdTool(esdToolPath, unpackedDir);
+                LoadoutDialogue.Patch.Apply(unpackedDir, targetPath, esdTool);
+                RoundtableShortcuts.Talk.Apply(unpackedDir, targetPath, esdTool);
+            },
+            () => MenuArtworkPatch.Apply(repoRoot, unpackedDir, targetPath));
         // RoundtableArmoryPatch.Apply(unpackedDir, targetPath); Removed for now because we added it to round table
 
 

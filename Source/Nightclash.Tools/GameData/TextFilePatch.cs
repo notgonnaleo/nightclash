@@ -17,7 +17,9 @@ public sealed class TextFilePatch
     public required string FmgName { get; init; }
     public required Dictionary<int, string> Entries { get; init; }
 
-    public void Apply(string unpackedDir, string targetPath)
+    public void Apply(string unpackedDir, string targetPath) => ApplyAll(unpackedDir, targetPath, this);
+
+    internal static void ApplyAll(string unpackedDir, string targetPath, params TextFilePatch[] patches)
     {
         string msgDir = Path.Combine(unpackedDir, "msg");
 
@@ -32,32 +34,36 @@ public sealed class TextFilePatch
             .Where(dir => File.Exists(Path.Combine(dir, BundleName)))
             .ToArray();
 
-        foreach (string languageDir in languages)
+        Parallel.ForEach(languages, languageDir =>
         {
             string language = Path.GetFileName(languageDir);
             string outputDir = Path.Combine(targetPath, "msg", language);
             string output = Path.Combine(outputDir, BundleName);
 
-            // Several patches add texts to this same bundle: start from what an earlier patch already wrote, if any.
             BND4 bundle = BND4.Read(File.Exists(output) ? output : Path.Combine(languageDir, BundleName));
 
-            BinderFile file = bundle.Files.FirstOrDefault(f => f.Name.EndsWith($"\\{FmgName}.fmg"))
-                ?? throw new InvalidDataException($"{language}: {FmgName}.fmg is not in {BundleName}");
-            FMG fmg = FMG.Read(file.Bytes);
-
-            foreach ((int id, string text) in Entries)
+            // Each language has its own bundle. Apply its patches in order before writing it once.
+            foreach (TextFilePatch patch in patches)
             {
-                if (fmg.Entries.Exists(e => e.ID == id))
-                    throw new InvalidDataException($"{language}: {FmgName} already has text id {id}");
-                fmg.Entries.Add(new FMG.Entry(fmg, id, text));
+                BinderFile file = bundle.Files.FirstOrDefault(f => f.Name.EndsWith($"\\{patch.FmgName}.fmg"))
+                    ?? throw new InvalidDataException($"{language}: {patch.FmgName}.fmg is not in {BundleName}");
+                FMG fmg = FMG.Read(file.Bytes);
+
+                foreach ((int id, string text) in patch.Entries)
+                {
+                    if (fmg.Entries.Exists(e => e.ID == id))
+                        throw new InvalidDataException($"{language}: {patch.FmgName} already has text id {id}");
+                    fmg.Entries.Add(new FMG.Entry(fmg, id, text));
+                }
+
+                file.Bytes = fmg.Write();
             }
 
-            // Put the changed text file back into the bundle, then save the bundle (same compression as read).
-            file.Bytes = fmg.Write();
             Directory.CreateDirectory(outputDir);
             bundle.Write(output);
-        }
+        });
 
-        Console.WriteLine($"{FmgName}: +{Entries.Count} texts in {languages.Length} languages");
+        foreach (TextFilePatch patch in patches)
+            Console.WriteLine($"{patch.FmgName}: +{patch.Entries.Count} texts in {languages.Length} languages");
     }
 }
