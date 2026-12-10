@@ -85,6 +85,7 @@ public static class GameFlags
     {
         public const int ExperimentalArenaRow = 6; // the Experimental Arena card (Samuel's fast native departure)
         public const int ArenaRow = 8;
+        public const int BattleRoyaleRow = 9; // the Battle Royale card (Nightclash.Tools ExpeditionCards.BattleRoyaleRow)
         /// <summary>
         /// NEVER turned on. A card shows only while its unlock flag is ON, so pointing a card's unlock flag here hides it.
         /// </summary>

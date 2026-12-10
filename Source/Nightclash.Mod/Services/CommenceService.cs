@@ -6,7 +6,7 @@ using Nightclash.Mod.Repositories;
 namespace Nightclash.Mod.Services;
 
 /// <summary>
-/// The Commence button of the expedition menu, on the Arena card, runs our matchmaking instead of a solo expedition:
+/// The Commence button of the expedition menu, on the Arena or Battle Royale card, runs our matchmaking instead of a solo expedition:
 /// Commence starts the search, Commence again stops it, and once a match is found it only says the match starts by itself.
 /// Any other card is left to the game.
 /// How (no code byte is written): a hardware execute breakpoint (DebugRegisters slot 1) on the first instruction of the
@@ -17,7 +17,7 @@ namespace Nightclash.Mod.Services;
 /// </summary>
 public static unsafe class CommenceService
 {
-    public enum Request { None, StartSearch, StartExperimentalSearch, StopSearch }
+    public enum Request { None, StartSearch, StartExperimentalSearch, StartBattleRoyaleSearch, StopSearch }
 
     /// <summary>
     /// What the matchmaking is doing, as the handler needs it (MatchmakingModule writes it).
@@ -37,9 +37,10 @@ public static unsafe class CommenceService
     /// </summary>
     public const int ArenaCardRow = Nightclash.Shared.ModFlags.GameFlags.ExpeditionCards.ArenaRow;
     public const int ExperimentalArenaCardRow = Nightclash.Shared.ModFlags.GameFlags.ExpeditionCards.ExperimentalArenaRow;
+    public const int BattleRoyaleCardRow = Nightclash.Shared.ModFlags.GameFlags.ExpeditionCards.BattleRoyaleRow;
 
     static nint checksAddress, noticeAddress, dialoguesTable, noticeSlot;
-    static nint searchingText, stoppedText, matchedText;
+    static nint searchingText, battleRoyaleSearchingText, stoppedText, matchedText;
     static long lastApplyMs;
 
     public static volatile Phase CurrentPhase = Phase.Idle;
@@ -121,8 +122,9 @@ public static unsafe class CommenceService
                 return false; // the text tables are not loaded yet: try again next tick
 
             searchingText = Marshal.StringToHGlobalUni("Arena: searching for an opponent.\nYou will be told when the match is found.\nTo stop, press Commence again.");
-            stoppedText = Marshal.StringToHGlobalUni("Stopped searching for an opponent.");
-            matchedText = Marshal.StringToHGlobalUni("Opponent found.\nThe match starts by itself.");
+            battleRoyaleSearchingText = Marshal.StringToHGlobalUni("Battle Royale: searching for players.\nYou will be told when the match is found.\nTo stop, press Commence again.");
+            stoppedText = Marshal.StringToHGlobalUni("Stopped searching.");
+            matchedText = Marshal.StringToHGlobalUni("Match found.\nThe match starts by itself.");
 
             dialoguesTable = table;
             noticeSlot = slot;
@@ -139,7 +141,7 @@ public static unsafe class CommenceService
                 Log.Error($"[MATCHMAKING] cannot install the Commence handler: {error.Message}");
                 return false;
             }
-            Log.Info("[MATCHMAKING] Commence on the Arena card is ours (breakpoint at exe+0x9EEBFB)");
+            Log.Info("[MATCHMAKING] Commence on the Arena and Battle Royale cards is ours (breakpoint at exe+0x9EEBFB)");
             return true;
         }
         catch (InvalidOperationException)
@@ -162,15 +164,21 @@ public static unsafe class CommenceService
         {
             Interlocked.Increment(ref hits);
             nint menu = *(nint*)(context + ThreadContext.R14);
-            int card = ReadArenaCard(menu);
+            int card = ReadQueueCard(menu);
             if (card != -1)
             {
                 nint text;
                 switch (CurrentPhase)
                 {
                     case Phase.Idle:
-                        Interlocked.Exchange(ref pendingRequest, (int)(card == ExperimentalArenaCardRow ? Request.StartExperimentalSearch : Request.StartSearch));
-                        text = searchingText;
+                        Request request = card switch
+                        {
+                            ExperimentalArenaCardRow => Request.StartExperimentalSearch,
+                            BattleRoyaleCardRow => Request.StartBattleRoyaleSearch,
+                            _ => Request.StartSearch,
+                        };
+                        Interlocked.Exchange(ref pendingRequest, (int)request);
+                        text = card == BattleRoyaleCardRow ? battleRoyaleSearchingText : searchingText;
                         break;
                     case Phase.Searching:
                         Interlocked.Exchange(ref pendingRequest, (int)Request.StopSearch);
@@ -194,9 +202,9 @@ public static unsafe class CommenceService
     }
 
     /// <summary>
-    /// Finds the selected Arena card. Keep the direct path when the selection includes both cards.
+    /// Finds the selected card that has a queue: the Arena card first, then the Experimental Arena, then Battle Royale.
     /// </summary>
-    static int ReadArenaCard(nint menu)
+    static int ReadQueueCard(nint menu)
     {
         lastCardCount = -1;
         if (menu == 0)
@@ -217,7 +225,8 @@ public static unsafe class CommenceService
             int card = GameMemory.Read<int>(begin + index * 4);
             if (index < 4)
                 cards = (cards & ~(0xFFFFL << (index * 16))) | ((long)(card & 0xFFFF) << (index * 16));
-            if (card == ArenaCardRow || (card == ExperimentalArenaCardRow && selected == -1))
+            if (card == ArenaCardRow || (card == ExperimentalArenaCardRow && selected is -1 or BattleRoyaleCardRow) ||
+                (card == BattleRoyaleCardRow && selected == -1))
                 selected = card;
         }
         lastCards = cards;

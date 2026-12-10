@@ -393,6 +393,8 @@ new or investigation work on a separate path, so it never blocks the main one.
   game saw the killing blow (bleed, poison, some projectiles), the player who hit last on their own game is paid: losing
   those runes is worse than a rare double payment (to polish later).
 - A respawned player takes no damage from standing up until they are on the hawk (InvincibleFlag).
+- Commence on the Battle Royale card searches through the same Steam queue as the Arena (its own queue, 2 players for now) and
+  departs on the Battle Royale card; "Invite Members" with a party still takes the game's own party path.
 - Respawn far is back (it was dropped with RW-7 earlier today): while no circle is closing, a respawn under 300 m from
   another player starts the hawk above the recorded ground place farthest from every other player, as the Rust build did.
 - The Arena trace diagnostics (`arena-trace.enabled`) stay off: its breakpoints took the slots the revive block needs, and

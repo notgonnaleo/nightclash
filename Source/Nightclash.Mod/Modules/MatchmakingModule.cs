@@ -24,8 +24,9 @@ namespace Nightclash.Mod.Modules;
 ///    session during departure on two instances). The direct warp from the Roundtable (commits 6112b5c to e390407) is gone
 ///    from both cards: its session dropped during the map load and did not come back on two instances (2026-12-09 21:24).
 /// 5. Back at the Roundtable after the match: each game leaves that match's lobby (the opponent was a stranger), the queue is idle.
-/// This queue is Arena-only. Battle Royale will use the game's normal party-ready and expedition start flow.
-/// The Steam queue can supply the roster for either mode, but the Arena warp and its recovery belong only to Arena.
+/// The Battle Royale card has its own queue (Leonardo 2026-12-10): the same steps, the departure on the Battle Royale card's row and
+/// no warp (the card's events and the BR modules run the match). A Battle Royale queue match is Need players for now.
+/// The Arena warp and its recovery belong only to Arena.
 /// The status is shown in toasts; the Commence dialog says what a press did (CommenceService).
 /// </summary>
 public static partial class MatchmakingModule
@@ -37,7 +38,19 @@ public static partial class MatchmakingModule
     const string KeyHost = "host", KeyRoster = "roster", KeyState = "state", KeyGameLobby = "sc_lobby";
     const string KeyArenaReady = "arena_ready", KeyArenaStart = "arena_start";
     const string Proto = "cs6", Go = "go";
-    static string QueueMode => experimentalArena ? "arena1v1-experimental" : "arena1v1";
+    static string QueueMode => queue switch
+    {
+        Queue.ExperimentalArena => "arena1v1-experimental",
+        Queue.BattleRoyale => "battleroyale",
+        _ => "arena1v1",
+    };
+    static string QueueName => queue switch
+    {
+        Queue.ExperimentalArena => "Experimental Arena",
+        Queue.BattleRoyale => "Battle Royale",
+        _ => "Arena",
+    };
+    static int QueueCardRow => queue == Queue.BattleRoyale ? CommenceService.BattleRoyaleCardRow : CommenceService.ArenaCardRow;
     const string SeamlessLobbyKey = "nrsc_lobby_type"; // Seamless Co-op's mark on the game's lobby
 
     const long SearchEveryMs = 5000;
@@ -58,6 +71,7 @@ public static partial class MatchmakingModule
     const int ReadyAttempts = 3;
 
     enum Step { Off, Idle, Searching, Matched, Departing, InMatch }
+    enum Queue { Arena, ExperimentalArena, BattleRoyale }
     enum Call { None, Search, Create, Join }
 
     static Step step = Step.Off;
@@ -68,7 +82,7 @@ public static partial class MatchmakingModule
     /// <summary>
     /// The queue supplies the mode for the arena match.
     /// </summary>
-    public static MatchMode MatchedMode => step is Step.Departing or Step.InMatch ? MatchMode.Arena : MatchMode.None;
+    public static MatchMode MatchedMode => (step is Step.Departing or Step.InMatch) && queue != Queue.BattleRoyale ? MatchMode.Arena : MatchMode.None;
 
     /// <summary>
     /// Experimental Arena only: the local character can load before the expedition handshake ends, so ArenaModule waits.
@@ -77,7 +91,8 @@ public static partial class MatchmakingModule
 
     static bool unavailable; // Steam's matchmaking is not there: Commence stays vanilla for this run
     static ulong ownId;
-    static bool experimentalArena; // this search came from the Experimental Arena card
+    static Queue queue; // the card this search came from
+    static bool experimentalArena => queue == Queue.ExperimentalArena;
     static long nextReadyAt;
     static int readyAttempts;
     static long expeditionAt;
@@ -144,10 +159,13 @@ public static partial class MatchmakingModule
         switch (CommenceService.TakeRequest())
         {
             case CommenceService.Request.StartSearch:
-                StartSearch(exeBase, local, experimental: false);
+                StartSearch(exeBase, local, Queue.Arena);
                 break;
             case CommenceService.Request.StartExperimentalSearch:
-                StartSearch(exeBase, local, experimental: true);
+                StartSearch(exeBase, local, Queue.ExperimentalArena);
+                break;
+            case CommenceService.Request.StartBattleRoyaleSearch:
+                StartSearch(exeBase, local, Queue.BattleRoyale);
                 break;
             case CommenceService.Request.StopSearch:
                 StopSearch("Commence pressed again");
@@ -213,7 +231,7 @@ public static partial class MatchmakingModule
         return true;
     }
 
-    static void StartSearch(nint exeBase, Player? local, bool experimental)
+    static void StartSearch(nint exeBase, Player? local, Queue from)
     {
         if (step != Step.Idle)
             return;
@@ -239,12 +257,12 @@ public static partial class MatchmakingModule
         if (held)
             LeaveGameLobby(exeBase, "a lobby left over from an earlier match, alone in it");
 
-        if (experimental && !ArenaDepartureService.Install(exeBase))
+        if (from == Queue.ExperimentalArena && !ArenaDepartureService.Install(exeBase))
         {
             ToastService.Show("Arena departure hooks unavailable. See the mod log.");
             return;
         }
-        experimentalArena = experimental;
+        queue = from;
         searchStartedAtMs = Environment.TickCount64;
         lastTransferSnapshot = null;
         nextTransferDumpAt = 0;
@@ -252,7 +270,7 @@ public static partial class MatchmakingModule
         lastSearchMs = 0;
         lastMemberCount = 0;
         Log.Info($"[MATCHMAKING] searching ({QueueMode})");
-        ToastService.Show("Searching for an opponent...");
+        ToastService.Show(queue == Queue.BattleRoyale ? "Battle Royale: searching for players..." : "Searching for an opponent...");
     }
 
     static void StopSearch(string why)
@@ -428,7 +446,7 @@ public static partial class MatchmakingModule
         lastInviteAtMs = 0;
         lastJoinSnapshot = null;
         Log.Info($"[MATCHMAKING] MATCH READY: host {host} ({(host == ownId ? "this game" : "the opponent")}), opponent {opponent}");
-        ToastService.Show("Opponent found! Starting the match...");
+        ToastService.Show(queue == Queue.BattleRoyale ? "Players found! Starting the match..." : "Opponent found! Starting the match...");
     }
 
     static void Match(nint exeBase, Player? local, List<Player> players, long now)
@@ -527,7 +545,7 @@ public static partial class MatchmakingModule
             nextReadyAt = now;
             readyAttempts = 0;
             TraceArenaTransfer(exeBase, players, now, "native-start");
-            ToastService.Show(experimentalArena ? "Starting Experimental Arena" : "Starting Arena");
+            ToastService.Show($"Starting {QueueName}");
             return;
         }
 
@@ -563,7 +581,7 @@ public static partial class MatchmakingModule
     // (Samuel, commit 400ad0e): the same departure with the character choice and the departure movie skipped.
     static void UpdateDeparture(nint exeBase, Player? local, List<Player> players, long now)
     {
-        string name = experimentalArena ? "Experimental Arena" : "Arena";
+        string name = QueueName;
         bool loaded = experimentalArena
             ? local is { CharacterTypeId: 13, Team: TeamType.Coop } && local.MapId != RoundtableMapId && local.MapId != uint.MaxValue &&
               SessionRepository.GetRole(exeBase) != SessionRole.None && SessionRepository.IsMapReentryReady(exeBase)
@@ -593,6 +611,7 @@ public static partial class MatchmakingModule
         readyAttempts++;
         bool isHost = ownId == host;
         ulong expectedOpponent = opponent;
+        int cardRow = QueueCardRow;
         GameThreadService.Enqueue(() =>
         {
             try
@@ -605,8 +624,9 @@ public static partial class MatchmakingModule
                     !current.Any(p => !p.IsLocalPlayer && p.SteamId == expectedOpponent))
                     return;
 
-                // Both paths depart on the Arena card's row (e19afb3 and 400ad0e did): its expedition gets the Arena rules.
-                GameLobbyRepository.MarkReady(exeBase, isHost, CommenceService.ArenaCardRow);
+                // Both Arena paths depart on the Arena card's row (e19afb3 and 400ad0e did): its expedition gets the Arena rules.
+                // Battle Royale departs on its own card: the card event turns the Battle Royale mode on in every game.
+                GameLobbyRepository.MarkReady(exeBase, isHost, cardRow);
                 Log.Info($"[MATCHMAKING] {name} native ready sent");
             }
             catch (Exception error)
