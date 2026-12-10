@@ -22,12 +22,13 @@ public static class LoadoutDialogue
     const int SaveMenu = 901;
     const int LoadMenu = 902;
     const int SavedMessage = 910, LoadedMessage = 911, EmptyMessage = 912, FailedMessage = 914;
+    const int NoSavedLoadoutsMessage = 915;
     const int FirstSaveSlot = 920; // 920..929: save into slot 1..10
     const int FirstLoadSlot = 940; // 940..949: load slot 1..10
 
-    // Waits until the choices menu (or a dialog over it) has closed.
-    const string WaitMenuClosed =
-        "assert not (CheckSpecificPersonMenuIsOpen(12, 0) and not CheckSpecificPersonGenericDialogIsOpen(0))";
+    internal const string OpenSideMenu = "ShowShopMessageAlt(TalkOptionsType.Regular, True)";
+    internal const string WaitSideMenuClosed =
+        "assert not (CheckSpecificPersonMenuIsOpen(1, 0) and not CheckSpecificPersonGenericDialogIsOpen(0))";
 
     public static readonly TalkFilePatch Patch = new()
     {
@@ -48,7 +49,7 @@ public static class LoadoutDialogue
         // The stock x2 keeps calling x3 (with its distance and death checks): x3 becomes our top menu, the stock one moves to 903.
         source = source.Replace($"def {Script}_x3():", $"def {Script}_x{StockEquipmentMenu}():");
 
-        return source + LoadoutMachines(3, LoadoutTexts.Back);
+        return source + LoadoutMachines(3);
     }
 
     internal static string ForRoundtable(string script, int menu)
@@ -59,14 +60,14 @@ public static class LoadoutDialogue
             "assert not (CheckSpecificPersonMenuIsOpen(40, 0) and not CheckSpecificPersonGenericDialogIsOpen(0))",
             "return 0",
         ]);
-        return (LoadoutMachines(menu, LoadoutTexts.Cancel) + equipment)
+        return (LoadoutMachines(menu) + equipment)
             .Replace(Script + "_x", script + "_x", StringComparison.Ordinal);
     }
 
-    static string LoadoutMachines(int menu, int exitText)
+    static string LoadoutMachines(int menu)
     {
-        string source = Machine(menu, ["while True:", .. Indent(TopMenu(exitText))]);
-        source += Machine(SaveMenu, SlotMenu(save: true));
+        string source = Machine(menu, ["while True:", .. Indent(TopMenu())]);
+        source += Machine(SaveMenu, ["while True:", .. Indent(SlotMenu(save: true))]);
         source += Machine(LoadMenu, SlotMenu(save: false));
 
         for (int slot = 0; slot < Flags.SlotCount; slot++)
@@ -79,18 +80,18 @@ public static class LoadoutDialogue
         source += Machine(LoadedMessage, Message(LoadoutTexts.Loaded));
         source += Machine(EmptyMessage, Message(LoadoutTexts.SlotEmpty));
         source += Machine(FailedMessage, Message(LoadoutTexts.RequestFailed));
+        source += Machine(NoSavedLoadoutsMessage, Message(LoadoutTexts.NoSavedLoadouts));
         return source;
     }
 
-    // Change sparring equipment / Save loadout / Load loadout / Back. Save and Load show only while the mod says it is ready.
-    static List<string> TopMenu(int exitText) =>
+    // Save and Load show only while the mod says it is ready.
+    static List<string> TopMenu() =>
     [
         .. ChoicesMenu(
         [
-            $"AddTalkListDataAlt(1, {LoadoutTexts.ChangeEquipment}, -1, 0, False)",
-            $"AddTalkListDataAltIf(GetEventFlag({Flags.MenuReady}), 2, {LoadoutTexts.SaveLoadout}, -1, 0, False)",
-            $"AddTalkListDataAltIf(GetEventFlag({Flags.MenuReady}), 3, {LoadoutTexts.LoadLoadout}, -1, 0, False)",
-            $"AddTalkListDataAlt(4, {exitText}, -1, 0, False)",
+            $"AddTalkListDataAlt(1, {LoadoutTexts.ChangeEquipment}, -1, 1, False)",
+            $"AddTalkListDataAltIf(GetEventFlag({Flags.MenuReady}), 2, {LoadoutTexts.SaveLoadout}, -1, 2, False)",
+            $"AddTalkListDataAltIf(GetEventFlag({Flags.MenuReady}), 3, {LoadoutTexts.LoadLoadout}, -1, 3, False)",
         ]),
         "if GetTalkListEntryResult() == 1:",
         $"    assert {Script}_x{StockEquipmentMenu}()",
@@ -102,7 +103,7 @@ public static class LoadoutDialogue
         "    return 0",
     ];
 
-    // Save lists all slots, Load lists saved slots, and both end with Back.
+    // Save lists all slots. Load lists saved slots.
     static List<string> SlotMenu(bool save)
     {
         List<string> lines =
@@ -115,15 +116,28 @@ public static class LoadoutDialogue
             "    pass",
         ];
 
+        if (!save)
+        {
+            string anyOccupied = string.Join(" or ", Enumerable.Range(0, Flags.SlotCount)
+                .Select(slot => $"GetEventFlag({Flags.FirstOccupiedSlot + (uint)slot})"));
+            lines.AddRange(
+            [
+                $"if not ({anyOccupied}):",
+                $"    assert {Script}_x{NoSavedLoadoutsMessage}()",
+                "    return 0",
+                "else:",
+                "    pass",
+            ]);
+        }
+
         List<string> choices = [];
         for (int slot = 0; slot < Flags.SlotCount; slot++)
         {
             uint occupied = Flags.FirstOccupiedSlot + (uint)slot;
             if (save)
-                choices.Add($"AddTalkListDataAltIf(not GetEventFlag({occupied}), {slot + 1}, {LoadoutTexts.FirstEmptySlotText + slot}, -1, 0, False)");
-            choices.Add($"AddTalkListDataAltIf(GetEventFlag({occupied}), {slot + 1}, {LoadoutTexts.FirstSavedSlotText + slot}, -1, 0, False)");
+                choices.Add($"AddTalkListDataAltIf(not GetEventFlag({occupied}), {slot + 1}, {LoadoutTexts.FirstEmptySlotText + slot}, -1, {slot + 1}, False)");
+            choices.Add($"AddTalkListDataAltIf(GetEventFlag({occupied}), {slot + 1}, {LoadoutTexts.FirstSavedSlotText + slot}, -1, {slot + 1}, False)");
         }
-        choices.Add($"AddTalkListDataAlt(11, {LoadoutTexts.Back}, -1, 0, False)");
         lines.AddRange(ChoicesMenu(choices));
 
         for (int slot = 0; slot < Flags.SlotCount; slot++)
@@ -132,16 +146,15 @@ public static class LoadoutDialogue
             lines.Add($"{(slot == 0 ? "if" : "elif")} GetTalkListEntryResult() == {slot + 1}:");
 
             List<string> branch = save
-                // Saving over a saved slot asks first: Overwrite / Back.
+                // Leaving overwrite confirmation reopens the save slots.
                 ? [
                     $"if GetEventFlag({occupied}):",
                     .. Indent(ChoicesMenu(
                     [
-                        $"AddTalkListDataAlt(1, {LoadoutTexts.Overwrite}, -1, 0, False)",
-                        $"AddTalkListDataAlt(2, {LoadoutTexts.Back}, -1, 0, False)",
+                        $"AddTalkListDataAlt(1, {LoadoutTexts.Overwrite}, -1, 1, False)",
                     ])),
                     "    if GetTalkListEntryResult() != 1:",
-                    "        return 0",
+                    "        continue",
                     "    else:",
                     "        pass",
                     "else:",
@@ -187,9 +200,9 @@ public static class LoadoutDialogue
         "return 0",
     ];
 
-    // A choices menu with these entries, waiting until the player picked one.
+    // Wait for a selection or the side menu's native Go Back action.
     static List<string> ChoicesMenu(List<string> entries) =>
-        ["ClearPreviousMenuSelection()", "ClearTalkListData()", .. entries, "OpenConversationChoicesMenu(0)", WaitMenuClosed];
+        ["ClearPreviousMenuSelection()", "ClearTalkListData()", .. entries, OpenSideMenu, WaitSideMenuClosed];
 
     // A machine (function) with these lines as its body.
     static string Machine(int number, List<string> body) =>

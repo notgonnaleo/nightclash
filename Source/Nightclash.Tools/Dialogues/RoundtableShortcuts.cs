@@ -1,5 +1,4 @@
 using Nightclash.Tools.GameData;
-using Nightclash.Tools.Texts;
 
 namespace Nightclash.Tools.Dialogues;
 
@@ -46,29 +45,28 @@ internal static class RoundtableShortcuts
                 return 0
 
             def t600001000_x950():
-                ClearPreviousMenuSelection()
-                ClearTalkListData()
-                AddTalkListDataAlt(1, {{Expedition}}, -1, 0, False)
-                AddTalkListDataAlt(2, {{Character}}, -1, 0, False)
-                AddTalkListDataAlt(3, {{Relics}}, -1, 0, False)
-                AddTalkListDataAlt(4, {{Armory}}, -1, 0, False)
-                AddTalkListDataAlt(5, {{LoadoutTexts.Cancel}}, -1, 0, False)
-                OpenConversationChoicesMenu(0)
-                assert not (CheckSpecificPersonMenuIsOpen(12, 0) and not CheckSpecificPersonGenericDialogIsOpen(0))
-                if GetTalkListEntryResult() == 1:
-                    assert t600001000_x4()
-                elif GetTalkListEntryResult() == 2:
-                    ClearTalkActionState()
-                    OpenChangeCharacterMenu()
-                    assert not (CheckSpecificPersonMenuIsOpen(35, 0) and not CheckSpecificPersonGenericDialogIsOpen(0))
-                elif GetTalkListEntryResult() == 3:
-                    OpenRelicMenu()
-                    assert not (CheckSpecificPersonMenuIsOpen(37, 0) and not CheckSpecificPersonGenericDialogIsOpen(0))
-                elif GetTalkListEntryResult() == 4:
-                    assert t600001000_x951()
-                else:
-                    pass
-                return 0
+                while True:
+                    ClearPreviousMenuSelection()
+                    ClearTalkListData()
+                    AddTalkListDataAlt(1, {{Expedition}}, -1, 1, False)
+                    AddTalkListDataAlt(2, {{Character}}, -1, 2, False)
+                    AddTalkListDataAlt(3, {{Relics}}, -1, 3, False)
+                    AddTalkListDataAlt(4, {{Armory}}, -1, 4, False)
+                    {{LoadoutDialogue.OpenSideMenu}}
+                    {{LoadoutDialogue.WaitSideMenuClosed}}
+                    if GetTalkListEntryResult() == 1:
+                        assert t600001000_x4()
+                    elif GetTalkListEntryResult() == 2:
+                        ClearTalkActionState()
+                        OpenChangeCharacterMenu()
+                        assert not (CheckSpecificPersonMenuIsOpen(35, 0) and not CheckSpecificPersonGenericDialogIsOpen(0))
+                    elif GetTalkListEntryResult() == 3:
+                        OpenRelicMenu()
+                        assert not (CheckSpecificPersonMenuIsOpen(37, 0) and not CheckSpecificPersonGenericDialogIsOpen(0))
+                    elif GetTalkListEntryResult() == 4:
+                        assert t600001000_x951()
+                    else:
+                        return 0
 
             """ + LoadoutDialogue.ForRoundtable(Talk.ScriptName, 951);
     }
