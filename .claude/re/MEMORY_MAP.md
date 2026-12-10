@@ -707,3 +707,18 @@ the render size. With `rbx` the display object, `r12 + [rbx+0x138] * 0x38` index
 - The apply function is `exe+0x1B8CA40` (called from `+0x1B84331`); it returns at once unless the byte `[this+0x1028]` ("settings
   changed") is set, and clears it. huutaiii's `UnlockAspectRatio.dll` 1.0.0 (in the Nucleus handler; no public source) finds this call
   with `E8 ???????? 48 8B 9E C8010000 33 FF 48 3B 9E D0010000 0F84` and hooks it (pattern still matches once on 1.03.3).
+
+## 31. The Raider's Tourney arena `m13_20_00_00`, the Arena map (2026-12-09, game 1.03.3)
+
+Static reading of the unpacked 1.03.3 files (`Z:\Tools\nr-unpacked\1.03.3`): MSB unpacked with WitchyBND, event file dumped with a
+scratch EMEVD dumper (DarkScript3 `nr-common.emedf.json` names), texts from `menu_dlc01` / `item_dlc01`.
+
+| What | Finding | Tag |
+|---|---|---|
+| Which map | The Raider's remembrance "Tourney of the Lands Between" (objective "Touch the stone monument", four matches) is `m13_20_00_00`: its MSB holds region 13202100 named `無頼漢シナリオ_初期位置指定` ("Raider scenario: start position") and box 13202110 `戦闘開始エリア` ("battle start area", 87 × 10 × 20 at (−2.8, −3.6, 8.9)). Small: 231 assets, 3 collisions, no map pieces | `[VERIFIED: static]` |
+| Points | Player start 13202100 at (−0.02, −0.86, 19.02), rotation 0. All four opponents stand at (−0.05, −0.86, −15.85), rotation 180: **~35 m apart, facing each other**. The vanilla event short-warps the player there and sets Camera Angle Y 0 | `[VERIFIED: static]` `[HYPOTHESIS: MSB coordinates = the coordinates the mod reads in this map, as in m18 §27]` |
+| Opponents | 13200800 Grave Warden Duelist (c3400), 13200801 Elder Lion (c4270), 13200803 Ulcerated Tree Spirit (c4640), 13200802 a human champion (c0000, NPC 521050700, CharaInit 30401), 13200700 a c0000 at (0.4, 8.8, 44.4) whose HP bar is the final match's (group 13205800 → 13200700 damage pair) | `[VERIFIED: static; names from NpcName 9034000xx / 9042700xx / 9046400xx]` |
+| Event file | Event 0 starts four events. **132002800**: disables the five, waits for **Is Hero 5 (Raider)**, short-warps the player to 13202100, then enables one opponent by flags 3504 / 3512-3513 / 3517-3518 (match 1 / 2 / final). **132002801**: that opponent dead → flags 115908x, buff, **warp to m10**. **132002802**: flag 72100 → warp to m10. **132002810**: player dead → 3 s → warp to m10 | `[VERIFIED: static]` |
+| Our patch | `m13_20_00_00.emevd.dcx` (original SHA-256 `87196053…C334`): 132002800 = only the five disables (and AI off), the other three END at once. Our warp event 99100900 now runs Warp Player `2003[93]`(13, 20, 0, 0, 13202100). Map id at `PlayerIns+0x38` = `0x0D140000` | `[VERIFIED: static, generated file dumped; live map id: two instances 2026-12-09, host log]` |
+| **Where the warp lands** | Warp Player `2003[93]` with entity 13202100 put the host at **(0, 0.08, −24)**, the MSB player part `c0000_0000`, not at 13202100 (z 19); HP 220/220. So the mod reads this map in MSB coordinates. `ArenaModule.ArrivalPoint` = (0, 0, −24) | `[VERIFIED: live, two instances 2026-12-09, host log 20:45:17]` |
+| Spawns | A (0, 0, 19) yaw 0, B (0, 0, −15.8) yaw 180; cameras Y 0 / 180. Yaw 0 faces −z because the map's start point (rotation 0) faces its opponent and the vanilla camera Y 0 there matches §27's "camera Y = yaw" | `[HYPOTHESIS: to check in the first two-instance run]` |

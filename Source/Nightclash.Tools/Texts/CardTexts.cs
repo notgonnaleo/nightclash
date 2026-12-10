@@ -15,8 +15,8 @@ public static class CardTexts
     public const int BattleRoyaleDescription = 131153;
     public const int FreeForAllName = 131156;
     public const int FreeForAllDescription = 131157;
-    public const int LegacyArenaName = 131158;
-    public const int LegacyArenaDescription = 131159;
+    public const int ExperimentalArenaName = 131158;
+    public const int ExperimentalArenaDescription = 131159;
 
     public static readonly TextFilePatch Patch = new()
     {
@@ -24,13 +24,13 @@ public static class CardTexts
         Entries = new Dictionary<int, string>
         {
             [ArenaName] = "Arena",
-            [ArenaDescription] = "Face to face. Best of three.\n\nStraight into Heolstor's arena with the build you chose at the Sparring Grounds. Win two rounds to take the match.",
+            [ArenaDescription] = "Face to face. Best of three.\n\nStraight into the Tourney arena with the build you chose at the Sparring Grounds. Win two rounds to take the match.",
             [BattleRoyaleName] = "Battle Royale",
             [BattleRoyaleDescription] = "Rival teams. One victor.\n\nDefeat the other teams, take what they drop and outlast them all: the last team standing wins. Day 1 is free of the Night's Tide, so make it count; from Day 2 the Tide closes in.",
-            [LegacyArenaName] = "Legacy Arena",
-            [LegacyArenaDescription] = "Find an opponent and start a normal co-op expedition with character select, then warp to the Arena.",
+            [ExperimentalArenaName] = "Experimental Arena",
+            [ExperimentalArenaDescription] = "Work in progress: the Arena match started through the game's own expedition departure, with character select and the departure cutscene skipped. Use the Arena card for normal play.",
             [FreeForAllName] = "Free-for-All",
-            [FreeForAllDescription] = "Everyone for themselves. 3 to 6 players.\n\nStraight into Heolstor's arena with the build you chose at the Sparring Grounds. The last one standing wins the round; the first to win two rounds takes the match.",
+            [FreeForAllDescription] = "Everyone for themselves. 3 to 6 players.\n\nStraight into the Tourney arena with the build you chose at the Sparring Grounds. The last one standing wins the round; the first to win two rounds takes the match.",
         },
     };
 }

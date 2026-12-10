@@ -282,7 +282,7 @@ public static class Offsets
     {
         public const int Session = 0x5D0;
         public const int Handle = 0x08;
-        public const int MapId = 0x38; // m18 arena map id (MEMORY_MAP §27)
+        public const int MapId = 0x38; // the map id, e.g. the Arena map m13_20_00_00 = 0x0D140000 (MEMORY_MAP §27, §31)
         public const int Type = 0x70;
         public const int Team = 0x74;
         public const int SessionId = 0x78;

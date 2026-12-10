@@ -369,3 +369,17 @@ heartbeat); an opt-out comes only if we build one later. Developer builds and `n
 it ships: the launcher's short notice and the privacy page (CLOUD §3 rule 4), because the heartbeat carries the Steam ID. Match
 summaries (CLOUD-3) are not covered by this decision.
 - **BR death: respawn on the hawk until the Day 2 closing** (Leonardo, 2026-12-08, C# rewrite; replaces "Downed always, in Solo too" of 2026-10-24 for the defeat rule): in Solo, Duo and Trio a dead player comes back through the game's own respawn, on the hawk, with only the character's default items. Vanilla penalties stay (one level and the runes lost); in addition the mod drops the player's items on the ground. The only death that loses the match is one after the Day 2 circle closes to its vanilla size (before the mod's own "close the whole map" step). The moment is the final circle, 20:24 on the Day 2 clock (Leonardo, 2026-12-08; MEMORY_MAP §16); the Rust code used 12:30, the first closing. Rust reference: `features/br_match/respawn_far.rs` (hawk), `game/defeatdrop.rs` (drop), `features/br_match/defeat.rs` + `TIDE_FROM` (Day 2 gate).
+
+## 2026-12-09 — The Arena moves to the Raider's Tourney arena (Leonardo)
+The Arena (1v1 / 2v2 / 3v3 and Free-for-All) warps into `m13_20_00_00`, the arena of the Raider's remembrance, instead of Heolstor's
+`m18` (decided 2026-11-08). Why: it is built for a duel (~35 m between the two start points), where m18 is ~300 m across.
+Findings and the patch: MEMORY_MAP §31. The m18 and common_func patches (Heolstor disabled, his fight start ENDed) are commented out as legacy: m18 is vanilla again.
+
+## 2026-12-09 — Arena card keeps the working start; new starts go on the Experimental Arena card (Leonardo)
+The Arena card starts as in commit `e19afb3`: the game's own expedition departure (character select included), then the mod
+warps the party to the arena after the expedition loads. That start worked on two local instances and on real Steam, and the
+game keeps the multiplayer session through it. Samuel's departure with the character choice and the departure movie skipped
+(`ArenaDepartureService`, commit `400ad0e`) moves to the second card, renamed from "Legacy Arena" to "Experimental Arena", with
+its own queue. The direct warp from the Roundtable (commits `6112b5c` to `e390407`) is off both cards: on two local instances
+(2026-12-09 21:24) the session dropped during the Tourney map load and did not come back. Why: keep what works working and put
+new or investigation work on a separate path, so it never blocks the main one.
