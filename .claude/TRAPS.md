@@ -148,3 +148,8 @@ Read when you touch the area named in a bullet, or before debugging something od
   strings, so rustfmt wanted two wrapped calls on one line; `cargo fmt --all --check` failed the first release build on `main`
   and no release was published. There is no CI on pull requests: after any bulk edit run the README's "Checks before a
   commit" (fmt, both clippy runs, tests) before the PR, and update `releases/notes.txt` before merging into `main`.
+- **C# build: a hardware breakpoint does not stay on the game thread** (2026-12-10, Battle Royale revive test): the revive-hit
+  breakpoint saw 6 of ~300 downed frames on one game and missed most rival hits on the host, while the Rust build's same
+  breakpoint caught nearly all. Who clears the debug registers is UNKNOWN (CommenceService also logs threads that "lost it,
+  happens all the time"). Anything that must fire every time goes in as a code detour (CallSitePatcher.Detour, used by
+  ReviveGuardService), not a breakpoint.

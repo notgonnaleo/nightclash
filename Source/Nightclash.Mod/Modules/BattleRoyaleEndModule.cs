@@ -112,7 +112,7 @@ public static class BattleRoyaleEndModule
         if (defeated)
             return;
 
-        if (!local.IsDead)
+        if (!local.IsDead || BattleRoyaleCombatModule.RedowningLocal)
         {
             localDeadSince = null;
             return;

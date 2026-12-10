@@ -72,7 +72,7 @@ public static unsafe class BattleRoyaleLootModule
 
     static void WatchDeath(nint exeBase, Player local)
     {
-        if (!local.IsDead)
+        if (!local.IsDead || BattleRoyaleCombatModule.RedowningLocal)
         {
             deadSince = null;
             deathHandled = false;

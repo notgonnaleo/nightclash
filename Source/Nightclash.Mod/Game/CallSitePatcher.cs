@@ -56,6 +56,47 @@ public static unsafe partial class CallSitePatcher
     }
 
     /// <summary>
+    /// Replaces the instruction(s) at `site` (exactly `expected`, at least 5 bytes, at most 8) with a jump to `code`, which is
+    /// copied into its own page near the exe together with `dataSize` zeroed bytes; the remaining replaced bytes become NOPs.
+    /// The data block's address is written into the copy at `dataPointerAt` (8 bytes) before the jump goes in. The new bytes
+    /// go in with one 8-byte store. `code` must end by jumping back itself. Returns (code copy, data block).
+    /// Throws, changing nothing, when the site does not hold `expected` (another game version or another mod).
+    /// </summary>
+    public static (nint Code, nint Data) Detour(nint exeBase, nint site, ReadOnlySpan<byte> expected, ReadOnlySpan<byte> code, int dataSize, int dataPointerAt)
+    {
+        if (expected.Length is < 5 or > 8)
+            throw new ArgumentException("a detour replaces 5 to 8 bytes", nameof(expected));
+        for (int index = 0; index < expected.Length; index++)
+            if (GameMemory.Read<byte>(site + index) != expected[index])
+                throw new InvalidOperationException($"exe+0x{site - exeBase:X} does not hold the expected code (another game version or another mod?)");
+        const int DataAt = 0x800;
+        if (code.Length > DataAt || DataAt + dataSize > PageSize)
+            throw new ArgumentException("the detour does not fit in one page");
+
+        nint copy = AllocateNear(exeBase);
+        code.CopyTo(new Span<byte>((void*)copy, code.Length));
+        new Span<byte>((void*)(copy + DataAt), dataSize).Clear();
+        *(nint*)(copy + dataPointerAt) = copy + DataAt;
+        FlushInstructionCache(GetCurrentProcess(), copy, (nuint)code.Length);
+
+        // jmp rel32 to the copy, NOPs over the rest, the bytes after the replaced ones kept: one 8-byte store.
+        Span<byte> patch = stackalloc byte[8];
+        for (int index = 0; index < 8; index++)
+            patch[index] = GameMemory.Read<byte>(site + index);
+        patch[0] = 0xE9;
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(patch[1..], Displacement(site, copy));
+        for (int index = 5; index < expected.Length; index++)
+            patch[index] = 0x90;
+
+        if (!VirtualProtect(site, 8, PageExecuteReadWrite, out uint oldProtection))
+            throw new InvalidOperationException($"VirtualProtect failed, error {Marshal.GetLastPInvokeError()}");
+        *(ulong*)site = System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(patch);
+        VirtualProtect(site, 8, oldProtection, out _);
+        FlushInstructionCache(GetCurrentProcess(), site, 8);
+        return (copy, copy + DataAt);
+    }
+
+    /// <summary>
     /// The rel32 of a 5-byte call at `site` that lands on `destination`.
     /// </summary>
     static int Displacement(nint site, nint destination)

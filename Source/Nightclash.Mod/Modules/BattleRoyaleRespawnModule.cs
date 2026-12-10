@@ -108,7 +108,7 @@ public static class BattleRoyaleRespawnModule
 
     static void WatchForDeath(Player local)
     {
-        if (!local.IsDead)
+        if (!local.IsDead || BattleRoyaleCombatModule.RedowningLocal)
         {
             deadSince = null;
             return;

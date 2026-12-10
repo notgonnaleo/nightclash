@@ -102,6 +102,7 @@ public static class Offsets
     /// </summary>
     public static class GameFunctions
     {
+        public const int ReviveHitAfterPause = 0x66DFFC; // in the revive-hit function, right after the hit's pause store (exe+0x66DFF4); ReviveGuardService's detour goes on here for a cancelled hit (MEMORY_MAP §6)
         public const int ReviveBarStore = 0x66DFC4; // movss [rdi+0x714], xmm1 in the revive-hit function (rdi victim, rsi hitter) (MEMORY_MAP §6)
         public const int ReviveCheck = 0x675159; // cmp byte [rbx+0x732], 0 in the per-frame downed update: a set flag starts the get-up (MEMORY_MAP §6)
         public const int ReviveNoEvent = 0x67539F; // mov word [rbx+0x731], 0: where that update goes when there is no revive event (MEMORY_MAP §6)
@@ -369,6 +370,7 @@ public static class Offsets
         public const int Modules = 0x1B8;
         public const int GridOrigin = 0x80;
         public const int GameData = 0x5A0; // PlayerGameData
+        public const int DowningAttacker = 0x198; // u64 handle of the attacker whose hit took the HP to 0 (stored by exe+0x43C121; MEMORY_MAP §21)
         public const int LastAttacker = 0x1A0; // u64 handle of whoever hit this character last; only valid on the victim's own game (MEMORY_MAP §7, §21)
         public const int CombatState = 0x710; // u8: 0 normal, 1 downed (HP 0, waiting for a revive), 2 getting up after a revive (MEMORY_MAP §6)
         public const int ReviveBar = 0x714; // f32 left to fill; hits empty it and the player gets up (MEMORY_MAP §6)

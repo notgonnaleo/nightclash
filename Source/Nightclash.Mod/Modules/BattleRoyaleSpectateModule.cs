@@ -55,7 +55,7 @@ public static class BattleRoyaleSpectateModule
             Log.Info("[BR] spectator: F10, the failure screen is asked for");
             return;
         }
-        if (left || !local.IsDead)
+        if (left || !local.IsDead || BattleRoyaleCombatModule.RedowningLocal)
             return;
 
         bool hidden = DeathHoldService.Holds > holdsAtDefeat;

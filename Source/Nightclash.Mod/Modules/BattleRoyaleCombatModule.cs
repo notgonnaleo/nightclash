@@ -11,8 +11,9 @@ namespace Nightclash.Mod.Modules;
 /// its own player. Solo free-for-all for now: every other player is a rival (Duo / Trio teams come with the Battle Royale queue).
 /// - Who hit me: the local player's last attacker (a handle, only valid on the victim's own game, MEMORY_MAP §7) is checked
 ///   whenever the HP falls; a rival's handle stamps a rival hit (the loot rule asks when the player dies).
-/// - Downed (§3): a rival's hit never fills the revive bar (ReviveGuardService) and takes RivalHitSeconds off the bleed-out,
-///   with the hit's pause cleared so the clock runs on.
+/// - Downed (§3), the Rust build's three layers: a rival's hit never fills the revive bar (ReviveGuardService, breakpoint) and
+///   takes RivalHitSeconds off the bleed-out with the hit's pause cleared; a hit the breakpoint missed is undone the same way
+///   from the next tick (PollDowned); a get-up after a rival's revive is put down again at once (RedownAfterRivalRevive).
 /// - Kill runes stay with the killer (RuneShareService).
 /// - No Site of Grace in a fight: the game's flag 7525 ("all graces disabled") is ON while the local player is
 ///   in a fight with a rival: a rival hit them, or a rival close by lost HP (probably the local player's hit), within the last
@@ -22,6 +23,8 @@ public static class BattleRoyaleCombatModule
 {
     const float RivalHitSeconds = 3f;
     const float ClockFloor = 0.05f;
+    const float BarHitEpsilon = 0.01f;
+    const long RedownRetryMs = 3000;
     const uint GraceOffFlag = 7525;
     const double GraceCombatSeconds = 15;
     const float EngageRange = 30f, ReleaseRange = 100f;
@@ -32,8 +35,10 @@ public static class BattleRoyaleCombatModule
     static long? lastRivalHit;
     static int guardHitsSeen;
     static int clearPauseTicks;
-    static float downBarHigh;
-    static int barRestores;
+    static float downBarBefore = float.NaN;
+    static byte lastCombatState;
+    static bool revivedByRival;
+    static long redownUntilMs;
     static readonly Dictionary<ulong, uint> rivalHp = [];
     static long? lastFightSign;
     static long? noRivalNearSince;
@@ -68,6 +73,8 @@ public static class BattleRoyaleCombatModule
 
         TrackHits(local, rivalHandles);
         UpdateDowned(local);
+        PollDowned(local, rivalHandles);
+        RedownAfterRivalRevive(local, rivalHandles, localHasTeammate: false);
         UpdateGraceLock(exeBase, local, rivals);
     }
 
@@ -93,8 +100,6 @@ public static class BattleRoyaleCombatModule
     /// </summary>
     static void UpdateDowned(Player local)
     {
-        HoldReviveBar(local);
-
         int hits = ReviveGuardService.RivalHits;
         int newHits = hits - guardHitsSeen;
         guardHitsSeen = hits;
@@ -125,33 +130,101 @@ public static class BattleRoyaleCombatModule
     }
 
     /// <summary>
-    /// Backup for ReviveGuardService, Solo only (nobody may revive the local player): while downed, the revive bar never stays
-    /// below the highest value it had in this down (the game's own regrowth included). Memory write on the owner's game; a
-    /// restored bar sticks (MEMORY_MAP §6). One line per down that needed it.
+    /// The Rust build's downed rule (T-039), every tick, the layer that catches what the breakpoint misses: while the local
+    /// player is downed the revive bar is remembered; when it drops (a hit landed) and the attacker is a rival, the bar is put
+    /// back, the bleed-out loses RivalHitSeconds and the hit's pause is cleared, so a rival's hits finish the player instead of
+    /// reviving them (and never freeze the bleed-out). Hits by anyone else are left alone. One line per hit.
     /// </summary>
-    static void HoldReviveBar(Player local)
+    static void PollDowned(Player local, List<ulong> rivalHandles)
     {
         if (local.CombatState != 1)
         {
-            if (barRestores > 0)
-                Log.Info($"[BR] downed: the revive bar was put back {barRestores} time(s) in this down");
-            downBarHigh = 0;
-            barRestores = 0;
+            downBarBefore = float.NaN;
             return;
         }
 
         float bar = GameMemory.Read<float>(local.Address + Offsets.Character.ReviveBar);
-        if (!float.IsFinite(bar) || bar is < 0 or > 1000)
+        if (!float.IsFinite(bar))
             return;
-        if (bar > downBarHigh)
-            downBarHigh = bar;
-        else if (bar < downBarHigh - 0.5f)
+        if (float.IsNaN(downBarBefore) || downBarBefore - bar <= BarHitEpsilon || !rivalHandles.Contains(AttackerOf(local)))
         {
-            GameMemory.Write(local.Address + Offsets.Character.ReviveBar, downBarHigh);
-            barRestores++;
+            downBarBefore = bar;
+            return;
+        }
+
+        float clock = GameMemory.Read<float>(local.Address + Offsets.Character.BleedOutClock);
+        if (downBarBefore is < 0 or > 1000 || !float.IsFinite(clock) || clock is < 0 or > 60)
+        {
+            downBarBefore = bar;
+            return;
+        }
+
+        // Keep downBarBefore: several rival hits never add up on the bar.
+        float shorter = Math.Max(ClockFloor, clock - RivalHitSeconds);
+        GameMemory.Write(local.Address + Offsets.Character.ReviveBar, downBarBefore);
+        GameMemory.Write(local.Address + Offsets.Character.BleedOutClock, shorter);
+        GameMemory.Write(local.Address + Offsets.Character.BleedOutPause, 0f);
+        clearPauseTicks = 4;
+        StampRivalHit();
+        Log.Info($"[BR] downed: a rival's hit got past the breakpoint: revive bar {bar:F0} -> {downBarBefore:F0} put back, bleed-out {clock:F1} -> {shorter:F1} s");
+    }
+
+    /// <summary>
+    /// The Rust build's re-down (rule v1, T-035/T-040): if the local player still gets up after a rival's revive (one hit emptied
+    /// the bar between two ticks), HP is written to 0 the moment they stand: downed again at once, never revived by a rival.
+    /// Without a teammate nobody may revive, so every get-up counts; with teammates the reviver (+0x728, else the attacker)
+    /// decides. The write is retried for RedownRetryMs; RedowningLocal keeps the death watchers off meanwhile.
+    /// </summary>
+    static void RedownAfterRivalRevive(Player local, List<ulong> rivalHandles, bool localHasTeammate)
+    {
+        byte state = local.CombatState;
+        long now = Environment.TickCount64;
+        if (state is 1 or 2)
+        {
+            if (lastCombatState == 0)
+                revivedByRival = false;
+            ulong reviver = GameMemory.Read<ulong>(local.Address + Offsets.Character.Reviver);
+            ulong who = reviver is not (0 or ulong.MaxValue) ? reviver : AttackerOf(local);
+            if (!localHasTeammate || rivalHandles.Contains(who))
+                revivedByRival = true;
+        }
+        else if (lastCombatState is 1 or 2 && revivedByRival && local.HealthPoints > 0)
+        {
+            redownUntilMs = now + RedownRetryMs;
+            Log.Info($"[BR] downed: the local player got up after a rival's revive (HP {local.HealthPoints}): putting them down again");
+        }
+        lastCombatState = state;
+
+        if (redownUntilMs == 0)
+            return;
+        if (state != 0 || now > redownUntilMs)
+        {
+            if (state == 0 && local.HealthPoints > 0)
+                Log.Error("[BR] downed: the re-down never went through: the player stays up");
+            redownUntilMs = 0;
+            return;
+        }
+        if (local.HealthPoints > 0 && local.HealthPoints <= local.MaxHealthPoints)
+        {
+            PlayerRepository.SetLocalHp(local, 0);
+            Log.Info("[BR] downed: HP set to 0 after the rival's revive");
         }
     }
 
+    /// <summary>
+    /// True while a re-down is under way: the local player's HP reads 0 for a moment before the game downs them again, which
+    /// is not a death.
+    /// </summary>
+    public static bool RedowningLocal => redownUntilMs != 0;
+
+    /// <summary>
+    /// The local player's attacker: the last one (+0x1A0), else the one whose hit took the HP to 0 (+0x198).
+    /// </summary>
+    static ulong AttackerOf(Player local)
+    {
+        ulong last = GameMemory.Read<ulong>(local.Address + Offsets.Character.LastAttacker);
+        return last is not (0 or ulong.MaxValue) ? last : GameMemory.Read<ulong>(local.Address + Offsets.Character.DowningAttacker);
+    }
     static void UpdateGraceLock(nint exeBase, Player local, List<Player> rivals)
     {
         long now = Stopwatch.GetTimestamp();
@@ -197,6 +270,10 @@ public static class BattleRoyaleCombatModule
         noRivalNearSince = null;
         rivalHp.Clear();
         guardHitsSeen = ReviveGuardService.RivalHits;
+        downBarBefore = float.NaN;
+        lastCombatState = 0;
+        revivedByRival = false;
+        redownUntilMs = 0;
     }
 
     /// <summary>
