@@ -7,10 +7,6 @@ namespace Nightclash.Mod.Repositories;
 // to deep dive in understanding how the game works with it.
 public static class EventFlagRepository
 {
-    // We can only write flags for (10007000 to 10007999) because they are free-slots. Any write on 
-    // a slot that's not on that window can cause game-crashes or any weird unintended behavior.
-    const uint ModFlagGroup = 10007;
-
     /// <summary>
     /// Find the flag byte we want to manipulate or read
     /// </summary>
@@ -83,9 +79,6 @@ public static class EventFlagRepository
 
     public static void Set(nint exeBase, uint flag, bool on)
     {
-        if (flag / 1000 != ModFlagGroup)
-            throw new ArgumentOutOfRangeException(nameof(flag), $"{flag} is not one of our flags (10007xxx)");
-
         (nint address, byte mask) = Locate(exeBase, flag);
         byte value = GameMemory.Read<byte>(address);
         

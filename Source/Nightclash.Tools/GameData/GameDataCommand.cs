@@ -34,7 +34,8 @@ public static class GameDataCommand
         string eventsOut = Path.Combine(targetPath, "event");
 
         Parallel.Invoke(
-            () => Parallel.ForEach(ArenaEvents.Patches, patch => patch.Apply(eventsIn, eventsOut)),
+            // Arena and Battle Royale patch different event files (common, m13_20 / common_func), so they can run together.
+            () => Parallel.ForEach(ArenaEvents.Patches.Concat(BattleRoyaleEvents.Patches), patch => patch.Apply(eventsIn, eventsOut)),
             () => TextFilePatch.ApplyAll(unpackedDir, targetPath,
                 LoadoutTexts.Patch, CardTexts.Patch, ToastTexts.Patch, RoundtableShortcuts.Texts),
             () => ExpeditionCards.Patch.Apply(unpackedDir, targetPath),
@@ -45,7 +46,8 @@ public static class GameDataCommand
                 LoadoutDialogue.Patch.Apply(unpackedDir, targetPath, esdTool);
                 RoundtableShortcuts.Talk.Apply(unpackedDir, targetPath, esdTool);
             },
-            () => MenuArtworkPatch.Apply(repoRoot, unpackedDir, targetPath));
+            () => MenuArtworkPatch.Apply(repoRoot, unpackedDir, targetPath),
+            () => HawkRoutePatch.Apply(unpackedDir, targetPath));
         // RoundtableArmoryPatch.Apply(unpackedDir, targetPath); Removed for now because we added it to round table
 
 

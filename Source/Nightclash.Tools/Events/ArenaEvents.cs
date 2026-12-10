@@ -31,6 +31,8 @@ public static class ArenaEvents
         {
             FileName = "common.emevd.dcx",
             OriginalSha256 = "0018635B07959514CD9F1DF4E4889959B649C04E175567E6D8A8E2F11B0E2805",
+            // Battle Royale's changes to vanilla events of this file (one patch per file).
+            CardBodies = BattleRoyaleEvents.CommonCardBodies,
             NewEvents =
             [
                 NewEvent(ModEventIds.Arena.WarpEvent,

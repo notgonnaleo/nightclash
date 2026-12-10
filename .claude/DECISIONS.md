@@ -383,3 +383,29 @@ game keeps the multiplayer session through it. Samuel's departure with the chara
 its own queue. The direct warp from the Roundtable (commits `6112b5c` to `e390407`) is off both cards: on two local instances
 (2026-12-09 21:24) the session dropped during the Tourney map load and did not come back. Why: keep what works working and put
 new or investigation work on a separate path, so it never blocks the main one.
+## 2026-12-10 — Battle Royale: deathmatch deaths, rival respawn level, relics (Leonardo)
+
+- In the deathmatch **any** death is a defeat (a rival, the tide, a mob or a fall), for now; changed if players complain.
+- A player killed by a rival respawns with the Nightfarer's default equipment at +0 and **keeps their level**.
+- Relics stay vanilla in Battle Royale.
+- Reviving a downed ally is not a respawn: no hawk.
+- Kill runes go only to the player who landed the killing blow (last hit), not to everyone who hit the enemy. When no
+  game saw the killing blow (bleed, poison, some projectiles), the player who hit last on their own game is paid: losing
+  those runes is worse than a rare double payment (to polish later).
+- A respawned player takes no damage from standing up until they are on the hawk (InvincibleFlag).
+- Commence on the Battle Royale card searches through the same Steam queue as the Arena (its own queue, 2 players for now) and
+  departs on the Battle Royale card; "Invite Members" with a party still takes the game's own party path.
+- Respawn far is back (it was dropped with RW-7 earlier today): while no circle is closing, a respawn under 300 m from
+  another player starts the hawk above the recorded ground place farthest from every other player, as the Rust build did.
+- The Arena trace diagnostics (`arena-trace.enabled`) stay off: its breakpoints took the slots the revive block needs, and
+  making the Battle Royale work comes first (Leonardo: remove the experimental Arena work if it is in the way).
+
+## 2026-12-10 — Battle Royale: respawns until the deathmatch, easier enemies (Leonardo)
+Replaces "rival or tide = out for good" (RW-1), "respawn far" (RW-7), "runes discarded" (2026-11-01), "the final circle closes to a
+point" (2026-11-07) and "enemy strength follows the team size" (RW-10). Rules in `re/PROJECT_SCOPE.md` (Battle Royale §1, §3, §5, §6):
+- Before the deathmatch every death respawns on a hawk; a death by another player also drops the victim's items and gives them the
+  default loadout with no upgrades; runes are vanilla (left where the player died).
+- The deathmatch starts when Night 2's circle reaches its vanilla final size (toast "Deathmatch started, you are on your own now.");
+  from then on a death is a defeat. 5 minutes later the circle closes over the whole map (toast "No mercy, good luck").
+- Enemies use the vanilla Solo strength for everyone, made easier still (less HP).
+- A 3-player start, a most-kills tiebreak and SOLO-REVIVE are future investigations.

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Nightclash.Mod.Game;
 using Nightclash.Mod.Models;
+using Nightclash.Mod.Modules;
 using Nightclash.Mod.Repositories;
 using Nightclash.Shared.ModFlags;
 
@@ -95,8 +96,10 @@ internal static unsafe class ArenaTransferDiagnostics
 
         // Wait for a real party before touching the extra debug registers. The session is still
         // being negotiated when Steam first reports lobby membership.
+        // Battle Royale owns slots 2 and 3 (DeathHoldService, ReviveGuardService): the probes stay off there.
         bool partyLoaded = players.Any(p => !p.IsLocalPlayer);
         if (departAddress != 0 && now >= nextArmAt && (partyLoaded || baselineStartedAt != 0) &&
+            MatchModeModule.Current != MatchMode.BattleRoyale &&
             (baselineStartedAt != 0 || SessionRepository.GetRole(exeBase) != SessionRole.None))
         {
             nextArmAt = now + 2000;

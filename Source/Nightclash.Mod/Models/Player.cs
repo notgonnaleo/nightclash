@@ -57,6 +57,17 @@ public record Player
     /// </summary>
     public Vector3 Position { get; init; }
 
+    /// <summary>
+    /// 0 normal, 1 downed (HP 0 while waiting for a revive), 2 getting up after a revive (MEMORY_MAP §6).
+    /// </summary>
+    public byte CombatState { get; init; }
+
+    /// <summary>
+    /// Dead, not downed: HP 0 outside the downed state. HP reaches 0 up to 100 ms before the downed state is set, so a caller
+    /// must see this for a moment (Rust build: 800 ms) before calling it a death.
+    /// </summary>
+    public bool IsDead => HealthPoints == 0 && CombatState != 1;
+
     // The POV player also known as "Local Player" will always be the position zero.
     public bool IsLocalPlayer => Slot == 0;
     public bool IsInArena => MapId == MapIds.RaidersTourney;

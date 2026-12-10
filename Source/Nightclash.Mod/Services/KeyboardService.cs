@@ -10,6 +10,9 @@ public static partial class KeyboardService
 {
     public const int F8 = 0x77;
     public const int F9 = 0x78; // Windows virtual-key code for F9
+    public const int F10 = 0x79;
+    public const int MouseLeft = 0x01;
+    public const int MouseRight = 0x02;
 
     [LibraryImport("user32")]
     private static partial short GetAsyncKeyState(int virtualKey);

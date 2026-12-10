@@ -99,6 +99,7 @@ public static class PlayerRepository
             // So the the way we actually get the X,Y,Z for the player position is by accessing the game physics memory combined with the position offset and subtracting the value by the current grid origin position.
             Position = GameMemory.Read<Vector3>(physicsModule + Offsets.CharacterPhysicsModule.Position) - gridOrigin,
             SteamId = steamId,
+            CombatState = GameMemory.Read<byte>(address + Offsets.Character.CombatState),
         };
     }
 
@@ -114,9 +115,9 @@ public static class PlayerRepository
     /// <summary>
     /// Moves the local player to a world position, facing a heading (degrees; in this game +90 faces -x).
     /// Only the local player: other players' positions come from the network and would be overwritten.
-    /// The game can undo a move (TRAPS), so read the position back before trusting it.
+    /// The game can undo a move (TRAPS), so read the position back before trusting it. No heading = the player keeps theirs.
     /// </summary>
-    public static void SetLocalPosition(nint exeBase, Player local, Vector3 worldPosition, float yawDegrees)
+    public static void SetLocalPosition(nint exeBase, Player local, Vector3 worldPosition, float? yawDegrees)
     {
         if (!local.IsLocalPlayer)
             throw new InvalidOperationException($"slot {local.Slot} is not the local player, position not written");
@@ -133,8 +134,11 @@ public static class PlayerRepository
         Vector3 gridOrigin = GameMemory.Read<Vector3>(local.Address + Offsets.Character.GridOrigin);
         GameMemory.Write(physicsModule + Offsets.CharacterPhysicsModule.Position, worldPosition + gridOrigin);
 
+        if (yawDegrees is null)
+            return;
+
         // A rotation of yaw degrees about the y axis.
-        float half = yawDegrees * MathF.PI / 360f;
+        float half = yawDegrees.Value * MathF.PI / 360f;
         GameMemory.Write(physicsModule + Offsets.CharacterPhysicsModule.Orientation, new Quaternion(0f, MathF.Sin(half), 0f, MathF.Cos(half)));
     }
 
@@ -228,5 +232,17 @@ public static class PlayerRepository
 
         return gameData;
     }
-    
+
+    /// <summary>
+    /// The physics module's "on the ground" byte (1 standing, 0 falling; it also reads 1 on a hawk ride, so a caller tells a
+    /// ride apart by its speed). False when the module is not the expected class.
+    /// </summary>
+    public static bool IsOnGround(nint exeBase, Player player)
+    {
+        nint modules = GameMemory.Read<nint>(player.Address + Offsets.Character.Modules);
+        nint physicsModule = GameMemory.Read<nint>(modules + Offsets.CharacterModule.Physics);
+        if (GameMemory.Read<nint>(physicsModule) != exeBase + Offsets.Executable.PhysicsModuleClassTable)
+            return false;
+        return GameMemory.Read<byte>(physicsModule + Offsets.CharacterPhysicsModule.OnGround) == 1;
+    }
 }
