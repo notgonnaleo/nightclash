@@ -12,8 +12,11 @@ namespace Nightclash.Mod.Services;
 ///   "victim -> killer" and answers what the game's own getter answers.
 /// - The death credit (CallSites.KillRuneCredit; RuneCredit(local player, amount, dying, flag)): credited only when this game
 ///   saw the killing hit and it was the local player's (or, with teammates, not a rival's). No killing hit seen here (the
-///   blow was another game's, or damage with no attacker): blocked without a teammate; with teammates the last attacker
-///   decides (a rival's is blocked), as in the Rust build.
+///   blow was another game's, or damage with no attacker: bleed, poison, fire over time, some projectiles and skills): the
+///   last attacker this game recorded decides, so a kill by such damage still pays the player who hit last (Leonardo
+///   2026-12-10: players must not lose these runes). Without a teammate only "this player" is credited; with teammates
+///   a rival or nobody recorded is blocked, as in the Rust build. Known gap: when both players hit the enemy and it dies of
+///   such damage, each game may record its own player last and both are paid (2026-12-10 test, 15:37:09).
 /// - The message credit (CallSites.MessageRuneCredit): runes for an enemy that is not even loaded on this game, so never the
 ///   local player's own kill. Blocked without a teammate; vanilla with teammates.
 /// With amount 0 the game's function still runs its tail, as for an enemy worth no runes. Every credit is logged with what
@@ -147,9 +150,10 @@ public static unsafe class RuneShareService
             else
             {
                 ulong last = dying != 0 ? *(ulong*)(dying + Offsets.Character.LastAttacker) : ulong.MaxValue;
-                who = "not seen on this game";
+                who = $"not seen on this game, last attacker {Classify(last)}";
                 shown = last;
-                block = solo || Classify(last) is "rival" or "nobody recorded";
+                string lastWho = Classify(last);
+                block = solo ? lastWho != "this player" : lastWho is "rival" or "nobody recorded";
             }
             Record(new CreditEvent("death", amount, shown, who, block));
             if (block)

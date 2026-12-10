@@ -389,7 +389,12 @@ new or investigation work on a separate path, so it never blocks the main one.
 - A player killed by a rival respawns with the Nightfarer's default equipment at +0 and **keeps their level**.
 - Relics stay vanilla in Battle Royale.
 - Reviving a downed ally is not a respawn: no hawk.
-- Kill runes go only to the player who landed the killing blow (last hit), not to everyone who hit the enemy.
+- Kill runes go only to the player who landed the killing blow (last hit), not to everyone who hit the enemy. When no
+  game saw the killing blow (bleed, poison, some projectiles), the player who hit last on their own game is paid: losing
+  those runes is worse than a rare double payment (to polish later).
+- A respawned player takes no damage from standing up until they are on the hawk (InvincibleFlag).
+- Respawn far is back (it was dropped with RW-7 earlier today): while no circle is closing, a respawn under 300 m from
+  another player starts the hawk above the recorded ground place farthest from every other player, as the Rust build did.
 - The Arena trace diagnostics (`arena-trace.enabled`) stay off: its breakpoints took the slots the revive block needs, and
   making the Battle Royale work comes first (Leonardo: remove the experimental Arena work if it is in the way).
 

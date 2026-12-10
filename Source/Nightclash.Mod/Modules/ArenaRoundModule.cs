@@ -114,8 +114,14 @@ public static class ArenaRoundModule
             if (step != Step.Off)
                 Stop();
             // Never leave the player immortal or invincible outside a match (the flags are saved with the game, so also after a quit).
-            TurnOff(exeBase, GameFlags.Arena.ImmortalFlag, "immortal");
-            TurnOff(exeBase, GameFlags.Arena.InvincibleFlag, "invincible");
+            // In a Battle Royale match the BR modules hold them (the winner's immortality, the respawn's invincibility) and clear
+            // them themselves; back at the Roundtable this cleans up anyway.
+            bool battleRoyaleMatch = MatchModeModule.Current == MatchMode.BattleRoyale && !local.IsPlayerAtRoundtable;
+            if (!battleRoyaleMatch)
+            {
+                TurnOff(exeBase, GameFlags.Arena.ImmortalFlag, "immortal");
+                TurnOff(exeBase, GameFlags.Arena.InvincibleFlag, "invincible");
+            }
             invincibleSinceMs = invincibleUntilMs = 0;
             ArenaLoadoutModule.ForgetLevelHold();
             ResetUltimate();

@@ -232,5 +232,17 @@ public static class PlayerRepository
 
         return gameData;
     }
-    
+
+    /// <summary>
+    /// The physics module's "on the ground" byte (1 standing, 0 falling; it also reads 1 on a hawk ride, so a caller tells a
+    /// ride apart by its speed). False when the module is not the expected class.
+    /// </summary>
+    public static bool IsOnGround(nint exeBase, Player player)
+    {
+        nint modules = GameMemory.Read<nint>(player.Address + Offsets.Character.Modules);
+        nint physicsModule = GameMemory.Read<nint>(modules + Offsets.CharacterModule.Physics);
+        if (GameMemory.Read<nint>(physicsModule) != exeBase + Offsets.Executable.PhysicsModuleClassTable)
+            return false;
+        return GameMemory.Read<byte>(physicsModule + Offsets.CharacterPhysicsModule.OnGround) == 1;
+    }
 }

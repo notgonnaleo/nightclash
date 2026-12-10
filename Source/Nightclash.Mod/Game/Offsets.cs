@@ -432,5 +432,6 @@ public static class Offsets
     {
         public const int Position = 0x70;
         public const int Orientation = 0x50; // quaternion x, y, z, w; standing up it is a rotation about y (the heading)
+        public const int OnGround = 0x92; // u8: 1 standing, 0 falling; also 1 during a hawk ride (MEMORY_MAP §8, T-028 runs 3 and 4)
     }
 }
