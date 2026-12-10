@@ -30,6 +30,7 @@ public static class Offsets
         public const int GameLobby = 0x3C21FC8; // the game's multiplayer lobby object (not CSSessionManager): see GameLobby
         public const int Party = 0x3C21F48; // native expedition settings and ready call
         public const int WorldPlayAreaManager = 0x3C13158; // the expedition's day clock and the circle; null outside an expedition (MEMORY_MAP §16)
+        public const int ScriptEnvironment = 0x3C1D3D8; // the object behind the action scripts' env(id) calls (MEMORY_MAP §14)
 
     }
 
@@ -95,6 +96,7 @@ public static class Offsets
     /// </summary>
     public static class GameFunctions
     {
+        public const int ScriptEnvironmentSwitch = 0x408030; // (id, Lua state, character, r9) -> answer: what ScriptEnvironment.Switch holds (MEMORY_MAP §14)
         public const int FrameUpdate = 0x53E600; // runs every frame on the game thread: the breakpoint goes here
         public const int RemoveItem = 0x1F3E90; // (EquipGameData*, inventory index, signed quantity change, u8)
         public const int EquipWeapon = 0x1F3430; // (EquipGameData*, hand slot 0..5, inventory index or -1 to clear, bool)
@@ -351,6 +353,14 @@ public static class Offsets
     /// <summary>
     /// Also knwon as "CSChrPhysicsModule"
     /// </summary>
+    /// <summary>
+    /// The object behind the action scripts' env(id) calls (the player's c0000.hks asks the engine its values through it).
+    /// </summary>
+    public static class ScriptEnvironment
+    {
+        public const int Switch = 0x10; // function pointer every env(id) call tail-jumps to; data, so it can be swapped (MEMORY_MAP §14)
+    }
+
     public static class CharacterPhysicsModule
     {
         public const int Position = 0x70;

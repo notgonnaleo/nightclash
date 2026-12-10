@@ -84,7 +84,14 @@ internal static partial class DeveloperConsole
         commands.Register("br", "Print the Battle Royale rules' state", _ =>
         {
             if (currentGame is { } game)
-                Print(BattleRoyaleModule.Describe(game.Base));
+                Print($"{BattleRoyaleModule.Describe(game.Base)}, {BattleRoyaleRespawnModule.Describe()}");
+        });
+        commands.RegisterVariable("br_hawk_secs", () => BattleRoyaleRespawnModule.RideHoldSeconds.ToString(), value =>
+        {
+            if (!int.TryParse(value, out int seconds) || seconds < 0)
+                return false;
+            BattleRoyaleRespawnModule.RideHoldSeconds = seconds;
+            return true;
         });
         commands.RegisterVariable("br_day1_secs", () => BattleRoyaleModule.Day1Seconds.ToString(), value =>
         {

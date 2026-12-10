@@ -114,9 +114,9 @@ public static class PlayerRepository
     /// <summary>
     /// Moves the local player to a world position, facing a heading (degrees; in this game +90 faces -x).
     /// Only the local player: other players' positions come from the network and would be overwritten.
-    /// The game can undo a move (TRAPS), so read the position back before trusting it.
+    /// The game can undo a move (TRAPS), so read the position back before trusting it. No heading = the player keeps theirs.
     /// </summary>
-    public static void SetLocalPosition(nint exeBase, Player local, Vector3 worldPosition, float yawDegrees)
+    public static void SetLocalPosition(nint exeBase, Player local, Vector3 worldPosition, float? yawDegrees)
     {
         if (!local.IsLocalPlayer)
             throw new InvalidOperationException($"slot {local.Slot} is not the local player, position not written");
@@ -133,8 +133,11 @@ public static class PlayerRepository
         Vector3 gridOrigin = GameMemory.Read<Vector3>(local.Address + Offsets.Character.GridOrigin);
         GameMemory.Write(physicsModule + Offsets.CharacterPhysicsModule.Position, worldPosition + gridOrigin);
 
+        if (yawDegrees is null)
+            return;
+
         // A rotation of yaw degrees about the y axis.
-        float half = yawDegrees * MathF.PI / 360f;
+        float half = yawDegrees.Value * MathF.PI / 360f;
         GameMemory.Write(physicsModule + Offsets.CharacterPhysicsModule.Orientation, new Quaternion(0f, MathF.Sin(half), 0f, MathF.Cos(half)));
     }
 
