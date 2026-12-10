@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Nightclash.Mod.Game;
 using Nightclash.Mod.Models;
 using Nightclash.Mod.Modules;
@@ -25,6 +26,10 @@ public static class ModThread
         string? lastError = null;
 
         ulong localSteamId = 0;
+        using var consoleTimer = ConsoleTiming.CreateTimer();
+        long nextDisplayCheck = 0;
+        long consoleInterval = Stopwatch.Frequency / ConsoleTiming.DefaultHz;
+        long nextConsole = Stopwatch.GetTimestamp();
 
         // FYI: We use say last because every iteration means we took a "snapshot" of the player's game info last tick.
         while (true)
@@ -81,17 +86,38 @@ public static class ModThread
                 lastError = message;
             }
 
-            try
+            // Pump the Win32 console on its owning thread between gameplay samples.
+            // Absolute frame deadlines avoid accumulating sleep and rendering time.
+            long nextGameplay = Stopwatch.GetTimestamp() + TickMs * Stopwatch.Frequency / 1000;
+            while (true)
             {
-                DeveloperConsole.Update(gameExe, players);
-            }
-            catch (Exception e)
-            {
-                DeveloperConsole.Close();
-                Log.Error($"[CONSOLE] {e.Message}");
-            }
+                long now = Stopwatch.GetTimestamp();
+                if (now >= nextDisplayCheck)
+                {
+                    int refreshRate = ConsoleTiming.ReadRefreshRate(DeveloperConsole.DisplayWindow);
+                    consoleInterval = Math.Max(1, Stopwatch.Frequency / refreshRate);
+                    nextDisplayCheck = now + Stopwatch.Frequency;
+                }
+                if (now >= nextConsole)
+                {
+                    try
+                    {
+                        DeveloperConsole.Update(gameExe, players);
+                    }
+                    catch (Exception e)
+                    {
+                        DeveloperConsole.Close();
+                        Log.Error($"[CONSOLE] {e.Message}");
+                    }
+                    now = Stopwatch.GetTimestamp();
+                    nextConsole += ((now - nextConsole) / consoleInterval + 1) * consoleInterval;
+                }
+                if (now >= nextGameplay)
+                    break;
 
-            Thread.Sleep(TickMs);
+                long remaining = Math.Min(nextConsole, nextGameplay) - now;
+                ConsoleTiming.Wait(consoleTimer, remaining);
+            }
         }
 
     }
@@ -134,7 +160,6 @@ public static class ModThread
 
         // At this point it means that the game started properly.
         Log.Info($"game found: base=0x{game.Base:X} version={game.FileVersion}");
-        ArenaTransferDiagnostics.Init(game.Base, Native.DllDirectory());
 
         // Without it, loads never reach the game thread: they time out and the dialogue shows the failure. The rest still works.
         try

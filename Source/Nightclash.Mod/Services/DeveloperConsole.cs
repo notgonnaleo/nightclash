@@ -57,7 +57,7 @@ internal static partial class DeveloperConsole
         commands.Register("cmdlist", "List commands matching an optional prefix", args => commands.ListCommands(args.FirstOrDefault() ?? ""));
         commands.Register("cvarlist", "List variables matching an optional prefix", args => commands.ListVariables(args.FirstOrDefault() ?? ""));
         commands.Register("alias", "List aliases or define alias name \"command; command\"", commands.Alias);
-        commands.Register("wait", "Resume the command buffer on the next mod tick", _ => { });
+        commands.Register("wait", "Resume the command buffer on the next console update", _ => { });
         commands.Register("echo", "Print text", args => Print(string.Join(' ', args)));
         commands.Register("clear", "Clear console output", _ => { scrollback.Clear(); dirty = true; });
         commands.Register("hideconsole", "Return keyboard focus to the game", _ => Close());
@@ -76,6 +76,14 @@ internal static partial class DeveloperConsole
             foreach (string line in Log.Recent())
                 Print(line);
         });
+        commands.RegisterVariable("arena_memory_dump", () => ArenaTransferDiagnostics.Enabled ? "1" : "0", value =>
+        {
+            if (value is not ("0" or "1") || currentGame is not { } game)
+                return false;
+            ArenaTransferDiagnostics.SetEnabled(game.Base, value == "1");
+            Print($"Arena memory dumps {(ArenaTransferDiagnostics.Enabled ? "enabled" : "disabled")}.");
+            return true;
+        });
         commands.RegisterVariable("con_history", () => MaxHistory.ToString(), _ => false);
         commands.RegisterVariable("con_lines", () => MaxLines.ToString(), _ => false);
         commands.RegisterVariable("con_echo", () => echo ? "1" : "0", value =>
@@ -87,6 +95,8 @@ internal static partial class DeveloperConsole
         });
         Print("Nightclash console. Type help for commands.");
     }
+
+    internal static nint DisplayWindow => panel != 0 ? panel : KeyboardService.FocusedWindow();
 
     static bool echo = true;
 

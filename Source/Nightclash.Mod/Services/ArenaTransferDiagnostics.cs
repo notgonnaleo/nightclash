@@ -38,7 +38,7 @@ internal static unsafe class ArenaTransferDiagnostics
     static nint departAddress, resetAddress;
     static int departHits, resetHits;
     static nint departCaller, resetCaller;
-    static bool enabled, armedReported;
+    static bool enabled, armedReported, probesInitialized;
     static long baselineStartedAt, baselineFinishAt, missingSessionSince;
     static string? lastBaseline;
     static long nextBaselineDumpAt;
@@ -46,19 +46,40 @@ internal static unsafe class ArenaTransferDiagnostics
 
     public static bool Enabled => enabled;
 
-    public static void Init(nint exeBase, string dllDirectory)
+    public static void SetEnabled(nint exeBase, bool value)
     {
-        enabled = File.Exists(Path.Combine(dllDirectory, "arena-trace.enabled"));
-        if (!enabled)
+        if (enabled == value)
             return;
 
+        enabled = value;
+        baselineStartedAt = baselineFinishAt = missingSessionSince = nextBaselineDumpAt = nextArmAt = 0;
+        lastBaseline = null;
+        Log.Info($"[ARENA-TRACE] memory dumps {(enabled ? "enabled" : "disabled")}");
+        if (!enabled)
+        {
+            if (armedReported)
+            {
+                DebugRegisters.Remove(2, departAddress);
+                DebugRegisters.Remove(3, resetAddress);
+                armedReported = false;
+            }
+            return;
+        }
+
+        Interlocked.Exchange(ref departHits, 0);
+        Interlocked.Exchange(ref resetHits, 0);
+        Interlocked.Exchange(ref departCaller, 0);
+        Interlocked.Exchange(ref resetCaller, 0);
+        // The exception handlers live for the process lifetime. Install them only on first use.
+        if (probesInitialized)
+            return;
+        probesInitialized = true;
         try
         {
             departAddress = exeBase + DepartOffset;
             resetAddress = exeBase + ResetOffset;
             BreakpointExceptionHandler.Install(departAddress, &OnDeparture);
             BreakpointExceptionHandler.Install(resetAddress, &OnReset);
-            Log.Info("[ARENA-TRACE] comparison recording enabled");
         }
         catch (Exception error)
         {

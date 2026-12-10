@@ -22,7 +22,11 @@ public static unsafe partial class DebugRegisters
     /// holds another address is left alone (someone else uses it). Returns how many threads hold it; `lost` = how many had it
     /// at the last Apply and had lost it now.
     /// </summary>
-    public static int Apply(int slot, nint address, out int lost)
+    public static int Apply(int slot, nint address, out int lost) => Update(slot, address, true, out lost);
+
+    public static void Remove(int slot, nint address) => Update(slot, address, false, out _);
+
+    static int Update(int slot, nint address, bool install, out int lost)
     {
         if (slot is < 1 or > 3)
             throw new ArgumentOutOfRangeException(nameof(slot));
@@ -59,6 +63,18 @@ public static unsafe partial class DebugRegisters
                     ulong* drSlot = (ulong*)(context + Dr0At) + slot;
                     ulong dr7 = *(ulong*)(context + Dr7At);
                     bool enabled = (dr7 & (1ul << (slot * 2))) != 0;
+                    if (!install)
+                    {
+                        if (enabled && *drSlot == (ulong)address && armed.Contains(id))
+                        {
+                            *(ulong*)(context + Dr7At) = dr7 & ~(1ul << (slot * 2));
+                            *drSlot = 0;
+                            if (SetThreadContext(handle, context) == 0)
+                                continue;
+                        }
+                        armed.Remove(id);
+                        continue;
+                    }
                     if (enabled && *drSlot == (ulong)address)
                     {
                         armed.Add(id);
