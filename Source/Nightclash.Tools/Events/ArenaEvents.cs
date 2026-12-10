@@ -84,26 +84,27 @@ public static class ArenaEvents
                 ]),
             ]
         },
-        // Event to remove the Nightlord from the Arena
-        new()
-        {
-            FileName = "m18_00_00_00.emevd.dcx",
-            OriginalSha256 = "685531433FB79CB955E9D6B864098128E9DBD0097610E5AA6B3C1FDCC1A4FED4",
-            NewEvents = 
-            [
-                NewEvent(ModEventIds.Arena.EmptyArenaEvent,
-                DisableCharacter(ModEventIds.Arena.HeolstorNightlordBoss_Phase1),
-                DisableCharacterAi(ModEventIds.Arena.HeolstorNightlordBoss_Phase1),
-                DisableCharacter(ModEventIds.Arena.HeolstorNightlordBoss_Phase2),
-                DisableCharacterAi(ModEventIds.Arena.HeolstorNightlordBoss_Phase2),
-                DisableCharacter(ModEventIds.Arena.HeolstorNightlordBoss_Group),
-                DisableCharacterAi(ModEventIds.Arena.HeolstorNightlordBoss_Group),
-                DisableCharacter(ModEventIds.Arena.HeolstorNightlordBoss_FightCharacter),
-                DisableCharacterAi(ModEventIds.Arena.HeolstorNightlordBoss_FightCharacter),
-                Wait(1.0f),
-                Restart())
-            ]
-        },
+        // LEGACY (Heolstor's arena m18, the Arena map until 2026-12-09): removed the Nightlord from the arena. The Arena now
+        // uses the Tourney arena below, so m18 stays vanilla.
+        // new()
+        // {
+        //     FileName = "m18_00_00_00.emevd.dcx",
+        //     OriginalSha256 = "685531433FB79CB955E9D6B864098128E9DBD0097610E5AA6B3C1FDCC1A4FED4",
+        //     NewEvents =
+        //     [
+        //         NewEvent(ModEventIds.Arena.EmptyArenaEvent,
+        //         DisableCharacter(ModEventIds.Arena.HeolstorNightlordBoss_Phase1),
+        //         DisableCharacterAi(ModEventIds.Arena.HeolstorNightlordBoss_Phase1),
+        //         DisableCharacter(ModEventIds.Arena.HeolstorNightlordBoss_Phase2),
+        //         DisableCharacterAi(ModEventIds.Arena.HeolstorNightlordBoss_Phase2),
+        //         DisableCharacter(ModEventIds.Arena.HeolstorNightlordBoss_Group),
+        //         DisableCharacterAi(ModEventIds.Arena.HeolstorNightlordBoss_Group),
+        //         DisableCharacter(ModEventIds.Arena.HeolstorNightlordBoss_FightCharacter),
+        //         DisableCharacterAi(ModEventIds.Arena.HeolstorNightlordBoss_FightCharacter),
+        //         Wait(1.0f),
+        //         Restart())
+        //     ]
+        // },
         // The Tourney arena without the Raider's remembrance: its four events (MEMORY_MAP §31) would put one of the four
         // opponents in, and warp the player back to the Roundtable when that opponent or the player dies, or on flag 72100.
         // Only the opponents' disable is kept.
@@ -123,17 +124,18 @@ public static class ArenaEvents
                 [ModEventIds.Arena.TourneyLeaveOnDeathEvent] = [End()],
             },
         },
-        // Event to block the boss fight to be triggered
-        new()
-        {
-            FileName = "common_func.emevd.dcx",
-            OriginalSha256 = "374186FCC2782FA9EABCEEE4F8ADA8854C50DB309CC7D476D262EF3B7B105794",
-            NewBodies =
-            {
-                [90075701] = [End()],
-                [90075704] = [End()],
-            },
-        }
+        // LEGACY (Heolstor's arena m18): blocked Heolstor's fight start (90075701) and boss bar (90075704), which also ran in
+        // the empty arena (MEMORY_MAP §27). Unused since the Tourney arena; turned off so real Heolstor fights stay vanilla.
+        // new()
+        // {
+        //     FileName = "common_func.emevd.dcx",
+        //     OriginalSha256 = "374186FCC2782FA9EABCEEE4F8ADA8854C50DB309CC7D476D262EF3B7B105794",
+        //     NewBodies =
+        //     {
+        //         [90075701] = [End()],
+        //         [90075704] = [End()],
+        //     },
+        // }
     ];
 
     /// <summary>

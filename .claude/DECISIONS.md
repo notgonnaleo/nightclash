@@ -373,4 +373,4 @@ summaries (CLOUD-3) are not covered by this decision.
 ## 2026-12-09 — The Arena moves to the Raider's Tourney arena (Leonardo)
 The Arena (1v1 / 2v2 / 3v3 and Free-for-All) warps into `m13_20_00_00`, the arena of the Raider's remembrance, instead of Heolstor's
 `m18` (decided 2026-11-08). Why: it is built for a duel (~35 m between the two start points), where m18 is ~300 m across.
-Findings and the patch: MEMORY_MAP §31. The m18 patches (Heolstor disabled, his fight start ENDed) stay for now, unused by the Arena.
+Findings and the patch: MEMORY_MAP §31. The m18 and common_func patches (Heolstor disabled, his fight start ENDed) are commented out as legacy: m18 is vanilla again.

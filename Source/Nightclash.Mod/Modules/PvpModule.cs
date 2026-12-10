@@ -17,7 +17,7 @@ public static class PvpModule
         if (local is null)
             return;
 
-        // The direct Arena warp can carry the Roundtable team into m18. A normal expedition sets the co-op team itself.
+        // The direct Arena warp can carry the Roundtable team into the arena. A normal expedition sets the co-op team itself.
         bool directArena = local.IsInArena && MatchmakingModule.MatchedMode == MatchMode.Arena;
         if (directArena && local.Team == TeamType.RoundtablePlayer)
             PlayerRepository.SetTeam(exeBase, local, TeamType.Coop);

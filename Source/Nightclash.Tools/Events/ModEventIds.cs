@@ -13,7 +13,7 @@ public static class ModEventIds
     public static class Arena
     {
         public const int WarpEvent = 99100900; // waits for WarpFlag, then warps (aka teleports) this game's player into the arena
-        public const int EmptyArenaEvent = 99100901;  // keeps Heolstor and his group disabled in m18
+        // public const int EmptyArenaEvent = 99100901;  // LEGACY: kept Heolstor and his group disabled in m18 (id free to reuse)
         public const int BlackScreenEvent = 99100902; // BlackScreenFlag: black at once, player frozen
         public const int FadeInEvent = 99100903;      // FadeInFlag: back in 1 s, player free
         public const int CameraSpawnAEvent = 99100904; // CameraSpawnAFlag: look from spawn A to spawn B
@@ -27,7 +27,7 @@ public static class ModEventIds
         public const int ReturnToRoundtableEvent = 99100912;
 
         // The Arena map: the Raider's Tourney arena m13_20_00_00 (MEMORY_MAP §31).
-        public const uint TourneyStartPoint = 13202100; // the remembrance's start point, used as our arrival point (spawn A)
+        public const uint TourneyStartPoint = 13202100; // the remembrance's start point, given to our warp (it lands at the map's player part, (0, 0, -24))
         public const int TourneyOpponentsEvent = 132002800;     // disables the opponents, then enables one of them (Raider only)
         public const int TourneyResultEvent = 132002801;        // the opponent dead: buff, flags, back to the Roundtable
         public const int TourneyLeaveOnFlagEvent = 132002802;   // flag 72100: back to the Roundtable
@@ -41,12 +41,12 @@ public static class ModEventIds
             13200700, // c0000 behind the arena (z 44), the final match's boss bar
         ];
 
-        // Heolstor's arena m18, the Arena map until 2026-12-09.
-        public const int HeolstorNightlordBoss_Phase1 = 18000800;
-        
+        // LEGACY: Heolstor's arena m18, the Arena map until 2026-12-09 (MEMORY_MAP §27). Used only by the commented m18 patch.
+        // public const int HeolstorNightlordBoss_Phase1 = 18000800;
+
         // These below are assumptions just FYI but still works to what we need anyways
-        public const int HeolstorNightlordBoss_Phase2 = 18000801;
-        public const int HeolstorNightlordBoss_Group = 18005800; // Can be like a pack of enemies with him or anything else that's together with the boss
-        public const int HeolstorNightlordBoss_FightCharacter = 18000810;
+        // public const int HeolstorNightlordBoss_Phase2 = 18000801;
+        // public const int HeolstorNightlordBoss_Group = 18005800; // Can be like a pack of enemies with him or anything else that's together with the boss
+        // public const int HeolstorNightlordBoss_FightCharacter = 18000810;
     }
 }

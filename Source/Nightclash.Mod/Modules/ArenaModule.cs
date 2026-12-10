@@ -19,9 +19,11 @@ public static class ArenaModule
     const long WarpDelayMs = 3000;
 
     /// <summary>
-    /// The Tourney arena's arrival point 13202100 in map metres (MEMORY_MAP §31) and how near counts as arrived.
+    /// Where our warp lands in the Tourney arena, in map metres, and how near counts as arrived. Not the warp's point
+    /// 13202100 (z 19): Warp Player 2003[93] puts the player on the map's own player part c0000_0000 at (0, 0, -24)
+    /// (MEMORY_MAP §31, two-instance run 2026-12-09).
     /// </summary>
-    static readonly Vector3 ArrivalPoint = new(0f, -0.9f, 19.0f);
+    static readonly Vector3 ArrivalPoint = new(0f, 0f, -24f);
     const float ArrivedWithinMeters = 15f;
 
     /// <summary>
