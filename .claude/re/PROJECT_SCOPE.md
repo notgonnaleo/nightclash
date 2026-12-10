@@ -46,10 +46,12 @@ After either mode ends, the winner receives a victory screen. Every participant 
 - The match has two parts (Leonardo, 2026-12-10, DECISIONS):
   - **Before the deathmatch, every death respawns.** A death by a mob, a boss, a fall, the Night's Tide or another player is the vanilla
     death, and the player comes back **on a hawk** above the map and picks where to drop. A death by **another player** also drops the
-    victim's items (§3) and the victim comes back with the Nightfarer's **default loadout, no upgrades**. Runes stay where the player
-    died and must be picked up again, as in vanilla.
+    victim's items (§3) and the victim comes back with the Nightfarer's **default loadout, no upgrades**, keeping their **level**.
+    Runes stay where the player died and must be picked up again, as in vanilla. A downed player revived by an ally did not die: no
+    hawk.
   - **The deathmatch.** When Night 2's final circle reaches its vanilla final size (radius 40 m, MEMORY_MAP §16), every player gets the
-    toast **"Deathmatch started, you are on your own now."** From then on a death is a **defeat** (out for good, no respawn). The circle
+    toast **"Deathmatch started, you are on your own now."** From then on **any** death (a rival, the tide, a mob or a fall) is a
+    **defeat** (out for good, no respawn; changed if players complain, 2026-12-10). Relics stay vanilla. The circle
     holds that size for **5 minutes**, then closes until the tide covers the whole map, and every player gets the toast **"No mercy, good
     luck"**: the tide forces the end.
 - The match ends the moment one player or team is left. A night is not a round of its own.

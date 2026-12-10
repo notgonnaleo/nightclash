@@ -44,6 +44,11 @@ public static class ModThread
                 ArenaModule.Update(gameExe.Base, players);
                 ArenaRoundModule.Update(gameExe.Base, players);
                 BattleRoyaleModule.Update(gameExe.Base, players);
+                BattleRoyaleDifficultyModule.Update(gameExe.Base, players);
+                BattleRoyaleCombatModule.Update(gameExe.Base, players);
+                BattleRoyaleLootModule.Update(gameExe.Base, players);
+                BattleRoyaleEndModule.Update(gameExe.Base, players);
+                BattleRoyaleSpectateModule.Update(gameExe.Base, players);
                 BattleRoyaleRespawnModule.Update(gameExe.Base, players);
                 RivalHudModule.Update(gameExe.Base, players);
                 MatchmakingModule.Update(gameExe.Base, players);

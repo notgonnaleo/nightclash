@@ -9,9 +9,7 @@ namespace Nightclash.Mod.Repositories;
 public static unsafe class SessionRepository
 {
     const int HostRole = 3, ClientRole = 6;
-    const int ProtocolOffset = 0x10, RoundtableProtocol = 5, MapReentryReadyProtocol = 7;
-    const int PeersBegin = 0x78, PeersEnd = 0x80, PeerSize = 0xF0, PeerSteamId = 0x10;
-    const int PrepareMapReentryOffset = 0xDF28E0;
+    const int RoundtableProtocol = 5, MapReentryReadyProtocol = 7;
     // Native initializer writes protocol 7 and clears the map reentry counter at +0x74C.
     static ReadOnlySpan<byte> PrepareMapReentryBytes =>
         [0xC7, 0x41, 0x10, 0x07, 0x00, 0x00, 0x00, 0xC7, 0x81, 0x4C, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC3];
@@ -22,7 +20,7 @@ public static unsafe class SessionRepository
     static int ReadProtocol(nint exeBase)
     {
         nint session = GameMemory.Read<nint>(exeBase + Offsets.Executable.SessionManager);
-        return session == 0 ? 0 : GameMemory.Read<int>(session + ProtocolOffset);
+        return session == 0 ? 0 : GameMemory.Read<int>(session + Offsets.SessionManager.Protocol);
     }
 
     /// <summary>Game thread. Prepares the matched two-player session for the map loader without starting an expedition.</summary>
@@ -30,26 +28,26 @@ public static unsafe class SessionRepository
     {
         nint session = GameMemory.Read<nint>(exeBase + Offsets.Executable.SessionManager);
         if (session == 0 || GameMemory.Read<int>(session + Offsets.SessionManager.Role) != (isHost ? HostRole : ClientRole) ||
-            GameMemory.Read<int>(session + ProtocolOffset) != RoundtableProtocol)
+            GameMemory.Read<int>(session + Offsets.SessionManager.Protocol) != RoundtableProtocol)
             return false;
 
-        nint begin = GameMemory.Read<nint>(session + PeersBegin);
-        nint end = GameMemory.Read<nint>(session + PeersEnd);
-        if (begin == 0 || end - begin != 2 * PeerSize)
+        nint begin = GameMemory.Read<nint>(session + Offsets.SessionManager.PeersBegin);
+        nint end = GameMemory.Read<nint>(session + Offsets.SessionManager.PeersEnd);
+        if (begin == 0 || end - begin != 2 * Offsets.SessionManager.PeerSize)
             return false;
-        ulong first = GameMemory.Read<ulong>(begin + PeerSteamId);
-        ulong second = GameMemory.Read<ulong>(begin + PeerSize + PeerSteamId);
+        ulong first = GameMemory.Read<ulong>(begin + Offsets.SessionManager.PeerSteamId);
+        ulong second = GameMemory.Read<ulong>(begin + Offsets.SessionManager.PeerSize + Offsets.SessionManager.PeerSteamId);
         if (!((first == localId && second == opponentId) || (first == opponentId && second == localId)))
             return false;
 
-        nint function = exeBase + PrepareMapReentryOffset;
+        nint function = exeBase + Offsets.GameFunctions.PrepareMapReentry;
         ReadOnlySpan<byte> expected = PrepareMapReentryBytes;
         Span<byte> actual = stackalloc byte[expected.Length];
         if (!GameMemory.TryReadBytes(function, actual) || !actual.SequenceEqual(expected))
-            throw new InvalidOperationException($"exe+0x{PrepareMapReentryOffset:X} does not match the native map reentry initializer");
+            throw new InvalidOperationException($"exe+0x{Offsets.GameFunctions.PrepareMapReentry:X} does not match the native map reentry initializer");
 
         ((delegate* unmanaged<nint, void>)function)(session);
-        return GameMemory.Read<int>(session + ProtocolOffset) == MapReentryReadyProtocol;
+        return GameMemory.Read<int>(session + Offsets.SessionManager.Protocol) == MapReentryReadyProtocol;
     }
 
 

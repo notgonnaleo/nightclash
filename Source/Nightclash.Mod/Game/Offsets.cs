@@ -30,6 +30,7 @@ public static class Offsets
         public const int GameLobby = 0x3C21FC8; // the game's multiplayer lobby object (not CSSessionManager): see GameLobby
         public const int Party = 0x3C21F48; // native expedition settings and ready call
         public const int WorldPlayAreaManager = 0x3C13158; // the expedition's day clock and the circle; null outside an expedition (MEMORY_MAP §16)
+        public const int MapItemManager = 0x3C10B68; // "MapItemMan": items lying on the ground (MEMORY_MAP §22, §24)
         public const int ScriptEnvironment = 0x3C1D3D8; // the object behind the action scripts' env(id) calls (MEMORY_MAP §14)
 
     }
@@ -88,6 +89,11 @@ public static class Offsets
     public static class SessionManager
     {
         public const int Role = 0x0C; // int: 3 = host, 6 = client, 0 = no session (a host migration flips it on the new host)
+        public const int Protocol = 0x10; // int: 5 = at the Roundtable, 7 = ready for a map reentry
+        public const int PeersBegin = 0x78; // begin / end pointers of the session's peers, PeerSize bytes each
+        public const int PeersEnd = 0x80;
+        public const int PeerSize = 0xF0;
+        public const int PeerSteamId = 0x10; // inside a peer
     }
 
     /// <summary>
@@ -96,6 +102,17 @@ public static class Offsets
     /// </summary>
     public static class GameFunctions
     {
+        public const int ReviveBarStore = 0x66DFC4; // movss [rdi+0x714], xmm1 in the revive-hit function (rdi victim, rsi hitter) (MEMORY_MAP §6)
+        public const int PrepareMapReentry = 0xDF28E0; // (CSSessionManager*): writes protocol 7 and clears the map reentry counter
+        public const int CountdownTick = 0xFA62D0; // the multiplayer selection countdown's tick
+        public const int PlayMovie = 0xBC8070; // plays a movie (the departure cutscene)
+        public const int RuneCredit = 0x668380; // (local player, amount, dying character, flag): adds kill runes to the local player (MEMORY_MAP §21)
+        public const int ItemDrop = 0x576110; // GAME THREAD. (MapItemMan, item vector, f32 pos[3], u32* map id, f32 yaw) -> bool: items on the ground (MEMORY_MAP §24)
+        public const int ItemDropEntry = 0x578A60; // (0x50-byte entry, u32* item id, u16 count): one entry of the drop vector (MEMORY_MAP §24)
+        public const int CharacterMapId = 0x66B7C0; // (PlayerIns, u32* out) -> u32*: the map id a drop is made in (MEMORY_MAP §24)
+        public const int CharacterBlockPosition = 0x66B800; // (PlayerIns, f32[3] out) -> f32*: the block-local position for a drop (MEMORY_MAP §24)
+        public const int RespawnSequenceStart = 0x5C4810; // (ctx, seq), void: the first step of a dead player's comeback; queues the fade and the respawn (MEMORY_MAP §17)
+        public const int LuaToInteger = 0x1676F10; // (Lua state, index) -> int: 0 when out of range or not a number, never raises (MEMORY_MAP §14)
         public const int ScriptEnvironmentSwitch = 0x408030; // (id, Lua state, character, r9) -> answer: what ScriptEnvironment.Switch holds (MEMORY_MAP §14)
         public const int FrameUpdate = 0x53E600; // runs every frame on the game thread: the breakpoint goes here
         public const int RemoveItem = 0x1F3E90; // (EquipGameData*, inventory index, signed quantity change, u8)
@@ -168,6 +185,24 @@ public static class Offsets
     }
 
     /// <summary>
+    /// Other calls (E8 rel32) pointed at our hook. The function each site calls is in GameFunctions.
+    /// </summary>
+    public static class CallSites
+    {
+        public const int KillRuneCredit = 0x3DE800; // RuneCredit, in the death credit: the dying character's runes to the local player (MEMORY_MAP §21)
+        public const int SelectionTick = 0xB55BFE; // CountdownTick, in CSQuickMatchingCtrl's HeroReSelectWait step
+        public const int DepartureMovie = 0xB5CAEB; // PlayMovie, in CSQuickMatchingCtrl's StartCutscene step
+    }
+
+    /// <summary>
+    /// One entry of the item vector GameFunctions.ItemDrop takes, built by GameFunctions.ItemDropEntry (MEMORY_MAP §24).
+    /// </summary>
+    public static class ItemDropEntry
+    {
+        public const int Size = 0x50;
+    }
+
+    /// <summary>
     /// A placed map marker's record (what every game receives when a player places one).
     /// </summary>
     public static class MarkerRecord
@@ -215,6 +250,24 @@ public static class Offsets
         public const int EquipParamCustomWeapon = 0x9E;
 
         public const int WeaponReinforceTypeId = 0xDA; // EquipParamWeapon.reinforceTypeId (s16): the set of ReinforceParamWeapon rows, type + level
+    }
+
+    /// <summary>
+    /// One MultiPlayCorrectionParam row: the SpEffect an enemy gets for the session size (MEMORY_MAP §19).
+    /// </summary>
+    public static class MultiPlayCorrectionRow
+    {
+        public const int Client1SpEffect = 0x04; // s32: 2 players in the session
+        public const int Client2SpEffect = 0x08; // s32: 3 players
+        public const int Client3SpEffect = 0x0C; // s32: 4 players; -1 in every row of 1.03.3
+    }
+
+    /// <summary>
+    /// One SpEffectParam row (MEMORY_MAP §19).
+    /// </summary>
+    public static class SpEffectRow
+    {
+        public const int MaxHpRate = 0x10; // f32: max HP multiplier
     }
 
     /// <summary>
@@ -311,6 +364,11 @@ public static class Offsets
         public const int Modules = 0x1B8;
         public const int GridOrigin = 0x80;
         public const int GameData = 0x5A0; // PlayerGameData
+        public const int LastAttacker = 0x1A0; // u64 handle of whoever hit this character last; only valid on the victim's own game (MEMORY_MAP §7, §21)
+        public const int CombatState = 0x710; // u8: 0 normal, 1 downed (HP 0, waiting for a revive), 2 getting up after a revive (MEMORY_MAP §6)
+        public const int ReviveBar = 0x714; // f32 left to fill; hits empty it and the player gets up (MEMORY_MAP §6)
+        public const int BleedOutClock = 0x718; // f32 seconds left; the player dies at 0 (MEMORY_MAP §6)
+        public const int BleedOutPause = 0x71C; // f32: set ~3.5 by a hit; the clock is frozen while above 0 (MEMORY_MAP §6)
     }
 
     /// <summary>

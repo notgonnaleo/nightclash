@@ -32,10 +32,6 @@ public static unsafe class CommenceService
     static readonly byte[] CommenceChecksBytes = [0x48, 0x8B, 0x0D, 0xA6, 0xFC, 0xA3, 0x03];
     static readonly byte[] CommenceNoticeBytes = [0x48, 0x8D, 0x45, 0x50, 0x48, 0x89, 0x45, 0x58, 0xBA, 0xB8, 0xB8, 0x07, 0x00];
 
-    const int ContextR14 = 0xE8, ContextRip = 0xF8, ContextEFlags = 0x44;
-    const uint SingleStep = 0x80000004;
-    const uint ResumeFlag = 0x10000;
-
     /// <summary>
     /// The card row the Arena is started from (Nightclash.Tools ExpeditionCards.ArenaRow).
     /// </summary>
@@ -159,13 +155,13 @@ public static unsafe class CommenceService
             return 0;
         nint record = *(nint*)pointers;
         byte* context = *(byte**)(pointers + IntPtr.Size);
-        if (record == 0 || context == null || *(uint*)record != SingleStep || checksAddress == 0 || *(nint*)(context + ContextRip) != checksAddress)
+        if (record == 0 || context == null || *(uint*)record != ThreadContext.SingleStep || checksAddress == 0 || *(nint*)(context + ThreadContext.Rip) != checksAddress)
             return 0; // not ours
 
         try
         {
             Interlocked.Increment(ref hits);
-            nint menu = *(nint*)(context + ContextR14);
+            nint menu = *(nint*)(context + ThreadContext.R14);
             int card = ReadArenaCard(menu);
             if (card != -1)
             {
@@ -185,7 +181,7 @@ public static unsafe class CommenceService
                         break;
                 }
                 GameMemory.Write(noticeSlot, (long)text - (long)dialoguesTable);
-                *(nint*)(context + ContextRip) = noticeAddress;
+                *(nint*)(context + ThreadContext.Rip) = noticeAddress;
             }
         }
         catch (Exception)
@@ -193,7 +189,7 @@ public static unsafe class CommenceService
             // an unreadable menu: let the game's own Commence run
         }
 
-        *(uint*)(context + ContextEFlags) |= ResumeFlag;
+        *(uint*)(context + ThreadContext.EFlags) |= ThreadContext.ResumeFlag;
         return -1; // EXCEPTION_CONTINUE_EXECUTION
     }
 

@@ -5,10 +5,8 @@ namespace Nightclash.Mod.Services;
 
 internal static unsafe class ArenaDepartureService
 {
-    // Game 1.03.3. These are calls inside CSQuickMatchingCtrl's multiplayer
-    // HeroReSelectWait and StartCutscene steps. Other timers and movies use different sites.
-    const int SelectionTickSite = 0xB55BFE, CountdownTick = 0xFA62D0;
-    const int DepartureMovieSite = 0xB5CAEB, PlayMovie = 0xBC8070;
+    // The call sites (Offsets.CallSites) are inside CSQuickMatchingCtrl's multiplayer HeroReSelectWait and StartCutscene
+    // steps. Other timers and movies use different sites.
 
     static nint tick, play;
     static bool timerInstalled, movieInstalled;
@@ -19,19 +17,19 @@ internal static unsafe class ArenaDepartureService
 
     internal static bool Install(nint exeBase)
     {
-        tick = exeBase + CountdownTick;
-        play = exeBase + PlayMovie;
+        tick = exeBase + Offsets.GameFunctions.CountdownTick;
+        play = exeBase + Offsets.GameFunctions.PlayMovie;
         try
         {
             if (!timerInstalled)
             {
-                CallSitePatcher.Redirect(exeBase, exeBase + SelectionTickSite, tick,
+                CallSitePatcher.Redirect(exeBase, exeBase + Offsets.CallSites.SelectionTick, tick,
                     (nint)(delegate* unmanaged<nint, nint, void>)&TickSelection);
                 timerInstalled = true;
             }
             if (!movieInstalled)
             {
-                CallSitePatcher.Redirect(exeBase, exeBase + DepartureMovieSite, play,
+                CallSitePatcher.Redirect(exeBase, exeBase + Offsets.CallSites.DepartureMovie, play,
                     (nint)(delegate* unmanaged<nint, nint, byte>)&PlayDepartureMovie);
                 movieInstalled = true;
             }

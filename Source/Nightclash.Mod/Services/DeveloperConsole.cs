@@ -84,7 +84,14 @@ internal static partial class DeveloperConsole
         commands.Register("br", "Print the Battle Royale rules' state", _ =>
         {
             if (currentGame is { } game)
-                Print($"{BattleRoyaleModule.Describe(game.Base)}, {BattleRoyaleRespawnModule.Describe()}");
+                Print($"{BattleRoyaleModule.Describe(game.Base)}, {BattleRoyaleRespawnModule.Describe()}, {BattleRoyaleEndModule.Describe()}, {BattleRoyaleDifficultyModule.Describe()}, {BattleRoyaleCombatModule.Describe()}, {BattleRoyaleLootModule.Describe()}, {BattleRoyaleSpectateModule.Describe()}");
+        });
+        commands.RegisterVariable("br_enemy_hp", () => BattleRoyaleDifficultyModule.EnemyHpPercent.ToString(), value =>
+        {
+            if (!int.TryParse(value, out int percent) || percent is < 10 or > 300)
+                return false;
+            BattleRoyaleDifficultyModule.EnemyHpPercent = percent;
+            return true;
         });
         commands.RegisterVariable("br_hawk_secs", () => BattleRoyaleRespawnModule.RideHoldSeconds.ToString(), value =>
         {

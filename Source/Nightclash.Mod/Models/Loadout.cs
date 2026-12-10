@@ -35,7 +35,7 @@ public sealed record SavedEquipment(List<SavedWeapon> Weapons, List<SavedQuickIt
     public const int HandSlotCount = 6;
     public const int PouchSlotCount = 18;
     public const uint MaxQuantity = 999;
-    const uint GoodsCategory = 4;
+    const uint GoodsCategory = 4, TalismanCategory = 2;
 
     /// <summary>
     /// The empty hand and the "no item" markers, never saved.
@@ -48,6 +48,13 @@ public sealed record SavedEquipment(List<SavedWeapon> Weapons, List<SavedQuickIt
     public static bool IsFlask(uint itemId) => (itemId & 0x0FFFFFFF) is >= 1000 and <= 1025;
 
     public static bool IsGoods(uint itemId) => itemId >> 28 == GoodsCategory;
+
+    public static bool IsTalisman(uint itemId) => itemId >> 28 == TalismanCategory;
+
+    /// <summary>
+    /// The game's own goods (relics, murk, keys: rows from 10000 on), never dropped or saved as loot.
+    /// </summary>
+    public static bool IsSystemGoods(uint itemId) => IsGoods(itemId) && (itemId & 0x0FFFFFFF) >= 10000;
 
     /// <summary>
     /// Throws when the loadout holds something the game would not accept, so a bad file never reaches the inventory.

@@ -99,6 +99,7 @@ public static class PlayerRepository
             // So the the way we actually get the X,Y,Z for the player position is by accessing the game physics memory combined with the position offset and subtracting the value by the current grid origin position.
             Position = GameMemory.Read<Vector3>(physicsModule + Offsets.CharacterPhysicsModule.Position) - gridOrigin,
             SteamId = steamId,
+            CombatState = GameMemory.Read<byte>(address + Offsets.Character.CombatState),
         };
     }
 

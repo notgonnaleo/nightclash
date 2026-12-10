@@ -383,6 +383,13 @@ game keeps the multiplayer session through it. Samuel's departure with the chara
 its own queue. The direct warp from the Roundtable (commits `6112b5c` to `e390407`) is off both cards: on two local instances
 (2026-12-09 21:24) the session dropped during the Tourney map load and did not come back. Why: keep what works working and put
 new or investigation work on a separate path, so it never blocks the main one.
+## 2026-12-10 — Battle Royale: deathmatch deaths, rival respawn level, relics (Leonardo)
+
+- In the deathmatch **any** death is a defeat (a rival, the tide, a mob or a fall), for now; changed if players complain.
+- A player killed by a rival respawns with the Nightfarer's default equipment at +0 and **keeps their level**.
+- Relics stay vanilla in Battle Royale.
+- Reviving a downed ally is not a respawn: no hawk.
+
 ## 2026-12-10 — Battle Royale: respawns until the deathmatch, easier enemies (Leonardo)
 Replaces "rival or tide = out for good" (RW-1), "respawn far" (RW-7), "runes discarded" (2026-11-01), "the final circle closes to a
 point" (2026-11-07) and "enemy strength follows the team size" (RW-10). Rules in `re/PROJECT_SCOPE.md` (Battle Royale §1, §3, §5, §6):
