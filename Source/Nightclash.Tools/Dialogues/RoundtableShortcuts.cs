@@ -36,7 +36,7 @@ internal static class RoundtableShortcuts
             throw new InvalidDataException("The Roundtable expedition script differs from the expected version.");
 
         // A story-triggered expedition request still opens the matching menu directly.
-        return source.Replace(stockCall, "call = t600001000_x900(flag1)") + "\n" + $$"""
+        return LoadoutDialogue.ClearTitleOnClose(source.Replace(stockCall, "call = t600001000_x900(flag1)")) + "\n" + $$"""
             def t600001000_x900(flag1=_):
                 if GetEventFlag(flag1):
                     assert t600001000_x4()
@@ -52,8 +52,10 @@ internal static class RoundtableShortcuts
                     AddTalkListDataAlt(2, {{Character}}, -1, 2, False)
                     AddTalkListDataAlt(3, {{Relics}}, -1, 3, False)
                     AddTalkListDataAlt(4, {{Armory}}, -1, 4, False)
+                    {{LoadoutDialogue.MarkCustomSideMenu}}
                     {{LoadoutDialogue.OpenSideMenu}}
                     {{LoadoutDialogue.WaitSideMenuClosed}}
+                    {{LoadoutDialogue.ClearCustomSideMenu}}
                     if GetTalkListEntryResult() == 1:
                         assert t600001000_x4()
                     elif GetTalkListEntryResult() == 2:

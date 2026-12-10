@@ -27,6 +27,8 @@ public static class LoadoutDialogue
     const int FirstLoadSlot = 940; // 940..949: load slot 1..10
 
     internal const string OpenSideMenu = "ShowShopMessageAlt(TalkOptionsType.Regular, True)";
+    internal static readonly string MarkCustomSideMenu = $"SetEventFlag({Flags.CustomSideMenu}, FlagState.On)";
+    internal static readonly string ClearCustomSideMenu = $"SetEventFlag({Flags.CustomSideMenu}, FlagState.Off)";
     internal const string WaitSideMenuClosed =
         "assert not (CheckSpecificPersonMenuIsOpen(1, 0) and not CheckSpecificPersonGenericDialogIsOpen(0))";
 
@@ -49,8 +51,11 @@ public static class LoadoutDialogue
         // The stock x2 keeps calling x3 (with its distance and death checks): x3 becomes our top menu, the stock one moves to 903.
         source = source.Replace($"def {Script}_x3():", $"def {Script}_x{StockEquipmentMenu}():");
 
-        return source + LoadoutMachines(3);
+        return ClearTitleOnClose(source) + LoadoutMachines(3);
     }
+
+    internal static string ClearTitleOnClose(string source) =>
+        source.Replace("    ForceCloseMenu()", $"    {ClearCustomSideMenu}\n    ForceCloseMenu()", StringComparison.Ordinal);
 
     internal static string ForRoundtable(string script, int menu)
     {
@@ -200,7 +205,8 @@ public static class LoadoutDialogue
 
     // Wait for a selection or the side menu's native Go Back action.
     static List<string> ChoicesMenu(List<string> entries) =>
-        ["ClearPreviousMenuSelection()", "ClearTalkListData()", .. entries, OpenSideMenu, WaitSideMenuClosed];
+        ["ClearPreviousMenuSelection()", "ClearTalkListData()", .. entries,
+            MarkCustomSideMenu, OpenSideMenu, WaitSideMenuClosed, ClearCustomSideMenu];
 
     // A machine (function) with these lines as its body.
     static string Machine(int number, List<string> body) =>

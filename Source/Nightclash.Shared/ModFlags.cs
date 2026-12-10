@@ -106,6 +106,7 @@ public static class GameFlags
         public const uint RequestSucceeded = 10007831;  // mod -> dialogue: the last request worked
         public const uint RequestFailed = 10007832;     // mod -> dialogue: the last request failed
         public const uint RefreshRequested = 10007834;  // dialogue -> mod: publish the occupied flags again (the mod turns it OFF)
+        public const uint CustomSideMenu = 10007835;     // dialogue -> mod: use the Nightclash title for this side menu
     }
 }
 

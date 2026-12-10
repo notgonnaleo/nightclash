@@ -161,6 +161,15 @@ public static class ModThread
         // At this point it means that the game started properly.
         Log.Info($"game found: base=0x{game.Base:X} version={game.FileVersion}");
 
+        try
+        {
+            RoundtableMenuTitleService.Init(game.Base);
+        }
+        catch (Exception error)
+        {
+            Log.Error($"[MENU] Could not install the Roundtable title hook: {error.Message}");
+        }
+
         // Without it, loads never reach the game thread: they time out and the dialogue shows the failure. The rest still works.
         try
         {
