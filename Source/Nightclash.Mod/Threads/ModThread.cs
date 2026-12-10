@@ -43,6 +43,7 @@ public static class ModThread
                 ArenaLoadoutModule.Update(gameExe.Base, players);
                 ArenaModule.Update(gameExe.Base, players);
                 ArenaRoundModule.Update(gameExe.Base, players);
+                BattleRoyaleModule.Update(gameExe.Base, players);
                 RivalHudModule.Update(gameExe.Base, players);
                 MatchmakingModule.Update(gameExe.Base, players);
                 ToastService.Update(gameExe.Base);

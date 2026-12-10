@@ -383,3 +383,12 @@ game keeps the multiplayer session through it. Samuel's departure with the chara
 its own queue. The direct warp from the Roundtable (commits `6112b5c` to `e390407`) is off both cards: on two local instances
 (2026-12-09 21:24) the session dropped during the Tourney map load and did not come back. Why: keep what works working and put
 new or investigation work on a separate path, so it never blocks the main one.
+## 2026-12-10 — Battle Royale: respawns until the deathmatch, easier enemies (Leonardo)
+Replaces "rival or tide = out for good" (RW-1), "respawn far" (RW-7), "runes discarded" (2026-11-01), "the final circle closes to a
+point" (2026-11-07) and "enemy strength follows the team size" (RW-10). Rules in `re/PROJECT_SCOPE.md` (Battle Royale §1, §3, §5, §6):
+- Before the deathmatch every death respawns on a hawk; a death by another player also drops the victim's items and gives them the
+  default loadout with no upgrades; runes are vanilla (left where the player died).
+- The deathmatch starts when Night 2's circle reaches its vanilla final size (toast "Deathmatch started, you are on your own now.");
+  from then on a death is a defeat. 5 minutes later the circle closes over the whole map (toast "No mercy, good luck").
+- Enemies use the vanilla Solo strength for everyone, made easier still (less HP).
+- A 3-player start, a most-kills tiebreak and SOLO-REVIVE are future investigations.

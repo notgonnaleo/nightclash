@@ -34,7 +34,7 @@ public static class GameDataCommand
         string eventsOut = Path.Combine(targetPath, "event");
 
         // Below we build all the event, text dialogs files that we want to apply into the gamedata folder the me3 will load.
-        foreach (EventFilePatch patch in ArenaEvents.Patches)
+        foreach (EventFilePatch patch in ArenaEvents.Patches.Concat(BattleRoyaleEvents.Patches))
         {
             patch.Apply(eventsIn, eventsOut);
         }

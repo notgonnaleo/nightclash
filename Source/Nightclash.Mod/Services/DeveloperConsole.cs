@@ -76,6 +76,37 @@ internal static partial class DeveloperConsole
             foreach (string line in Log.Recent())
                 Print(line);
         });
+        commands.Register("clock", "Print the expedition clock, or set it: clock hh:mm[:ss] | day1end | circle | night | end", args =>
+        {
+            if (currentGame is { } game)
+                Print(RunClock(game.Base, args));
+        });
+        commands.Register("br", "Print the Battle Royale rules' state", _ =>
+        {
+            if (currentGame is { } game)
+                Print(BattleRoyaleModule.Describe(game.Base));
+        });
+        commands.RegisterVariable("br_day1_secs", () => BattleRoyaleModule.Day1Seconds.ToString(), value =>
+        {
+            if (!int.TryParse(value, out int seconds) || seconds < 0)
+                return false;
+            BattleRoyaleModule.Day1Seconds = seconds;
+            return true;
+        });
+        commands.RegisterVariable("br_dm_hold_secs", () => BattleRoyaleModule.DeathmatchHoldSeconds.ToString(), value =>
+        {
+            if (!int.TryParse(value, out int seconds) || seconds < 0)
+                return false;
+            BattleRoyaleModule.DeathmatchHoldSeconds = seconds;
+            return true;
+        });
+        commands.RegisterVariable("br_dm_close_secs", () => BattleRoyaleModule.DeathmatchCloseSeconds.ToString(), value =>
+        {
+            if (!int.TryParse(value, out int seconds) || seconds < 0)
+                return false;
+            BattleRoyaleModule.DeathmatchCloseSeconds = seconds;
+            return true;
+        });
         commands.RegisterVariable("con_history", () => MaxHistory.ToString(), _ => false);
         commands.RegisterVariable("con_lines", () => MaxLines.ToString(), _ => false);
         commands.RegisterVariable("con_echo", () => echo ? "1" : "0", value =>
@@ -444,6 +475,39 @@ internal static partial class DeveloperConsole
 
     static string FormatPosition(Player local) =>
         FormattableString.Invariant($"Map 0x{local.MapId:X8}   X {local.Position.X:F3}   Y {local.Position.Y:F3}   Z {local.Position.Z:F3}");
+
+    /// <summary>
+    /// Named clock times (PlayAreaCreateCommonParam row 0: first circle 12:30, final circle 20:24 to 24:00; the night events
+    /// start at 23:59, MEMORY_MAP §16). day1end is just before the Battle Royale's end of the free Day 1 (11:50).
+    /// </summary>
+    static readonly Dictionary<string, ClockTime> ClockPresets = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["day1end"] = new(11, 49, 50),
+        ["circle"] = new(20, 20, 0),
+        ["night"] = new(22, 55, 0),
+        ["end"] = new(23, 58, 30),
+    };
+
+    /// <summary>
+    /// Console `clock`: print the clock, or ask the game for another time. In a session only the host's time is sent to the
+    /// others, so set it on the host.
+    /// </summary>
+    static string RunClock(nint exeBase, string[] args)
+    {
+        PlayAreaClock? clock = NightTideRepository.GetClock(exeBase);
+        if (clock is null)
+            return "No expedition clock (only in an expedition).";
+        if (args.Length == 0)
+            return FormattableString.Invariant($"Clock {clock.Time}   speed {clock.Speed:F1}   radius {clock.Radius:F1} m");
+
+        if (!ClockPresets.TryGetValue(args[0], out ClockTime time) && !ClockTime.TryParse(args[0], out time))
+            return $"Expected hh:mm, hh:mm:ss or one of {string.Join(", ", ClockPresets.Keys)}.";
+        if (!NightTideRepository.RequestTime(exeBase, time))
+            return "The game has not taken the last time yet.";
+
+        Log.Info($"[CONSOLE] clock {clock.Time} -> {time} asked");
+        return $"Clock {clock.Time} -> {time} asked.";
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     struct Point { public int X, Y; }

@@ -13,6 +13,11 @@ public sealed class EventFilePatch
     public List<EMEVD.Event> NewEvents { get; init; } = [];
     public Dictionary<long, List<EMEVD.Instruction>> NewBodies { get; init; } = [];
 
+    /// <summary>
+    /// Events that run another body only when the expedition was started from one card; on any other card they stay vanilla.
+    /// </summary>
+    public Dictionary<long, CardBody> CardBodies { get; init; } = [];
+
     public void Apply(string inputDir, string outputDir)
     {
         string input = Path.Combine(inputDir, FileName);
@@ -34,6 +39,13 @@ public sealed class EventFilePatch
             target.Parameters.Clear();
         }
 
+        foreach ((long id, CardBody cardBody) in CardBodies)
+        {
+            EMEVD.Event target = emevd.Events.Find(e => e.ID == id)
+                ?? throw new InvalidDataException($"{FileName}: event {id} to change does not exist");
+            cardBody.Apply(target, FileName);
+        }
+
         if (NewEvents.Count > 0)
         {
             EMEVD.Event start = emevd.Events.Find(e => e.ID == 0)
@@ -49,6 +61,6 @@ public sealed class EventFilePatch
 
         Directory.CreateDirectory(outputDir);
         emevd.Write(Path.Combine(outputDir, FileName));
-        Console.WriteLine($"{FileName}: +{NewEvents.Count} events, {NewBodies.Count} replaced");
+        Console.WriteLine($"{FileName}: +{NewEvents.Count} events, {NewBodies.Count} replaced, {CardBodies.Count} changed on one card");
     }
 }

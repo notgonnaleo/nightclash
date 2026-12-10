@@ -29,7 +29,27 @@ public static class Offsets
         public const int MessageRepository = 0x3C246A8; // "MsgRepository": every text table (FMG) the game has loaded
         public const int GameLobby = 0x3C21FC8; // the game's multiplayer lobby object (not CSSessionManager): see GameLobby
         public const int Party = 0x3C21F48; // native expedition settings and ready call
+        public const int WorldPlayAreaManager = 0x3C13158; // the expedition's day clock and the circle; null outside an expedition (MEMORY_MAP §16)
 
+    }
+
+    /// <summary>
+    /// "WorldPlayAreaManager" in the game: the day clock (07:00 to 23:59:59) and the circle of the Night's Tide that runs on it
+    /// (MEMORY_MAP §16). Read and written by NightTideRepository.
+    /// </summary>
+    public static class PlayArea
+    {
+        public const int ClockValue = 0xF8; // u64, 0 = no clock
+        public const int Clock = 0x100; // packed u64: hour bits 34-38, minute 39-44, second 45-50
+        public const int Speed = 0x118; // f32 game seconds per real second (72.9 in a normal expedition)
+        public const int SetHour = 0x124; // i32 set-time mailbox, -1 = empty; the game takes it when all three are valid
+        public const int SetMinute = 0x128;
+        public const int SetSecond = 0x12C;
+        public const int Radius = 0x260; // f32 the circle's radius now (metres)
+        // The circle is computed from the clock between stage records (0x20 bytes: x, 230, z, radius at +0xC); Day 2 has three
+        // (initial, first-circle end, final) and the manager keeps a copy of the day's records. The final ones hold 40 m.
+        public const int DayTwoFinalRadius = 0xE8;
+        public const int CopyFinalRadius = 0x1E0;
     }
 
     /// <summary>
