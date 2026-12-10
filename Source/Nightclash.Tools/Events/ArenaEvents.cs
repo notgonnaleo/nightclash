@@ -70,8 +70,8 @@ public static class ArenaEvents
                     // Direct Arena has no selected expedition card. Battle Royale uses the card checks below.
                     GotoIfFlagOn(0, GameFlags.Arena.DirectMatchFlag),
                     GotoIfExpeditionCard(0, ExpeditionCards.ArenaRow),
-                    // Legacy Arena uses the native party start, then the same arena rules.
-                    GotoIfExpeditionCard(0, ExpeditionCards.LegacyArenaRow),
+                    // Experimental Arena uses the native party start, then the same arena rules.
+                    GotoIfExpeditionCard(0, ExpeditionCards.ExperimentalArenaRow),
                     GotoIfExpeditionCard(1, ExpeditionCards.BattleRoyaleRow),
                     GotoIfExpeditionCard(2, ExpeditionCards.FreeForAllRow),
                     .. KeepOnlyModeFlag(null), // any other card

@@ -16,7 +16,13 @@ namespace Nightclash.Mod.Modules;
 ///    publishes its id on the queue lobby (sc_lobby); the opponent's game joins it through a steam://joinlobby link (and, if that
 ///    did not bring it in after InviteAfterMs, a Steam invite from the host).
 /// 4. Both games confirm the expected opponent is connected at the Roundtable. The host commits the start through the
-///    queue lobby, then each player readies through the native expedition flow before the arena warp.
+///    queue lobby, then each game readies its player through the game's own expedition departure (character select included).
+///    After the expedition loads, ArenaModule warps the party to the arena. This is the start of commit e19afb3, which worked
+///    on two instances and on real Steam; the game keeps the multiplayer session through it.
+///    The Experimental Arena card (its own queue) runs the same departure with the character choice expired and the
+///    departure movie skipped (ArenaDepartureService). That path is under investigation (2026-12-09: the client lost the
+///    session during departure on two instances). The direct warp from the Roundtable (commits 6112b5c to e390407) is gone
+///    from both cards: its session dropped during the map load and did not come back on two instances (2026-12-09 21:24).
 /// 5. Back at the Roundtable after the match: each game leaves that match's lobby (the opponent was a stranger), the queue is idle.
 /// This queue is Arena-only. Battle Royale will use the game's normal party-ready and expedition start flow.
 /// The Steam queue can supply the roster for either mode, but the Arena warp and its recovery belong only to Arena.
@@ -30,8 +36,8 @@ public static partial class MatchmakingModule
     const string KeyTag = "nrpvp", KeyProto = "proto", KeyMode = "mode", KeyNeed = "need";
     const string KeyHost = "host", KeyRoster = "roster", KeyState = "state", KeyGameLobby = "sc_lobby";
     const string KeyArenaReady = "arena_ready", KeyArenaStart = "arena_start";
-    const string Proto = "cs4", Go = "go";
-    static string QueueMode => legacyArena ? "arena1v1-legacy" : "arena1v1";
+    const string Proto = "cs6", Go = "go";
+    static string QueueMode => experimentalArena ? "arena1v1-experimental" : "arena1v1";
     const string SeamlessLobbyKey = "nrsc_lobby_type"; // Seamless Co-op's mark on the game's lobby
 
     const long SearchEveryMs = 5000;
@@ -60,14 +66,18 @@ public static partial class MatchmakingModule
     internal static (ulong Queue, ulong Game) DebugLobbies => (queueLobby, gameLobby);
 
     /// <summary>
-    /// Both Arena cards use the queue to identify the match during expedition loading.
+    /// The queue supplies the mode for the arena match.
     /// </summary>
     public static MatchMode MatchedMode => step is Step.Departing or Step.InMatch ? MatchMode.Arena : MatchMode.None;
-    internal static bool AwaitingFastArenaDeparture => step == Step.Departing && !legacyArena;
+
+    /// <summary>
+    /// Experimental Arena only: the local character can load before the expedition handshake ends, so ArenaModule waits.
+    /// </summary>
+    internal static bool AwaitingFastArenaDeparture => step == Step.Departing && experimentalArena;
 
     static bool unavailable; // Steam's matchmaking is not there: Commence stays vanilla for this run
     static ulong ownId;
-    static bool legacyArena;
+    static bool experimentalArena; // this search came from the Experimental Arena card
     static long nextReadyAt;
     static int readyAttempts;
     static long expeditionAt;
@@ -93,7 +103,7 @@ public static partial class MatchmakingModule
     static int inviteAttempts;
     static long lastInviteAtMs;
     static string? lastJoinSnapshot;
-    static long warpRequestedAtMs;
+    static long warpRequestedAtMs; // when the departure started
     static string? lastTransferSnapshot;
     static long nextTransferDumpAt;
 
@@ -134,10 +144,10 @@ public static partial class MatchmakingModule
         switch (CommenceService.TakeRequest())
         {
             case CommenceService.Request.StartSearch:
-                StartSearch(exeBase, local, legacy: false);
+                StartSearch(exeBase, local, experimental: false);
                 break;
-            case CommenceService.Request.StartLegacySearch:
-                StartSearch(exeBase, local, legacy: true);
+            case CommenceService.Request.StartExperimentalSearch:
+                StartSearch(exeBase, local, experimental: true);
                 break;
             case CommenceService.Request.StopSearch:
                 StopSearch("Commence pressed again");
@@ -170,6 +180,7 @@ public static partial class MatchmakingModule
                 UpdateDeparture(exeBase, local, players, now);
                 break;
             case Step.InMatch:
+                // The character type reads 0 during a map load too (map id FFFFFFFF), so wait for the m10 map id.
                 if (local is { IsPlayerAtRoundtable: true, MapId: RoundtableMapId })
                 {
                     LeaveQueueLobby();
@@ -202,7 +213,7 @@ public static partial class MatchmakingModule
         return true;
     }
 
-    static void StartSearch(nint exeBase, Player? local, bool legacy)
+    static void StartSearch(nint exeBase, Player? local, bool experimental)
     {
         if (step != Step.Idle)
             return;
@@ -228,12 +239,12 @@ public static partial class MatchmakingModule
         if (held)
             LeaveGameLobby(exeBase, "a lobby left over from an earlier match, alone in it");
 
-        if (!legacy && !ArenaDepartureService.Install(exeBase))
+        if (experimental && !ArenaDepartureService.Install(exeBase))
         {
             ToastService.Show("Arena departure hooks unavailable. See the mod log.");
             return;
         }
-        legacyArena = legacy;
+        experimentalArena = experimental;
         searchStartedAtMs = Environment.TickCount64;
         lastTransferSnapshot = null;
         nextTransferDumpAt = 0;
@@ -467,7 +478,7 @@ public static partial class MatchmakingModule
         bool opponentLoaded = players.Any(p => !p.IsLocalPlayer && p.SteamId == opponent);
         bool inSession = role == (isHost ? SessionRole.Host : SessionRole.Client);
         bool present = queueLobby != 0 && local is { IsPlayerAtRoundtable: true } &&
-                       inSession && (legacyArena || SessionRepository.IsRoundtableProtocol(exeBase)) &&
+                       inSession && (!experimentalArena || SessionRepository.IsRoundtableProtocol(exeBase)) &&
                        opponentLoaded && members.Count == Need &&
                        members.Contains(ownId) && members.Contains(opponent);
 
@@ -497,7 +508,8 @@ public static partial class MatchmakingModule
             guestReady = present;
         }
 
-        // Both clients must see their opponent before either readies for the native departure.
+        // Both clients must see the party before the host signals the start. The game's own party-ready state then
+        // coordinates the departure.
         bool start = isHost
             ? present && SteamService.GetMemberData(queueLobby, opponent, KeyArenaReady) == Go &&
               SteamService.SetData(queueLobby, KeyArenaStart, Go)
@@ -508,14 +520,14 @@ public static partial class MatchmakingModule
             lastTransferSnapshot = null;
             nextTransferDumpAt = 0;
             Log.Info($"[ARENA-TRANSFER] queue={queueLobby} gameLobby={gameLobby} local={ownId} host={host} opponent={opponent}");
-            // Both modes need the native departure handshake. The fast Arena queue alone
-            // expires the character choice and skips playback during that departure.
-            ArenaDepartureService.Begin(!legacyArena);
+            // Experimental Arena only: the character choice expires and the departure movie is skipped.
+            if (experimentalArena)
+                ArenaDepartureService.Begin(skipScreens: true);
             step = Step.Departing;
             nextReadyAt = now;
             readyAttempts = 0;
             TraceArenaTransfer(exeBase, players, now, "native-start");
-            ToastService.Show(legacyArena ? "Starting Legacy Arena" : "Starting Arena");
+            ToastService.Show(experimentalArena ? "Starting Experimental Arena" : "Starting Arena");
             return;
         }
 
@@ -537,7 +549,7 @@ public static partial class MatchmakingModule
         if (ArenaTransferDiagnostics.Enabled && (changed || now >= nextTransferDumpAt))
         {
             nextTransferDumpAt = now + ArenaTransferDiagnostics.DumpIntervalMs;
-            ArenaTransferDiagnostics.LogRaw(exeBase, players, legacyArena ? "LEGACY" : "DIRECT", elapsed,
+            ArenaTransferDiagnostics.LogRaw(exeBase, players, experimentalArena ? "EXPERIMENTAL" : "NATIVE", elapsed,
                 $"{snapshot} step={step} queue={queueLobby} gameLobby={gameLobby} local={ownId} host={host} opponent={opponent}" +
                 $" matchedAt={matchedAtMs} lobbyKnownAt={gameLobbyKnownAtMs} warpRequestedAt={warpRequestedAtMs}" +
                 $" pendingCall={pendingKind}/{pendingCall} joinTarget={joinTarget} memberCount={lastMemberCount} lastSearchAt={lastSearchMs}" +
@@ -546,25 +558,30 @@ public static partial class MatchmakingModule
         }
     }
 
-    // Both clients ready their own player through the native party flow. ArenaModule warps
-    // the party only after the normal expedition load.
+    // Both clients ready their own player through the native party flow. ArenaModule warps the party only after the
+    // expedition load. Arena: the game's own departure, character select included (commit e19afb3). Experimental Arena
+    // (Samuel, commit 400ad0e): the same departure with the character choice and the departure movie skipped.
     static void UpdateDeparture(nint exeBase, Player? local, List<Player> players, long now)
     {
-        if (local is { CharacterTypeId: 13, Team: TeamType.Coop } && local.MapId != RoundtableMapId && local.MapId != uint.MaxValue &&
-            SessionRepository.GetRole(exeBase) != SessionRole.None &&
-            (legacyArena || SessionRepository.IsMapReentryReady(exeBase)))
+        string name = experimentalArena ? "Experimental Arena" : "Arena";
+        bool loaded = experimentalArena
+            ? local is { CharacterTypeId: 13, Team: TeamType.Coop } && local.MapId != RoundtableMapId && local.MapId != uint.MaxValue &&
+              SessionRepository.GetRole(exeBase) != SessionRole.None && SessionRepository.IsMapReentryReady(exeBase)
+            : local is { IsPlayerAtRoundtable: false, Team: TeamType.Coop } && SessionRepository.GetRole(exeBase) != SessionRole.None;
+        if (loaded)
         {
             ArenaDepartureService.End();
             expeditionAt = now;
             step = Step.InMatch;
             LeaveQueueLobby();
-            Log.Info("[MATCHMAKING] Arena expedition loaded");
+            Log.Info($"[MATCHMAKING] {name} expedition loaded");
             return;
         }
 
-        if (now - warpRequestedAtMs >= DepartureTimeoutMs)
+        // Arena: character select can take a while, so only give up while still at the Roundtable.
+        if (now - warpRequestedAtMs >= DepartureTimeoutMs && (experimentalArena || local is { IsPlayerAtRoundtable: true }))
         {
-            MissMatch(exeBase, "Arena expedition did not start");
+            MissMatch(exeBase, $"{name} expedition did not start");
             return;
         }
 
@@ -576,7 +593,6 @@ public static partial class MatchmakingModule
         readyAttempts++;
         bool isHost = ownId == host;
         ulong expectedOpponent = opponent;
-        int card = legacyArena ? CommenceService.LegacyArenaCardRow : CommenceService.ArenaCardRow;
         GameThreadService.Enqueue(() =>
         {
             try
@@ -589,12 +605,13 @@ public static partial class MatchmakingModule
                     !current.Any(p => !p.IsLocalPlayer && p.SteamId == expectedOpponent))
                     return;
 
-                GameLobbyRepository.MarkReady(exeBase, isHost, card);
-                Log.Info("[MATCHMAKING] Arena native ready sent");
+                // Both paths depart on the Arena card's row (e19afb3 and 400ad0e did): its expedition gets the Arena rules.
+                GameLobbyRepository.MarkReady(exeBase, isHost, CommenceService.ArenaCardRow);
+                Log.Info($"[MATCHMAKING] {name} native ready sent");
             }
             catch (Exception error)
             {
-                Log.Error($"[MATCHMAKING] Arena native ready failed: {error.Message}");
+                Log.Error($"[MATCHMAKING] {name} native ready failed: {error.Message}");
             }
         });
     }

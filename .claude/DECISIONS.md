@@ -374,3 +374,12 @@ summaries (CLOUD-3) are not covered by this decision.
 The Arena (1v1 / 2v2 / 3v3 and Free-for-All) warps into `m13_20_00_00`, the arena of the Raider's remembrance, instead of Heolstor's
 `m18` (decided 2026-11-08). Why: it is built for a duel (~35 m between the two start points), where m18 is ~300 m across.
 Findings and the patch: MEMORY_MAP §31. The m18 and common_func patches (Heolstor disabled, his fight start ENDed) are commented out as legacy: m18 is vanilla again.
+
+## 2026-12-09 — Arena card keeps the working start; new starts go on the Experimental Arena card (Leonardo)
+The Arena card starts as in commit `e19afb3`: the game's own expedition departure (character select included), then the mod
+warps the party to the arena after the expedition loads. That start worked on two local instances and on real Steam, and the
+game keeps the multiplayer session through it. Samuel's departure with the character choice and the departure movie skipped
+(`ArenaDepartureService`, commit `400ad0e`) moves to the second card, renamed from "Legacy Arena" to "Experimental Arena", with
+its own queue. The direct warp from the Roundtable (commits `6112b5c` to `e390407`) is off both cards: on two local instances
+(2026-12-09 21:24) the session dropped during the Tourney map load and did not come back. Why: keep what works working and put
+new or investigation work on a separate path, so it never blocks the main one.

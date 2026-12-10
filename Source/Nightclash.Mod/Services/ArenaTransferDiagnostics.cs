@@ -107,7 +107,7 @@ internal static unsafe class ArenaTransferDiagnostics
 
         // The native transition can temporarily report no active role. Keep sampling across character select and loading.
         if (local is { IsPlayerAtRoundtable: false } && baselineFinishAt == 0)
-            baselineFinishAt = now + 30000; // Include Legacy Arena's second map load and spawn placement.
+            baselineFinishAt = now + 30000; // Include Experimental Arena's second map load and spawn placement.
         if (SessionRepository.GetRole(exeBase) != SessionRole.None || players.Count > 1)
             missingSessionSince = 0;
         else if (missingSessionSince == 0)
