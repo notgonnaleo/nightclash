@@ -1,3 +1,5 @@
+using Nightclash.Shared;
+using Nightclash.Shared.ModFlags;
 using Nightclash.Tools.GameData;
 
 namespace Nightclash.Tools.Texts;
@@ -14,14 +16,10 @@ public static class LoadoutTexts
     public const int SaveLoadout = 99101001;
     public const int LoadLoadout = 99101002;
     public const int Overwrite = 99101004;
-    public const int Saved = 99101005;
-    public const int Loaded = 99101006;
     public const int SlotEmpty = 99101007;
     public const int RequestFailed = 99101009;
     public const int NoSavedLoadouts = 99101011;
     public const int FirstEmptySlotText = 99101020; // "Slot 1: Empty" .. "Slot 10: Empty"
-    public const int FirstSavedSlotText = 99101030; // "Slot 1: Saved" .. "Slot 10: Saved"
-    const int SlotCount = 10;
 
     public static readonly TextFilePatch Patch = new()
     {
@@ -37,18 +35,16 @@ public static class LoadoutTexts
             [SaveLoadout] = "Save loadout",
             [LoadLoadout] = "Load loadout",
             [Overwrite] = "Overwrite this saved loadout",
-            [Saved] = "Loadout saved.",
-            [Loaded] = "Loadout loaded.",
             [SlotEmpty] = "This loadout slot is empty.",
             // 99101008 does not exist so we skip it.
             [RequestFailed] = "Could not complete the loadout request. Try again when matchmaking is idle.",
             [NoSavedLoadouts] = "There are no saved loadouts.",
         };
 
-        for (int slot = 1; slot <= SlotCount; slot++)
+        for (int slot = 1; slot <= GameFlags.Loadout.SlotCount; slot++)
         {
             texts[FirstEmptySlotText + slot - 1] = $"Slot {slot}: Empty";
-            texts[FirstSavedSlotText + slot - 1] = $"Slot {slot}: Saved";
+            texts[LoadoutMenuText.FirstSavedSlotId + slot - 1] = LoadoutMenuText.SavedLabel(slot, "Saved");
         }
 
         return texts;

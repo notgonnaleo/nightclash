@@ -1,8 +1,10 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Nightclash.Mod.Game;
 using Nightclash.Mod.Models;
 using Nightclash.Mod.Repositories;
 using Nightclash.Mod.Services;
+using Nightclash.Shared;
 using Nightclash.Shared.ModFlags;
 
 namespace Nightclash.Mod.Modules;
@@ -92,11 +94,32 @@ public static class LoadoutModule
             return;
 
         for (int slot = 0; slot < SlotCount; slot++)
+        {
+            if (slots[slot]?.Name is { } name)
+                PublishSlotName(exeBase, slot, name);
+
             EventFlagRepository.Set(exeBase, GameFlags.Loadout.FirstOccupiedSlot + (uint)slot, slots[slot] is not null);
+        }
 
         EventFlagRepository.Set(exeBase, GameFlags.Loadout.RefreshRequested, false);
         EventFlagRepository.Set(exeBase, GameFlags.Loadout.MenuReady, true);
         menuPublished = true;
+    }
+
+    static void PublishSlotName(nint exeBase, int slot, string name)
+    {
+        nint text = TextRepository.FindText(exeBase, LoadoutMenuText.FirstSavedSlotId + slot);
+        Span<char> current = stackalloc char[LoadoutMenuText.SavedLabelLength + 1];
+        if (text == 0 || !GameMemory.TryReadBytes(text, MemoryMarshal.AsBytes(current)) || current[^1] != '\0')
+            return;
+
+        // Only overwrite a full-width label reserved by the current game-data build.
+        if (!current[..^1].SequenceEqual(LoadoutMenuText.SavedLabel(slot + 1, "Saved")))
+            return;
+
+        string label = LoadoutMenuText.SavedLabel(slot + 1, name.Trim());
+        for (int index = 0; index < label.Length; index++)
+            GameMemory.Write(text + index * sizeof(char), label[index]);
     }
 
     /// <summary>
@@ -124,6 +147,8 @@ public static class LoadoutModule
 
         EventFlagRepository.Set(exeBase, status == LoadSucceeded ? GameFlags.Loadout.RequestSucceeded : GameFlags.Loadout.RequestFailed, true);
         pendingLoad = null;
+        if (status == LoadSucceeded)
+            ToastService.Show("Loadout loaded.");
     }
 
     /// <summary>
@@ -171,12 +196,13 @@ public static class LoadoutModule
 
         // Change a copy and keep it only once the file is written, so a failed write changes nothing.
         var updated = (SavedEquipment?[])slots.Clone();
-        updated[slot] = equipment;
+        updated[slot] = equipment with { Name = slots[slot]?.Name };
         LoadoutRepository.WriteAll(updated);
         LoadoutModule.slots = updated;
 
         menuPublished = false; // the slot now reads "Saved"
         EventFlagRepository.Set(exeBase, GameFlags.Loadout.RequestSucceeded, true);
+        ToastService.Show("Loadout saved.");
         Log.Info($"[LOADOUT] saved slot {slot + 1}: {equipment.Weapons.Count} weapons, {equipment.QuickItems.Count} quick items");
     }
 

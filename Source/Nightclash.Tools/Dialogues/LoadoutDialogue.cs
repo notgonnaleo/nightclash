@@ -1,4 +1,4 @@
-using Nightclash.Shared.ModFlags;
+using Nightclash.Shared;
 using Nightclash.Tools.GameData;
 using Nightclash.Tools.Texts;
 using Flags = Nightclash.Shared.ModFlags.GameFlags.Loadout;
@@ -21,7 +21,7 @@ public static class LoadoutDialogue
     const int StockEquipmentMenu = 903; // the stock x3, renamed: it opens the game's own equipment menu
     const int SaveMenu = 901;
     const int LoadMenu = 902;
-    const int SavedMessage = 910, LoadedMessage = 911, EmptyMessage = 912, FailedMessage = 914;
+    const int EmptyMessage = 912, FailedMessage = 914;
     const int NoSavedLoadoutsMessage = 915;
     const int FirstSaveSlot = 920; // 920..929: save into slot 1..10
     const int FirstLoadSlot = 940; // 940..949: load slot 1..10
@@ -72,12 +72,10 @@ public static class LoadoutDialogue
 
         for (int slot = 0; slot < Flags.SlotCount; slot++)
         {
-            source += Machine(FirstSaveSlot + slot, Request(Flags.FirstSaveRequest + (uint)slot, SavedMessage));
-            source += Machine(FirstLoadSlot + slot, Request(Flags.FirstLoadRequest + (uint)slot, LoadedMessage));
+            source += Machine(FirstSaveSlot + slot, Request(Flags.FirstSaveRequest + (uint)slot));
+            source += Machine(FirstLoadSlot + slot, Request(Flags.FirstLoadRequest + (uint)slot));
         }
 
-        source += Machine(SavedMessage, Message(LoadoutTexts.Saved));
-        source += Machine(LoadedMessage, Message(LoadoutTexts.Loaded));
         source += Machine(EmptyMessage, Message(LoadoutTexts.SlotEmpty));
         source += Machine(FailedMessage, Message(LoadoutTexts.RequestFailed));
         source += Machine(NoSavedLoadoutsMessage, Message(LoadoutTexts.NoSavedLoadouts));
@@ -136,7 +134,7 @@ public static class LoadoutDialogue
             uint occupied = Flags.FirstOccupiedSlot + (uint)slot;
             if (save)
                 choices.Add($"AddTalkListDataAltIf(not GetEventFlag({occupied}), {slot + 1}, {LoadoutTexts.FirstEmptySlotText + slot}, -1, {slot + 1}, False)");
-            choices.Add($"AddTalkListDataAltIf(GetEventFlag({occupied}), {slot + 1}, {LoadoutTexts.FirstSavedSlotText + slot}, -1, {slot + 1}, False)");
+            choices.Add($"AddTalkListDataAltIf(GetEventFlag({occupied}), {slot + 1}, {LoadoutMenuText.FirstSavedSlotId + slot}, -1, {slot + 1}, False)");
         }
         lines.AddRange(ChoicesMenu(choices));
 
@@ -177,15 +175,15 @@ public static class LoadoutDialogue
         return lines;
     }
 
-    // One request to the mod: clear the last answer, turn the request ON, wait up to 15 s for the answer, show the result.
-    static List<string> Request(uint requestFlag, int successMessage) =>
+    // Wait up to 15 s for the mod. It shows the success toast after completing the request.
+    static List<string> Request(uint requestFlag) =>
     [
         $"SetEventFlag({Flags.RequestSucceeded}, FlagState.Off)",
         $"SetEventFlag({Flags.RequestFailed}, FlagState.Off)",
         $"SetEventFlag({requestFlag}, FlagState.On)",
         $"assert GetEventFlag({Flags.RequestSucceeded}) or GetEventFlag({Flags.RequestFailed}) or GetCurrentStateElapsedTime() > 15",
         $"if GetEventFlag({Flags.RequestSucceeded}):",
-        $"    assert {Script}_x{successMessage}()",
+        "    pass",
         "else:",
         $"    SetEventFlag({requestFlag}, FlagState.Off)",
         $"    assert {Script}_x{FailedMessage}()",

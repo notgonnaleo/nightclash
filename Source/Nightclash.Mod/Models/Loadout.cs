@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using Nightclash.Shared;
+
 namespace Nightclash.Mod.Models;
 
 /// <summary>
@@ -32,6 +35,9 @@ public sealed record LoadoutFile(int Version, Dictionary<int, SavedEquipment> Sl
 /// </summary>
 public sealed record SavedEquipment(List<SavedWeapon> Weapons, List<SavedQuickItem> QuickItems)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; init; }
+
     public const int HandSlotCount = 6;
     public const int PouchSlotCount = 18;
     public const uint MaxQuantity = 999;
@@ -54,6 +60,10 @@ public sealed record SavedEquipment(List<SavedWeapon> Weapons, List<SavedQuickIt
     /// </summary>
     public void Validate()
     {
+        if (Name is not null && (string.IsNullOrWhiteSpace(Name) || Name.Length > LoadoutMenuText.MaxNameLength ||
+            Name.Any(character => char.IsControl(character) || character is '<' or '>')))
+            throw new InvalidDataException("Invalid loadout name.");
+
         var usedHandSlots = new HashSet<uint>();
         foreach (SavedWeapon weapon in Weapons)
         {
