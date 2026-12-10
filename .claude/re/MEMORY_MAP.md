@@ -508,6 +508,21 @@ passed when the last attacker is a rival, or, with **no teammate** (team size 1)
 that is LOCAL's own records LOCAL). **Limits:** with teammates (Duo / Trio) an unrecorded killer stays vanilla, so a rival's kill of
 an enemy owned by another game still pays the team (needs the killer from the owner's sync, UNKNOWN); LOCAL's kills by a means that
 records no attacker (UNKNOWN which, if any) are not paid in Solo; the message site (enemy not loaded here) is counted, not filtered.
+**C# build (2026-12-10):** runes were still shared in a two-instance Solo test with only the death site filtered, so the message
+site is now blocked too when LOCAL has no teammate (an enemy not loaded on this game is never LOCAL's own kill); with teammates it
+stays vanilla. Every credit is logged (`[RUNES] death|message credit …`) to show which path paid `[HYPOTHESIS: the message path was the leak; next test]`.
+The next test (15:37:09) showed the other leak: an enemy **both** players hit was credited on both games, each recording its own
+player at `+0x1A0` (`0xFFFFFFFF10C00000 = this player` on both) `[VERIFIED: logs]`.
+
+**The killing hit (static reading 2026-12-10, exe 1.3.3.0, Python + capstone):** `exe+0x43BE60(rcx = victim's character module,
+rdx = attacker, r8 = hit data, …)` applies a hit. `exe+0x42C120` is `mov rax, [rcx+8]; ret` (module → its character). At
+`exe+0x43C0BB..0x43C0C7` it stores the attacker's handle (`[r15+8]`, r15 = attacker ChrIns) at the victim's `+0x1A0`; at
+`exe+0x43C0CE` it tests the victim's HP (`[data module+0x140]`) and **only when HP <= 0**, with an attacker and damage (`edi > 0`),
+`exe+0x43C115..0x43C121` stores the attacker's handle at the victim's `+0x198` (rbx = that handle at the call `exe+0x43C11C`,
+`E8 FF FF FE FF` → `exe+0x42C120`) `[VERIFIED: static disassembly]`. The C# build redirects that call through a trampoline that
+does `mov rdx, rbx` first, so its hook learns "victim → killing blow" on every game that applies the blow; the death credit then
+pays only when the blow on this game was LOCAL's (Leonardo 2026-12-10: the last hitter gets the runes). Whether a remote player's
+blow also passes here on the other game, and whether damage with no attacker (poison, rot) ever does: UNKNOWN (two-instance test).
 
 **Acceptance of the filter, two instances (2026-10-28, `scenarios/mi-rw8-runes.toml` PASS 2/2, runs `1793219963/-969` and `1793220173/-180`).** With the
 test aid `mob_kill` (LOCAL written as the enemy's `+0x198` / `+0x1A0` and its HP 0, the fields a real LOCAL hit fills) the killer's game logged

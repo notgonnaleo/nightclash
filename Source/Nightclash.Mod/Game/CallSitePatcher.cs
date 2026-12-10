@@ -19,19 +19,29 @@ public static unsafe partial class CallSitePatcher
     /// Makes the call at `site` go to `hook` instead of `callee`. Nothing is changed when the site does not hold a call to
     /// `callee` (another game version, or another mod patched it): that throws.
     /// </summary>
-    public static void Redirect(nint exeBase, nint site, nint callee, nint hook)
+    public static void Redirect(nint exeBase, nint site, nint callee, nint hook) => Redirect(exeBase, site, callee, hook, []);
+
+    /// <summary>
+    /// Redirect, with `prefix` (at most 4 bytes of x64 code) run first in the trampoline: e.g. "mov rdx, rbx" (48 89 DA) hands
+    /// the hook a register of the caller as its second argument. The prefix must touch only registers the callee does not read.
+    /// </summary>
+    public static void Redirect(nint exeBase, nint site, nint callee, nint hook, ReadOnlySpan<byte> prefix)
     {
         if (GameMemory.Read<byte>(site) != 0xE8 || GameMemory.Read<int>(site + 1) != Displacement(site, callee))
             throw new InvalidOperationException($"exe+0x{site - exeBase:X} is not a call to exe+0x{callee - exeBase:X} (another game version or another mod?)");
+        if (prefix.Length > TrampolineSize - 12)
+            throw new ArgumentException("the prefix does not fit in a trampoline", nameof(prefix));
 
         if (page == 0)
             page = AllocateNear(exeBase);
         if ((usedTrampolines + 1) * TrampolineSize > PageSize)
             throw new InvalidOperationException("no room left for another trampoline");
 
-        // mov rax, imm64 (48 B8 + 8 bytes); jmp rax (FF E0)
+        // [prefix]; mov rax, imm64 (48 B8 + 8 bytes); jmp rax (FF E0)
         nint trampoline = page + usedTrampolines++ * TrampolineSize;
         byte* code = (byte*)trampoline;
+        prefix.CopyTo(new Span<byte>(code, prefix.Length));
+        code += prefix.Length;
         code[0] = 0x48;
         code[1] = 0xB8;
         *(long*)(code + 2) = hook;

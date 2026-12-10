@@ -389,6 +389,9 @@ new or investigation work on a separate path, so it never blocks the main one.
 - A player killed by a rival respawns with the Nightfarer's default equipment at +0 and **keeps their level**.
 - Relics stay vanilla in Battle Royale.
 - Reviving a downed ally is not a respawn: no hawk.
+- Kill runes go only to the player who landed the killing blow (last hit), not to everyone who hit the enemy.
+- The Arena trace diagnostics (`arena-trace.enabled`) stay off: its breakpoints took the slots the revive block needs, and
+  making the Battle Royale work comes first (Leonardo: remove the experimental Arena work if it is in the way).
 
 ## 2026-12-10 — Battle Royale: respawns until the deathmatch, easier enemies (Leonardo)
 Replaces "rival or tide = out for good" (RW-1), "respawn far" (RW-7), "runes discarded" (2026-11-01), "the final circle closes to a

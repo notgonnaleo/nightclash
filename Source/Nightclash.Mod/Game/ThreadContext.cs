@@ -16,7 +16,16 @@ public static class ThreadContext
     /// </summary>
     public const uint ResumeFlag = 0x10000;
 
+    /// <summary>
+    /// CONTEXT_DEBUG_REGISTERS in ContextFlags: the debug registers are part of the record (and restored from it).
+    /// </summary>
+    public const uint DebugRegistersFlag = 0x00100010;
+
+    public const int ContextFlags = 0x30;
     public const int EFlags = 0x44;
+    public const int Dr0 = 0x48; // Dr1..Dr3 follow, 8 bytes each
+    public const int Dr7 = 0x70;
+    public const int Rbx = 0x90;
     public const int Rsp = 0x98;
     public const int Rsi = 0xA8;
     public const int Rdi = 0xB0;

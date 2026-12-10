@@ -70,7 +70,8 @@ public static unsafe class DeathHoldService
         if (now - lastApplyMs < 2000)
             return;
         lastApplyMs = now;
-        int threads = DebugRegisters.Apply(DebugRegisterSlot, stepAddress, out _);
+        // The slot is ours while holding (the revive block uses it only while the player is downed, never at the same time).
+        int threads = DebugRegisters.Apply(DebugRegisterSlot, stepAddress, out _, takeOver: true);
         if (threads == 0)
             Log.Error("[DEATH-HOLD] no thread holds the breakpoint (slot taken?): the player may come back");
     }

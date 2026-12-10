@@ -17,8 +17,4 @@
     <ProjectReference Include="..\Nightclash.Shared\Nightclash.Shared.csproj" />
   </ItemGroup>
 
-  <Target Name="EnableArenaTraceForPublish" AfterTargets="Publish" Condition="'$(Configuration)' == 'Release'">
-    <Touch Files="$([System.IO.Path]::Combine('$(PublishDir)', 'arena-trace.enabled'))" AlwaysCreate="true" />
-  </Target>
-
 </Project>

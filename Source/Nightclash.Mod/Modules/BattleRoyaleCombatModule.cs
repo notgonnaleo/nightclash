@@ -31,6 +31,9 @@ public static class BattleRoyaleCombatModule
     static uint lastHp;
     static long? lastRivalHit;
     static int guardHitsSeen;
+    static int clearPauseTicks;
+    static float downBarHigh;
+    static int barRestores;
     static readonly Dictionary<ulong, uint> rivalHp = [];
     static long? lastFightSign;
     static long? noRivalNearSince;
@@ -61,7 +64,7 @@ public static class BattleRoyaleCombatModule
         List<Player> rivals = players.Where(p => !p.IsLocalPlayer).ToList();
         List<ulong> rivalHandles = rivals.Select(p => p.Handle).ToList();
         RuneShareService.Update(exeBase, true, local!.Handle, rivalHandles, localHasTeammate: false);
-        ReviveGuardService.Update(exeBase, local.Address, rivalHandles, armed: local.CombatState == 1);
+        ReviveGuardService.Update(exeBase, local.Address, rivalHandles, localHasTeammate: false, downed: local.CombatState == 1);
 
         TrackHits(local, rivalHandles);
         UpdateDowned(local);
@@ -90,11 +93,22 @@ public static class BattleRoyaleCombatModule
     /// </summary>
     static void UpdateDowned(Player local)
     {
+        HoldReviveBar(local);
+
         int hits = ReviveGuardService.RivalHits;
         int newHits = hits - guardHitsSeen;
         guardHitsSeen = hits;
         if (newHits <= 0)
+        {
+            // The game writes the hit's pause after our breakpoint: clear it a few more ticks so the clock keeps running.
+            if (clearPauseTicks > 0 && local.CombatState == 1)
+            {
+                clearPauseTicks--;
+                GameMemory.Write(local.Address + Offsets.Character.BleedOutPause, 0f);
+            }
             return;
+        }
+        clearPauseTicks = 4;
 
         StampRivalHit();
         if (local.CombatState != 1)
@@ -108,6 +122,34 @@ public static class BattleRoyaleCombatModule
         GameMemory.Write(local.Address + Offsets.Character.BleedOutClock, shorter);
         GameMemory.Write(local.Address + Offsets.Character.BleedOutPause, 0f);
         Log.Info($"[BR] downed: {newHits} rival hit(s), no revive progress, bleed-out {clock:F1} -> {shorter:F1} s");
+    }
+
+    /// <summary>
+    /// Backup for ReviveGuardService, Solo only (nobody may revive the local player): while downed, the revive bar never stays
+    /// below the highest value it had in this down (the game's own regrowth included). Memory write on the owner's game; a
+    /// restored bar sticks (MEMORY_MAP §6). One line per down that needed it.
+    /// </summary>
+    static void HoldReviveBar(Player local)
+    {
+        if (local.CombatState != 1)
+        {
+            if (barRestores > 0)
+                Log.Info($"[BR] downed: the revive bar was put back {barRestores} time(s) in this down");
+            downBarHigh = 0;
+            barRestores = 0;
+            return;
+        }
+
+        float bar = GameMemory.Read<float>(local.Address + Offsets.Character.ReviveBar);
+        if (!float.IsFinite(bar) || bar is < 0 or > 1000)
+            return;
+        if (bar > downBarHigh)
+            downBarHigh = bar;
+        else if (bar < downBarHigh - 0.5f)
+        {
+            GameMemory.Write(local.Address + Offsets.Character.ReviveBar, downBarHigh);
+            barRestores++;
+        }
     }
 
     static void UpdateGraceLock(nint exeBase, Player local, List<Player> rivals)

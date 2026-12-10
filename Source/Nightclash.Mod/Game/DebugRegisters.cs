@@ -19,10 +19,11 @@ public static unsafe partial class DebugRegisters
 
     /// <summary>
     /// Puts an execute breakpoint on `address` in `slot` (1 to 3) of every thread that does not have it. A thread whose slot
-    /// holds another address is left alone (someone else uses it). Returns how many threads hold it; `lost` = how many had it
-    /// at the last Apply and had lost it now.
+    /// holds another address is left alone (someone else uses it), unless `takeOver`: the caller owns the slot now and
+    /// replaces whatever is there. Returns how many threads hold it; `lost` = how many had it at the last Apply and had lost
+    /// it now.
     /// </summary>
-    public static int Apply(int slot, nint address, out int lost)
+    public static int Apply(int slot, nint address, out int lost, bool takeOver = false)
     {
         if (slot is < 1 or > 3)
             throw new ArgumentOutOfRangeException(nameof(slot));
@@ -64,7 +65,7 @@ public static unsafe partial class DebugRegisters
                         armed.Add(id);
                         continue; // still ours
                     }
-                    if (enabled)
+                    if (enabled && !takeOver)
                     {
                         armed.Remove(id);
                         continue; // another user's breakpoint

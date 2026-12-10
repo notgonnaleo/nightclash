@@ -103,9 +103,12 @@ public static class Offsets
     public static class GameFunctions
     {
         public const int ReviveBarStore = 0x66DFC4; // movss [rdi+0x714], xmm1 in the revive-hit function (rdi victim, rsi hitter) (MEMORY_MAP §6)
+        public const int ReviveCheck = 0x675159; // cmp byte [rbx+0x732], 0 in the per-frame downed update: a set flag starts the get-up (MEMORY_MAP §6)
+        public const int ReviveNoEvent = 0x67539F; // mov word [rbx+0x731], 0: where that update goes when there is no revive event (MEMORY_MAP §6)
         public const int PrepareMapReentry = 0xDF28E0; // (CSSessionManager*): writes protocol 7 and clears the map reentry counter
         public const int CountdownTick = 0xFA62D0; // the multiplayer selection countdown's tick
         public const int PlayMovie = 0xBC8070; // plays a movie (the departure cutscene)
+        public const int CharacterOfModule = 0x42C120; // (character module) -> its character: mov rax, [rcx+8]; ret (MEMORY_MAP §21)
         public const int RuneCredit = 0x668380; // (local player, amount, dying character, flag): adds kill runes to the local player (MEMORY_MAP §21)
         public const int ItemDrop = 0x576110; // GAME THREAD. (MapItemMan, item vector, f32 pos[3], u32* map id, f32 yaw) -> bool: items on the ground (MEMORY_MAP §24)
         public const int ItemDropEntry = 0x578A60; // (0x50-byte entry, u32* item id, u16 count): one entry of the drop vector (MEMORY_MAP §24)
@@ -190,6 +193,8 @@ public static class Offsets
     public static class CallSites
     {
         public const int KillRuneCredit = 0x3DE800; // RuneCredit, in the death credit: the dying character's runes to the local player (MEMORY_MAP §21)
+        public const int KillingHit = 0x43C11C; // CharacterOfModule, in the hit function exe+0x43BE60, reached only when a hit with damage and an attacker left the victim at HP <= 0; rbx = the attacker's handle; next it is stored at the victim's +0x198 (MEMORY_MAP §21)
+        public const int MessageRuneCredit = 0x51DC0B; // RuneCredit, in the received-messages loop: runes for an enemy not loaded on this game (MEMORY_MAP §21)
         public const int SelectionTick = 0xB55BFE; // CountdownTick, in CSQuickMatchingCtrl's HeroReSelectWait step
         public const int DepartureMovie = 0xB5CAEB; // PlayMovie, in CSQuickMatchingCtrl's StartCutscene step
     }
@@ -369,6 +374,8 @@ public static class Offsets
         public const int ReviveBar = 0x714; // f32 left to fill; hits empty it and the player gets up (MEMORY_MAP §6)
         public const int BleedOutClock = 0x718; // f32 seconds left; the player dies at 0 (MEMORY_MAP §6)
         public const int BleedOutPause = 0x71C; // f32: set ~3.5 by a hit; the clock is frozen while above 0 (MEMORY_MAP §6)
+        public const int Reviver = 0x728; // u64 handle of the player whose hit emptied the revive bar; all-ones when none (MEMORY_MAP §6)
+        public const int ReviveDone = 0x732; // u8 "revive completed", set by the revival animation; read by GameFunctions.ReviveCheck (MEMORY_MAP §6)
     }
 
     /// <summary>
