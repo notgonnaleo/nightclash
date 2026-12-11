@@ -38,8 +38,11 @@ public static unsafe partial class DebugRegisters
         var live = new HashSet<uint>();
         byte* raw = stackalloc byte[1248 + 16];
 
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
         using var process = System.Diagnostics.Process.GetCurrentProcess();
-        foreach (System.Diagnostics.ProcessThread thread in process.Threads)
+        System.Diagnostics.ProcessThreadCollection threads = process.Threads;
+        double listMs = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        foreach (System.Diagnostics.ProcessThread thread in threads)
         {
             uint id = (uint)thread.Id;
             live.Add(id);
@@ -107,8 +110,18 @@ public static unsafe partial class DebugRegisters
         }
 
         armed.RemoveWhere(id => !live.Contains(id));
+
+        // Each pass suspends every thread of the game in turn: what it costs, to judge the hitches it may cause.
+        double totalMs = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        if (totalMs >= LogPassFromMs)
+            Log.Info($"[PERF] debug register {slot} {(install ? "apply" : "remove")}: {live.Count} thread(s) in {totalMs:F1} ms (thread list {listMs:F1} ms)");
         return armed.Count;
     }
+
+    /// <summary>
+    /// A pass at least this long is logged.
+    /// </summary>
+    const double LogPassFromMs = 1;
 
     [LibraryImport("kernel32", SetLastError = true)] private static partial nint OpenThread(uint access, int inherit, uint id);
     [LibraryImport("kernel32")] private static partial uint SuspendThread(nint thread);

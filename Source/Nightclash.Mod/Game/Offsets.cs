@@ -110,7 +110,7 @@ public static class Offsets
         public const int RespawnSequenceStart = 0x5C4810; // (ctx, seq), void: the first step of a dead player's comeback; queues the fade and the respawn (MEMORY_MAP §17)
         public const int LuaToInteger = 0x1676F10; // (Lua state, index) -> int: 0 when out of range or not a number, never raises (MEMORY_MAP §14)
         public const int ScriptEnvironmentSwitch = 0x408030; // (id, Lua state, character, r9) -> answer: what ScriptEnvironment.Switch holds (MEMORY_MAP §14)
-        public const int FrameUpdate = 0x53E600; // runs every frame on the game thread: the breakpoint goes here
+        public const int FrameUpdate = 0x53E600; // (manager, rdx) runs every frame on the game thread: GameThreadService hooks its call (CallSites.FrameUpdate)
         public const int RemoveItem = 0x1F3E90; // (EquipGameData*, inventory index, signed quantity change, u8)
         public const int EquipWeapon = 0x1F3430; // (EquipGameData*, hand slot 0..5, inventory index or -1 to clear, bool)
         public const int AddItem = 0x1F05F0; // (EquipGameData*, item definition*, quantity, u8, u8, u8) -> inventory index
@@ -125,7 +125,7 @@ public static class Offsets
         public const int AddMapPin = 0x9040E0; // (view model, out, marker record + 4, a4) -> bool: false = the pin is not added
         public const int AddWorldMarker = 0x7D7030; // (marker list, marker record): collects the marker drawn in the 3D world
         public const int SyncMarkerBeam = 0xEDBBD0; // (context, u32 index, marker record): the marker's beam of light
-        public const int CommenceChecks = 0x9EEBFB; // first instruction after the prologue of the Commence checks; r14 = the expedition menu
+        public const int CommenceChecks = 0x9EEBFB; // first instruction after the prologue of the Commence checks (mov rcx, [rip+..], 7 bytes; CommenceService's detour); r14 = the expedition menu
         public const int CommenceNotice = 0x9EEC1D; // the Commence checks' own branch that shows an OK dialog with CL_Dialogues text 506040 and returns
         public const int StartLobbyJob = 0xDFD0C0; // (GameLobby*) -> u8: makes the game's multiplayer lobby, as Invite Members does, with no window
         public const int LeaveLobby = 0xDFD940; // (GameLobby*, u8 reason): leaves the game's lobby (the game's callers pass 0)
@@ -185,6 +185,7 @@ public static class Offsets
     /// </summary>
     public static class CallSites
     {
+        public const int FrameUpdate = 0x637EEE; // GameFunctions.FrameUpdate(rcx manager, rdx), its only direct call: GameThreadService's per-frame hook (game 1.03.3, static read 2026-12-11)
         public const int KillRuneCredit = 0x3DE800; // RuneCredit, in the death credit: the dying character's runes to the local player (MEMORY_MAP §21)
         public const int KillingHit = 0x43C11C; // CharacterOfModule, in the hit function exe+0x43BE60, reached only when a hit with damage and an attacker left the victim at HP <= 0; rbx = the attacker's handle; next it is stored at the victim's +0x198 (MEMORY_MAP §21)
         public const int MessageRuneCredit = 0x51DC0B; // RuneCredit, in the received-messages loop: runes for an enemy not loaded on this game (MEMORY_MAP §21)

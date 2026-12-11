@@ -9,11 +9,14 @@ namespace Nightclash.Mod.Services;
 /// The Commence button of the expedition menu, on the Arena or Battle Royale card, runs our matchmaking instead of a solo expedition:
 /// Commence starts the search, Commence again stops it, and once a match is found it only says the match starts by itself.
 /// Any other card is left to the game.
-/// How (no code byte is written): a hardware execute breakpoint (DebugRegisters slot 1) on the first instruction of the
-/// Commence checks, where r14 is the menu. For ours, the handler records the request and moves the game to the checks' own
-/// branch that shows an OK dialog with text 506040 ("not fully installed", never shown on an installed game) and returns;
-/// that text's offset slot is pointed at our own line just before, so the dialog says what happened.
-/// The handler runs on the game thread, takes no lock and never throws.
+/// How: a code detour (CallSitePatcher.Detour) on the first instruction after the prologue of the Commence checks
+/// (mov rcx, [rip+..], 7 bytes), where r14 is the menu. The detour saves the volatile registers and calls OnCommence(menu).
+/// For ours it records the request and the game goes to the checks' own branch that shows an OK dialog with text 506040
+/// ("not fully installed", never shown on an installed game) and returns; that text's offset slot is pointed at our own line
+/// just before, so the dialog says what happened. Otherwise the replaced instruction runs (with its absolute address) and the
+/// game goes on. Until 2026-12-11 this was a hardware breakpoint re-applied to every thread every 2 s, which suspended
+/// ~130 threads each time (11-330 ms per pass, [PERF] log 2026-12-11): the hitches at the Roundtable and in matches.
+/// OnCommence runs on the game thread, takes no lock and never throws.
 /// </summary>
 public static unsafe class CommenceService
 {
@@ -24,13 +27,49 @@ public static unsafe class CommenceService
     /// </summary>
     public enum Phase { Idle, Searching, Matched }
 
-    const int DebugRegisterSlot = 1;
     const int DialoguesCategory = 204; // CL_Dialogues
     const int NoticeTextId = 506040;
 
     // First bytes at the breakpoint and at the dialog branch on game 1.03.3.
     static readonly byte[] CommenceChecksBytes = [0x48, 0x8B, 0x0D, 0xA6, 0xFC, 0xA3, 0x03];
     static readonly byte[] CommenceNoticeBytes = [0x48, 0x8D, 0x45, 0x50, 0x48, 0x89, 0x45, 0x58, 0xBA, 0xB8, 0xB8, 0x07, 0x00];
+
+    /// <summary>
+    /// The detour (stack 16-aligned at the site: 5 pushes + sub 0x110 after the call). Saves rax, rcx, rdx, r8-r11 and
+    /// xmm0-xmm5, calls OnCommence(r14) with 0x20 bytes of shadow space, restores them; a non-zero answer jumps to the notice
+    /// branch, zero runs the replaced instruction (mov rcx, [global]) and jumps back after it.
+    /// </summary>
+    static readonly byte[] DetourCode =
+    [
+        0x50, 0x51, 0x52, 0x41, 0x50, 0x41, 0x51, 0x41, 0x52, 0x41, 0x53, // push rax, rcx, rdx, r8, r9, r10, r11
+        0x48, 0x81, 0xEC, 0x88, 0x00, 0x00, 0x00,                         // sub rsp, 0x88
+        0xF3, 0x0F, 0x7F, 0x44, 0x24, 0x20,                               // movdqu [rsp+0x20], xmm0
+        0xF3, 0x0F, 0x7F, 0x4C, 0x24, 0x30,                               // movdqu [rsp+0x30], xmm1
+        0xF3, 0x0F, 0x7F, 0x54, 0x24, 0x40,                               // movdqu [rsp+0x40], xmm2
+        0xF3, 0x0F, 0x7F, 0x5C, 0x24, 0x50,                               // movdqu [rsp+0x50], xmm3
+        0xF3, 0x0F, 0x7F, 0x64, 0x24, 0x60,                               // movdqu [rsp+0x60], xmm4
+        0xF3, 0x0F, 0x7F, 0x6C, 0x24, 0x70,                               // movdqu [rsp+0x70], xmm5
+        0x4C, 0x89, 0xF1,                                                 // mov rcx, r14
+        0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0,                               // mov rax, OnCommence
+        0xFF, 0xD0,                                                       // call rax
+        0xF3, 0x0F, 0x6F, 0x44, 0x24, 0x20,                               // movdqu xmm0, [rsp+0x20]
+        0xF3, 0x0F, 0x6F, 0x4C, 0x24, 0x30,                               // movdqu xmm1, [rsp+0x30]
+        0xF3, 0x0F, 0x6F, 0x54, 0x24, 0x40,                               // movdqu xmm2, [rsp+0x40]
+        0xF3, 0x0F, 0x6F, 0x5C, 0x24, 0x50,                               // movdqu xmm3, [rsp+0x50]
+        0xF3, 0x0F, 0x6F, 0x64, 0x24, 0x60,                               // movdqu xmm4, [rsp+0x60]
+        0xF3, 0x0F, 0x6F, 0x6C, 0x24, 0x70,                               // movdqu xmm5, [rsp+0x70]
+        0x48, 0x81, 0xC4, 0x88, 0x00, 0x00, 0x00,                         // add rsp, 0x88
+        0x85, 0xC0,                                                       // test eax, eax
+        0x41, 0x5B, 0x41, 0x5A, 0x41, 0x59, 0x41, 0x58, 0x5A, 0x59, 0x58, // pop r11, r10, r9, r8, rdx, rcx, rax
+        0x75, 0x1B,                                                       // jnz notice
+        0x48, 0xB9, 0, 0, 0, 0, 0, 0, 0, 0,                               // mov rcx, global (the replaced instruction's address)
+        0x48, 0x8B, 0x09,                                                 // mov rcx, [rcx]
+        0xFF, 0x25, 0x00, 0x00, 0x00, 0x00, 0, 0, 0, 0, 0, 0, 0, 0,       // jmp [back]
+        0xFF, 0x25, 0x00, 0x00, 0x00, 0x00, 0, 0, 0, 0, 0, 0, 0, 0,       // notice: jmp [notice branch]
+        0, 0, 0, 0, 0, 0, 0, 0,                                           // the data block's address (unused)
+    ];
+    const int CodeHook = 59, CodeGlobal = 129, CodeBack = 146, CodeNotice = 160, CodeData = 168;
+    const int ReplacedLength = 7;
 
     /// <summary>
     /// The card row the Arena is started from (Nightclash.Tools ExpeditionCards.ArenaRow).
@@ -40,7 +79,6 @@ public static unsafe class CommenceService
 
     static nint checksAddress, noticeAddress, dialoguesTable, noticeSlot;
     static nint searchingText, battleRoyaleSearchingText, stoppedText, matchedText;
-    static long lastApplyMs;
 
     public static volatile Phase CurrentPhase = Phase.Idle;
     static int pendingRequest;
@@ -49,8 +87,6 @@ public static unsafe class CommenceService
     static int hits, loggedHits;
     static long lastCards; // the first 4 chosen cards, 16 bits each (0xFFFF = none)
     static int lastCardCount = -1; // -1 = the menu could not be read
-    static int lastThreads;
-    static bool loggedLost;
 
     /// <summary>
     /// The request a Commence press made since the last call (main loop).
@@ -58,8 +94,8 @@ public static unsafe class CommenceService
     public static Request TakeRequest() => (Request)Interlocked.Exchange(ref pendingRequest, (int)Request.None);
 
     /// <summary>
-    /// Main loop, every tick once the game is up: finds the dialog text slot once, then keeps the breakpoint on every thread.
-    /// False while it cannot work yet (the text tables are not loaded).
+    /// Main loop, every tick once the game is up: finds the dialog text slot and installs the detour once, then only logs the
+    /// presses. False while it cannot work yet (the text tables are not loaded).
     /// </summary>
     public static bool Update(nint exeBase)
     {
@@ -67,24 +103,6 @@ public static unsafe class CommenceService
         {
             if (!Install(exeBase))
                 return false;
-        }
-
-        long now = Environment.TickCount64;
-        if (now - lastApplyMs >= 2000)
-        {
-            lastApplyMs = now;
-            int threads = DebugRegisters.Apply(DebugRegisterSlot, checksAddress, out int lost);
-            // Something outside the mod clears the debug registers of every thread within 2 s, all the time (2026-12-09): logged once.
-            if (lost > 0 && !loggedLost)
-            {
-                loggedLost = true;
-                Log.Info($"[MATCHMAKING] Commence breakpoint put back on {lost} thread(s) that had lost it (logged once; it happens all the time)");
-            }
-            if (threads != lastThreads)
-            {
-                Log.Info($"[MATCHMAKING] Commence breakpoint on {threads} thread(s)");
-                lastThreads = threads;
-            }
         }
 
         int seen = Volatile.Read(ref hits);
@@ -128,19 +146,27 @@ public static unsafe class CommenceService
             dialoguesTable = table;
             noticeSlot = slot;
             noticeAddress = exeBase + Offsets.GameFunctions.CommenceNotice;
-            checksAddress = exeBase + Offsets.GameFunctions.CommenceChecks;
+            nint site = exeBase + Offsets.GameFunctions.CommenceChecks;
+
+            // The replaced instruction is mov rcx, [rip + disp32]: its absolute address goes into the detour.
+            nint global = site + ReplacedLength + GameMemory.Read<int>(site + 3);
+            byte[] code = (byte[])DetourCode.Clone();
+            BitConverter.TryWriteBytes(code.AsSpan(CodeHook), (long)(nint)(delegate* unmanaged<nint, int>)&OnCommence);
+            BitConverter.TryWriteBytes(code.AsSpan(CodeGlobal), (long)global);
+            BitConverter.TryWriteBytes(code.AsSpan(CodeBack), (long)(site + ReplacedLength));
+            BitConverter.TryWriteBytes(code.AsSpan(CodeNotice), (long)noticeAddress);
             try
             {
-                BreakpointExceptionHandler.Install(checksAddress, &OnException);
+                CallSitePatcher.Detour(exeBase, site, CommenceChecksBytes, code, sizeof(long), CodeData);
             }
-            catch (InvalidOperationException error)
+            catch (Exception error) when (error is InvalidOperationException or ArgumentException)
             {
                 installFailed = true;
-                checksAddress = 0;
-                Log.Error($"[MATCHMAKING] cannot install the Commence handler: {error.Message}");
+                Log.Error($"[MATCHMAKING] cannot install the Commence detour: {error.Message}");
                 return false;
             }
-            Log.Info("[MATCHMAKING] Commence on the Arena and Battle Royale cards is ours (breakpoint at exe+0x9EEBFB)");
+            checksAddress = site;
+            Log.Info($"[MATCHMAKING] Commence on the Arena and Battle Royale cards is ours (detour at exe+0x{Offsets.GameFunctions.CommenceChecks:X})");
             return true;
         }
         catch (InvalidOperationException)
@@ -149,50 +175,43 @@ public static unsafe class CommenceService
         }
     }
 
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
-    static int OnException(nint pointers)
+    /// <summary>
+    /// GAME THREAD, from the detour, on every run of the Commence checks: 1 = ours (the notice dialog shows our line), 0 = the
+    /// game's own Commence goes on.
+    /// </summary>
+    [UnmanagedCallersOnly]
+    static int OnCommence(nint menu)
     {
-        if (pointers == 0)
-            return 0;
-        nint record = *(nint*)pointers;
-        byte* context = *(byte**)(pointers + IntPtr.Size);
-        if (record == 0 || context == null || *(uint*)record != ThreadContext.SingleStep || checksAddress == 0 || *(nint*)(context + ThreadContext.Rip) != checksAddress)
-            return 0; // not ours
-
         try
         {
             Interlocked.Increment(ref hits);
-            nint menu = *(nint*)(context + ThreadContext.R14);
             int card = ReadQueueCard(menu);
-            if (card != -1)
+            if (card == -1)
+                return 0;
+
+            nint text;
+            switch (CurrentPhase)
             {
-                nint text;
-                switch (CurrentPhase)
-                {
-                    case Phase.Idle:
-                        Request request = card == BattleRoyaleCardRow ? Request.StartBattleRoyaleSearch : Request.StartSearch;
-                        Interlocked.Exchange(ref pendingRequest, (int)request);
-                        text = card == BattleRoyaleCardRow ? battleRoyaleSearchingText : searchingText;
-                        break;
-                    case Phase.Searching:
-                        Interlocked.Exchange(ref pendingRequest, (int)Request.StopSearch);
-                        text = stoppedText;
-                        break;
-                    default:
-                        text = matchedText;
-                        break;
-                }
-                GameMemory.Write(noticeSlot, (long)text - (long)dialoguesTable);
-                *(nint*)(context + ThreadContext.Rip) = noticeAddress;
+                case Phase.Idle:
+                    Request request = card == BattleRoyaleCardRow ? Request.StartBattleRoyaleSearch : Request.StartSearch;
+                    Interlocked.Exchange(ref pendingRequest, (int)request);
+                    text = card == BattleRoyaleCardRow ? battleRoyaleSearchingText : searchingText;
+                    break;
+                case Phase.Searching:
+                    Interlocked.Exchange(ref pendingRequest, (int)Request.StopSearch);
+                    text = stoppedText;
+                    break;
+                default:
+                    text = matchedText;
+                    break;
             }
+            GameMemory.Write(noticeSlot, (long)text - (long)dialoguesTable);
+            return 1;
         }
         catch (Exception)
         {
-            // an unreadable menu: let the game's own Commence run
+            return 0; // an unreadable menu: let the game's own Commence run
         }
-
-        *(uint*)(context + ThreadContext.EFlags) |= ThreadContext.ResumeFlag;
-        return -1; // EXCEPTION_CONTINUE_EXECUTION
     }
 
     /// <summary>

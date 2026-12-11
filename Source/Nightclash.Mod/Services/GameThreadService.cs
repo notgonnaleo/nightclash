@@ -6,19 +6,27 @@ using Nightclash.Mod.Game;
 namespace Nightclash.Mod.Services;
 
 /// <summary>
-/// Runs jobs on the game's own thread. Some game functions (adding items, equipping) use the game thread's
+/// Runs jobs on the game's own thread. Some game functions (adding items, equipping, toasts) use the game thread's
 /// own memory heap and crash when called from our ModThread, so they go through here.
-/// How: while a job waits, a hardware execute breakpoint sits on the game's per-frame update; the game thread hits it,
-/// our exception handler runs one job there, and the game carries on. ModThread calls UpdateThreadExecutionBreakpoints every tick.
+/// How: the game's only call of its per-frame update (Offsets.CallSites.FrameUpdate) is pointed at OnFrame, which runs the
+/// waiting jobs (at most MaxJobsPerFrame, within FrameBudgetMs) and then the update itself. Nothing is suspended, so a job
+/// costs the game no hitch beyond its own run time.
+/// Fallback, only when that call cannot be hooked (another game version): a hardware execute breakpoint on the update, armed
+/// while a job waits. Arming it suspends every thread of the game once to set and once to clear the debug register, which
+/// shows as a hitch. ModThread calls UpdateThreadExecutionBreakpoints every tick; with the hook it does nothing.
 /// </summary>
 public static unsafe partial class GameThreadService
 {
     private const uint ContextDebugRegisters = 0x00100010;
     private const uint ThreadAccess = 0x0002 | 0x0008 | 0x0010 | 0x0040;
+    private const int MaxJobsPerFrame = 4;
+    private const double FrameBudgetMs = 2;
     private static readonly ConcurrentQueue<Action> Jobs = new();
     private static nint frameAddress;
     private static nint handler;
     private static bool armed;
+    private static bool hooked;
+    private static delegate* unmanaged<nint, nint, void> originalFrameUpdate;
     private static readonly HashSet<uint> ArmedThreads = [];
 
     [LibraryImport("kernel32", SetLastError = true)] private static partial nint OpenThread(uint access, int inherit, uint id);
@@ -31,9 +39,41 @@ public static unsafe partial class GameThreadService
 
     public static void Init(nint exeBase)
     {
-        if (handler != 0) return;
+        if (hooked || handler != 0) return;
         frameAddress = exeBase + Offsets.GameFunctions.FrameUpdate;
-        handler = BreakpointExceptionHandler.Install(frameAddress, &OnException);
+        try
+        {
+            originalFrameUpdate = (delegate* unmanaged<nint, nint, void>)frameAddress;
+            CallSitePatcher.Redirect(exeBase, exeBase + Offsets.CallSites.FrameUpdate, frameAddress,
+                (nint)(delegate* unmanaged<nint, nint, void>)&OnFrame);
+            hooked = true;
+            Log.Info($"[GAME-THREAD] per-frame hook at exe+0x{Offsets.CallSites.FrameUpdate:X}: jobs run with no thread suspended");
+        }
+        catch (Exception error)
+        {
+            handler = BreakpointExceptionHandler.Install(frameAddress, &OnException);
+            Log.Error($"[GAME-THREAD] per-frame hook not installed ({error.Message}): FALLBACK to the breakpoint, every job suspends all threads (hitches)");
+        }
+    }
+
+    /// <summary>
+    /// GAME THREAD, once a frame: the waiting jobs, then the game's own update with its own arguments.
+    /// </summary>
+    [UnmanagedCallersOnly]
+    private static void OnFrame(nint manager, nint argument)
+    {
+        if (!Jobs.IsEmpty)
+        {
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            for (int ran = 0; ran < MaxJobsPerFrame && Jobs.TryDequeue(out var job); ran++)
+            {
+                try { job(); }
+                catch (Exception error) { Log.Error($"game-thread job failed: {error}"); }
+                if (System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds >= FrameBudgetMs)
+                    break;
+            }
+        }
+        originalFrameUpdate(manager, argument);
     }
 
     public static void Enqueue(Action job) => Jobs.Enqueue(job);
@@ -47,6 +87,9 @@ public static unsafe partial class GameThreadService
     // depending on whether we have jobs waiting to run.
     public static void UpdateThreadExecutionBreakpoints()
     {
+        // The per-frame hook carries the jobs: no breakpoint to arm.
+        if (hooked) return;
+
         // Do we have anything waiting to be executed?
         bool arm = !Jobs.IsEmpty;
 

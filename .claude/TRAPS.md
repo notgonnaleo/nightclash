@@ -30,6 +30,10 @@ Read when you touch the area named in a bullet, or before debugging something od
 - **Player ids change between the lobby and the expedition** (run 21: joiners were `0x6003`/`0x6004` in the lobby, `0x6002`/`0x6003` in
   the expedition). Teams are only meaningful once the expedition has loaded; do not decide or show teams from lobby ids.
 - **Addresses change every launch and every area load.** A value found by the scanner is only good for that run; the mod must reach it through the player object (see `re/MEMORY_MAP.md`). A scanner left watching a fixed address after a restart is looking at the wrong memory: stop it.
+- **A hardware breakpoint costs a hitch every time it is set (2026-12-11, C# mod).** Setting a debug register means suspending
+  every thread of the game (~130) and listing them first (`Process.Threads`, a system-wide snapshot): 11-31 ms per pass, 200-330 ms
+  on a busy moment (`[PERF]` log). The game also clears the registers all the time, so a breakpoint must be re-set every few
+  seconds: a periodic hitch. Use a call-site hook or a code detour (`CallSitePatcher`) for anything that runs in a match.
 - **Double-check offsets before any write.** On 2026-10-12 a test wrote to `+0x728/+0x72C` instead of `+0x718/+0x71C` by mistake (no lasting effect).
 - **Setting health to 0 does not kill** in a multiplayer session; it downs. Death is the bleed-out clock reaching 0.
 - **Elden Ring layouts are hints only.** Several were wrong in Nightreign (list in `re/MEMORY_MAP.md` §9).
