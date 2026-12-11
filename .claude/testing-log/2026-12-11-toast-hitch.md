@@ -23,3 +23,17 @@ Game 1.03.3 (exe 1.3.3.0), C# mod on branch `csharp-migration` (uncommitted chan
   directions, no `[TOAST] not shown`. Leonardo: no hitch on downed, killed, or the Commence / matchmaking toasts.
 - **PASS, matchmaking:** after a disband, "match missed: the party broke up" ~3 s later on both games, search again worked
   (logs `fd74585f…` / `6f3fafe4…`).
+
+## Respawn rides off the map: log review and the walkable grid (no new run)
+
+- Player "pyro" (Rust build, `Desktop\pyro-log.log`, 2026-12-10 23:00): no position lines during rides; it only shows a
+  respawn moved to a kept place and a mob death 25 s after the drop. Not conclusive.
+- Leonardo's C# logs: **off the map = `nightclash-3fdd30ed…` 12:41:54-12:43:00.** The respawn ride flew 47 s (our hold is 15 s:
+  "ride hold over" does not end the ride), east past the island's walkable edge, and the player fell to y −800. The ride faced
+  the respawn module's `MapCentre`, a fixed world point; world positions shift by multiples of 256 m between expeditions
+  (MEMORY_MAP §32), so in that match the "centre" lay ~900 m east of the real one.
+- Other findings: respawn-far kept places in the air (hawk positions entered the pool: y 236 / 402, so later lifts started at
+  386 and 552 m, log `9b88274e…`); two rides never started and the screen came back with the player 150 m up (`be8f8ff3…`
+  17:50, `18ee218e…`); the void death was reported as "killed by a rival (hit 1 s before)" and the killfeed showed the player killing themself; why a hit was recorded during the fall: UNKNOWN.
+- New tool `Nightclash.Tools navgrid`: the walkable grid from the game's navmeshes (MEMORY_MAP §32). Checked against the logs:
+  35,621 ground positions of 18 expeditions all on walkable cells, 0 off; the off-map ride leaves the grid at x ≈ 900.

@@ -14,6 +14,11 @@
   <ItemGroup>
     <!-- Its own dependencies (DotNext, ZstdNet, ...) are picked up from the same folder by the build. -->
     <Reference Include="$(SmithboxDir)\Andre.SoulsFormats.dll" />
+    <!-- Havok 2018 files (the navmeshes, navgrid command); the type registry is looked up in Res\ next to the program. -->
+    <Reference Include="$(SmithboxDir)\Havok.HKLib.dll" />
+    <Reference Include="$(SmithboxDir)\Havok.HKLib.Serialization.dll" />
+    <Reference Include="$(SmithboxDir)\Havok.HKLib.Reflection.dll" />
+    <None Include="$(SmithboxDir)\Res\HavokTypeRegistry20180100.xml" Link="Res\HavokTypeRegistry20180100.xml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(SmithboxDir)\oo2core_9_win64.dll" CopyToOutputDirectory="PreserveNewest" />
     <!-- Native zstd, the compression inside regulation.bin (ZstdNet only wraps it). -->
     <None Include="$(SmithboxDir)\libzstd.dll" CopyToOutputDirectory="PreserveNewest" />

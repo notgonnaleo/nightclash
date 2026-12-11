@@ -161,4 +161,8 @@ Read when you touch the area named in a bullet, or before debugging something od
   breakpoint saw 6 of ~300 downed frames on one game and missed most rival hits on the host, while the Rust build's same
   breakpoint caught nearly all. Who clears the debug registers is UNKNOWN (CommenceService also logs threads that "lost it,
   happens all the time"). Anything that must fire every time goes in as a code detour (CallSitePatcher.Detour, used by
-  ReviveGuardService), not a breakpoint.
+  ReviveGuardService), not a breakpoint.- **The mod's world position changes frame from one expedition to the next** (2026-12-11, C# mod, respawn off the map): physics
+  minus `PlayerIns+0x80` is smooth inside a match but shifted by a multiple of 256 m between matches, so any fixed world point
+  (the respawn's `MapCentre`, a boundary, a spot) is wrong in most matches. That is why the "face the map centre" respawn sent a
+  player east off the island. Compare with fixed places only in the absolute frame: map id and tile-local position from
+  `[PlayerIns+0x5F0]+0x5C / +0x50` (MEMORY_MAP §32). Positions kept inside one match (respawn-far places) are fine.
