@@ -43,6 +43,8 @@ After either mode ends, the winner receives a victory screen. Every participant 
 - A match is for 6 players (6 solos, 3 duos or 2 trios). Starting a match with only 3 players is a prototype idea for later, not built now (Leonardo, 2026-12-10).
 - PvP is always on, on Day 1 and Night 1 as well as on Day 2 and Night 2. No exceptions.
 - **Day 1 and Night 1 are one free phase:** no Night's Tide, no night, no night boss. Day 2 and Night 2 use the vanilla Night's Tide, which shrinks the map.
+- **The match is faster than vanilla** (Leonardo, 2026-12-11): the free Day 1 lasts **7 minutes**, and Day 2 runs its clock fast so
+  that 07:00 to the night's final circle takes **7 minutes** (vanilla 14); the tide schedule shrinks in proportion.
 - The match has two parts (Leonardo, 2026-12-10, DECISIONS):
   - **Before the deathmatch, every death respawns.** A death by a mob, a boss, a fall, the Night's Tide or another player is the vanilla
     death, and the player comes back **on a hawk** above the map and picks where to drop. A death by **another player** also drops the
@@ -52,7 +54,7 @@ After either mode ends, the winner receives a victory screen. Every participant 
   - **The deathmatch.** When Night 2's final circle reaches its vanilla final size (radius 40 m, MEMORY_MAP §16), every player gets the
     toast **"Deathmatch started, you are on your own now."** From then on **any** death (a rival, the tide, a mob or a fall) is a
     **defeat** (out for good, no respawn; changed if players complain, 2026-12-10). Relics stay vanilla. The circle
-    holds that size for **5 minutes**, then closes until the tide covers the whole map, and every player gets the toast **"No mercy, good
+    holds that size for **2 minutes** (5 until 2026-12-11), then closes until the tide covers the whole map, and every player gets the toast **"No mercy, good
     luck"**: the tide forces the end.
 - The match ends the moment one player or team is left. A night is not a round of its own.
 - The last player (team) wins (victory screen); everyone else gets the expedition's failure ending (defeat screen).
@@ -124,7 +126,7 @@ When one player (or team) is the last standing:
 3. Receive a team assignment; in solo queue, each player is their own team.
 4. Hawk crossing, then explore, level up, gather loot, fight PvE and engage rivals during the free Day 1 and Night 1.
 5. Day 2: prepare and gather equipment; the Night's Tide is now on.
-6. Night 2: the final circle reaches its vanilla size and the deathmatch starts (deaths are now defeats); 5 minutes later the tide
+6. Night 2: the final circle reaches its vanilla size and the deathmatch starts (deaths are now defeats); 2 minutes later the tide
    covers the map. Defeated players spectate or leave.
 7. The last surviving player or team wins.
 8. Show **VICTORY ACHIEVED**, present the expedition report, and return everyone to Roundtable Hold.
@@ -193,7 +195,7 @@ progress is in `.claude/CSHARP_PORT.md`.
 
 | Requirement | Game today |
 |---|---|
-| Free Day 1 / Night 1, tide from Day 2 | **Built** (`day1_secs`, default 1020 s of slowed clock; scenario `day1-free`) |
+| Free Day 1 / Night 1, tide from Day 2 | **Built** (console `br_day1_secs`, default 420 s of slowed clock; Day 2 `br_day2_secs`, default 420 s of fast clock; scenario `day1-free`) |
 | Defeated for good by rival or tide; mob death respawns | **Built** (`defeat-rival`, `defeat-mob`); not seen on two real PCs |
 | Match ends when one team is left, win / loss endings | **Built** (`match-win`, `match-loss`); two-PC check left |
 | Spectating, leave by Esc / F10 | **Built**; default `defeat_exit_secs = 0` (watch until the match ends); camera smoothness open |

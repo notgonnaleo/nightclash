@@ -11,8 +11,10 @@ namespace Nightclash.Mod.Modules;
 ///
 /// Free Day 1 (§1): Day 1 and Night 1 are one free phase with no Night's Tide. The clock is slowed so that 07:00 to
 /// Day1End takes Day1Seconds of real time (the first circle starts at 12:30, so it never starts); at Day1End the host sets
-/// the game's own "night 1 done" flag and the game's morning follows (Day 2 at 07:00, vanilla tide). The speed goes back once
-/// Day 2 has begun. The night bosses are removed by our event changes on the Battle Royale card (Nightclash.Tools
+/// the game's own "night 1 done" flag and the game's morning follows (Day 2 at 07:00, vanilla tide schedule).
+///
+/// Fast Day 2: once Day 2's morning is back, the clock runs so that 07:00 to 23:59:59 takes Day2Seconds of real time. The
+/// circle is computed from the clock (MEMORY_MAP §16), so the whole vanilla tide schedule shrinks in proportion. The night bosses are removed by our event changes on the Battle Royale card (Nightclash.Tools
 /// BattleRoyaleEvents), so Night 2 has no boss either.
 ///
 /// Deathmatch (§1): when Night 2's circle reaches its vanilla final size (the night clock holds at 23:59:59, radius 40 m) the
@@ -44,9 +46,20 @@ public static class BattleRoyaleModule
     const float VanillaSpeed = 72.9f;
 
     /// <summary>
-    /// Real seconds of the free Day 1 (console variable br_day1_secs; 0 = vanilla clock). 17 minutes, as the old build.
+    /// Real seconds of the free Day 1 (console variable br_day1_secs; 0 = vanilla clock). 7 minutes (Leonardo 2026-12-11).
     /// </summary>
-    public static int Day1Seconds { get; set; } = 1020;
+    public static int Day1Seconds { get; set; } = 420;
+
+    /// <summary>
+    /// Real seconds of Day 2 from 07:00 to the night clock's hold at 23:59:59 (console variable br_day2_secs; 0 = vanilla
+    /// speed, about 14 minutes). 7 minutes (Leonardo 2026-12-11).
+    /// </summary>
+    public static int Day2Seconds { get; set; } = 420;
+
+    /// <summary>
+    /// Clock seconds from 07:00 to 23:59:59.
+    /// </summary>
+    static readonly float DayClockSeconds = new ClockTime(23, 59, 59).TotalSeconds - new ClockTime(7, 0, 0).TotalSeconds;
 
     /// <summary>
     /// The night clock holds here once Night 2's circle is at its final size (MEMORY_MAP §16).
@@ -57,9 +70,9 @@ public static class BattleRoyaleModule
     const string NoMercyToast = "No mercy, good luck";
 
     /// <summary>
-    /// Real seconds the deathmatch circle holds its vanilla final size (console br_dm_hold_secs; 5 minutes, Leonardo 2026-12-10).
+    /// Real seconds the deathmatch circle holds its vanilla final size (console br_dm_hold_secs; 2 minutes, Leonardo 2026-12-11).
     /// </summary>
-    public static int DeathmatchHoldSeconds { get; set; } = 300;
+    public static int DeathmatchHoldSeconds { get; set; } = 120;
 
     /// <summary>
     /// Real seconds the final circle takes to close from its size to 0 (console br_dm_close_secs).
@@ -85,6 +98,7 @@ public static class BattleRoyaleModule
 
     static float? vanillaSpeed;
     static bool slowed;
+    static bool dayTwoSpeedLogged;
     static bool dayOneEndSent;
     static bool active;
     static bool dayTwoMorningSeen;
@@ -163,21 +177,14 @@ public static class BattleRoyaleModule
 
     static void UpdateFreeDayOne(nint exeBase, PlayAreaClock clock)
     {
-        if (Day1Seconds <= 0)
-            return;
-
         if (EventFlagRepository.IsOn(exeBase, DayTwoFlag))
         {
-            bool morningBack = clock.Time.IsBefore(MorningBackBefore) || !clock.Time.IsBefore(SlowUntil);
-            if (slowed && morningBack)
-            {
-                slowed = false;
-                float back = vanillaSpeed ?? VanillaSpeed;
-                NightTideRepository.SetSpeed(exeBase, back);
-                Log.Info($"[BR] Day 2 has begun at {clock.Time}: clock speed back to {back:F1}");
-            }
+            UpdateDayTwoSpeed(exeBase, clock);
             return;
         }
+
+        if (Day1Seconds <= 0)
+            return;
 
         if (EventFlagRepository.IsOn(exeBase, NightOneDoneFlag) || EventFlagRepository.IsOn(exeBase, NightOneIntervalFlag))
             return;
@@ -203,11 +210,36 @@ public static class BattleRoyaleModule
         }
     }
 
+    /// <summary>
+    /// Day 2: once the morning is back (Day 1's slow speed stays until then), the clock runs at the speed that makes the day
+    /// last Day2Seconds. Written again whenever it differs, so a console change takes effect at once.
+    /// </summary>
+    static void UpdateDayTwoSpeed(nint exeBase, PlayAreaClock clock)
+    {
+        bool morningBack = clock.Time.IsBefore(MorningBackBefore) || !clock.Time.IsBefore(SlowUntil);
+        if (!morningBack)
+            return;
+
+        float? target = Day2Seconds > 0 ? DayClockSeconds / Day2Seconds : slowed ? vanillaSpeed ?? VanillaSpeed : null;
+        slowed = false;
+        if (target is not { } speed || Math.Abs(clock.Speed - speed) <= 0.05f)
+            return;
+
+        NightTideRepository.SetSpeed(exeBase, speed);
+        if (!dayTwoSpeedLogged)
+        {
+            dayTwoSpeedLogged = true;
+            string length = Day2Seconds > 0 ? $"{Day2Seconds} s until the night" : "vanilla";
+            Log.Info($"[BR] Day 2 has begun at {clock.Time}: clock speed {clock.Speed:F1} -> {speed:F1} ({length})");
+        }
+    }
+
     static void Reset(string why)
     {
         Log.Info($"[BR] {why}: rules reset");
         active = false;
         slowed = false;
+        dayTwoSpeedLogged = false;
         dayOneEndSent = false;
         vanillaSpeed = null;
         dayTwoMorningSeen = false;
@@ -224,6 +256,7 @@ public static class BattleRoyaleModule
         string clockText = clock is null ? "no clock" : $"clock {clock.Time} speed {clock.Speed:F1} radius {clock.Radius:F1}";
         return $"mode {MatchModeModule.Current}, {(active ? "in a match" : "not in a match")}, {clockText}, " +
                $"free Day 1 {(slowed ? "slowed" : "off")} ({Day1Seconds} s), Day 1 end {(dayOneEndSent ? "sent" : "not sent")}, " +
+               $"Day 2 {(Day2Seconds > 0 ? $"{Day2Seconds} s" : "vanilla")}, " +
                $"deathmatch {DescribeDeathmatch()}, " +
                $"flags 7502={On(exeBase, NightOneDoneFlag)} 7503={On(exeBase, NightOneIntervalFlag)} 7505={On(exeBase, DayTwoFlag)}";
     }

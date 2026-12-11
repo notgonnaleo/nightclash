@@ -122,6 +122,13 @@ internal static partial class DeveloperConsole
             BattleRoyaleModule.Day1Seconds = seconds;
             return true;
         });
+        commands.RegisterVariable("br_day2_secs", () => BattleRoyaleModule.Day2Seconds.ToString(), value =>
+        {
+            if (!int.TryParse(value, out int seconds) || seconds < 0)
+                return false;
+            BattleRoyaleModule.Day2Seconds = seconds;
+            return true;
+        });
         commands.RegisterVariable("br_dm_hold_secs", () => BattleRoyaleModule.DeathmatchHoldSeconds.ToString(), value =>
         {
             if (!int.TryParse(value, out int seconds) || seconds < 0)
