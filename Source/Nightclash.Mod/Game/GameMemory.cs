@@ -70,8 +70,18 @@ public static unsafe partial class GameMemory
         }
     }
 
+    /// <summary>Writes an entire memory range in one call, returning false if it was not all written.</summary>
+    internal static bool TryWriteBytes(nint address, ReadOnlySpan<byte> source)
+    {
+        fixed (byte* buffer = source)
+        {
+            return WriteProcessMemory(GetCurrentProcess(), address, buffer, (nuint)source.Length, out nuint bytesWritten)
+                && bytesWritten == (nuint)source.Length;
+        }
+    }
+
     /// <summary>
-    /// Inserts value bytes into the specified address  
+    /// Inserts value bytes into the specified address
     /// </summary>
     /// <typeparam name="T"></typeparam>
     /// <param name="address"></param>

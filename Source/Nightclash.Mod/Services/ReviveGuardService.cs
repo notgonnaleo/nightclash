@@ -17,14 +17,14 @@ namespace Nightclash.Mod.Services;
 ///    Rust build's display rule, remote_step): the gauge does not move on either screen.
 /// 2. The revive itself (GameFunctions.ReviveCheck, cmp byte [rbx+0x732], 0 in the per-frame downed update; rbx = the downed
 ///    player): when the "revive completed" flag is set for the local player by a rival (the reviver at +0x728, else the last
-///    attacker), the update goes to the game's own no-event exit (GameFunctions.ReviveNoEvent). A hardware breakpoint in slot
-///    2 while the player is downed, a second layer only.
+///    attacker), the update goes to the game's own no-event exit (GameFunctions.ReviveNoEvent), where the game itself goes
+///    when there is no revive. A code detour too (since 2026-12-11; it was a hardware breakpoint in slot 2, re-applied every
+///    2 s while downed, which suspended every thread of the game: up to 213 ms per pass, and it saw few frames).
 /// Without a teammate (Solo) nobody may revive the local player, so every hitter and every reviver is blocked; with teammates
 /// only rivals are.
 /// </summary>
 public static unsafe class ReviveGuardService
 {
-    const int ReviveSlot = 2;
     const int MaxRivals = 8;
 
     static readonly byte[] HitSignature = [0xF3, 0x0F, 0x11, 0x8F, 0x14, 0x07, 0x00, 0x00];
@@ -39,7 +39,9 @@ public static unsafe class ReviveGuardService
     const int DataCancelled = 0x50;      // u32: hits on the local player cancelled
     const int DataHitsOnLocal = 0x54;    // u32: hits on the local player seen
     const int DataCopiesKept = 0x58;     // u32: the local player's hits on a downed rival's copy left alone
-    const int DataSize = 0x60;
+    const int DataCheckFrames = 0x60;    // u32: downed frames of the local player the revive check ran in
+    const int DataRevivesBlocked = 0x64; // u32: revive frames sent to the no-event exit
+    const int DataSize = 0x68;
     const int CodeData = 8, CodeSkip = 111, CodeBack = 139; // where the code takes the data block and its two jump targets
 
     /// <summary>
@@ -74,14 +76,38 @@ public static unsafe class ReviveGuardService
         0xFF, 0x25, 0x00, 0x00, 0x00, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [exe+0x66DFCC]
     ];
 
-    static nint data, checkAddress, noEventAddress;
+    /// <summary>
+    /// The revive check's detour, on cmp byte [rbx+0x732], 0 (rbx = the downed character), sharing the hit detour's data
+    /// block. Local player: count the frame; "revive completed" set and the reviver (else the last attacker) blocked (Solo) or
+    /// a rival -> count it and go to the no-event exit. Otherwise the replaced cmp runs and the je after it decides as before.
+    /// </summary>
+    static readonly byte[] CheckDetourCode =
+    [
+        0x50, 0x51, 0x52,                                           // push rax; push rcx; push rdx
+        0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0,                         // mov rax, data (the hit detour's block)
+        0x48, 0x3B, 0x18, 0x75, 0x52,                               // cmp rbx, [rax+DataLocal]; jne original
+        0xF0, 0xFF, 0x40, 0x60,                                     // lock inc dword [rax+DataCheckFrames]
+        0x80, 0xBB, 0x32, 0x07, 0x00, 0x00, 0x00, 0x74, 0x45,       // cmp byte [rbx+0x732], 0; je original
+        0x48, 0x8B, 0x8B, 0x28, 0x07, 0x00, 0x00,                   // mov rcx, [rbx+0x728] (reviver)
+        0x48, 0x8D, 0x51, 0x01, 0x48, 0x83, 0xFA, 0x01, 0x77, 0x07, // lea rdx, [rcx+1]; cmp rdx, 1; ja who (not 0, not -1)
+        0x48, 0x8B, 0x8B, 0xA0, 0x01, 0x00, 0x00,                   // mov rcx, [rbx+0x1A0] (last attacker)
+        0x83, 0x78, 0x08, 0x00, 0x75, 0x12,                         // who: cmp dword [rax+DataBlockEveryone], 0; jne block
+        0x31, 0xD2,                                                 // xor edx, edx
+        0x3B, 0x50, 0x0C, 0x73, 0x20,                               // loop: cmp edx, [rax+DataRivalCount]; jae original
+        0x48, 0x3B, 0x4C, 0xD0, 0x10, 0x74, 0x04,                   // cmp rcx, [rax+rdx*8+DataRivals]; je block
+        0xFF, 0xC2, 0xEB, 0xF0,                                     // inc edx; jmp loop
+        0xF0, 0xFF, 0x40, 0x64,                                     // block: lock inc dword [rax+DataRevivesBlocked]
+        0x5A, 0x59, 0x58,                                           // pop rdx; pop rcx; pop rax
+        0xFF, 0x25, 0x00, 0x00, 0x00, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [exe+0x67539F] (no event)
+        0x5A, 0x59, 0x58,                                           // original: pop rdx; pop rcx; pop rax
+        0x80, 0xBB, 0x32, 0x07, 0x00, 0x00, 0x00,                   // cmp byte [rbx+0x732], 0 (the game's own)
+        0xFF, 0x25, 0x00, 0x00, 0x00, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, // jmp [exe+0x675160] (its je)
+        0, 0, 0, 0, 0, 0, 0, 0,                                     // this detour's own data block address (unused)
+    ];
+    const int CheckData = 5, CheckNoEvent = 92, CheckBack = 116, CheckOwnData = 124;
+
+    static nint data;
     static bool failed;
-    static long lastApplyMs;
-    static volatile nint localCharacter;
-    static volatile bool blockEveryone;
-    static readonly ulong[] rivalHandles = new ulong[MaxRivals];
-    static volatile int rivalCount;
-    static int revivesBlocked, checkFrames;
     static bool wasDowned;
     static (int Hits, int Cancelled, int Revives, int Frames) downStart;
     static int copiesLogged;
@@ -93,6 +119,8 @@ public static unsafe class ReviveGuardService
 
     static int HitsOnLocal => data == 0 ? 0 : Volatile.Read(ref *(int*)(data + DataHitsOnLocal));
     static int CopiesKept => data == 0 ? 0 : Volatile.Read(ref *(int*)(data + DataCopiesKept));
+    static int CheckFrames => data == 0 ? 0 : Volatile.Read(ref *(int*)(data + DataCheckFrames));
+    static int RevivesBlocked => data == 0 ? 0 : Volatile.Read(ref *(int*)(data + DataRevivesBlocked));
 
     /// <summary>
     /// Every tick while a Battle Royale match runs: who the local player and the rivals are, whether the local player has a
@@ -103,18 +131,12 @@ public static unsafe class ReviveGuardService
         if (!Install(exeBase))
             return;
 
-        // The handles first, then the count: the detour and the handler read the count first.
+        // The handles first, then the count: the detours read the count first.
         int count = Math.Min(rivals.Count, MaxRivals);
         for (int index = 0; index < count; index++)
-        {
-            rivalHandles[index] = rivals[index];
             *(ulong*)(data + DataRivals + index * 8) = rivals[index];
-        }
-        rivalCount = count;
         Volatile.Write(ref *(int*)(data + DataRivalCount), count);
-        blockEveryone = !localHasTeammate;
         *(int*)(data + DataBlockEveryone) = localHasTeammate ? 0 : 1;
-        localCharacter = local;
         Volatile.Write(ref *(nint*)(data + DataLocal), local);
 
         int copies = CopiesKept;
@@ -124,32 +146,23 @@ public static unsafe class ReviveGuardService
             copiesLogged = copies;
         }
 
-        long now = Environment.TickCount64;
         if (downed != wasDowned)
         {
             wasDowned = downed;
-            lastApplyMs = 0; // arm the revive check at once
             if (downed)
-                downStart = (HitsOnLocal, RivalHits, Volatile.Read(ref revivesBlocked), Volatile.Read(ref checkFrames));
+                downStart = (HitsOnLocal, RivalHits, RevivesBlocked, CheckFrames);
             else
                 Log.Info($"[REVIVE-GUARD] down over: {HitsOnLocal - downStart.Hits} hit(s) on the revive bar seen, " +
-                         $"{RivalHits - downStart.Cancelled} cancelled, {Volatile.Read(ref revivesBlocked) - downStart.Revives} revive frame(s) stopped, " +
-                         $"revive-check breakpoint in {Volatile.Read(ref checkFrames) - downStart.Frames} downed frame(s)");
+                         $"{RivalHits - downStart.Cancelled} cancelled, {RevivesBlocked - downStart.Revives} revive frame(s) stopped, " +
+                         $"revive check ran in {CheckFrames - downStart.Frames} downed frame(s)");
         }
-
-        if (!downed || now - lastApplyMs < 2000)
-            return;
-        lastApplyMs = now;
-        DebugRegisters.Apply(ReviveSlot, checkAddress, out _, takeOver: true);
     }
 
     /// <summary>
-    /// Off: the detour and the handler stop acting (they let every hit and revive through).
+    /// Off: the detours stop acting (they let every hit and revive through).
     /// </summary>
     public static void Clear()
     {
-        rivalCount = 0;
-        localCharacter = 0;
         if (data != 0)
         {
             Volatile.Write(ref *(int*)(data + DataRivalCount), 0);
@@ -176,10 +189,6 @@ public static unsafe class ReviveGuardService
 
         try
         {
-            noEventAddress = noEvent;
-            checkAddress = check;
-            BreakpointExceptionHandler.Install(check, &OnReviveCheck);
-
             // The targets go into the code before the copy: the jump to it is the last thing written.
             byte[] code = (byte[])HitDetourCode.Clone();
             fixed (byte* bytes = code)
@@ -188,6 +197,16 @@ public static unsafe class ReviveGuardService
                 *(nint*)(bytes + CodeBack) = hit + HitSignature.Length;
             }
             (_, nint block) = CallSitePatcher.Detour(exeBase, hit, HitSignature, code, DataSize, CodeData);
+
+            // The revive check shares that data block (the local player, the rivals, the counters).
+            byte[] checkCode = (byte[])CheckDetourCode.Clone();
+            fixed (byte* bytes = checkCode)
+            {
+                *(nint*)(bytes + CheckData) = block;
+                *(nint*)(bytes + CheckNoEvent) = noEvent;
+                *(nint*)(bytes + CheckBack) = check + ReviveCheckSignature.Length;
+            }
+            CallSitePatcher.Detour(exeBase, check, ReviveCheckSignature, checkCode, sizeof(long), CheckOwnData);
             data = block;
         }
         catch (Exception error)
@@ -197,7 +216,7 @@ public static unsafe class ReviveGuardService
             return false;
         }
 
-        Log.Info("[REVIVE-GUARD] on: a rival's hit never touches the revive bar (code detour) and a rival's revive never starts the get-up");
+        Log.Info("[REVIVE-GUARD] on: a rival's hit never touches the revive bar and a rival's revive never starts the get-up (code detours, no breakpoint)");
         return true;
     }
 
@@ -209,46 +228,4 @@ public static unsafe class ReviveGuardService
         return true;
     }
 
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
-    static int OnReviveCheck(nint pointers)
-    {
-        if (pointers == 0)
-            return 0;
-        nint record = *(nint*)pointers;
-        byte* context = *(byte**)(pointers + IntPtr.Size);
-        if (record == 0 || context == null || *(uint*)record != ThreadContext.SingleStep || checkAddress == 0 || *(nint*)(context + ThreadContext.Rip) != checkAddress)
-            return 0; // not ours
-
-        nint character = *(nint*)(context + ThreadContext.Rbx);
-        if (character != 0 && character == localCharacter)
-        {
-            Interlocked.Increment(ref checkFrames);
-            if (noEventAddress != 0 && *(byte*)(character + Offsets.Character.ReviveDone) != 0)
-            {
-                ulong reviver = *(ulong*)(character + Offsets.Character.Reviver);
-                ulong who = reviver is not (0 or ulong.MaxValue) ? reviver : *(ulong*)(character + Offsets.Character.LastAttacker);
-                if (blockEveryone || IsRival(who))
-                {
-                    // Leave the way the game does when there is no revive event (same frame and registers).
-                    *(nint*)(context + ThreadContext.Rip) = noEventAddress;
-                    Interlocked.Increment(ref revivesBlocked);
-                    return -1;
-                }
-            }
-        }
-
-        *(uint*)(context + ThreadContext.EFlags) |= ThreadContext.ResumeFlag;
-        return -1; // EXCEPTION_CONTINUE_EXECUTION
-    }
-
-    static bool IsRival(ulong handle)
-    {
-        if (handle is 0 or ulong.MaxValue)
-            return false;
-        int count = rivalCount;
-        for (int index = 0; index < count; index++)
-            if (rivalHandles[index] == handle)
-                return true;
-        return false;
-    }
 }

@@ -34,6 +34,11 @@ Read when you touch the area named in a bullet, or before debugging something od
   every thread of the game (~130) and listing them first (`Process.Threads`, a system-wide snapshot): 11-31 ms per pass, 200-330 ms
   on a busy moment (`[PERF]` log). The game also clears the registers all the time, so a breakpoint must be re-set every few
   seconds: a periodic hitch. Use a call-site hook or a code detour (`CallSitePatcher`) for anything that runs in a match.
+  The big passes at a downed or a kill were not the hitch Leonardo felt, though: that one was the toast (next entry).
+- **Show a toast from the menu system's update, never from another per-frame hook (2026-12-11, C# mod).** Called from the
+  instance update hook (`exe+0x637EEE`, `GameThreadService`), every toast (killfeed, matchmaking) hitched the game, with no
+  breakpoint left and nothing in the log. Called from the `CSFeMan` update's call (`exe+0x7B5DD4`), as the Rust build did, it
+  does not. Port the caller as well as the call (MEMORY_MAP §13, toast row).
 - **Double-check offsets before any write.** On 2026-10-12 a test wrote to `+0x728/+0x72C` instead of `+0x718/+0x71C` by mistake (no lasting effect).
 - **Setting health to 0 does not kill** in a multiplayer session; it downs. Death is the bleed-out clock reaching 0.
 - **Elden Ring layouts are hints only.** Several were wrong in Nightreign (list in `re/MEMORY_MAP.md` §9).

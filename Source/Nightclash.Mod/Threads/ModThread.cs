@@ -191,6 +191,15 @@ public static class ModThread
             Log.Error($"game-thread service off, loadouts cannot load: {e.Message}");
         }
 
+        try
+        {
+            ToastService.Init(game.Base);
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[TOAST] toasts off (killfeed, matchmaking, arena messages): {e.Message}");
+        }
+
         return game;
-    } 
+    }
 }
