@@ -60,6 +60,7 @@ public static partial class MatchmakingModule
     // a steam:// link goes to the real Steam, which starts the game a second time (seen 2026-12-09). There the host invites at once.
     static readonly bool EmulatedSteam = Directory.Exists(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? "", "steam_settings"));
     const long GiveUpAfterMs = 120000;
+    const long PartyGoneMs = 3000; // a player out of the game's lobby this long after both were in it = the match fell apart
 
     const long DepartureTimeoutMs = 120000;
     const long ReadyRetryMs = 5000;
@@ -106,6 +107,8 @@ public static partial class MatchmakingModule
     static int inviteAttempts;
     static long lastInviteAtMs;
     static string? lastJoinSnapshot;
+    static bool bothInGameLobby; // both players were seen in the game's lobby during this match
+    static long partyGoneSinceMs; // since when one of them is no longer in it (0 = both there)
     static long warpRequestedAtMs; // when the departure started
 
     // What the game's lobby and session looked like last tick (logged on a change: a held lobby sends Commence down the party path).
@@ -415,6 +418,8 @@ public static partial class MatchmakingModule
         inviteAttempts = 0;
         lastInviteAtMs = 0;
         lastJoinSnapshot = null;
+        bothInGameLobby = false;
+        partyGoneSinceMs = 0;
         Log.Info($"[MATCHMAKING] MATCH READY: host {host} ({(host == ownId ? "this game" : "the opponent")}), opponent {opponent}");
         ToastService.Show(queue == Queue.BattleRoyale ? "Players found! Starting the match..." : "Opponent found! Starting the match...");
     }
@@ -511,6 +516,25 @@ public static partial class MatchmakingModule
             readyAttempts = 0;
             ToastService.Show($"Starting {QueueName}");
             return;
+        }
+
+        // A disband or a leave: once both were in the game's lobby, one of them gone for PartyGoneMs ends the match at once
+        // instead of waiting for GiveUpAfterMs (meanwhile Commence would only say "Match found").
+        bool bothThere = members.Contains(ownId) && members.Contains(opponent);
+        if (bothThere)
+        {
+            bothInGameLobby = true;
+            partyGoneSinceMs = 0;
+        }
+        else if (bothInGameLobby)
+        {
+            if (partyGoneSinceMs == 0)
+                partyGoneSinceMs = now;
+            else if (now - partyGoneSinceMs >= PartyGoneMs)
+            {
+                MissMatch(exeBase, $"the party broke up (game lobby members [{string.Join(", ", members)}])");
+                return;
+            }
         }
 
         if (now - matchedAtMs >= GiveUpAfterMs)
