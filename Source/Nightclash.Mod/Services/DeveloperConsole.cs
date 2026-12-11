@@ -5,6 +5,7 @@ using System.Text;
 using Nightclash.Mod.Game;
 using Nightclash.Mod.Models;
 using Nightclash.Mod.Modules;
+using Nightclash.Mod.Network;
 using Nightclash.Mod.Repositories;
 
 namespace Nightclash.Mod.Services;
@@ -70,6 +71,18 @@ internal static partial class DeveloperConsole
         {
             Player? local = players.Find(player => player.IsLocalPlayer);
             Print(local is null ? "Local player unavailable." : FormatPosition(local));
+        });
+        commands.Register("net", "Print the messages between the mods: own Steam id, players heard, counters", _ => Print(MessageBus.Describe()));
+        commands.Register("net_test", "Send a test message to every other player: net_test <number>", args =>
+        {
+            if (args.Length != 1 || !uint.TryParse(args[0], out uint number))
+            {
+                Print("Usage: net_test <number>");
+                return;
+            }
+            Print(MessageBus.Publish(MessageBus.Topics.Test, 1, number)
+                ? $"Sent {number}: the other games log \"[NET] test message\"."
+                : "Not sent: no other player, or every send failed (see net).");
         });
         commands.Register("logs", "Print recent Nightclash log messages", _ =>
         {

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Nightclash.Mod.Game;
 using Nightclash.Mod.Models;
 using Nightclash.Mod.Modules;
+using Nightclash.Mod.Network;
 using Nightclash.Mod.Repositories;
 using Nightclash.Mod.Services;
 using Nightclash.Shared.ModFlags;
@@ -43,6 +44,8 @@ public static class ModThread
                 // TEMPORARY: proves PlayerRepository reads the right values.
                 players = PlayerRepository.GetPlayers(gameExe.Base, localSteamId);
 
+                // Messages between the mods first, so every module sees this tick's arrivals.
+                MessageBus.Update(players);
                 PvpModule.Update(gameExe.Base, players);
                 MatchModeModule.Update(gameExe.Base, players);
                 ArenaLoadoutModule.Update(gameExe.Base, players);
