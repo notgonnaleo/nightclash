@@ -8,7 +8,7 @@ namespace Nightclash.Mod.Modules;
 
 /// <summary>
 /// Battle Royale loot from a death by another player (re/PROJECT_SCOPE.md §3, Rust build RW-3, MEMORY_MAP §24). When the local
-/// player dies and a rival hit them in the last RivalWindowSeconds, their equipped weapons, talismans and picked-up goods (not
+/// player dies and a rival hit them in the last RivalWindowSeconds, their equipped weapons, talismans and pouch goods (not
 /// the starting flask, not the game's system goods) are dropped where they fell, with the game's own drop function on the game
 /// thread; anyone picks them up. A weapon keeps its upgrade level (it is part of the id). Before the deathmatch the victim then
 /// respawns (BattleRoyaleRespawnModule) and, once standing, gets the Nightfarer's starting kit back (what they held when the
@@ -22,12 +22,16 @@ public static unsafe class BattleRoyaleLootModule
     const double RivalWindowSeconds = 30;
     const double DeathSettleSeconds = 0.8;
     const int MaxDropItems = 21;
+    /// <summary>Per kind, as the game's own record holds them: 6 weapons, 5 talismans, 10 consumables.</summary>
+    const int MaxTalismans = 5;
+    const int MaxConsumables = 10;
 
     static bool active;
     static SavedEquipment? startingKit;
     static long? deadSince;
     static bool deathHandled;
     static bool kitOwed;
+    static bool defeatDropped;
     static List<(uint ItemId, uint Handle)> droppedStacks = [];
     static int drops;
 
@@ -84,6 +88,11 @@ public static unsafe class BattleRoyaleLootModule
             return;
         deathHandled = true;
 
+        // A deathmatch defeat drops once: the held-dead body can read alive for a moment and die again (2026-12-10 log:
+        // the same 8 items dropped twice, 8 s apart).
+        if (defeatDropped)
+            return;
+
         double? sinceRivalHit = BattleRoyaleCombatModule.SecondsSinceRivalHit;
         if (sinceRivalHit is not { } seconds || seconds > RivalWindowSeconds)
         {
@@ -93,6 +102,7 @@ public static unsafe class BattleRoyaleLootModule
 
         drops++;
         kitOwed = !BattleRoyaleModule.IsDeathmatch;
+        defeatDropped = !kitOwed;
         Log.Info($"[BR] killed by a rival (hit {seconds:F0} s before): dropping the gear{(kitOwed ? ", starting kit after the respawn" : "")}");
         nint address = local.Address;
         GameThreadService.Enqueue(() => DropGear(exeBase, address));
@@ -110,16 +120,29 @@ public static unsafe class BattleRoyaleLootModule
             foreach (HandWeapon weapon in InventoryRepository.GetHandWeapons(exeBase, gameData))
                 items.Add((weapon.ItemId, 1));
 
+            // Talismans from the inventory (they are removed after the respawn), at most MaxTalismans.
             var stacks = new List<(uint, uint)>();
             foreach (InventoryItem item in InventoryRepository.GetInventory(gameData))
             {
-                bool talisman = SavedEquipment.IsTalisman(item.ItemId);
-                bool goods = SavedEquipment.IsGoods(item.ItemId) && !SavedEquipment.IsFlask(item.ItemId) && !SavedEquipment.IsSystemGoods(item.ItemId);
-                if ((talisman || goods) && item.Quantity > 0)
+                if (stacks.Count >= MaxTalismans)
+                    break;
+                if (SavedEquipment.IsTalisman(item.ItemId) && item.Quantity > 0)
                 {
-                    items.Add((item.ItemId, (ushort)Math.Min(item.Quantity, ushort.MaxValue)));
+                    items.Add((item.ItemId, 1));
                     stacks.Add((item.ItemId, item.Handle));
                 }
+            }
+
+            // Consumables only from the pouch: the inventory also holds goods the player never sees (the chalices, rows
+            // under 10000), which a row filter lets through. A stack in several pouch slots drops once. At most MaxConsumables.
+            var pouchHandles = new HashSet<uint>();
+            foreach (PouchItem item in InventoryRepository.GetPouchItems(gameData))
+            {
+                if (pouchHandles.Count >= MaxConsumables)
+                    break;
+                bool goods = SavedEquipment.IsGoods(item.ItemId) && !SavedEquipment.IsFlask(item.ItemId) && !SavedEquipment.IsSystemGoods(item.ItemId);
+                if (goods && item.Quantity > 0 && pouchHandles.Add(item.Handle))
+                    items.Add((item.ItemId, (ushort)Math.Min(item.Quantity, ushort.MaxValue)));
             }
             if (items.Count > MaxDropItems)
                 items = items.Take(MaxDropItems).ToList();
@@ -198,7 +221,7 @@ public static unsafe class BattleRoyaleLootModule
                 }
                 EquipmentService.Apply(exeBase, gameData, kit);
                 PlayerRepository.SendPlayerData(exeBase);
-                Log.Info($"[BR] starting kit given back ({kit.Weapons.Count} weapon(s)); {stacks.Count} dropped talisman/goods stack(s) removed");
+                Log.Info($"[BR] starting kit given back ({kit.Weapons.Count} weapon(s)); {stacks.Count} dropped talisman(s) removed, pouch goods swapped for the kit");
             }
             catch (Exception error)
             {
@@ -214,6 +237,7 @@ public static unsafe class BattleRoyaleLootModule
         deadSince = null;
         deathHandled = false;
         kitOwed = false;
+        defeatDropped = false;
         droppedStacks = [];
     }
 
