@@ -54,6 +54,16 @@ public static class BattleRoyaleRespawnModule
     /// </summary>
     public static int RideHoldSeconds { get; set; } = 15;
 
+    /// <summary>
+    /// The middle of the expedition map (world x, z): the initial 700 m tide circle of PlayAreaCreateCommonParam row 0 (area 60,
+    /// grid 44 38, local (-128, -128); MEMORY_MAP §16). World = (tile x - 42) * 256 + local x, (tile z - 37) * 256 + local z
+    /// (checked on the 2026-12-10 drops: m60_44_36 local (-31, -2) = world (481, -258)).
+    /// A respawn ride with no route flies straight ahead for RideHoldSeconds (~17 m/s, ~250 m): the lifted player faces this
+    /// point so the ride never carries them off the island (2026-12-11, a player dropped outside the map) [HYPOTHESIS until that
+    /// player's log is read].
+    /// </summary>
+    static readonly Vector2 MapCentre = new(384f, 128f);
+
     // Respawn far (values of the Rust build's respawn_far.rs).
     /// <summary>No move when the respawn point is already this far (m) from every other player.</summary>
     const float FarEnough = 300f;
@@ -81,6 +91,7 @@ public static class BattleRoyaleRespawnModule
     static long? deadSince;
     static long stepSince;
     static Vector3 liftTarget;
+    static float liftYaw;
     static int moveTries;
     static long lastMove;
     static int ridesSeen;
@@ -122,8 +133,9 @@ public static class BattleRoyaleRespawnModule
                 respawns++;
                 Log.Info($"[BR] respawn {respawns}: the game put the player at ({local!.Position.X:F0}, {local.Position.Y:F0}, {local.Position.Z:F0})");
                 liftTarget = ChooseRespawnPlace(exeBase, local, players) + new Vector3(0, RespawnLift, 0);
+                liftYaw = YawToward(liftTarget, MapCentre);
                 moveTries = 0;
-                Log.Info($"[BR] respawn {respawns}: lifting to ({liftTarget.X:F0}, {liftTarget.Y:F0}, {liftTarget.Z:F0}), {RespawnLift:F0} m up, onto a hawk behind a black screen");
+                Log.Info($"[BR] respawn {respawns}: lifting to ({liftTarget.X:F0}, {liftTarget.Y:F0}, {liftTarget.Z:F0}), {RespawnLift:F0} m up, facing the map centre (yaw {liftYaw:F0}), onto a hawk behind a black screen");
                 Move(exeBase, local, liftTarget);
                 ridesSeen = HawkRideService.RidesStarted;
                 rideStartedAt = null;
@@ -269,8 +281,15 @@ public static class BattleRoyaleRespawnModule
     {
         moveTries++;
         lastMove = Stopwatch.GetTimestamp();
-        PlayerRepository.SetLocalPosition(exeBase, local, target, null);
+        PlayerRepository.SetLocalPosition(exeBase, local, target, liftYaw);
     }
+
+    /// <summary>
+    /// The yaw (degrees) that faces from `from` to `to` on the ground plane. Yaw 0 faces -z and +90 faces -x (the Arena's spawns
+    /// face each other with yaw 0 at z +19 and yaw 180 at z -15.8), so forward = (-sin yaw, -cos yaw).
+    /// </summary>
+    static float YawToward(Vector3 from, Vector2 to) =>
+        MathF.Atan2(-(to.X - from.X), -(to.Y - from.Z)) * 180f / MathF.PI;
 
     static void Enter(Step next)
     {
