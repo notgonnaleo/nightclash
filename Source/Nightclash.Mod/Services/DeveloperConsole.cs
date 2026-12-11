@@ -73,6 +73,7 @@ internal static partial class DeveloperConsole
             Print(local is null ? "Local player unavailable." : FormatPosition(local));
         });
         commands.Register("net", "Print the messages between the mods: own Steam id, players heard, counters", _ => Print(MessageBus.Describe()));
+        commands.Register("killfeed", "Print the killfeed: lines shown, the last one, the names read", _ => Print(KillFeedModule.Describe()));
         commands.Register("net_test", "Send a test message to every other player: net_test <number>", args =>
         {
             if (args.Length != 1 || !uint.TryParse(args[0], out uint number))

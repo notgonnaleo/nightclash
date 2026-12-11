@@ -55,6 +55,7 @@ public static class ModThread
                 BattleRoyaleDifficultyModule.Update(gameExe.Base, players);
                 BattleRoyaleCombatModule.Update(gameExe.Base, players);
                 BattleRoyaleLootModule.Update(gameExe.Base, players);
+                KillFeedModule.Update(gameExe.Base, players);
                 BattleRoyaleEndModule.Update(gameExe.Base, players);
                 BattleRoyaleSpectateModule.Update(gameExe.Base, players);
                 BattleRoyaleRespawnModule.Update(gameExe.Base, players);

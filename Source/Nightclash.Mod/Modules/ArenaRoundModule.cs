@@ -304,6 +304,10 @@ public static class ArenaRoundModule
         Log.Info($"[ROUND] round over: {line} (HP {local.HealthPoints} / {rival.HealthPoints})");
         ToastService.Show(line);
 
+        // The killfeed: the loser's game reports it, as in a Battle Royale. A round lost on time is no kill.
+        if (outcome == Outcome.Lost && !timed)
+            KillFeedModule.ReportArenaKill(local, rival);
+
         roundOverAtMs = now;
         step = Step.RoundOver;
     }

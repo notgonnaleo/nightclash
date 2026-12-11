@@ -274,6 +274,7 @@ public static class Offsets
         public const int MapId = 0x08; // the id a placed map marker names its owner by (MarkerRecord.OwnerMapId)
         public const int MaxHp = 0x14;
         public const int Level = 0x68;
+        public const int Name = 0x9C; // 16 UTF-16 units, the character's name; every game holds it for every player it loaded (MEMORY_MAP §5)
         public const int Runes = 0x6C; // the rune count the HUD shows at the top right
         public const int LevelReached = 0x10C; // what weapon skills check their level requirement against (SetLevel leaves it)
         public const int Equipment = 0x1D8; // "EquipGameData": what the game functions take

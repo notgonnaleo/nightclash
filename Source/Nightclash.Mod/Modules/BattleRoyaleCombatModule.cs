@@ -49,6 +49,11 @@ public static class BattleRoyaleCombatModule
     /// </summary>
     public static double? SecondsSinceRivalHit => lastRivalHit is { } at ? Stopwatch.GetElapsedTime(at).TotalSeconds : null;
 
+    /// <summary>
+    /// The handle of the rival who hit the local player last (0: none this match). The killfeed names them as the killer.
+    /// </summary>
+    public static ulong LastRivalAttacker { get; private set; }
+
     public static void Update(nint exeBase, List<Player> players)
     {
         Player? local = players.Find(p => p.IsLocalPlayer);
@@ -84,13 +89,16 @@ public static class BattleRoyaleCombatModule
         {
             ulong attacker = GameMemory.Read<ulong>(local.Address + Offsets.Character.LastAttacker);
             if (rivalHandles.Contains(attacker))
-                StampRivalHit();
+                StampRivalHit(attacker);
         }
         lastHp = local.HealthPoints;
     }
 
-    static void StampRivalHit()
+    /// <param name="attacker">The rival's handle; 0 when this hit's rival is not known (the last known one stays).</param>
+    static void StampRivalHit(ulong attacker)
     {
+        if (attacker is not (0 or ulong.MaxValue))
+            LastRivalAttacker = attacker;
         lastRivalHit = Stopwatch.GetTimestamp();
         lastFightSign = lastRivalHit;
     }
@@ -115,7 +123,7 @@ public static class BattleRoyaleCombatModule
         }
         clearPauseTicks = 4;
 
-        StampRivalHit();
+        StampRivalHit(AttackerOf(local));
         if (local.CombatState != 1)
             return;
 
@@ -165,7 +173,7 @@ public static class BattleRoyaleCombatModule
         GameMemory.Write(local.Address + Offsets.Character.BleedOutClock, shorter);
         GameMemory.Write(local.Address + Offsets.Character.BleedOutPause, 0f);
         clearPauseTicks = 4;
-        StampRivalHit();
+        StampRivalHit(AttackerOf(local));
         Log.Info($"[BR] downed: a rival's hit got past the breakpoint: revive bar {bar:F0} -> {downBarBefore:F0} put back, bleed-out {clock:F1} -> {shorter:F1} s");
     }
 
@@ -266,6 +274,7 @@ public static class BattleRoyaleCombatModule
         active = false;
         graceLocked = false;
         lastRivalHit = null;
+        LastRivalAttacker = 0;
         lastFightSign = null;
         noRivalNearSince = null;
         rivalHp.Clear();
