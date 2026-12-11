@@ -17,7 +17,7 @@ namespace Nightclash.Mod.Services;
 /// </summary>
 public static unsafe class CommenceService
 {
-    public enum Request { None, StartSearch, StartExperimentalSearch, StartBattleRoyaleSearch, StopSearch }
+    public enum Request { None, StartSearch, StartBattleRoyaleSearch, StopSearch }
 
     /// <summary>
     /// What the matchmaking is doing, as the handler needs it (MatchmakingModule writes it).
@@ -36,7 +36,6 @@ public static unsafe class CommenceService
     /// The card row the Arena is started from (Nightclash.Tools ExpeditionCards.ArenaRow).
     /// </summary>
     public const int ArenaCardRow = Nightclash.Shared.ModFlags.GameFlags.ExpeditionCards.ArenaRow;
-    public const int ExperimentalArenaCardRow = Nightclash.Shared.ModFlags.GameFlags.ExpeditionCards.ExperimentalArenaRow;
     public const int BattleRoyaleCardRow = Nightclash.Shared.ModFlags.GameFlags.ExpeditionCards.BattleRoyaleRow;
 
     static nint checksAddress, noticeAddress, dialoguesTable, noticeSlot;
@@ -171,12 +170,7 @@ public static unsafe class CommenceService
                 switch (CurrentPhase)
                 {
                     case Phase.Idle:
-                        Request request = card switch
-                        {
-                            ExperimentalArenaCardRow => Request.StartExperimentalSearch,
-                            BattleRoyaleCardRow => Request.StartBattleRoyaleSearch,
-                            _ => Request.StartSearch,
-                        };
+                        Request request = card == BattleRoyaleCardRow ? Request.StartBattleRoyaleSearch : Request.StartSearch;
                         Interlocked.Exchange(ref pendingRequest, (int)request);
                         text = card == BattleRoyaleCardRow ? battleRoyaleSearchingText : searchingText;
                         break;
@@ -202,7 +196,7 @@ public static unsafe class CommenceService
     }
 
     /// <summary>
-    /// Finds the selected card that has a queue: the Arena card first, then the Experimental Arena, then Battle Royale.
+    /// Finds the selected card that has a queue: the Arena card first, then Battle Royale.
     /// </summary>
     static int ReadQueueCard(nint menu)
     {
@@ -225,8 +219,7 @@ public static unsafe class CommenceService
             int card = GameMemory.Read<int>(begin + index * 4);
             if (index < 4)
                 cards = (cards & ~(0xFFFFL << (index * 16))) | ((long)(card & 0xFFFF) << (index * 16));
-            if (card == ArenaCardRow || (card == ExperimentalArenaCardRow && selected is -1 or BattleRoyaleCardRow) ||
-                (card == BattleRoyaleCardRow && selected == -1))
+            if (card == ArenaCardRow || (card == BattleRoyaleCardRow && selected == -1))
                 selected = card;
         }
         lastCards = cards;

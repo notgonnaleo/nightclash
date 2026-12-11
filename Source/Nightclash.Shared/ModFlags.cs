@@ -83,7 +83,6 @@ public static class GameFlags
     /// </summary>
     public static class ExpeditionCards
     {
-        public const int ExperimentalArenaRow = 6; // the Experimental Arena card (Samuel's fast native departure)
         public const int ArenaRow = 8;
         public const int BattleRoyaleRow = 9; // the Battle Royale card (Nightclash.Tools ExpeditionCards.BattleRoyaleRow)
         /// <summary>

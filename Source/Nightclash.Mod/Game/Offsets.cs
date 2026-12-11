@@ -89,11 +89,6 @@ public static class Offsets
     public static class SessionManager
     {
         public const int Role = 0x0C; // int: 3 = host, 6 = client, 0 = no session (a host migration flips it on the new host)
-        public const int Protocol = 0x10; // int: 5 = at the Roundtable, 7 = ready for a map reentry
-        public const int PeersBegin = 0x78; // begin / end pointers of the session's peers, PeerSize bytes each
-        public const int PeersEnd = 0x80;
-        public const int PeerSize = 0xF0;
-        public const int PeerSteamId = 0x10; // inside a peer
     }
 
     /// <summary>
@@ -106,9 +101,6 @@ public static class Offsets
         public const int ReviveBarStore = 0x66DFC4; // movss [rdi+0x714], xmm1 in the revive-hit function (rdi victim, rsi hitter) (MEMORY_MAP §6)
         public const int ReviveCheck = 0x675159; // cmp byte [rbx+0x732], 0 in the per-frame downed update: a set flag starts the get-up (MEMORY_MAP §6)
         public const int ReviveNoEvent = 0x67539F; // mov word [rbx+0x731], 0: where that update goes when there is no revive event (MEMORY_MAP §6)
-        public const int PrepareMapReentry = 0xDF28E0; // (CSSessionManager*): writes protocol 7 and clears the map reentry counter
-        public const int CountdownTick = 0xFA62D0; // the multiplayer selection countdown's tick
-        public const int PlayMovie = 0xBC8070; // plays a movie (the departure cutscene)
         public const int CharacterOfModule = 0x42C120; // (character module) -> its character: mov rax, [rcx+8]; ret (MEMORY_MAP §21)
         public const int RuneCredit = 0x668380; // (local player, amount, dying character, flag): adds kill runes to the local player (MEMORY_MAP §21)
         public const int ItemDrop = 0x576110; // GAME THREAD. (MapItemMan, item vector, f32 pos[3], u32* map id, f32 yaw) -> bool: items on the ground (MEMORY_MAP §24)
@@ -196,8 +188,6 @@ public static class Offsets
         public const int KillRuneCredit = 0x3DE800; // RuneCredit, in the death credit: the dying character's runes to the local player (MEMORY_MAP §21)
         public const int KillingHit = 0x43C11C; // CharacterOfModule, in the hit function exe+0x43BE60, reached only when a hit with damage and an attacker left the victim at HP <= 0; rbx = the attacker's handle; next it is stored at the victim's +0x198 (MEMORY_MAP §21)
         public const int MessageRuneCredit = 0x51DC0B; // RuneCredit, in the received-messages loop: runes for an enemy not loaded on this game (MEMORY_MAP §21)
-        public const int SelectionTick = 0xB55BFE; // CountdownTick, in CSQuickMatchingCtrl's HeroReSelectWait step
-        public const int DepartureMovie = 0xB5CAEB; // PlayMovie, in CSQuickMatchingCtrl's StartCutscene step
     }
 
     /// <summary>

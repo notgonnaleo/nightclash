@@ -76,18 +76,6 @@ internal static partial class DeveloperConsole
             foreach (string line in Log.Recent())
                 Print(line);
         });
-        
-        /* Disabled this to avoid CPU breakpoint deadlock, TODO: Talk with Sam on how we should implement dev tools properly or maybe feature flag dev stuff to avoid
-        breaking RC build version.
-        commands.RegisterVariable("arena_memory_dump", () => ArenaTransferDiagnostics.Enabled ? "1" : "0", value =>
-        {
-            if (value is not ("0" or "1") || currentGame is not { } game)
-                return false;
-            ArenaTransferDiagnostics.SetEnabled(game.Base, value == "1");
-            Print($"Arena memory dumps {(ArenaTransferDiagnostics.Enabled ? "enabled" : "disabled")}.");
-            return true;
-        });
-        */
 
         commands.Register("clock", "Print the expedition clock, or set it: clock hh:mm[:ss] | day1end | circle | night | end", args =>
         {

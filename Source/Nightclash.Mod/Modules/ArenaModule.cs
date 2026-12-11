@@ -168,8 +168,7 @@ public static class ArenaModule
                     EventFlagRepository.Set(exeBase, GameFlags.Arena.BlackScreenFlag, true);
                     Log.Info("[ARENA] Arena expedition loaded: screen black until the arena");
                 }
-                // A loaded local character can precede completion of the expedition handshake.
-                if (MatchmakingModule.AwaitingFastArenaDeparture || now - inExpeditionSinceMs < WarpDelayMs)
+                if (now - inExpeditionSinceMs < WarpDelayMs)
                     return;
 
                 spawnIndex = PickSpawn(exeBase, players);

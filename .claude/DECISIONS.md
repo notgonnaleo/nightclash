@@ -375,7 +375,7 @@ The Arena (1v1 / 2v2 / 3v3 and Free-for-All) warps into `m13_20_00_00`, the aren
 `m18` (decided 2026-11-08). Why: it is built for a duel (~35 m between the two start points), where m18 is ~300 m across.
 Findings and the patch: MEMORY_MAP §31. The m18 and common_func patches (Heolstor disabled, his fight start ENDed) are commented out as legacy: m18 is vanilla again.
 
-## 2026-12-09 — Arena card keeps the working start; new starts go on the Experimental Arena card (Leonardo)
+## 2026-12-09 — Arena card keeps the working start; new starts go on the Experimental Arena card (Leonardo; Experimental Arena removed 2026-12-10, below)
 The Arena card starts as in commit `e19afb3`: the game's own expedition departure (character select included), then the mod
 warps the party to the arena after the expedition loads. That start worked on two local instances and on real Steam, and the
 game keeps the multiplayer session through it. Samuel's departure with the character choice and the departure movie skipped
@@ -409,3 +409,10 @@ point" (2026-11-07) and "enemy strength follows the team size" (RW-10). Rules in
   from then on a death is a defeat. 5 minutes later the circle closes over the whole map (toast "No mercy, good luck").
 - Enemies use the vanilla Solo strength for everyone, made easier still (less HP).
 - A 3-player start, a most-kills tiebreak and SOLO-REVIVE are future investigations.
+
+## 2026-12-10 — Experimental Arena card and arena transfer diagnostics removed (Leonardo)
+The Experimental Arena card (row 6, its own queue, `ArenaDepartureService`: character select expired and the departure movie
+skipped) and the arena transfer memory dumps (`ArenaTransferDiagnostics`, console `arena_memory_dump`, already disabled) are gone.
+Why: the fast departure lost the client's session on two instances; the Arena card's full departure
+works. What they found is kept in `re/MEMORY_MAP.md` §12 ("Departure screens, skippable") and §25 (protocol 5 / 7 / 8, map re-entry).
+Card row 6 is hidden again like every other vanilla row.

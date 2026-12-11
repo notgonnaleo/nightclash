@@ -5,7 +5,7 @@ using Nightclash.Tools.Texts;
 namespace Nightclash.Tools.Params;
 
 /// <summary>
-/// The expedition card list shows the three modes and the Experimental Arena card, all unlocked.
+/// The expedition card list shows the three modes, all unlocked.
 /// How the list is built (MEMORY_MAP §28): the rows at positions 0..9, then the Everdark rows of the current rotation, then
 /// row 100; a row whose unlock flag is not 0 shows only while that flag is ON. Added row ids never show, so our cards
 /// take over existing rows, and every other row points its unlock flag at a flag that is never ON.
@@ -13,7 +13,6 @@ namespace Nightclash.Tools.Params;
 /// </summary>
 public static class ExpeditionCards
 {
-    public const int ExperimentalArenaRow = GameFlags.ExpeditionCards.ExperimentalArenaRow; // regular expedition row, keeps the original default row hidden
     public const int ArenaRow = GameFlags.ExpeditionCards.ArenaRow; // vanilla: a Nightlord unlocked by flag 135
     public const int BattleRoyaleRow = 9; // vanilla: an empty placeholder (no name, flag 136), our Battle Royale card since UI-3
     public const int FreeForAllRow = 7; // vanilla: the final Nightlord, unlocked by flag 115
@@ -54,7 +53,6 @@ public static class ExpeditionCards
     static void Edit(ParamTable table)
     {
         // The vanilla rows we take over must still be what we know (a game patch may move them).
-        table.Expect(ExperimentalArenaRow, Field.ExpeditionNameId, 131056);
         table.Expect(FreeForAllRow, Field.ExpeditionNameId, 131057);
         table.Expect(ArenaRow, Field.ExpeditionNameId, 131058);
         table.Expect(BattleRoyaleRow, Field.ExpeditionNameId, 131059);
@@ -68,8 +66,6 @@ public static class ExpeditionCards
         WriteCard(table, ArenaRow, sortId: 1, CardTexts.ArenaName, CardTexts.ArenaDescription);
         WriteCard(table, BattleRoyaleRow, sortId: 2, CardTexts.BattleRoyaleName, CardTexts.BattleRoyaleDescription);
         WriteCard(table, FreeForAllRow, sortId: 3, CardTexts.FreeForAllName, CardTexts.FreeForAllDescription);
-
-        WriteCard(table, ExperimentalArenaRow, sortId: 4, CardTexts.ExperimentalArenaName, CardTexts.ExperimentalArenaDescription);
 
         // Row 0 is hidden. Keep its default marker on the direct Arena card.
         table.WriteInt32(ArenaRow, Field.Unknown0, 1);
