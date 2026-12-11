@@ -82,8 +82,8 @@ internal static partial class DeveloperConsole
                 return;
             }
             Print(MessageBus.Publish(MessageBus.Topics.Test, 1, number)
-                ? $"Sent {number}: the other games log \"[NET] test message\"."
-                : "Not sent: no other player, or every send failed (see net).");
+                ? $"Queued {number}: the other games log \"[NET] test message\" (net shows the sends)."
+                : "Not sent: the network queue is full (see net).");
         });
         commands.Register("logs", "Print recent Nightclash log messages", _ =>
         {

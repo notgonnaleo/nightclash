@@ -146,8 +146,8 @@ public static class KillFeedModule
     static void Report(KillEvent kill)
     {
         (uint key, uint value) = Encode(kill, sequence++);
-        bool sent = MessageBus.Publish(MessageBus.Topics.KillFeed, key, value);
-        Log.Info($"[KILLFEED] reporting {kill.Kind}: victim 0x{kill.Victim:X4}, killer {(kill.Killer is { } k ? $"0x{k:X4}" : "unknown")}{(sent ? "" : " (not sent: no other player reached)")}");
+        bool queued = MessageBus.Publish(MessageBus.Topics.KillFeed, key, value);
+        Log.Info($"[KILLFEED] reporting {kill.Kind}: victim 0x{kill.Victim:X4}, killer {(kill.Killer is { } k ? $"0x{k:X4}" : "unknown")}{(queued ? "" : " (not sent: the network queue is full)")}");
         Show(kill);
     }
 

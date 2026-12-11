@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using Nightclash.Mod.Models;
 using Nightclash.Mod.Services;
@@ -23,7 +24,11 @@ public readonly record struct ReceivedMessage(ulong From, MatchMessage Message);
 ///   foreach (ReceivedMessage m in MessageBus.Take(MessageBus.Topics.KillFeed)) { ... }   // every other game
 ///
 /// The publisher does not receive its own message: it applies it itself. Who the other players are comes from the player list
-/// (their Steam ids), so there is nothing to set up. Runs on the mod thread (Update, Publish, Take and the console), no locks.
+/// (their Steam ids, SetPlayers), so there is nothing to set up.
+///
+/// Threads: two mailboxes between the features and the network thread (NetworkThread), so a feature never waits for Steam.
+/// Publish, Take, SetPlayers and Describe are safe from any thread; Pump runs on the network thread only, and only it talks
+/// to Steam (open, send, receive).
 ///
 /// On the wire a message is 12 bytes: 'N', version 1, topic (u16), key (u32), value (u32), little-endian.
 /// </summary>
@@ -50,22 +55,75 @@ public static class MessageBus
     const double HelloSeconds = 3;
     /// <summary>Messages kept per topic until a feature takes them (the oldest go first).</summary>
     const int QueueLimit = 256;
+    /// <summary>Messages published and not sent yet; more means the network thread is not running.</summary>
+    const int OutboxLimit = 256;
 
+    // Mailboxes (any thread).
+    static readonly ConcurrentQueue<MatchMessage> outbox = new();
+    static readonly object inboxLock = new();
+    static readonly Dictionary<ushort, Queue<ReceivedMessage>> inbox = [];
+    static volatile ulong[] playerSteamIds = [];
+    static volatile string status = "net: not started";
+
+    // Network thread only.
     static IMatchTransport? transport;
     static bool openFailed;
     static readonly List<ulong> peers = [];
     static readonly HashSet<ulong> heard = [];
-    static readonly Dictionary<ushort, Queue<ReceivedMessage>> inbox = [];
     static readonly List<(ulong From, byte[] Data)> incoming = [];
     static long lastHello;
-    static int sent, received, failed, undecodable;
+    static int sent, received, failed, undecodable, unsent;
     static string lastError = "";
 
     /// <summary>
-    /// Every tick: opens the carrier once Steam knows who we are, keeps the list of other players, says hello, and sorts what
-    /// arrived by topic.
+    /// Mod thread, every tick: the Steam ids of the other players, for the network thread.
     /// </summary>
-    public static void Update(List<Player> players)
+    public static void SetPlayers(List<Player> players)
+    {
+        var ids = new List<ulong>();
+        foreach (Player player in players)
+            if (!player.IsLocalPlayer && player.SteamId != 0 && !ids.Contains(player.SteamId))
+                ids.Add(player.SteamId);
+        playerSteamIds = [.. ids];
+    }
+
+    /// <summary>
+    /// Any thread: queues a message for every other player of the match; the network thread sends it within ~50 ms.
+    /// False when it was not queued (the network thread is not keeping up). With no other player it is dropped there.
+    /// </summary>
+    public static bool Publish(ushort topic, uint key, uint value)
+    {
+        if (outbox.Count >= OutboxLimit)
+            return false;
+        outbox.Enqueue(new MatchMessage(topic, key, value));
+        return true;
+    }
+
+    /// <summary>
+    /// Any thread: takes (and forgets) everything that arrived for a topic, oldest first.
+    /// </summary>
+    public static List<ReceivedMessage> Take(ushort topic)
+    {
+        lock (inboxLock)
+        {
+            if (!inbox.TryGetValue(topic, out Queue<ReceivedMessage>? queue) || queue.Count == 0)
+                return [];
+            List<ReceivedMessage> taken = [.. queue];
+            queue.Clear();
+            return taken;
+        }
+    }
+
+    /// <summary>
+    /// Console `net`: the state in a few lines, as the network thread last wrote it.
+    /// </summary>
+    public static string Describe() => status;
+
+    /// <summary>
+    /// NETWORK THREAD, every pass: opens the carrier once Steam knows who we are, takes the player list, sends what was
+    /// published, says hello, and sorts what arrived by topic.
+    /// </summary>
+    public static void Pump()
     {
         if (transport is null)
         {
@@ -73,65 +131,53 @@ public static class MessageBus
                 return;
             ulong localSteamId = SteamService.GetLocalInstanceSteamId();
             if (localSteamId == 0)
+            {
+                status = "net: not open yet (Steam id unknown)";
                 return;
+            }
             transport = SteamTransport.Open(localSteamId);
             if (transport is null)
             {
                 openFailed = true;
+                status = "net: Steam networking unavailable (see the log)";
                 return;
             }
-            Log.Info($"[NET] open: Steam peer-to-peer messages, local Steam id {localSteamId}, channel 0x{SteamTransport.Channel:X}");
+            Log.Info($"[NET] open on the network thread: Steam peer-to-peer messages, local Steam id {localSteamId}, channel 0x{SteamTransport.Channel:X}");
         }
 
-        UpdatePeers(players);
+        UpdatePeers();
+        SendPublished();
         SayHello();
         ReceiveAll();
+        status = $"net: local {transport.LocalSteamId}, players [{string.Join(", ", peers.Select(p => heard.Contains(p) ? $"{p} (heard)" : $"{p} (silent)"))}]\n" +
+                 $"sent {sent}, received {received}, failed sends {failed}, unsent (no player) {unsent}, undecodable {undecodable}" +
+                 (lastError.Length > 0 ? $", last error {lastError}" : "");
     }
 
-    /// <summary>
-    /// Sends a message to every other player of the match. False when it reached none of them (no player, or every send failed).
-    /// </summary>
-    public static bool Publish(ushort topic, uint key, uint value)
-    {
-        if (transport is null || peers.Count == 0)
-            return false;
-        Span<byte> wire = stackalloc byte[WireSize];
-        Encode(new MatchMessage(topic, key, value), wire);
-        int reached = 0;
-        foreach (ulong peer in peers)
-            if (SendTo(peer, wire))
-                reached++;
-        return reached > 0;
-    }
-
-    /// <summary>
-    /// Takes (and forgets) everything that arrived for a topic, oldest first.
-    /// </summary>
-    public static List<ReceivedMessage> Take(ushort topic)
-    {
-        if (!inbox.TryGetValue(topic, out Queue<ReceivedMessage>? queue) || queue.Count == 0)
-            return [];
-        List<ReceivedMessage> taken = [.. queue];
-        queue.Clear();
-        return taken;
-    }
-
-    /// <summary>
-    /// Console `net`: the state in a few lines.
-    /// </summary>
-    public static string Describe() =>
-        transport is null
-            ? (openFailed ? "net: Steam networking unavailable (see the log)" : "net: not open yet (Steam id unknown)")
-            : $"net: local {transport.LocalSteamId}, players [{string.Join(", ", peers.Select(p => heard.Contains(p) ? $"{p} (heard)" : $"{p} (silent)"))}]\n" +
-              $"sent {sent}, received {received}, failed sends {failed}, undecodable {undecodable}{(lastError.Length > 0 ? $", last error {lastError}" : "")}";
-
-    static void UpdatePeers(List<Player> players)
+    static void UpdatePeers()
     {
         ulong local = transport!.LocalSteamId;
         peers.Clear();
-        foreach (Player player in players)
-            if (!player.IsLocalPlayer && player.SteamId != 0 && player.SteamId != local && !peers.Contains(player.SteamId))
-                peers.Add(player.SteamId);
+        foreach (ulong id in playerSteamIds)
+            if (id != local)
+                peers.Add(id);
+    }
+
+    static void SendPublished()
+    {
+        Span<byte> wire = stackalloc byte[WireSize];
+        while (outbox.TryDequeue(out MatchMessage message))
+        {
+            if (peers.Count == 0)
+            {
+                unsent++;
+                Log.Info($"[NET] topic {message.Topic} key {message.Key} not sent: no other player");
+                continue;
+            }
+            Encode(message, wire);
+            foreach (ulong peer in peers)
+                SendTo(peer, wire);
+        }
     }
 
     static void SayHello()
@@ -178,11 +224,14 @@ public static class MessageBus
             if (message.Topic == Topics.Test)
                 Log.Info($"[NET] test message from {from}: key {message.Key}, value {message.Value}");
 
-            if (!inbox.TryGetValue(message.Topic, out Queue<ReceivedMessage>? queue))
-                inbox[message.Topic] = queue = new Queue<ReceivedMessage>();
-            if (queue.Count >= QueueLimit)
-                queue.Dequeue();
-            queue.Enqueue(new ReceivedMessage(from, message));
+            lock (inboxLock)
+            {
+                if (!inbox.TryGetValue(message.Topic, out Queue<ReceivedMessage>? queue))
+                    inbox[message.Topic] = queue = new Queue<ReceivedMessage>();
+                if (queue.Count >= QueueLimit)
+                    queue.Dequeue();
+                queue.Enqueue(new ReceivedMessage(from, message));
+            }
         }
     }
 

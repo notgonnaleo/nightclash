@@ -44,8 +44,8 @@ public static class ModThread
                 // TEMPORARY: proves PlayerRepository reads the right values.
                 players = PlayerRepository.GetPlayers(gameExe.Base, localSteamId);
 
-                // Messages between the mods first, so every module sees this tick's arrivals.
-                MessageBus.Update(players);
+                // Who the other players are, for the network thread (it sends and receives the messages between the mods).
+                MessageBus.SetPlayers(players);
                 PvpModule.Update(gameExe.Base, players);
                 MatchModeModule.Update(gameExe.Base, players);
                 ArenaLoadoutModule.Update(gameExe.Base, players);
@@ -199,6 +199,8 @@ public static class ModThread
         {
             Log.Error($"[TOAST] toasts off (killfeed, matchmaking, arena messages): {e.Message}");
         }
+
+        NetworkThread.Start();
 
         return game;
     }
