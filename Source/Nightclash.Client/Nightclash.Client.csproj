@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>0.1.0</Version>
+    <IncludeNativeLibrariesForSelfExtract Condition="'$(PublishSingleFile)' == 'true'">true</IncludeNativeLibrariesForSelfExtract>
+    <ApplicationIcon>icon.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="CormorantGaramond-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="DMSans-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup><EmbeddedResource Include="starter.sl2" /><AvaloniaResource Include="icon.ico" /><AvaloniaResource Include="crest.png" /><AvaloniaResource Include="CormorantGaramond.ttf" /><AvaloniaResource Include="DMSans.ttf" /></ItemGroup>
+</Project>
+
+

@@ -1,0 +1,25 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PublishAot>true</PublishAot>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Nightclash.Shared\Nightclash.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The island's walkable grid, built from the game's navmeshes by `Nightclash.Tools navgrid` (IslandMapService). -->
+    <EmbeddedResource Include="Data\island.navgrid" LogicalName="island.navgrid" />
+  </ItemGroup>
+
+</Project>

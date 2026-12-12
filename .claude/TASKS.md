@@ -485,7 +485,6 @@ Test routes: **1 PC** = automated scenario (`nro`, one game), **2 inst** = two r
 
 | # | Item | Card | State (2026-11-01) | Still to test |
 |---|---|---|---|---|
-| F1 | Respawn far from all players | RW-7 | Built, unit-tested | Two instances: where each one starts and respawns after a mob death (2 inst), then FS |
 | F2 | Runes shared only inside the own team (solo: himself) | RW-8 | **Built, `mi-rw8-runes` PASS 3/3 (2026-10-28, PR #25)** | Duo / Trio teammate case, a client-side kill, FS photo of both rune counters |
 | F3 | No remote location (map, compass), name tags only on the target | RW-9 | **Built and seen with 2 inst**: map, compass, party bar, name tag, edge arrow, placed map pins with their 3D marker and green beam hidden for rivals (`mi-pin-beam`), pin toast off in every match (UI-5) | Duo/Trio teammates; FS photo |
 | F4 | Enemy difficulty by team size (Solo / Duo / Trio values) | RW-10 | **Accepted: Leonardo found enemy strength balanced (2026-11-01).** Table rewritten on one PC (2 copies, 168 rows) | none beyond FS |

@@ -1,0 +1,56 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        // 1. Always build the latest dll.
+        {
+            "label": "Nightclash.Mod: Release Build",
+            "type": "process",
+            "command": "dotnet",
+            "args": ["publish", "${workspaceFolder}/Source/Nightclash.Mod", "-c", "Release"],
+            "dependsOn": "Nightclash.Mod: Prepare Game Data",
+            "problemMatcher": "$msCompile",
+            "group": "build"
+        },
+
+        // Builds Nightclash.Tools (used by the "Nightclash.Tools: gamedata" launch profile).
+        {
+            "label": "Nightclash.Tools: Build",
+            "type": "process",
+            "command": "dotnet",
+            "args": ["build", "${workspaceFolder}/Source/Nightclash.Tools"],
+            "problemMatcher": "$msCompile"
+        },
+
+        // 2. Build the game-data package dist/csharp-gamedata (loadout dialogue and messages, Arena event scripts).
+        {
+            "label": "Nightclash.Mod: Prepare Game Data",
+            "type": "process",
+            "command": "dotnet",
+            "args": ["run", "--project", "${workspaceFolder}/Source/Nightclash.Tools", "--", "gamedata"],
+            "problemMatcher": []
+        },
+
+        // 3. Launch the game with the latest mod build using Leo's ME3 profile.
+        {
+            "label": "Nightclash.Mod: Launch Without Debugging",
+            "dependsOn": "Nightclash.Mod: Launch",
+            "problemMatcher": []
+        },
+        {
+            "label": "Nightclash.Mod: Launch",
+            "type": "process",
+            "command": "me3",
+            "args": ["launch", "-g", "nightreign", "-p", "${workspaceFolder}/Source/Nightclash.Mod/Profiles/me3-loader.leo.toml"],
+            "dependsOn": "Nightclash.Mod: Release Build",
+            "isBackground": true,
+            "problemMatcher": {
+                "owner": "me3",
+                "pattern": { "regexp": "^__no_problems__$" },
+                "background": {
+                    "beginsPattern": "me3: version",
+                    "endsPattern": "native initialized successfully"
+                }
+            }
+        },
+    ]
+}

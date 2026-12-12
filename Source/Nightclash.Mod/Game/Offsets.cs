@@ -1,0 +1,458 @@
+namespace Nightclash.Mod.Game;
+
+/// <summary>
+/// Every game address the mod uses, as an offset from the exe's base address (<see cref="GameModule.Base"/>).
+/// All verified on exe 1.3.3.0 (game 1.03.3); a game patch can move any of them.
+/// Source of each one: .claude/re/MEMORY_MAP.md, section named in its comment. - I will probably update the path later.
+/// An offset is never the full value we need, it's just the key piece that we add to the address that we are looking. 
+/// </summary>
+public static class Offsets
+{
+    /// <summary>
+    /// The only exe version these offsets were verified on. Any other version: the mod reads nothing.
+    /// </summary>
+    public const string GameVersion = "1.3.3.0";
+
+    /// <summary>
+    /// On this static class we are storing offsets that doesn't really lives inside an specific group like WorldChrMan or Chr,
+    /// this means that every offset in this class is a value direct on the game exe.
+    /// </summary>
+    public static class Executable
+    {
+        public const int WorldChrManSlot = 0x3C0F0A8;
+        public const int PlayerClassTable = 0x2C307F8;
+        public const int EventFlagManager = 0x3C115A8;
+        public const int ItemManager = 0x3C131C8; // "CSGaitemImp": the item instances (a weapon's custom row and skill live here)
+        public const int ParamRepository = 0x3C28880; // the loaded params, to check a weapon exists in this build
+        public const int PhysicsModuleClassTable = 0x2C13720; // vtable of CSChrPhysicsModule, proves a pointer really is the player's
+        public const int SessionManager = 0x3C21EC8; // "CSSessionManager": the online session this game is in
+        public const int MessageRepository = 0x3C246A8; // "MsgRepository": every text table (FMG) the game has loaded
+        public const int GameLobby = 0x3C21FC8; // the game's multiplayer lobby object (not CSSessionManager): see GameLobby
+        public const int Party = 0x3C21F48; // native expedition settings and ready call
+        public const int WorldPlayAreaManager = 0x3C13158; // the expedition's day clock and the circle; null outside an expedition (MEMORY_MAP §16)
+        public const int MapItemManager = 0x3C10B68; // "MapItemMan": items lying on the ground (MEMORY_MAP §22, §24)
+        public const int ScriptEnvironment = 0x3C1D3D8; // the object behind the action scripts' env(id) calls (MEMORY_MAP §14)
+
+    }
+
+    /// <summary>
+    /// "WorldPlayAreaManager" in the game: the day clock (07:00 to 23:59:59) and the circle of the Night's Tide that runs on it
+    /// (MEMORY_MAP §16). Read and written by NightTideRepository.
+    /// </summary>
+    public static class PlayArea
+    {
+        public const int ClockValue = 0xF8; // u64, 0 = no clock
+        public const int Clock = 0x100; // packed u64: hour bits 34-38, minute 39-44, second 45-50
+        public const int Speed = 0x118; // f32 game seconds per real second (72.9 in a normal expedition)
+        public const int SetHour = 0x124; // i32 set-time mailbox, -1 = empty; the game takes it when all three are valid
+        public const int SetMinute = 0x128;
+        public const int SetSecond = 0x12C;
+        public const int CircleActive = 0x159; // u8, 0 = no circle (the game then counts every place as inside)
+        public const int CentreX = 0x250; // f32 the circle's centre now, in the physics frame: minus Character.GridOrigin of the local player = our Position frame
+        public const int CentreZ = 0x258;
+        public const int Radius = 0x260; // f32 the circle's radius now (metres)
+        // The circle is computed from the clock between stage records (0x20 bytes: x, 230, z, radius at +0xC); Day 2 has three
+        // (initial, first-circle end, final) and the manager keeps a copy of the day's records. The final ones hold 40 m.
+        public const int DayTwoFinalRadius = 0xE8;
+        public const int CopyFinalRadius = 0x1E0;
+        public const int Stage = 0x154; // u8: the stage record the circle closes to, or stands at (0 = initial, 1 = first circle's end, 2 = final)
+        // The copy of the day's records: three of them, each centre local to a 256 m map tile.
+        public const int StageRecords = 0x190;
+        public const int StageRecordSize = 0x20;
+        public const int StageTileX = 0x01; // u8
+        public const int StageTileZ = 0x02; // u8
+        public const int StageX = 0x04; // f32
+        public const int StageZ = 0x0C; // f32
+        public const int StageRadius = 0x10; // f32
+    }
+
+    /// <summary>
+    /// Also known as "MsgRepository": the loaded text tables (FMG), one per category.
+    /// </summary>
+    public static class MessageRepository
+    {
+        public const int Table = 0x08; // pointer to a row of pointers; its first one points at the FMG addresses, one per category
+        public const int CategoryCount = 0x14;
+    }
+
+    /// <summary>
+    /// A text table (FMG file) as loaded in memory.
+    /// </summary>
+    public static class TextTable
+    {
+        public const int GroupCount = 0x0C;
+        public const int TextOffsets = 0x18; // pointer to the u64 offsets of each text, from the table start
+        public const int Groups = 0x28; // GroupCount x { u32 first offset index, u32 first id, u32 last id, pad }
+        public const int GroupSize = 0x10;
+    }
+
+    /// <summary>
+    /// One row of UserDispLogParam: a toast (the messages at the bottom right).
+    /// </summary>
+    public static class ToastRow
+    {
+        public const int TextId = 0x00; // a CL_MenuText id; the toast function shows nothing when it is negative
+        public const int IconId = 0x18; // 0 or less = no icon
+    }
+
+    /// <summary>
+    /// Also known as "CSSessionManager".
+    /// </summary>
+    public static class SessionManager
+    {
+        public const int Role = 0x0C; // int: 3 = host, 6 = client, 0 = no session (a host migration flips it on the new host)
+    }
+
+    /// <summary>
+    /// Addresses of game functions we call (not fields). They use the game's per-thread heap,
+    /// so they must only run on the game's own thread (GameThreadService): calling them from our thread crashed the game.
+    /// </summary>
+    public static class GameFunctions
+    {
+        public const int ReviveHitAfterPause = 0x66DFFC; // in the revive-hit function, right after the hit's pause store (exe+0x66DFF4); ReviveGuardService's detour goes on here for a cancelled hit (MEMORY_MAP §6)
+        public const int ReviveBarStore = 0x66DFC4; // movss [rdi+0x714], xmm1 in the revive-hit function (rdi victim, rsi hitter) (MEMORY_MAP §6)
+        public const int ReviveCheck = 0x675159; // cmp byte [rbx+0x732], 0 in the per-frame downed update: a set flag starts the get-up (MEMORY_MAP §6)
+        public const int ReviveNoEvent = 0x67539F; // mov word [rbx+0x731], 0: where that update goes when there is no revive event (MEMORY_MAP §6)
+        public const int CharacterOfModule = 0x42C120; // (character module) -> its character: mov rax, [rcx+8]; ret (MEMORY_MAP §21)
+        public const int RuneCredit = 0x668380; // (local player, amount, dying character, flag): adds kill runes to the local player (MEMORY_MAP §21)
+        public const int ItemDrop = 0x576110; // GAME THREAD. (MapItemMan, item vector, f32 pos[3], u32* map id, f32 yaw) -> bool: items on the ground (MEMORY_MAP §24)
+        public const int ItemDropEntry = 0x578A60; // (0x50-byte entry, u32* item id, u16 count): one entry of the drop vector (MEMORY_MAP §24)
+        public const int CharacterMapId = 0x66B7C0; // (PlayerIns, u32* out) -> u32*: the map id a drop is made in (MEMORY_MAP §24)
+        public const int CharacterBlockPosition = 0x66B800; // (PlayerIns, f32[3] out) -> f32*: the block-local position for a drop (MEMORY_MAP §24)
+        public const int FileQueueIdle = 0x27D66E0; // (CSFile*, u32 queue 0..4) -> bool: nothing left to load in that queue (MEMORY_MAP §17)
+        public const int WorldReady = 0x6348D0; // (manager, u8 0) -> bool: maps, characters and objects around the player are ready (MEMORY_MAP §17)
+        public const int RespawnSequenceStart = 0x5C4810; // (ctx, seq), void: the first step of a dead player's comeback; queues the fade and the respawn (MEMORY_MAP §17)
+        public const int LuaToInteger = 0x1676F10; // (Lua state, index) -> int: 0 when out of range or not a number, never raises (MEMORY_MAP §14)
+        public const int ScriptEnvironmentSwitch = 0x408030; // (id, Lua state, character, r9) -> answer: what ScriptEnvironment.Switch holds (MEMORY_MAP §14)
+        public const int FrameUpdate = 0x53E600; // (manager, rdx) runs every frame on the game thread: GameThreadService hooks its call (CallSites.FrameUpdate)
+        public const int FeUpdate = 0x7C5710; // (CSFeMan*, float dt in xmm1, r8, r9) -> rax: the menu system's update, every frame on the game thread; ToastService hooks its call (CallSites.FeUpdate, MEMORY_MAP §13)
+        public const int RemoveItem = 0x1F3E90; // (EquipGameData*, inventory index, signed quantity change, u8)
+        public const int EquipWeapon = 0x1F3430; // (EquipGameData*, hand slot 0..5, inventory index or -1 to clear, bool)
+        public const int AddItem = 0x1F05F0; // (EquipGameData*, item definition*, quantity, u8, u8, u8) -> inventory index
+        public const int FindFreePouchSlot = 0x1F2540; // (EquipGameData*) -> first free pouch slot (32..49), -1 when full
+        public const int AssignPouchItem = 0x1F3960; // (EquipGameData*, pouch slot, inventory index)
+        public const int SetLevel = 0x209E20; // (PlayerGameData*, level): writes the level and the attributes, not max HP / FP
+        public const int RecalculateStats = 0x20DCD0; // (PlayerGameData*): max HP / FP / stamina from the attributes
+        public const int SendPlayerData = 0xDE20E0; // (): sends the local PlayerGameData to the session, what the other games draw
+        public const int ShowToast = 0x86833F; // (UserDispLogParam row, chr, u8 kind, u32 id, a5, a6): shows that row as a toast
+        public const int FindCharacterByMapId = 0x5197E0; // (WorldChrMan*, u32 map id) -> character or null
+        public const int FindCharacterByHandle = 0x518F30; // (WorldChrMan*, u64* handle) -> character or null
+        public const int AddMapPin = 0x9040E0; // (view model, out, marker record + 4, a4) -> bool: false = the pin is not added
+        public const int AddWorldMarker = 0x7D7030; // (marker list, marker record): collects the marker drawn in the 3D world
+        public const int SyncMarkerBeam = 0xEDBBD0; // (context, u32 index, marker record): the marker's beam of light
+        public const int CommenceChecks = 0x9EEBFB; // first instruction after the prologue of the Commence checks (mov rcx, [rip+..], 7 bytes; CommenceService's detour); r14 = the expedition menu
+        public const int CommenceNotice = 0x9EEC1D; // the Commence checks' own branch that shows an OK dialog with CL_Dialogues text 506040 and returns
+        public const int StartLobbyJob = 0xDFD0C0; // (GameLobby*) -> u8: makes the game's multiplayer lobby, as Invite Members does, with no window
+        public const int LeaveLobby = 0xDFD940; // (GameLobby*, u8 reason): leaves the game's lobby (the game's callers pass 0)
+        public const int SetTargets = 0x8DEE80; // (unused, target list object, u8 0): keeps the leader's own chosen cards
+        public const int SendSettings = 0xDF9E90; // (Party*, settings*): the party leader sends the expedition settings to everyone
+        public const int SetReady = 0xDFA0A0; // (Party*, u8 ready): marks this player ready; all ready = the game departs
+    }
+
+    /// <summary>
+    /// The game's multiplayer lobby object (Executable.GameLobby).
+    /// </summary>
+    public static class GameLobby
+    {
+        public const int Active = 0x00; // u32: not 0 while a lobby is held
+        public const int Members = 0x30; // begin / end pointers (+0x38) of the members, MemberSize bytes each
+        public const int MemberSize = 0xF0;
+        public const int State = 0x70; // u8: 3 = held, 8 = leaving; a new lobby job only when (state & 0xF9) == 0 and state != 4
+    }
+
+    /// <summary>
+    /// The expedition menu at the Roundtable table (r14 in the Commence checks).
+    /// </summary>
+    public static class ExpeditionMenu
+    {
+        public const int Settings = 0xFC8; // pointer to the matchmaking settings the menu edits
+    }
+
+    /// <summary>
+    /// The expedition settings (what the Commence button sends).
+    /// </summary>
+    public static class ExpeditionSettings
+    {
+        public const int Size = 0x80; // as far as SendSettings reads it
+        public const int Kind = 0x00;
+        public const int NumberOfPlayers = 0x49; // 2 = one player, 1 = two, 0 = three
+        public const int TargetList = 0x50; // the list object SetTargets takes; its begin / end pointers follow
+        public const int TargetsBegin = 0x58; // i32 card rows (NightBossMenuParam) chosen in the expedition list
+        public const int TargetsEnd = 0x60;
+    }
+
+    /// <summary>
+    /// Calls (E8 rel32) inside the HUD's per-frame code that look up who to draw. Each one is pointed at our hook, which calls
+    /// the same game function and answers "nothing" for a rival. The function each site calls is in GameFunctions.
+    /// </summary>
+    public static class HudCallSites
+    {
+        public const int MapAndCompass = 0xC3C04D; // FindCharacterByMapId, in the map pin loop: the player on the world map and the compass
+        public const int PartyBar = 0x7DAAA4; // FindCharacterByHandle, in the party bar producer: portrait, name and HP at the top left
+        public const int NameTag = 0x7DA1F9; // FindCharacterByHandle, in the overhead tag producer: the name over the head and its arrow
+        public const int MarkerOnMap = 0x911B13; // AddMapPin, in the view model's pin sync: a placed marker on the map and the compass
+        public const int MarkerInWorld = 0x7D9908; // AddWorldMarker, in the 3D marker producer: the placed marker in the world
+        public const int MarkerBeam = 0xEE220B; // SyncMarkerBeam, in the marker sfx sync: the placed marker's green beam
+    }
+
+    /// <summary>
+    /// Other calls (E8 rel32) pointed at our hook. The function each site calls is in GameFunctions.
+    /// </summary>
+    public static class CallSites
+    {
+        public const int FrameUpdate = 0x637EEE; // GameFunctions.FrameUpdate(rcx manager, rdx), its only direct call: GameThreadService's per-frame hook (game 1.03.3, static read 2026-12-11)
+        public const int FeUpdate = 0x7B5DD4; // GameFunctions.FeUpdate, its only direct call (in the menu update): ToastService shows toasts from here (game 1.03.3, static read 2026-12-11, MEMORY_MAP §13)
+        public const int RespawnFileWait = 0x5CB5F4; // FileQueueIdle, in the death respawn's first wait (ResLoadEnd); RespawnWaitService (game 1.03.3, static read 2026-12-12, MEMORY_MAP §17)
+        public const int RespawnWorldWait = 0x5CBB73; // WorldReady, in the death respawn's second wait (StableAllEnd) (MEMORY_MAP §17)
+        public const int KillRuneCredit = 0x3DE800; // RuneCredit, in the death credit: the dying character's runes to the local player (MEMORY_MAP §21)
+        public const int KillingHit = 0x43C11C; // CharacterOfModule, in the hit function exe+0x43BE60, reached only when a hit with damage and an attacker left the victim at HP <= 0; rbx = the attacker's handle; next it is stored at the victim's +0x198 (MEMORY_MAP §21)
+        public const int MessageRuneCredit = 0x51DC0B; // RuneCredit, in the received-messages loop: runes for an enemy not loaded on this game (MEMORY_MAP §21)
+    }
+
+    /// <summary>
+    /// One entry of the item vector GameFunctions.ItemDrop takes, built by GameFunctions.ItemDropEntry (MEMORY_MAP §24).
+    /// </summary>
+    public static class ItemDropEntry
+    {
+        public const int Size = 0x50;
+    }
+
+    /// <summary>
+    /// A placed map marker's record (what every game receives when a player places one).
+    /// </summary>
+    public static class MarkerRecord
+    {
+        public const int OwnerMapId = 0x02; // u16: the map id of the player who placed it (PlayerGameData.MapId)
+    }
+
+    /// <summary>
+    /// Also known as "CSGaitemImp": a table of item instance pointers.
+    /// </summary>
+    public static class ItemManager
+    {
+        public const int FirstInstance = 0x08;
+        public const int InstancesEnd = 0x19020;
+    }
+
+    /// <summary>
+    /// One item instance in the ItemManager (a weapon as it was rolled).
+    /// </summary>
+    public static class ItemInstance
+    {
+        public const int Handle = 0x08;
+        public const int CustomWeaponRow = 0x18; // EquipParamCustomWeapon row, -1 = none
+        public const int Skill = 0x1C; // SwordArtsParam row, -1 = the weapon's default skill
+        public const int Spell1 = 0x2C; // Magic row of a seal or staff, -1 = the weapon's default spells
+        public const int Spell2 = 0x30; // Magic row of a seal or staff, -1 = the weapon's default spells
+    }
+
+    /// <summary>
+    /// The loaded params: one entry per param table.
+    /// </summary>
+    public static class ParamRepository
+    {
+        public const int EntrySize = 0x48;
+        public const int IsLoaded = 0x80;
+        public const int Resource = 0x88;
+        public const int FileHolder = 0x80; // inside the resource, and again inside the holder to reach the file
+        public const int FileSize = -0x10; // before the file start
+        public const int RowCount = -0x0C; // before the file start
+        public const int RowEntrySize = 0x08; // sorted { int id, int row } after the file, aligned to 16
+        public const int EquipParamWeapon = 0x00;
+        public const int RowDataTable = 0x48; // inside the file: one entry per row, the row data offset (u64) at its start
+        public const int RowDataEntrySize = 0x18;
+        public const int ReinforceParamWeapon = 0x04;
+        public const int EquipParamCustomWeapon = 0x9E;
+
+        public const int WeaponReinforceTypeId = 0xDA; // EquipParamWeapon.reinforceTypeId (s16): the set of ReinforceParamWeapon rows, type + level
+    }
+
+    /// <summary>
+    /// One MultiPlayCorrectionParam row: the SpEffect an enemy gets for the session size (MEMORY_MAP §19).
+    /// </summary>
+    public static class MultiPlayCorrectionRow
+    {
+        public const int Client1SpEffect = 0x04; // s32: 2 players in the session
+        public const int Client2SpEffect = 0x08; // s32: 3 players
+        public const int Client3SpEffect = 0x0C; // s32: 4 players; -1 in every row of 1.03.3
+    }
+
+    /// <summary>
+    /// One SpEffectParam row (MEMORY_MAP §19).
+    /// </summary>
+    public static class SpEffectRow
+    {
+        public const int MaxHpRate = 0x10; // f32: max HP multiplier
+    }
+
+    /// <summary>
+    /// Also known as "PlayerGameData": what the player carries.
+    /// </summary>
+    public static class PlayerGameData
+    {
+        public const int MapId = 0x08; // the id a placed map marker names its owner by (MarkerRecord.OwnerMapId)
+        public const int MaxHp = 0x14;
+        public const int Level = 0x68;
+        public const int Name = 0x9C; // 16 UTF-16 units, the character's name; every game holds it for every player it loaded (MEMORY_MAP §5)
+        public const int Runes = 0x6C; // the rune count the HUD shows at the top right
+        public const int LevelReached = 0x10C; // what weapon skills check their level requirement against (SetLevel leaves it)
+        public const int Equipment = 0x1D8; // "EquipGameData": what the game functions take
+        public const int WeaponInventoryIndices = 0x1E0; // 24 bytes = 6 x u32 (uint) in slot order 0 to 5 = L1 R1 L2 R2 L3 R3 (L/R = left/right hand, 1-3 = that hand's 1st/2nd/3rd weapon)
+        public const int WeaponHandles = 0x28C; // 24 bytes = 6 x u32 (uint)
+        public const int WeaponIds = 0x30C; // 24 bytes = 6 x u32 (uint)
+        public const int InventoryCount = 0x3B8;
+        public const int InventoryCapacity = 0x3BC; // always 0x180, used as a layout check
+        public const int Inventory = 0x3D0;
+        public const int Pouch = 0x428; // 18 x PouchEntry
+    }
+
+    /// <summary>
+    /// One entry of the PlayerGameData inventory.
+    /// </summary>
+    public static class InventoryEntry
+    {
+        public const int Size = 0x14;
+        public const int Handle = 0x00;
+        public const int ItemId = 0x04;
+        public const int Quantity = 0x08;
+    }
+
+    /// <summary>
+    /// One quick item slot in the pouch.
+    /// </summary>
+    public static class PouchEntry
+    {
+        public const int Size = 0x08;
+        public const int Handle = 0x00;
+        public const int InventoryIndex = 0x04;
+    }
+
+    /// <summary>
+    /// Also known as "CSEventFlagMan"
+    /// </summary>
+    public static class EventFlagManager
+    {
+        public const int Divisor = 0x1C; // flags per group (1000): group = flag / divisor
+        public const int BlockSize = 0x20;
+        public const int BlockCount = 0x24;
+        public const int Blocks = 0x28;
+        public const int TreeHead = 0x38;
+        public const int TreeSize = 0x40;
+    }
+
+    /// <summary>
+    /// Not really a game class library but it's used with the EventFlagManager 
+    /// Anyways, shoutout to Chain's fromsoftware-rs (Elden Ring) for the values for both EventFlagManager 
+    /// and EventFlagTreeNode
+    /// </summary>
+    public static class EventFlagTreeNode
+    {
+        public const int Parent = 0x08; 
+        public const int Left = 0x00; // child with a smaller group
+        public const int Right = 0x10; // child with a bigger group
+        public const int IsEnd = 0x19;
+        public const int Group = 0x20;
+        public const int LocationMode = 0x28; // 1 = block index into Blocks, 2 = the block own address
+        public const int Location = 0x30;
+    }
+
+    /// <summary>
+    /// Also known as "WorldChrMan"
+    /// </summary>
+    public static class WorldCharacterManager
+    {
+        public const int PlayerListCapacity = 0x9A50;
+        public const int PlayerListEntries = 0x9A58;
+        public const int PlayerListEntrySize = 0x10;
+    }
+
+    /// <summary>
+    /// Also known as "Chr"
+    /// </summary>
+    public static class Character
+    {
+        public const int Session = 0x5D0;
+        public const int Handle = 0x08;
+        public const int MapId = 0x38; // the map id, e.g. the Arena map m13_20_00_00 = 0x0D140000 (MEMORY_MAP §27, §31)
+        public const int Type = 0x70;
+        public const int Team = 0x74;
+        public const int SessionId = 0x78;
+        public const int Modules = 0x1B8;
+        public const int GridOrigin = 0x80;
+        public const int GameData = 0x5A0; // PlayerGameData
+        public const int MapLocation = 0x5F0; // the object that holds the map id and the tile-local position (CharacterMapLocation; MEMORY_MAP §32)
+        public const int DowningAttacker = 0x198; // u64 handle of the attacker whose hit took the HP to 0 (stored by exe+0x43C121; MEMORY_MAP §21)
+        public const int LastAttacker = 0x1A0; // u64 handle of whoever hit this character last; only valid on the victim's own game (MEMORY_MAP §7, §21)
+        public const int CombatState = 0x710; // u8: 0 normal, 1 downed (HP 0, waiting for a revive), 2 getting up after a revive (MEMORY_MAP §6)
+        public const int ReviveBar = 0x714; // f32 left to fill; hits empty it and the player gets up (MEMORY_MAP §6)
+        public const int BleedOutClock = 0x718; // f32 seconds left; the player dies at 0 (MEMORY_MAP §6)
+        public const int BleedOutPause = 0x71C; // f32: set ~3.5 by a hit; the clock is frozen while above 0 (MEMORY_MAP §6)
+        public const int Reviver = 0x728; // u64 handle of the player whose hit emptied the revive bar; all-ones when none (MEMORY_MAP §6)
+        public const int ReviveDone = 0x732; // u8 "revive completed", set by the revival animation; read by GameFunctions.ReviveCheck (MEMORY_MAP §6)
+    }
+
+    /// <summary>
+    /// [Character+MapLocation]: what exe+0x66B7C0 / exe+0x66B800 read for an item drop (game 1.03.3, MEMORY_MAP §32). The map id is
+    /// the small tile 0x3CXXYYV0 (m60_XX_YY_V0) on the island; the position is relative to that tile's centre.
+    /// </summary>
+    public static class CharacterMapLocation
+    {
+        public const int LocalPosition = 0x50; // f32 x, y, z
+        public const int MapId = 0x5C; // u32
+    }
+
+    /// <summary>
+    /// Player session object, for now identified through SeamlessCoop as (vtable exe+0x2CA4A10)
+    /// </summary>
+    public static class CharacterSession
+    {
+        public const int SteamId = 0x08;
+    }
+
+    /// <summary>
+    /// The character's module list: a plain row of pointers, no class (so no name in the exe).
+    /// Elden Ring modders call it "ChrModules".
+    /// </summary>
+    public static class CharacterModule
+    {
+        public const int Data = 0x00; // Not really used at all but it exists so we have it here to remember it makes part of the list.
+        public const int Physics = 0x68;
+        public const int Gauges = 0x148; // the ultimate art and skill charge
+    }
+
+    /// <summary>
+    /// The ultimate art and skill charge of a character (the HUD reads it from here).
+    /// </summary>
+    public static class CharacterGauges
+    {
+        public const int UltimateCharge = 0x14; // float: the charge now
+        public const int UltimateNeeded = 0x18; // float: the charge a full gauge holds
+    }
+
+    /// <summary>
+    /// Also knwon as "CSChrDataModule"
+    /// </summary>
+    public static class CharacterDataModule
+    {
+        public const int Hp = 0x140;
+        public const int MaxHp = 0x144;
+    }
+
+    /// <summary>
+    /// The object behind the action scripts' env(id) calls (the player's c0000.hks asks the engine its values through it).
+    /// </summary>
+    public static class ScriptEnvironment
+    {
+        public const int Switch = 0x10; // function pointer every env(id) call tail-jumps to; data, so it can be swapped (MEMORY_MAP §14)
+    }
+
+    /// <summary>
+    /// Also known as "CSChrPhysicsModule"
+    /// </summary>
+    public static class CharacterPhysicsModule
+    {
+        public const int Position = 0x70;
+        public const int Orientation = 0x50; // quaternion x, y, z, w; standing up it is a rotation about y (the heading)
+        public const int OnGround = 0x92; // u8: 1 standing, 0 falling; also 1 during a hawk ride (MEMORY_MAP §8, T-028 runs 3 and 4)
+    }
+}

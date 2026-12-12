@@ -368,3 +368,66 @@ The player build sends `POST /v1/presence` with no switch to turn it off (the `t
 heartbeat); an opt-out comes only if we build one later. Developer builds and `nro` send only to `NRPVP_API_URL`. Still needed before
 it ships: the launcher's short notice and the privacy page (CLOUD §3 rule 4), because the heartbeat carries the Steam ID. Match
 summaries (CLOUD-3) are not covered by this decision.
+- **BR death: respawn on the hawk until the Day 2 closing** (Leonardo, 2026-12-08, C# rewrite; replaces "Downed always, in Solo too" of 2026-10-24 for the defeat rule): in Solo, Duo and Trio a dead player comes back through the game's own respawn, on the hawk, with only the character's default items. Vanilla penalties stay (one level and the runes lost); in addition the mod drops the player's items on the ground. The only death that loses the match is one after the Day 2 circle closes to its vanilla size (before the mod's own "close the whole map" step). The moment is the final circle, 20:24 on the Day 2 clock (Leonardo, 2026-12-08; MEMORY_MAP §16); the Rust code used 12:30, the first closing. Rust reference: `features/br_match/respawn_far.rs` (hawk), `game/defeatdrop.rs` (drop), `features/br_match/defeat.rs` + `TIDE_FROM` (Day 2 gate).
+
+## 2026-12-09 — The Arena moves to the Raider's Tourney arena (Leonardo)
+The Arena (1v1 / 2v2 / 3v3 and Free-for-All) warps into `m13_20_00_00`, the arena of the Raider's remembrance, instead of Heolstor's
+`m18` (decided 2026-11-08). Why: it is built for a duel (~35 m between the two start points), where m18 is ~300 m across.
+Findings and the patch: MEMORY_MAP §31. The m18 and common_func patches (Heolstor disabled, his fight start ENDed) are commented out as legacy: m18 is vanilla again.
+
+## 2026-12-09 — Arena card keeps the working start; new starts go on the Experimental Arena card (Leonardo; Experimental Arena removed 2026-12-10, below)
+The Arena card starts as in commit `e19afb3`: the game's own expedition departure (character select included), then the mod
+warps the party to the arena after the expedition loads. That start worked on two local instances and on real Steam, and the
+game keeps the multiplayer session through it. Samuel's departure with the character choice and the departure movie skipped
+(`ArenaDepartureService`, commit `400ad0e`) moves to the second card, renamed from "Legacy Arena" to "Experimental Arena", with
+its own queue. The direct warp from the Roundtable (commits `6112b5c` to `e390407`) is off both cards: on two local instances
+(2026-12-09 21:24) the session dropped during the Tourney map load and did not come back. Why: keep what works working and put
+new or investigation work on a separate path, so it never blocks the main one.
+## 2026-12-10 — Battle Royale: deathmatch deaths, rival respawn level, relics (Leonardo)
+
+- In the deathmatch **any** death is a defeat (a rival, the tide, a mob or a fall), for now; changed if players complain.
+- A player killed by a rival respawns with the Nightfarer's default equipment at +0 and **keeps their level**.
+- Relics stay vanilla in Battle Royale.
+- Reviving a downed ally is not a respawn: no hawk.
+- Kill runes go only to the player who landed the killing blow (last hit), not to everyone who hit the enemy. When no
+  game saw the killing blow (bleed, poison, some projectiles), the player who hit last on their own game is paid: losing
+  those runes is worse than a rare double payment (to polish later).
+- A respawned player takes no damage from standing up until they are on the hawk (InvincibleFlag).
+- Commence on the Battle Royale card searches through the same Steam queue as the Arena (its own queue, 2 players for now) and
+  departs on the Battle Royale card; "Invite Members" with a party still takes the game's own party path.
+- (Replaced on 2026-12-12, see "Respawn at the game's own point".) Respawn far is back (it was dropped with RW-7 earlier today): while no circle is closing, a respawn under 300 m from
+  another player starts the hawk above the recorded ground place farthest from every other player, as the Rust build did.
+- The Arena trace diagnostics (`arena-trace.enabled`) stay off: its breakpoints took the slots the revive block needs, and
+  making the Battle Royale work comes first (Leonardo: remove the experimental Arena work if it is in the way).
+
+## 2026-12-10 — Battle Royale: respawns until the deathmatch, easier enemies (Leonardo)
+Replaces "rival or tide = out for good" (RW-1), "respawn far" (RW-7), "runes discarded" (2026-11-01), "the final circle closes to a
+point" (2026-11-07) and "enemy strength follows the team size" (RW-10). Rules in `re/PROJECT_SCOPE.md` (Battle Royale §1, §3, §5, §6):
+- Before the deathmatch every death respawns on a hawk; a death by another player also drops the victim's items and gives them the
+  default loadout with no upgrades; runes are vanilla (left where the player died).
+- The deathmatch starts when Night 2's circle reaches its vanilla final size (toast "Deathmatch started, you are on your own now.");
+  from then on a death is a defeat. 5 minutes later the circle closes over the whole map (toast "No mercy, good luck").
+- Enemies use the vanilla Solo strength for everyone, made easier still (less HP).
+- A 3-player start, a most-kills tiebreak and SOLO-REVIVE are future investigations.
+
+## 2026-12-10 — Experimental Arena card and arena transfer diagnostics removed (Leonardo)
+The Experimental Arena card (row 6, its own queue, `ArenaDepartureService`: character select expired and the departure movie
+skipped) and the arena transfer memory dumps (`ArenaTransferDiagnostics`, console `arena_memory_dump`, already disabled) are gone.
+Why: the fast departure lost the client's session on two instances; the Arena card's full departure
+works. What they found is kept in `re/MEMORY_MAP.md` §12 ("Departure screens, skippable") and §25 (protocol 5 / 7 / 8, map re-entry).
+Card row 6 is hidden again like every other vanilla row.
+
+## 2026-12-12 — Respawn at the game's own point; no rescue at sea (Leonardo)
+Replaces "Respawn far is back" (2026-12-10).
+- A respawn starts above the game's own point, near the player's runes, however close the rival is. The hawk and its height are
+  enough to pick a better place; going back to the rival is the player's choice.
+- The mod must never carry a respawned player off the island. A player who steers off it dies: no rescue, no fence.
+- With a circle up the hawk faces the point the circle closes to, not the island's middle (nor the centre of the moment, which
+  moves there while it closes). When it closes to under 300 m, or there is no land past that point, it drops the player so that
+  they land there, at the earliest 1 s after the screen is back. A player who respawns already inside that last circle is let go
+  as soon as the screen is back, with the game's "Disembark" (ALT, a plain fall) instead of the "Descend" glide (Leonardo). The
+  player can still steer or drop anywhere. Why: the game only picks a respawn point inside the circle; in a simulation on the island's grid a ride towards the
+  island's middle ended outside for 10 % (radius 528 m) to 100 % (120 m) of the players who do not steer.
+- The screen is black from the start of the respawn until the hawk carries the player: they never see the respawn, only their
+  flight, to choose where to drop. No exception for places where the game holds the player for long: the mod cuts the game's two
+  respawn waits (MEMORY_MAP §17) instead. With no hawk the player stays on the ground, invincible for 3 s.

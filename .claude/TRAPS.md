@@ -30,6 +30,15 @@ Read when you touch the area named in a bullet, or before debugging something od
 - **Player ids change between the lobby and the expedition** (run 21: joiners were `0x6003`/`0x6004` in the lobby, `0x6002`/`0x6003` in
   the expedition). Teams are only meaningful once the expedition has loaded; do not decide or show teams from lobby ids.
 - **Addresses change every launch and every area load.** A value found by the scanner is only good for that run; the mod must reach it through the player object (see `re/MEMORY_MAP.md`). A scanner left watching a fixed address after a restart is looking at the wrong memory: stop it.
+- **A hardware breakpoint costs a hitch every time it is set (2026-12-11, C# mod).** Setting a debug register means suspending
+  every thread of the game (~130) and listing them first (`Process.Threads`, a system-wide snapshot): 11-31 ms per pass, 200-330 ms
+  on a busy moment (`[PERF]` log). The game also clears the registers all the time, so a breakpoint must be re-set every few
+  seconds: a periodic hitch. Use a call-site hook or a code detour (`CallSitePatcher`) for anything that runs in a match.
+  The big passes at a downed or a kill were not the hitch Leonardo felt, though: that one was the toast (next entry).
+- **Show a toast from the menu system's update, never from another per-frame hook (2026-12-11, C# mod).** Called from the
+  instance update hook (`exe+0x637EEE`, `GameThreadService`), every toast (killfeed, matchmaking) hitched the game, with no
+  breakpoint left and nothing in the log. Called from the `CSFeMan` update's call (`exe+0x7B5DD4`), as the Rust build did, it
+  does not. Port the caller as well as the call (MEMORY_MAP §13, toast row).
 - **Double-check offsets before any write.** On 2026-10-12 a test wrote to `+0x728/+0x72C` instead of `+0x718/+0x71C` by mistake (no lasting effect).
 - **Setting health to 0 does not kill** in a multiplayer session; it downs. Death is the bleed-out clock reaching 0.
 - **Elden Ring layouts are hints only.** Several were wrong in Nightreign (list in `re/MEMORY_MAP.md` §9).
@@ -148,3 +157,25 @@ Read when you touch the area named in a bullet, or before debugging something od
   strings, so rustfmt wanted two wrapped calls on one line; `cargo fmt --all --check` failed the first release build on `main`
   and no release was published. There is no CI on pull requests: after any bulk edit run the README's "Checks before a
   commit" (fmt, both clippy runs, tests) before the PR, and update `releases/notes.txt` before merging into `main`.
+- **C# build: a hardware breakpoint does not stay on the game thread** (2026-12-10, Battle Royale revive test): the revive-hit
+  breakpoint saw 6 of ~300 downed frames on one game and missed most rival hits on the host, while the Rust build's same
+  breakpoint caught nearly all. Who clears the debug registers is UNKNOWN (CommenceService also logs threads that "lost it,
+  happens all the time"). Anything that must fire every time goes in as a code detour (CallSitePatcher.Detour, used by
+  ReviveGuardService), not a breakpoint.- **The mod's world position changes frame from one expedition to the next** (2026-12-11, C# mod, respawn off the map): physics
+  minus `PlayerIns+0x80` is smooth inside a match but shifted by a multiple of 256 m between matches, so any fixed world point
+  (the respawn's `MapCentre`, a boundary, a spot) is wrong in most matches. That is why the "face the map centre" respawn sent a
+  player east off the island. Compare with fixed places only in the absolute frame: map id and tile-local position from
+  `[PlayerIns+0x5F0]+0x5C / +0x50` (MEMORY_MAP §32).
+- **The map location (`[PlayerIns+0x5F0]`) is old while the player flies** (2026-12-12): the game does not update it on a hawk or right
+  after a teleport. Check it against the player (whole tiles apart, same height) before using it.
+- **An event that undoes a state must not restart into "wait for the flag ON"** (2026-12-12): the mod turns flags OFF at any moment, so
+  the OFF can fall between the check and the wait, and the undo never runs. A respawned player stayed invincible for the rest of the
+  match (testing-log 2026-12-12, run 7). Undo first, then wait (`ArenaEvents.WhileFlagOn`). Signs of a stuck invincibility: the tide
+  takes nothing, and a fatal fall stops at HP 1.
+- **The circle's centre is in the physics frame, our Position is not** (2026-12-12): take LOCAL's origin (`+0x80`) off it, as for
+  the players. Around a teleport (a respawn) the origin jumps: use a read from before it. A quick check: the game always respawns
+  the player inside the circle, so a centre farther away than the radius is wrong.
+- **HP back after a death does not mean the player is back** (2026-12-12): the game keeps the respawned character still (no script, no
+  gravity) for usually 2.5-4 s more, over 30 s at some places by the coast: two waits of the respawn event (MEMORY_MAP §17), cut by
+  `RespawnWaitService` for a hawk respawn. Do not time anything from the HP; wait for the player script to ask something (a
+  hawk request is answered in its first frame).
