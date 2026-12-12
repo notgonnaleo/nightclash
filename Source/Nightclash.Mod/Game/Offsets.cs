@@ -47,11 +47,23 @@ public static class Offsets
         public const int SetHour = 0x124; // i32 set-time mailbox, -1 = empty; the game takes it when all three are valid
         public const int SetMinute = 0x128;
         public const int SetSecond = 0x12C;
+        public const int CircleActive = 0x159; // u8, 0 = no circle (the game then counts every place as inside)
+        public const int CentreX = 0x250; // f32 the circle's centre now, in the physics frame: minus Character.GridOrigin of the local player = our Position frame
+        public const int CentreZ = 0x258;
         public const int Radius = 0x260; // f32 the circle's radius now (metres)
         // The circle is computed from the clock between stage records (0x20 bytes: x, 230, z, radius at +0xC); Day 2 has three
         // (initial, first-circle end, final) and the manager keeps a copy of the day's records. The final ones hold 40 m.
         public const int DayTwoFinalRadius = 0xE8;
         public const int CopyFinalRadius = 0x1E0;
+        public const int Stage = 0x154; // u8: the stage record the circle closes to, or stands at (0 = initial, 1 = first circle's end, 2 = final)
+        // The copy of the day's records: three of them, each centre local to a 256 m map tile.
+        public const int StageRecords = 0x190;
+        public const int StageRecordSize = 0x20;
+        public const int StageTileX = 0x01; // u8
+        public const int StageTileZ = 0x02; // u8
+        public const int StageX = 0x04; // f32
+        public const int StageZ = 0x0C; // f32
+        public const int StageRadius = 0x10; // f32
     }
 
     /// <summary>

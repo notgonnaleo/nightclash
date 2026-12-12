@@ -422,6 +422,12 @@ Replaces "Respawn far is back" (2026-12-10).
 - A respawn starts above the game's own point, near the player's runes, however close the rival is. The hawk and its height are
   enough to pick a better place; going back to the rival is the player's choice.
 - The mod must never carry a respawned player off the island. A player who steers off it dies: no rescue, no fence.
+- With a circle up the hawk faces the point the circle closes to, not the island's middle (nor the centre of the moment, which
+  moves there while it closes). When it closes to under 300 m, or there is no land past that point, it drops the player so that
+  they land there, at the earliest 1 s after the screen is back. A player who respawns already inside that last circle is let go
+  as soon as the screen is back, with the game's "Disembark" (ALT, a plain fall) instead of the "Descend" glide (Leonardo). The
+  player can still steer or drop anywhere. Why: the game only picks a respawn point inside the circle; in a simulation on the island's grid a ride towards the
+  island's middle ended outside for 10 % (radius 528 m) to 100 % (120 m) of the players who do not steer.
 - The screen is black from the start of the respawn until the hawk carries the player: they never see the respawn, only their
   flight, to choose where to drop. No exception for places where the game holds the player for long: the mod cuts the game's two
   respawn waits (MEMORY_MAP §17) instead. With no hawk the player stays on the ground, invincible for 3 s.

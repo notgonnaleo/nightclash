@@ -18,10 +18,15 @@ namespace Nightclash.Mod.Modules;
 /// From the respawn until the screen is back on the hawk the player takes no damage (our InvincibleFlag, the Arena's
 /// between-rounds protection): they cannot move either.
 ///
-/// The respawn never carries anyone off the island: the player faces the middle of its walkable ground (IslandMapService), and
-/// from every walkable cell that heading still has land under it 160-360 m on, where a ride nobody steers ends (checked on the
-/// navmesh grid, MEMORY_MAP §32). A player who steers out to sea dies there (Leonardo 2026-12-12).
-/// No hawk (the island's frame is unknown, or the hawk did not carry them): the player stays at the game's point and is
+/// The respawn never carries anyone off the island or out of the circle by itself (the game's respawn point is always inside
+/// the circle, but does not face anywhere useful):
+/// - no circle: the player faces the middle of the island's walkable ground (IslandMapService). From every walkable cell that
+///   heading still has land under it where a ride nobody steers ends (checked on the navmesh grid, MEMORY_MAP §32);
+/// - a circle: they face the point it closes to (its centre moves there while it closes). When it closes to a small circle, or
+///   there is no land past that point, the hawk drops them so that they land there instead of after RideHoldSeconds. A player
+///   who respawns inside the small circle it closes to is let go as soon as the screen is back: even the glide would leave it.
+/// A player who steers out to sea or into the tide dies there (Leonardo 2026-12-12).
+/// No hawk (nothing to aim at is known, or the hawk did not carry them): the player stays at the game's point and is
 /// protected for NoHawkSafeSeconds.
 /// </summary>
 public static class BattleRoyaleRespawnModule
@@ -76,6 +81,25 @@ public static class BattleRoyaleRespawnModule
     /// </summary>
     public static int RideHoldSeconds { get; set; } = 15;
 
+    /// <summary>
+    /// A ride nobody steers ends this far (m) from where it started, and counts as ending on land with walkable ground this near.
+    /// </summary>
+    const int RideEndFrom = 160, RideEndTo = 360, RideEndStep = 20;
+    const float LandNearMetres = 48f;
+
+    /// <summary>
+    /// A circle that closes to less than this (m) ends the ride where it closes: the rest of the ride could leave it.
+    /// </summary>
+    const float SmallCircleRadius = 300f;
+
+    /// <summary>A dropped player falls about 7 s and glides on about this far (m) (logs of 2026-12-12).</summary>
+    const float DropGlideMetres = 50f;
+
+    /// <summary>
+    /// The player sees their flight at least this long before the circle ends it with a glide, which they still steer.
+    /// </summary>
+    const double MinFlightSeconds = 1;
+
     /// <summary>For the log line that ends a ride: standing within this many metres of the cell's walkable heights.</summary>
     const float GroundSlack = 4f;
     const double RidingLimitSeconds = 40;
@@ -92,6 +116,11 @@ public static class BattleRoyaleRespawnModule
     static Vector3 groundTarget;
     static Vector3 liftTarget;
     static float liftYaw;
+    static TideCircle? circleWhileDead; // the last read before the respawn's teleport (NightTideRepository.GetCircle)
+    static string aim = ""; // what the hawk faces, for the log
+    static Vector2? dropPoint; // the hawk drops the player so that they land here (null = the whole ride)
+    static bool reachedDropPoint;
+    static bool letGoAtOnce; // respawned inside the small circle the tide closes to
     static int moveTries;
     static long lastMove;
     static int ridesSeen;
@@ -124,6 +153,8 @@ public static class BattleRoyaleRespawnModule
                 // Standing again, not getting up from a revive (state 2 follows a revive, never a respawn).
                 if (local!.HealthPoints > 0 && local.CombatState == 0)
                     StartRespawn(exeBase, local);
+                else
+                    circleWhileDead = NightTideRepository.GetCircle(exeBase, local);
                 break;
             case Step.Waking:
                 UpdateWaking(exeBase, local!);
@@ -151,12 +182,13 @@ public static class BattleRoyaleRespawnModule
             return;
 
         deadSince = null;
+        circleWhileDead = null;
         Log.Info($"[BR] local player died at ({local.Position.X:F0}, {local.Position.Y:F0}, {local.Position.Z:F0}): respawn on a hawk follows");
         Enter(Step.Dead);
     }
 
     /// <summary>
-    /// The game respawned the player: black screen, face the island's middle and ask for the hawk.
+    /// The game respawned the player: black screen, face where the circle closes (or the island's middle) and ask for the hawk.
     /// </summary>
     static void StartRespawn(nint exeBase, Player local)
     {
@@ -170,16 +202,25 @@ public static class BattleRoyaleRespawnModule
             Enter(Step.None);
             return;
         }
-        if (IslandMapService.Centre is not { } centre)
+        var circle = circleWhileDead;
+        if ((circle?.EndCentre ?? IslandMapService.Centre) is not { } target)
         {
-            // Without the frame the hawk could fly anywhere, off the island too.
-            Log.Error($"[BR] respawn {respawns}: no hawk, the island's frame is unknown");
+            // With nothing to aim at the hawk could fly anywhere, off the island too.
+            Log.Error($"[BR] respawn {respawns}: no hawk, no circle and the island's frame is unknown");
             StayOnGround(exeBase);
             return;
         }
 
         // Turned before the ride starts (the hawk may keep the heading it starts with), and again with the lift.
-        liftYaw = YawToward(groundTarget, centre);
+        liftYaw = YawToward(groundTarget, target);
+        bool landAhead = HasLandAhead(groundTarget, target);
+        dropPoint = circle is not null && (circle.EndRadius < SmallCircleRadius || !landAhead) ? target : null;
+        reachedDropPoint = false;
+        letGoAtOnce = circle is { EndRadius: < SmallCircleRadius } && HorizontalDistance(groundTarget, target) <= circle.EndRadius;
+        aim = circle is null
+            ? "the island's middle"
+            : $"where the circle closes ({target.X:F0}, {target.Y:F0}) to {circle.EndRadius:F0} m, {HorizontalDistance(groundTarget, target):F0} m away{(landAhead ? "" : ", no land past it")}; " +
+              $"circle now ({circle.Centre.X:F0}, {circle.Centre.Y:F0}), radius {circle.Radius:F0}, {HorizontalDistance(groundTarget, circle.Centre):F0} m away";
         PlayerRepository.SetLocalYaw(exeBase, local, liftYaw);
         ridesSeen = HawkRideService.RidesStarted;
         if (!HawkRideService.RequestRide(exeBase, local.Address, RideHoldSeconds))
@@ -211,7 +252,7 @@ public static class BattleRoyaleRespawnModule
         }
 
         RespawnWaitService.Restore();
-        Log.Info($"[BR] respawn {respawns}: the game let the player go after {Seconds(stepSince):F1} s ({RespawnWaitService.DescribeCut()}), lifting {RespawnLift:F0} m up to ({liftTarget.X:F0}, {liftTarget.Y:F0}, {liftTarget.Z:F0}), facing the island's middle (yaw {liftYaw:F0})");
+        Log.Info($"[BR] respawn {respawns}: the game let the player go after {Seconds(stepSince):F1} s ({RespawnWaitService.DescribeCut()}), lifting {RespawnLift:F0} m up to ({liftTarget.X:F0}, {liftTarget.Y:F0}, {liftTarget.Z:F0}), facing {aim} (yaw {liftYaw:F0})");
         moveTries = 0;
         caught = false;
         Move(exeBase, local);
@@ -223,6 +264,7 @@ public static class BattleRoyaleRespawnModule
     /// </summary>
     static void UpdateLifted(nint exeBase, Player local)
     {
+        WatchDropPoint(local);
         bool up = local.Position.Y > liftTarget.Y - RespawnLift / 2;
         if (!up && Seconds(lastMove) >= 1 && moveTries < MoveTries)
         {
@@ -245,6 +287,7 @@ public static class BattleRoyaleRespawnModule
     static void UpdateRiding(nint exeBase, Player local)
     {
         Vector3 position = local.Position;
+        WatchDropPoint(local);
         caught |= SidewaysFromLift(local) > CaughtMetres;
         if (!caught && Seconds(stepSince) >= HangingSeconds && MathF.Abs(position.Y - liftTarget.Y) < CaughtMetres)
         {
@@ -263,8 +306,49 @@ public static class BattleRoyaleRespawnModule
         Enter(Step.None);
     }
 
-    static float SidewaysFromLift(Player local) =>
-        Vector2.Distance(new Vector2(local.Position.X, local.Position.Z), new Vector2(liftTarget.X, liftTarget.Z));
+    /// <summary>
+    /// Ends the ride where the circle closes, when going on could carry the player out of the circle or off the island.
+    /// </summary>
+    static void WatchDropPoint(Player local)
+    {
+        if (dropPoint is not { } point || !HawkRideService.RideHeld)
+            return;
+
+        if (letGoAtOnce)
+        {
+            if (step == Step.Riding)
+                HawkRideService.DropNow($"respawned inside the last circle, {HorizontalDistance(local.Position, point):F0} m from its centre", letGo: true);
+            return;
+        }
+
+        reachedDropPoint |= HorizontalDistance(local.Position, point) <= DropGlideMetres;
+        if (reachedDropPoint && step == Step.Riding && Seconds(stepSince) >= MinFlightSeconds)
+            HawkRideService.DropNow($"{HorizontalDistance(local.Position, point):F0} m from where the circle closes");
+    }
+
+    /// <summary>
+    /// A ride from `from` towards `to` that nobody steers ends on land, wherever in its usual range it ends. False when the
+    /// island's frame is unknown.
+    /// </summary>
+    static bool HasLandAhead(Vector3 from, Vector2 to)
+    {
+        Vector2 start = new(from.X, from.Z);
+        Vector2 heading = to - start;
+        if (heading.LengthSquared() < 1)
+            return false;
+        heading = Vector2.Normalize(heading);
+        for (int metres = RideEndFrom; metres <= RideEndTo; metres += RideEndStep)
+        {
+            Vector2 at = start + heading * metres;
+            if (!IslandMapService.IsNearWalkable(new Vector3(at.X, from.Y, at.Y), LandNearMetres))
+                return false;
+        }
+        return true;
+    }
+
+    static float SidewaysFromLift(Player local) => HorizontalDistance(local.Position, new Vector2(liftTarget.X, liftTarget.Z));
+
+    static float HorizontalDistance(Vector3 from, Vector2 to) => Vector2.Distance(new Vector2(from.X, from.Z), to);
 
     static void ScreenBlack(nint exeBase)
     {

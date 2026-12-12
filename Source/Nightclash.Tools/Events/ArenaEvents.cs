@@ -141,15 +141,18 @@ public static class ArenaEvents
     /// <summary>
     /// An event of this game only: `on` while the mod holds `flag` ON, applied again every half second (a recovery or a level
     /// change can clear it); `off` once the flag is OFF.
+    /// The mod can turn the flag OFF at any moment, so every pass that finds it OFF runs `off` before it waits. An event that
+    /// restarts into the wait first can miss the change, and the player then keeps the state for the rest of the match.
     /// </summary>
     static EMEVD.Event WhileFlagOn(long eventId, uint flag, EMEVD.Instruction on, EMEVD.Instruction off) =>
         NewEvent(eventId,
             NetworkSyncOff(),
+            GotoIfFlagOn(0, flag),
+            off,
             WaitForFlagOn(flag),
+            Label(0),
             on,
             Wait(0.5f),
-            RestartIfFlagOn(flag),
-            off,
             Restart());
 
     /// <summary>

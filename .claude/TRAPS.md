@@ -168,6 +168,13 @@ Read when you touch the area named in a bullet, or before debugging something od
   `[PlayerIns+0x5F0]+0x5C / +0x50` (MEMORY_MAP §32).
 - **The map location (`[PlayerIns+0x5F0]`) is old while the player flies** (2026-12-12): the game does not update it on a hawk or right
   after a teleport. Check it against the player (whole tiles apart, same height) before using it.
+- **An event that undoes a state must not restart into "wait for the flag ON"** (2026-12-12): the mod turns flags OFF at any moment, so
+  the OFF can fall between the check and the wait, and the undo never runs. A respawned player stayed invincible for the rest of the
+  match (testing-log 2026-12-12, run 7). Undo first, then wait (`ArenaEvents.WhileFlagOn`). Signs of a stuck invincibility: the tide
+  takes nothing, and a fatal fall stops at HP 1.
+- **The circle's centre is in the physics frame, our Position is not** (2026-12-12): take LOCAL's origin (`+0x80`) off it, as for
+  the players. Around a teleport (a respawn) the origin jumps: use a read from before it. A quick check: the game always respawns
+  the player inside the circle, so a centre farther away than the radius is wrong.
 - **HP back after a death does not mean the player is back** (2026-12-12): the game keeps the respawned character still (no script, no
   gravity) for usually 2.5-4 s more, over 30 s at some places by the coast: two waits of the respawn event (MEMORY_MAP §17), cut by
   `RespawnWaitService` for a hawk respawn. Do not time anything from the HP; wait for the player script to ask something (a

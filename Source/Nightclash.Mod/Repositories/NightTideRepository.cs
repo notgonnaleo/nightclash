@@ -1,3 +1,4 @@
+using System.Numerics;
 using Nightclash.Mod.Game;
 using Nightclash.Mod.Models;
 
@@ -13,6 +14,7 @@ public static class NightTideRepository
     const int HourShift = 34, MinuteShift = 39, SecondShift = 45;
     const ulong HourMask = 0x1F, MinuteMask = 0x3F, SecondMask = 0x3F;
     const int EmptyMailbox = -1;
+    const float MapTileSize = 256f;
 
     static nint GetManager(nint exeBase) => GameMemory.Read<nint>(exeBase + Offsets.Executable.WorldPlayAreaManager);
 
@@ -36,6 +38,51 @@ public static class NightTideRepository
             Radius = GameMemory.Read<float>(manager + Offsets.PlayArea.Radius),
             MailboxFree = GameMemory.Read<int>(manager + Offsets.PlayArea.SetHour) == EmptyMailbox,
         };
+    }
+
+    /// <summary>
+    /// The circle now and where its closing ends, or null while there is none.
+    /// The game keeps the live centre in its physics frame, whose origin moves along with the local player (PlayerRepository
+    /// takes it off the players' positions too). It moves the origin and the centre at different moments of a frame, so a read
+    /// right after a teleport can be wrong by the length of the teleport.
+    /// </summary>
+    public static TideCircle? GetCircle(nint exeBase, Player local)
+    {
+        nint manager = GetManager(exeBase);
+        if (manager == 0 || GameMemory.Read<byte>(manager + Offsets.PlayArea.CircleActive) == 0)
+            return null;
+
+        float radius = GameMemory.Read<float>(manager + Offsets.PlayArea.Radius);
+        if (radius <= 0)
+            return null;
+
+        Vector3 gridOrigin = GameMemory.Read<Vector3>(local.Address + Offsets.Character.GridOrigin);
+        var centre = new Vector2(
+            GameMemory.Read<float>(manager + Offsets.PlayArea.CentreX) - gridOrigin.X,
+            GameMemory.Read<float>(manager + Offsets.PlayArea.CentreZ) - gridOrigin.Z);
+
+        int stage = GameMemory.Read<byte>(manager + Offsets.PlayArea.Stage);
+        if (stage is not (1 or 2))
+            return new TideCircle(centre, radius, centre, radius);
+
+        // The game moves the centre and the radius together from the previous record to this one, so the radius tells how much
+        // of the way is left.
+        var (from, fromRadius) = ReadStage(manager, stage - 1);
+        var (to, toRadius) = ReadStage(manager, stage);
+        float left = fromRadius > toRadius ? Math.Clamp((radius - toRadius) / (fromRadius - toRadius), 0, 1) : 0;
+        return new TideCircle(centre, radius, centre + (to - from) * left, toRadius);
+    }
+
+    /// <summary>
+    /// One stage record: its centre (only the difference between two of them means something here) and its radius.
+    /// </summary>
+    static (Vector2 Centre, float Radius) ReadStage(nint manager, int stage)
+    {
+        nint record = manager + Offsets.PlayArea.StageRecords + stage * Offsets.PlayArea.StageRecordSize;
+        var centre = new Vector2(
+            GameMemory.Read<byte>(record + Offsets.PlayArea.StageTileX) * MapTileSize + GameMemory.Read<float>(record + Offsets.PlayArea.StageX),
+            GameMemory.Read<byte>(record + Offsets.PlayArea.StageTileZ) * MapTileSize + GameMemory.Read<float>(record + Offsets.PlayArea.StageZ));
+        return (centre, GameMemory.Read<float>(record + Offsets.PlayArea.StageRadius));
     }
 
     public static void SetSpeed(nint exeBase, float speed)

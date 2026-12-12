@@ -72,11 +72,6 @@ public static class Instructions
     public static EMEVD.Instruction ShowBanner(int textEffectId) => Make(2007, 19, textEffectId);
 
     /// <summary>
-    /// Restarts the event when the flag is ON, else goes on to the next line ("End If Event Flag", end type 1 = restart).
-    /// </summary>
-    public static EMEVD.Instruction RestartIfFlagOn(uint flag) => Make(1003, 2, (byte)1, On, (byte)0, flag);
-
-    /// <summary>
     /// Turns this game's camera: x = pitch, y = the heading in the player's yaw degrees (m18 18002600 uses it after its short warp).
     /// </summary>
     public static EMEVD.Instruction SetCameraAngle(float x, float y) => Make(2008, 4, x, y);

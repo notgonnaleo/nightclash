@@ -116,7 +116,8 @@ When one player (or team) is the last standing:
 - **No permanent equipment:** every match begins with the Nightfarer's default gear.
 - **Team behavior:** teammates revive each other and keep the cooperative interactions. Rivals fight each other without disabling normal PvE combat.
 - **Respawn on a hawk:** a player who respawns (before the deathmatch) comes back on a hawk above the game's own
-  respawn point, near their runes, and chooses where to drop. The respawn itself never carries them off the island (2026-12-12).
+  respawn point, near their runes, and chooses where to drop. The respawn itself never carries them off the island (2026-12-12),
+  nor out of the circle: with a circle up the hawk faces its centre (2026-12-12).
 - **Sites of Grace during PvP:** prevent players from using a Site of Grace while they are actively engaged in PvP. During combat, a Site of Grace must not restore HP or flasks. Restore access once combat is no longer active for that player, including when an opponent dies, the player flees or disengages, or combat otherwise ends.
 
 ### 7. Overall game loop

@@ -23,8 +23,10 @@ namespace Nightclash.Mod.Services;
 ///
 /// Respawn ride (RequestRide): 377 answered 1 once, so a tree-hawk ride starts where the player is, and 384 held under 2000
 /// for the hold time. A ride with no route never reaches 2000 by itself (the logs show it flying on for 30 s and more after the
-/// hold), so when the hold ends, or when DropNow is called, 384 is answered 2000 for DropMs: the tree loop's "off the route"
-/// exit drops the player (TECHNICAL_NOTES: escape time >= 2000 -> fall).
+/// hold), so when the hold ends, or when DropNow is called, the tree loop's exits are used for DropMs (TECHNICAL_NOTES §4b):
+/// 384 answered 2000 ("off the route") = the game's "Descend", a glide; or, with letGo, 377 answered 2 ("the route ended") = its
+/// "Disembark", a plain fall without damage. Only the loop has these exits, and it starts about 5.5 s after the ride, with
+/// the end of the takeoff animation: a drop before that ends the animation first (339 IsAnimEnd answered TRUE).
 ///
 /// Outside these the hook only passes answers through. It runs on the game thread, so it only reads and writes plain fields
 /// (no log, no allocation, no lock); Update logs.
@@ -39,6 +41,7 @@ public static unsafe class HawkRideService
     const int HawkSpeedSpEffect = 99230;
     const int StartHawk = 4;
     const int TreeHawk = 1;
+    const int RouteEnd = 2;
     const int EscapeFall = 2000; // the tree-hawk loop drops the player at this escape time
     const ulong LuaTrue = 1;
 
@@ -50,7 +53,7 @@ public static unsafe class HawkRideService
     const int SkipWindowMs = 400;
 
     /// <summary>
-    /// How long 384 is answered 2000 to make the hawk drop the player (the script asks every frame while the loop runs).
+    /// How long the answers that drop the player are given (the script asks every frame while the loop runs).
     /// </summary>
     const int DropMs = 3000;
 
@@ -70,6 +73,9 @@ public static unsafe class HawkRideService
     static volatile bool holdRide;
     static volatile int ridesStarted;
     static volatile bool dropNow;
+    static volatile bool letGo; // the drop is "Disembark" (a fall), not "Descend" (a glide)
+    static volatile bool takingOff; // an asked ride started and its loop has not run yet
+    static volatile bool dropTaken; // the loop got the answer that drops the player
     static long holdTicks;
     static long holdUntil;
     static long dropUntil;
@@ -90,17 +96,19 @@ public static unsafe class HawkRideService
     public static bool RideHeld => rideRequest != 0 || holdRide;
 
     /// <summary>
-    /// Makes the hawk drop the local player now (ends the hold): the next frames answer 384 with 2000. Harmless when they are
-    /// not on a hawk (the script only asks during a ride).
+    /// Makes the hawk drop the local player now (ends the hold), also during its takeoff: they glide down, about 50 m onwards,
+    /// or with letGo they leave the hawk and fall. Harmless when they are not on a hawk (the script only asks during a ride).
     /// </summary>
-    public static void DropNow(string why)
+    public static void DropNow(string why, bool letGo = false)
     {
         holdRide = false;
         rideRequest = 0;
+        HawkRideService.letGo = letGo;
+        dropTaken = false;
         dropUntil = Stopwatch.GetTimestamp() + DropMs * Stopwatch.Frequency / 1000;
         dropReason = why;
         dropNow = true;
-        Log.Info($"[HAWK] dropping the local player: {why}");
+        Log.Info($"[HAWK] dropping the local player ({(letGo ? "let go" : "glide")}{(takingOff ? ", takeoff cut" : "")}): {why}");
     }
 
     /// <summary>
@@ -119,6 +127,7 @@ public static unsafe class HawkRideService
         holdUntil = Stopwatch.GetTimestamp() + holdTicks; // the script may answer before the next tick
         phase = (int)Phase.None; // a free ride: the crossing's stick lock must not carry over
         dropNow = false;
+        takingOff = false;
         holdRide = true;
         rideRequest = TreeHawk;
         Log.Info($"[HAWK] ride asked for the local player, no drop for {holdSeconds} s once it starts");
@@ -212,7 +221,8 @@ public static unsafe class HawkRideService
         if (dropNow && Stopwatch.GetTimestamp() >= dropUntil)
         {
             dropNow = false;
-            Log.Info($"[HAWK] drop window over ({dropReason})");
+            takingOff = false;
+            Log.Info($"[HAWK] drop window over ({dropReason}): {(dropTaken ? "the script took it" : "the script never asked")}");
         }
 
         if (!holdRide)
@@ -273,9 +283,11 @@ public static unsafe class HawkRideService
         // The script keeps only the low 32 bits of the answer.
         int value = (int)(uint)answer;
         Phase current = (Phase)phase;
+        if (id == BirdEscapeTimeId)
+            takingOff = false; // only the ride's loop asks it
         switch (id)
         {
-            case IsAnimEndId when skipAnimation:
+            case IsAnimEndId when skipAnimation || (dropNow && takingOff):
                 return LuaTrue;
 
             case GetSpEffectId when crossing && current == Phase.Dive && LuaInteger(luaState, 2) == HawkSpeedSpEffect:
@@ -288,6 +300,7 @@ public static unsafe class HawkRideService
                 {
                     int ride = rideRequest;
                     rideRequest = 0;
+                    takingOff = true;
                     ridesStarted++;
                     return (uint)ride;
                 }
@@ -305,6 +318,11 @@ public static unsafe class HawkRideService
                     phase = (int)Phase.None;
                     nativeTreeRides++;
                 }
+                if (dropNow && letGo)
+                {
+                    dropTaken |= !takingOff;
+                    return RouteEnd;
+                }
                 return answer;
 
             case BirdDirectionTimeId when crossing && current == Phase.Cruise:
@@ -314,10 +332,11 @@ public static unsafe class HawkRideService
                 phase = (int)Phase.Dive;
                 return answer;
 
-            case BirdEscapeTimeId when dropNow:
+            case BirdEscapeTimeId when dropNow && !letGo:
+                dropTaken = true;
                 return EscapeFall;
 
-            case BirdEscapeTimeId when value >= EscapeFall && (holdRide || (crossing && current == Phase.Dive)):
+            case BirdEscapeTimeId when value >= EscapeFall && (holdRide || dropNow || (crossing && current == Phase.Dive)):
                 return EscapeFall - 1;
 
             default:
