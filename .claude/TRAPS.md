@@ -165,4 +165,10 @@ Read when you touch the area named in a bullet, or before debugging something od
   minus `PlayerIns+0x80` is smooth inside a match but shifted by a multiple of 256 m between matches, so any fixed world point
   (the respawn's `MapCentre`, a boundary, a spot) is wrong in most matches. That is why the "face the map centre" respawn sent a
   player east off the island. Compare with fixed places only in the absolute frame: map id and tile-local position from
-  `[PlayerIns+0x5F0]+0x5C / +0x50` (MEMORY_MAP §32). Positions kept inside one match (respawn-far places) are fine.
+  `[PlayerIns+0x5F0]+0x5C / +0x50` (MEMORY_MAP §32).
+- **The map location (`[PlayerIns+0x5F0]`) is old while the player flies** (2026-12-12): the game does not update it on a hawk or right
+  after a teleport. Check it against the player (whole tiles apart, same height) before using it.
+- **HP back after a death does not mean the player is back** (2026-12-12): the game keeps the respawned character still (no script, no
+  gravity) for usually 2.5-4 s more, over 30 s at some places by the coast: two waits of the respawn event (MEMORY_MAP §17), cut by
+  `RespawnWaitService` for a hawk respawn. Do not time anything from the HP; wait for the player script to ask something (a
+  hawk request is answered in its first frame).

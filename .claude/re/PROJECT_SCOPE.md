@@ -115,8 +115,8 @@ When one player (or team) is the last standing:
   (less enemy HP; the amount is tuned in testing). Making the game easier is a must (Leonardo, 2026-12-10).
 - **No permanent equipment:** every match begins with the Nightfarer's default gear.
 - **Team behavior:** teammates revive each other and keep the cooperative interactions. Rivals fight each other without disabling normal PvE combat.
-- **Respawn on a hawk:** a player who respawns (before the deathmatch) comes back on a hawk and chooses where to drop (replaces the
-  old "respawn far from the other players", 2026-12-10).
+- **Respawn on a hawk:** a player who respawns (before the deathmatch) comes back on a hawk above the game's own
+  respawn point, near their runes, and chooses where to drop. The respawn itself never carries them off the island (2026-12-12).
 - **Sites of Grace during PvP:** prevent players from using a Site of Grace while they are actively engaged in PvP. During combat, a Site of Grace must not restore HP or flasks. Restore access once combat is no longer active for that player, including when an opponent dies, the player flees or disengages, or combat otherwise ends.
 
 ### 7. Overall game loop
@@ -209,7 +209,7 @@ progress is in `.claude/CSHARP_PORT.md`.
 | Solo / Duo / Trio queue, 6-player matches | Solo queue works over real Steam with 2 players; 6 players and Duo / Trio queues only in automated tests (MM-6) |
 | Private match by password | `private_code` in `nrpvp.toml` (unit-tested only); the in-game "Multiplayer Password" field is the planned route |
 | Sites of Grace blocked in PvP combat | **Built** (GRACE-1): flag 7525 ON while a fight lasts (`grace_combat_secs`, 15), per game; `grace-lock` PASS on one PC; two-PC check in FS-HM1 |
-| Respawn far after a mob death | **Built** (RW-7), unit-tested; two-instance check open |
+| Respawn far after a mob death | **Dropped** (2026-12-12): the game's own respawn point stays |
 | Time limit | **None by decision** (§5): the closing circle ends the match; the game itself has no limit (the night-2 fallback ends nothing) |
 | Final-circle stall-breaker | **Built** (TIDE-MAX): the final circle closes to a point (`tide-close-max`); the tide's damage is vanilla. Most-kills tiebreak not built |
 | Revive item behaviour in this ruleset | **Not tested** (TASKS SOLO-REVIVE) |

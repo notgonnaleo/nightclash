@@ -67,10 +67,10 @@ internal static partial class DeveloperConsole
             if (currentGame is { } game)
                 Print(BuildText(game, players));
         });
-        commands.Register("pos", "Print local map and world coordinates", _ =>
+        commands.Register("pos", "Print local map and world coordinates, and where the player is on the island's walkable grid", _ =>
         {
             Player? local = players.Find(player => player.IsLocalPlayer);
-            Print(local is null ? "Local player unavailable." : FormatPosition(local));
+            Print(local is null ? "Local player unavailable." : $"{FormatPosition(local)}\n{IslandMapService.Describe(local)}");
         });
         commands.Register("net", "Print the messages between the mods: own Steam id, players heard, counters", _ => Print(MessageBus.Describe()));
         commands.Register("killfeed", "Print the killfeed: lines shown, the last one, the names read", _ => Print(KillFeedModule.Describe()));

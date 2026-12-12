@@ -37,3 +37,9 @@ Game 1.03.3 (exe 1.3.3.0), C# mod on branch `csharp-migration` (uncommitted chan
   17:50, `18ee218e…`); the void death was reported as "killed by a rival (hit 1 s before)" and the killfeed showed the player killing themself; why a hit was recorded during the fall: UNKNOWN.
 - New tool `Nightclash.Tools navgrid`: the walkable grid from the game's navmeshes (MEMORY_MAP §32). Checked against the logs:
   35,621 ground positions of 18 expeditions all on walkable cells, 0 off; the off-map ride leaves the grid at x ≈ 900.
+- Implemented in the C# mod (uncommitted, not run in game yet): `IslandMapService` (embedded grid, frame shift from the map
+  location), `BattleRoyaleRescueModule` (falling through the ground or off the island -> nearest safe ground, 4 s invincible),
+  respawn ride: faces the island's middle in this match's frame, a fence drops the rider 160 m before the walkable edge, the
+  hawk drops the player when the 15 s hold ends (384 answered 2000), places kept only on walkable ground in the absolute frame,
+  a ride that never started puts the player back on the ground. Offline check with the 3fdd30ed numbers: the fence would have
+  fired at absolute x ≈ 824 (that ride left the island at ≈ 926), the rescue target is safe ground 300 m west.

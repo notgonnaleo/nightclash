@@ -5,7 +5,7 @@ using Nightclash.Tools.Navigation;
 // CLI developer tool for the C# mod.
 // Nightclash.Tools gamedata [--unpacked <folder>] [--esdtool <esdtool.exe>] = builds dist/csharp-gamedata (the me3 package the C# profiles load)
 // Nightclash.Tools param <ParamName> [--unpacked <folder>] = prints the rows of one param of the original regulation.bin (You can see the options of params by using Smithbox)
-// Nightclash.Tools navgrid [--unpacked <folder>] = builds dist/navgrid (the island's walkable cells and heights, from the game's navmeshes)
+// Nightclash.Tools navgrid [--unpacked <folder>] = builds Source/Nightclash.Mod/Data/island.navgrid (the island's walkable cells and heights, from the game's navmeshes) and a picture in dist/navgrid
 
 const string Usage =
     "usage: Nightclash.Tools gamedata [--unpacked <unpacked game folder>] [--esdtool <esdtool.exe>]\n" +

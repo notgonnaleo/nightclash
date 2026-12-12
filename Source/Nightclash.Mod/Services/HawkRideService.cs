@@ -22,7 +22,9 @@ namespace Nightclash.Mod.Services;
 /// A tree ride the game starts itself (a Spectral Hawk Tree) stays vanilla.
 ///
 /// Respawn ride (RequestRide): 377 answered 1 once, so a tree-hawk ride starts where the player is, and 384 held under 2000
-/// for the hold time (a ride with no route drops the player at 2000); after the hold the vanilla loop drops them.
+/// for the hold time. A ride with no route never reaches 2000 by itself (the logs show it flying on for 30 s and more after the
+/// hold), so when the hold ends, or when DropNow is called, 384 is answered 2000 for DropMs: the tree loop's "off the route"
+/// exit drops the player (TECHNICAL_NOTES: escape time >= 2000 -> fall).
 ///
 /// Outside these the hook only passes answers through. It runs on the game thread, so it only reads and writes plain fields
 /// (no log, no allocation, no lock); Update logs.
@@ -47,6 +49,11 @@ public static unsafe class HawkRideService
     const int DiveMs = 7000;
     const int SkipWindowMs = 400;
 
+    /// <summary>
+    /// How long 384 is answered 2000 to make the hawk drop the player (the script asks every frame while the loop runs).
+    /// </summary>
+    const int DropMs = 3000;
+
     enum Phase { None, Cruise, Dive, DiveOver }
 
     static nint originalSwitch;
@@ -62,7 +69,11 @@ public static unsafe class HawkRideService
     static volatile int rideRequest; // the 377 answer to give once (0 = none)
     static volatile bool holdRide;
     static volatile int ridesStarted;
+    static volatile bool dropNow;
+    static long holdTicks;
     static long holdUntil;
+    static long dropUntil;
+    static string? dropReason;
     static int ridesLogged, crossingsLogged, nativeLogged;
     static int phaseLogged;
     static long? skipSince, diveSince;
@@ -74,8 +85,29 @@ public static unsafe class HawkRideService
     public static int RidesStarted => ridesStarted;
 
     /// <summary>
+    /// An asked ride is waiting for the script, holding, or being dropped: the local player may still be on that hawk.
+    /// </summary>
+    public static bool RideHeld => rideRequest != 0 || holdRide;
+
+    /// <summary>
+    /// Makes the hawk drop the local player now (ends the hold): the next frames answer 384 with 2000. Harmless when they are
+    /// not on a hawk (the script only asks during a ride).
+    /// </summary>
+    public static void DropNow(string why)
+    {
+        holdRide = false;
+        rideRequest = 0;
+        dropUntil = Stopwatch.GetTimestamp() + DropMs * Stopwatch.Frequency / 1000;
+        dropReason = why;
+        dropNow = true;
+        Log.Info($"[HAWK] dropping the local player: {why}");
+    }
+
+    /// <summary>
     /// Starts a ride for the local player: the next time their script asks, it starts a tree-hawk ride that does not drop
-    /// them for `holdSeconds`. False when the swap cannot be made (the log says why).
+    /// them for `holdSeconds` (counted from the ride's start). The script asks in every frame it runs, but the game keeps a
+    /// respawned character still for seconds, so the request waits until it is answered or taken back (CancelRequest).
+    /// False when the swap cannot be made (the log says why).
     /// </summary>
     public static bool RequestRide(nint exeBase, nint localPlayer, int holdSeconds)
     {
@@ -83,12 +115,24 @@ public static unsafe class HawkRideService
             return false;
 
         localCharacter = localPlayer;
-        holdUntil = Stopwatch.GetTimestamp() + holdSeconds * Stopwatch.Frequency;
+        holdTicks = holdSeconds * Stopwatch.Frequency;
+        holdUntil = Stopwatch.GetTimestamp() + holdTicks; // the script may answer before the next tick
         phase = (int)Phase.None; // a free ride: the crossing's stick lock must not carry over
+        dropNow = false;
         holdRide = true;
         rideRequest = TreeHawk;
-        Log.Info($"[HAWK] ride asked for the local player, no drop for {holdSeconds} s");
+        Log.Info($"[HAWK] ride asked for the local player, no drop for {holdSeconds} s once it starts");
         return true;
+    }
+
+    /// <summary>Takes back a ride the script has not started yet. Nothing happens to a ride that has.</summary>
+    public static void CancelRequest()
+    {
+        if (rideRequest == 0)
+            return;
+        rideRequest = 0;
+        holdRide = false;
+        Log.Info("[HAWK] ride request taken back");
     }
 
     /// <summary>
@@ -165,17 +209,18 @@ public static unsafe class HawkRideService
 
     static void UpdateRideHold()
     {
-        if (!holdRide || Stopwatch.GetTimestamp() < holdUntil)
-            return;
-
-        holdRide = false;
-        if (rideRequest != 0)
+        if (dropNow && Stopwatch.GetTimestamp() >= dropUntil)
         {
-            rideRequest = 0;
-            Log.Info("[HAWK] the ride never started (the script did not ask in time): request dropped");
+            dropNow = false;
+            Log.Info($"[HAWK] drop window over ({dropReason})");
         }
-        else
-            Log.Info("[HAWK] ride hold over: the hawk drops the player");
+
+        if (!holdRide)
+            return;
+        if (rideRequest != 0)
+            holdUntil = Stopwatch.GetTimestamp() + holdTicks; // not started yet: the hold counts from the start
+        else if (Stopwatch.GetTimestamp() >= holdUntil)
+            DropNow("ride hold over");
     }
 
     /// <summary>
@@ -268,6 +313,9 @@ public static unsafe class HawkRideService
                 diveTrigger = value;
                 phase = (int)Phase.Dive;
                 return answer;
+
+            case BirdEscapeTimeId when dropNow:
+                return EscapeFall;
 
             case BirdEscapeTimeId when value >= EscapeFall && (holdRide || (crossing && current == Phase.Dive)):
                 return EscapeFall - 1;

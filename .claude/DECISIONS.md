@@ -395,7 +395,7 @@ new or investigation work on a separate path, so it never blocks the main one.
 - A respawned player takes no damage from standing up until they are on the hawk (InvincibleFlag).
 - Commence on the Battle Royale card searches through the same Steam queue as the Arena (its own queue, 2 players for now) and
   departs on the Battle Royale card; "Invite Members" with a party still takes the game's own party path.
-- Respawn far is back (it was dropped with RW-7 earlier today): while no circle is closing, a respawn under 300 m from
+- (Replaced on 2026-12-12, see "Respawn at the game's own point".) Respawn far is back (it was dropped with RW-7 earlier today): while no circle is closing, a respawn under 300 m from
   another player starts the hawk above the recorded ground place farthest from every other player, as the Rust build did.
 - The Arena trace diagnostics (`arena-trace.enabled`) stay off: its breakpoints took the slots the revive block needs, and
   making the Battle Royale work comes first (Leonardo: remove the experimental Arena work if it is in the way).
@@ -416,3 +416,12 @@ skipped) and the arena transfer memory dumps (`ArenaTransferDiagnostics`, consol
 Why: the fast departure lost the client's session on two instances; the Arena card's full departure
 works. What they found is kept in `re/MEMORY_MAP.md` §12 ("Departure screens, skippable") and §25 (protocol 5 / 7 / 8, map re-entry).
 Card row 6 is hidden again like every other vanilla row.
+
+## 2026-12-12 — Respawn at the game's own point; no rescue at sea (Leonardo)
+Replaces "Respawn far is back" (2026-12-10).
+- A respawn starts above the game's own point, near the player's runes, however close the rival is. The hawk and its height are
+  enough to pick a better place; going back to the rival is the player's choice.
+- The mod must never carry a respawned player off the island. A player who steers off it dies: no rescue, no fence.
+- The screen is black from the start of the respawn until the hawk carries the player: they never see the respawn, only their
+  flight, to choose where to drop. No exception for places where the game holds the player for long: the mod cuts the game's two
+  respawn waits (MEMORY_MAP §17) instead. With no hawk the player stays on the ground, invincible for 3 s.

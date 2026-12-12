@@ -7,8 +7,8 @@ using SoulsFormats;
 namespace Nightclash.Tools.Navigation;
 
 /// <summary>
-/// Builds the island's walkable grid from the game's navmeshes (the area enemies and players can walk on).
-/// Every small m60 tile (256 m) of every Shifting Earth variant holds a navmesh bundle m60_XX_YY_V0.nvmhktbnd.dcx; the
+/// Builds the island's walkable grid (Source/Nightclash.Mod/Data/island.navgrid, embedded in the mod) from the game's navmeshes (the area enemies and players can walk on).
+/// Every small m60 tile (256 m) of every Shifting Earth variant (but the Forsaken Hollows) holds a navmesh bundle m60_XX_YY_V0.nvmhktbnd.dcx; the
 /// faces are rasterised into square cells, each keeping the lowest and the highest walkable height found in it.
 ///
 /// Frame: tile-local positions (the navmesh's, and the game's [[PlayerIns+0x5F0]+0x50] with the map id at +0x5C) have
@@ -27,12 +27,16 @@ public static class NavGridCommand
     const float TileSize = 256f;
     const int TileXOrigin = 42;
     const int TileZOrigin = 37;
+    const int ForsakenHollows = 4;
 
     public static void Run(string repoRoot, string unpackedDir)
     {
         string tilesDir = Path.Combine(unpackedDir, "map", "m60");
-        // Small tiles only (the last digit is the level of detail, 0 = 256 m); the digit before it is the variant.
+        // Small tiles only (the last digit is the level of detail, 0 = 256 m); the digit before it is the variant. Variant 4 is
+        // the Forsaken Hollows (the Great Hollow, ground from y -1090 to 10): not the Battle Royale's Limveld, and its deep ground
+        // would hide every fall through the world.
         var bundles = Directory.GetDirectories(tilesDir, "m60_??_??_?0")
+            .Where(dir => TileOf(dir).Variant != ForsakenHollows)
             .Select(dir => Path.Combine(dir, Path.GetFileName(dir) + ".nvmhktbnd.dcx"))
             .Where(File.Exists)
             .ToList();
@@ -50,6 +54,7 @@ public static class NavGridCommand
 
         // HKLib's type registry is not thread-safe: one bundle at a time.
         int faces = 0;
+        var heights = new SortedDictionary<int, (float Low, float High)>();
         foreach (string bundle in bundles)
         {
             var tile = TileOf(bundle);
@@ -61,17 +66,27 @@ public static class NavGridCommand
                     continue;
                 using var stream = new MemoryStream(file.Bytes.ToArray());
                 foreach (var navMesh in new HavokBinarySerializer().ReadAllObjects(stream).OfType<hkaiNavMesh>())
+                {
                     faces += Rasterise(navMesh, offset, grid);
+                    if (navMesh.m_vertices.Count == 0)
+                        continue;
+                    (float Low, float High) range = heights.GetValueOrDefault(tile.Variant, (float.MaxValue, float.MinValue));
+                    heights[tile.Variant] = (Math.Min(range.Low, navMesh.m_vertices.Min(v => v.Y)), Math.Max(range.High, navMesh.m_vertices.Max(v => v.Y)));
+                }
             }
         }
 
+        // The grid is the mod's input (embedded by Nightclash.Mod.csproj); the picture is only for a human check.
+        string gridPath = Path.Combine(repoRoot, "Source", "Nightclash.Mod", "Data", "island.navgrid");
+        Directory.CreateDirectory(Path.GetDirectoryName(gridPath)!);
+        grid.Write(gridPath);
         string outDir = Path.Combine(repoRoot, "dist", "navgrid");
         Directory.CreateDirectory(outDir);
-        string gridPath = Path.Combine(outDir, "island.navgrid");
-        grid.Write(gridPath);
         string picturePath = Path.Combine(outDir, "island.png");
         grid.WritePicture(picturePath);
 
+        foreach (var (variant, range) in heights)
+            Console.WriteLine($"navgrid: variant {variant}: heights {range.Low:F0}..{range.High:F0}");
         int walkable = grid.WalkableCells;
         Console.WriteLine($"navgrid: {bundles.Count} bundle(s) (tiles {minTileX}..{maxTileX} x {minTileZ}..{maxTileZ}), {faces} face(s)");
         Console.WriteLine($"navgrid: {width} x {height} cells of {CellSize} m from ({originX}, {originZ}); {walkable} walkable ({100.0 * walkable / (width * height):F1} %)");
@@ -79,11 +94,11 @@ public static class NavGridCommand
         Console.WriteLine($"navgrid: {picturePath}");
     }
 
-    static (int X, int Z) TileOf(string bundlePath)
+    static (int X, int Z, int Variant) TileOf(string bundlePath)
     {
-        // m60_XX_YY_V0.nvmhktbnd.dcx
+        // m60_XX_YY_V0 (a tile folder) or m60_XX_YY_V0.nvmhktbnd.dcx
         string[] parts = Path.GetFileName(bundlePath).Split('_', '.');
-        return (int.Parse(parts[1]), int.Parse(parts[2]));
+        return (int.Parse(parts[1]), int.Parse(parts[2]), int.Parse(parts[3]) / 10);
     }
 
     /// <summary>

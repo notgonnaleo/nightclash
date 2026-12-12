@@ -89,13 +89,6 @@ public static class BattleRoyaleModule
     /// </summary>
     public static bool IsDayTwo(nint exeBase) => EventFlagRepository.IsOn(exeBase, DayTwoFlag);
 
-    /// <summary>
-    /// No circle of the tide is closing: the free Day 1, or Day 2's morning before its first circle (12:30; the clock is back
-    /// at 07:00 some 20 s after Day 2's flag). A place recorded on Day 1 is then inside the play area.
-    /// </summary>
-    public static bool NoCircleClosing(nint exeBase) =>
-        !IsDayTwo(exeBase) || (dayTwoMorningSeen && NightTideRepository.GetClock(exeBase) is { } clock && clock.Time.IsBefore(SlowUntil));
-
     static float? vanillaSpeed;
     static bool slowed;
     static bool dayTwoSpeedLogged;

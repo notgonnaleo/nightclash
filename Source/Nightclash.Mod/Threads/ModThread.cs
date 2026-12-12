@@ -46,6 +46,8 @@ public static class ModThread
 
                 // Who the other players are, for the network thread (it sends and receives the messages between the mods).
                 MessageBus.SetPlayers(players);
+                // Where the island is in this expedition's frame (the Battle Royale respawn uses it).
+                IslandMapService.Update(players.Find(player => player.IsLocalPlayer));
                 PvpModule.Update(gameExe.Base, players);
                 MatchModeModule.Update(gameExe.Base, players);
                 ArenaLoadoutModule.Update(gameExe.Base, players);
@@ -198,6 +200,15 @@ public static class ModThread
         catch (Exception e)
         {
             Log.Error($"[TOAST] toasts off (killfeed, matchmaking, arena messages): {e.Message}");
+        }
+
+        try
+        {
+            RespawnWaitService.Init(game.Base);
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[RESPAWN] the game's respawn waits stay: {e.Message}");
         }
 
         NetworkThread.Start();

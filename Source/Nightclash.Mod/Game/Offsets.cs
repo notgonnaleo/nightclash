@@ -107,6 +107,8 @@ public static class Offsets
         public const int ItemDropEntry = 0x578A60; // (0x50-byte entry, u32* item id, u16 count): one entry of the drop vector (MEMORY_MAP §24)
         public const int CharacterMapId = 0x66B7C0; // (PlayerIns, u32* out) -> u32*: the map id a drop is made in (MEMORY_MAP §24)
         public const int CharacterBlockPosition = 0x66B800; // (PlayerIns, f32[3] out) -> f32*: the block-local position for a drop (MEMORY_MAP §24)
+        public const int FileQueueIdle = 0x27D66E0; // (CSFile*, u32 queue 0..4) -> bool: nothing left to load in that queue (MEMORY_MAP §17)
+        public const int WorldReady = 0x6348D0; // (manager, u8 0) -> bool: maps, characters and objects around the player are ready (MEMORY_MAP §17)
         public const int RespawnSequenceStart = 0x5C4810; // (ctx, seq), void: the first step of a dead player's comeback; queues the fade and the respawn (MEMORY_MAP §17)
         public const int LuaToInteger = 0x1676F10; // (Lua state, index) -> int: 0 when out of range or not a number, never raises (MEMORY_MAP §14)
         public const int ScriptEnvironmentSwitch = 0x408030; // (id, Lua state, character, r9) -> answer: what ScriptEnvironment.Switch holds (MEMORY_MAP §14)
@@ -188,6 +190,8 @@ public static class Offsets
     {
         public const int FrameUpdate = 0x637EEE; // GameFunctions.FrameUpdate(rcx manager, rdx), its only direct call: GameThreadService's per-frame hook (game 1.03.3, static read 2026-12-11)
         public const int FeUpdate = 0x7B5DD4; // GameFunctions.FeUpdate, its only direct call (in the menu update): ToastService shows toasts from here (game 1.03.3, static read 2026-12-11, MEMORY_MAP §13)
+        public const int RespawnFileWait = 0x5CB5F4; // FileQueueIdle, in the death respawn's first wait (ResLoadEnd); RespawnWaitService (game 1.03.3, static read 2026-12-12, MEMORY_MAP §17)
+        public const int RespawnWorldWait = 0x5CBB73; // WorldReady, in the death respawn's second wait (StableAllEnd) (MEMORY_MAP §17)
         public const int KillRuneCredit = 0x3DE800; // RuneCredit, in the death credit: the dying character's runes to the local player (MEMORY_MAP §21)
         public const int KillingHit = 0x43C11C; // CharacterOfModule, in the hit function exe+0x43BE60, reached only when a hit with damage and an attacker left the victim at HP <= 0; rbx = the attacker's handle; next it is stored at the victim's +0x198 (MEMORY_MAP §21)
         public const int MessageRuneCredit = 0x51DC0B; // RuneCredit, in the received-messages loop: runes for an enemy not loaded on this game (MEMORY_MAP §21)
@@ -364,6 +368,7 @@ public static class Offsets
         public const int Modules = 0x1B8;
         public const int GridOrigin = 0x80;
         public const int GameData = 0x5A0; // PlayerGameData
+        public const int MapLocation = 0x5F0; // the object that holds the map id and the tile-local position (CharacterMapLocation; MEMORY_MAP §32)
         public const int DowningAttacker = 0x198; // u64 handle of the attacker whose hit took the HP to 0 (stored by exe+0x43C121; MEMORY_MAP §21)
         public const int LastAttacker = 0x1A0; // u64 handle of whoever hit this character last; only valid on the victim's own game (MEMORY_MAP §7, §21)
         public const int CombatState = 0x710; // u8: 0 normal, 1 downed (HP 0, waiting for a revive), 2 getting up after a revive (MEMORY_MAP §6)
@@ -372,6 +377,16 @@ public static class Offsets
         public const int BleedOutPause = 0x71C; // f32: set ~3.5 by a hit; the clock is frozen while above 0 (MEMORY_MAP §6)
         public const int Reviver = 0x728; // u64 handle of the player whose hit emptied the revive bar; all-ones when none (MEMORY_MAP §6)
         public const int ReviveDone = 0x732; // u8 "revive completed", set by the revival animation; read by GameFunctions.ReviveCheck (MEMORY_MAP §6)
+    }
+
+    /// <summary>
+    /// [Character+MapLocation]: what exe+0x66B7C0 / exe+0x66B800 read for an item drop (game 1.03.3, MEMORY_MAP §32). The map id is
+    /// the small tile 0x3CXXYYV0 (m60_XX_YY_V0) on the island; the position is relative to that tile's centre.
+    /// </summary>
+    public static class CharacterMapLocation
+    {
+        public const int LocalPosition = 0x50; // f32 x, y, z
+        public const int MapId = 0x5C; // u32
     }
 
     /// <summary>
@@ -412,9 +427,6 @@ public static class Offsets
     }
 
     /// <summary>
-    /// Also knwon as "CSChrPhysicsModule"
-    /// </summary>
-    /// <summary>
     /// The object behind the action scripts' env(id) calls (the player's c0000.hks asks the engine its values through it).
     /// </summary>
     public static class ScriptEnvironment
@@ -422,6 +434,9 @@ public static class Offsets
         public const int Switch = 0x10; // function pointer every env(id) call tail-jumps to; data, so it can be swapped (MEMORY_MAP §14)
     }
 
+    /// <summary>
+    /// Also known as "CSChrPhysicsModule"
+    /// </summary>
     public static class CharacterPhysicsModule
     {
         public const int Position = 0x70;
