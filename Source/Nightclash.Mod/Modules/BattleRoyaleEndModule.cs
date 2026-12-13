@@ -1,7 +1,5 @@
 using System.Diagnostics;
 using Nightclash.Mod.Models;
-using Nightclash.Mod.Repositories;
-using Nightclash.Mod.Services;
 using Nightclash.Shared.ModFlags;
 
 namespace Nightclash.Mod.Modules;
@@ -53,16 +51,17 @@ public static class BattleRoyaleEndModule
     /// </summary>
     public static bool IsDecided => result is not null;
 
-    public static void Update(nint exeBase, List<Player> players)
+    public static void Update(Session session)
     {
+        List<Player> players = session.Players;
         DeathHoldService.Update();
 
-        Player? local = players.Find(p => p.IsLocalPlayer);
+        LocalPlayer? local = session.Local;
         bool inMatch = MatchModeModule.Current == MatchMode.BattleRoyale && local is { IsPlayerAtRoundtable: false };
         if (!inMatch || !BattleRoyaleModule.IsDeathmatch)
         {
             if (active)
-                Reset(exeBase);
+                Reset();
             return;
         }
         if (!active)
@@ -80,7 +79,7 @@ public static class BattleRoyaleEndModule
             entry.DeadSince = player.IsDead ? entry.DeadSince ?? now : null;
         }
 
-        UpdateLocalDeath(exeBase, local!);
+        UpdateLocalDeath(local!);
 
         if (result is not null)
             return;
@@ -102,12 +101,12 @@ public static class BattleRoyaleEndModule
         bool won = localStanding;
         result = won ? "won" : "lost";
         if (won)
-            EventFlagRepository.Set(exeBase, GameFlags.Arena.ImmortalFlag, true); // the tide must not kill the winner under the banner
-        EventFlagRepository.Set(exeBase, won ? GameFlags.Arena.WinFlag : GameFlags.Arena.LoseFlag, true);
+            EventFlagRepository.Set(GameFlags.Arena.ImmortalFlag, true); // the tide must not kill the winner under the banner
+        EventFlagRepository.Set(won ? GameFlags.Arena.WinFlag : GameFlags.Arena.LoseFlag, true);
         Log.Info($"[BR] match decided: this player {result} ({seen.Count + 1} player(s) in the deathmatch, {standing} standing)");
     }
 
-    static void UpdateLocalDeath(nint exeBase, Player local)
+    static void UpdateLocalDeath(LocalPlayer local)
     {
         if (defeated)
             return;
@@ -123,7 +122,7 @@ public static class BattleRoyaleEndModule
             return;
 
         defeated = true;
-        bool held = DeathHoldService.SetHold(exeBase, true);
+        bool held = DeathHoldService.SetHold(true);
         Log.Info($"[BR] local player defeated at ({local.Position.X:F0}, {local.Position.Y:F0}, {local.Position.Z:F0}){(held ? ": held dead until the match is decided" : ", but the hold is off: the game may respawn them")}");
     }
 
@@ -132,12 +131,12 @@ public static class BattleRoyaleEndModule
 
     static double Seconds(long since) => Stopwatch.GetElapsedTime(since).TotalSeconds;
 
-    static void Reset(nint exeBase)
+    static void Reset()
     {
         Log.Info($"[BR] deathmatch over ({result ?? "not decided"}): end rules reset");
-        DeathHoldService.SetHold(exeBase, false);
+        DeathHoldService.SetHold(false);
         if (result == "won")
-            EventFlagRepository.Set(exeBase, GameFlags.Arena.ImmortalFlag, false);
+            EventFlagRepository.Set(GameFlags.Arena.ImmortalFlag, false);
         active = false;
         seen.Clear();
         localDeadSince = null;

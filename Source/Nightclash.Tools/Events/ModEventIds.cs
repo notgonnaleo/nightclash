@@ -13,9 +13,10 @@ public static class ModEventIds
     public static class Arena
     {
         public const int WarpEvent = 99100900; // waits for WarpFlag, then warps (aka teleports) this game's player into the arena
-        // public const int EmptyArenaEvent = 99100901;  // LEGACY: kept Heolstor and his group disabled in m18 (id free to reuse)
+        // The game runs the events from the highest id to the lowest, and the last fade to run is the one on screen. Fade-in has the
+        // lower id so that it wins over the black screen when both flags are ON in the same frame (MEMORY_MAP §27).
+        public const int FadeInEvent = 99100901;      // FadeInFlag: back in 1 s, player free
         public const int BlackScreenEvent = 99100902; // BlackScreenFlag: black at once, player frozen
-        public const int FadeInEvent = 99100903;      // FadeInFlag: back in 1 s, player free
         public const int CameraSpawnAEvent = 99100904; // CameraSpawnAFlag: look from spawn A to spawn B
         public const int CameraSpawnBEvent = 99100905; // CameraSpawnBFlag: look from spawn B to spawn A
         public const int HealEvent = 99100906;        // HealFlag: HP / FP / flasks refilled as at a Site of Grace

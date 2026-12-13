@@ -1,13 +1,13 @@
 using System.Runtime.InteropServices;
 
-namespace Nightclash.Mod.Game;
+namespace Nightclash.GameApi.Game;
 
 /// <summary>
 /// Points a call instruction of the game (E8 rel32) at our own function. A rel32 call only reaches 2 GB, so it goes through
 /// a trampoline ("mov rax, our function; jmp rax") in a page we allocate near the exe. Only the 4 displacement bytes of the
 /// call change, in one store, so a game thread running the call sees the old or the new target, never a mix.
 /// </summary>
-public static unsafe partial class CallSitePatcher
+internal static unsafe partial class CallSitePatcher
 {
     const int TrampolineSize = 16;
     const int PageSize = 0x1000;
@@ -19,21 +19,21 @@ public static unsafe partial class CallSitePatcher
     /// Makes the call at `site` go to `hook` instead of `callee`. Nothing is changed when the site does not hold a call to
     /// `callee` (another game version, or another mod patched it): that throws.
     /// </summary>
-    public static void Redirect(nint exeBase, nint site, nint callee, nint hook) => Redirect(exeBase, site, callee, hook, []);
+    public static void Redirect(nint site, nint callee, nint hook) => Redirect(site, callee, hook, []);
 
     /// <summary>
     /// Redirect, with `prefix` (at most 4 bytes of x64 code) run first in the trampoline: e.g. "mov rdx, rbx" (48 89 DA) hands
     /// the hook a register of the caller as its second argument. The prefix must touch only registers the callee does not read.
     /// </summary>
-    public static void Redirect(nint exeBase, nint site, nint callee, nint hook, ReadOnlySpan<byte> prefix)
+    public static void Redirect(nint site, nint callee, nint hook, ReadOnlySpan<byte> prefix)
     {
         if (GameMemory.Read<byte>(site) != 0xE8 || GameMemory.Read<int>(site + 1) != Displacement(site, callee))
-            throw new InvalidOperationException($"exe+0x{site - exeBase:X} is not a call to exe+0x{callee - exeBase:X} (another game version or another mod?)");
+            throw new InvalidOperationException($"exe+0x{site - GameMemory.ExeBase:X} is not a call to exe+0x{callee - GameMemory.ExeBase:X} (another game version or another mod?)");
         if (prefix.Length > TrampolineSize - 12)
             throw new ArgumentException("the prefix does not fit in a trampoline", nameof(prefix));
 
         if (page == 0)
-            page = AllocateNear(exeBase);
+            page = AllocateNear();
         if ((usedTrampolines + 1) * TrampolineSize > PageSize)
             throw new InvalidOperationException("no room left for another trampoline");
 
@@ -62,18 +62,18 @@ public static unsafe partial class CallSitePatcher
     /// go in with one 8-byte store. `code` must end by jumping back itself. Returns (code copy, data block).
     /// Throws, changing nothing, when the site does not hold `expected` (another game version or another mod).
     /// </summary>
-    public static (nint Code, nint Data) Detour(nint exeBase, nint site, ReadOnlySpan<byte> expected, ReadOnlySpan<byte> code, int dataSize, int dataPointerAt)
+    public static (nint Code, nint Data) Detour(nint site, ReadOnlySpan<byte> expected, ReadOnlySpan<byte> code, int dataSize, int dataPointerAt)
     {
         if (expected.Length is < 5 or > 8)
             throw new ArgumentException("a detour replaces 5 to 8 bytes", nameof(expected));
         for (int index = 0; index < expected.Length; index++)
             if (GameMemory.Read<byte>(site + index) != expected[index])
-                throw new InvalidOperationException($"exe+0x{site - exeBase:X} does not hold the expected code (another game version or another mod?)");
+                throw new InvalidOperationException($"exe+0x{site - GameMemory.ExeBase:X} does not hold the expected code (another game version or another mod?)");
         const int DataAt = 0x800;
         if (code.Length > DataAt || DataAt + dataSize > PageSize)
             throw new ArgumentException("the detour does not fit in one page");
 
-        nint copy = AllocateNear(exeBase);
+        nint copy = AllocateNear();
         code.CopyTo(new Span<byte>((void*)copy, code.Length));
         new Span<byte>((void*)(copy + DataAt), dataSize).Clear();
         *(nint*)(copy + dataPointerAt) = copy + DataAt;
@@ -110,12 +110,12 @@ public static unsafe partial class CallSitePatcher
     /// <summary>
     /// One executable page within reach of the exe's calls, tried in 64 KiB steps below the exe and above its image.
     /// </summary>
-    static nint AllocateNear(nint exeBase)
+    static nint AllocateNear()
     {
         const long Step = 0x10000, ImageSpan = 0x8000000, Reach = 0x60000000;
         for (long offset = Step; offset < Reach; offset += Step)
         {
-            foreach (long hint in new[] { (long)exeBase - offset, (long)exeBase + ImageSpan + offset })
+            foreach (long hint in new[] { (long)GameMemory.ExeBase - offset, (long)GameMemory.ExeBase + ImageSpan + offset })
             {
                 nint allocated = VirtualAlloc((nint)hint, PageSize, MemReserve | MemCommit, PageExecuteReadWrite);
                 if (allocated != 0)

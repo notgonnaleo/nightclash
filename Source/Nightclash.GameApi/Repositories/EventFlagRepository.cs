@@ -1,6 +1,6 @@
-using Nightclash.Mod.Game;
+using Nightclash.GameApi.Game;
 
-namespace Nightclash.Mod.Repositories;
+namespace Nightclash.GameApi.Repositories;
 
 // I very important note, I haven't mastered yet how event & flags works I know this repository basically
 // abstracts most of the work needed but in case we get into an ugly bug or something then we will need 
@@ -10,14 +10,13 @@ public static class EventFlagRepository
     /// <summary>
     /// Find the flag byte we want to manipulate or read
     /// </summary>
-    /// <param name="exeBase"></param>
     /// <param name="flag"></param>
     /// <returns></returns>
     /// <exception cref="InvalidOperationException"></exception>
     // TODO: I don't like tuple at all so maybe a class later for this method return could be better.
-    static (nint Address, byte Mask) Locate(nint exeBase, uint flag)
+    static (nint Address, byte Mask) Locate(uint flag)
     {
-        nint manager = GameMemory.Read<nint>(exeBase + Offsets.Executable.EventFlagManager);
+        nint manager = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.EventFlagManager);
         if (manager == 0)
             throw new InvalidOperationException("Event flags not ready (title screen or loading)");
 
@@ -71,15 +70,15 @@ public static class EventFlagRepository
         throw new InvalidOperationException($"flag group {group} has no storage");
     }
 
-    public static bool IsOn(nint exeBase, uint flag)
+    public static bool IsOn(uint flag)
     {
-        (nint address, byte mask) = Locate(exeBase, flag);
+        (nint address, byte mask) = Locate(flag);
         return (GameMemory.Read<byte>(address) & mask) != 0;
     }
 
-    public static void Set(nint exeBase, uint flag, bool on)
+    public static void Set(uint flag, bool on)
     {
-        (nint address, byte mask) = Locate(exeBase, flag);
+        (nint address, byte mask) = Locate(flag);
         byte value = GameMemory.Read<byte>(address);
         
         // Only this flag's bit changes; the other 7 bits of the byte are other flags.

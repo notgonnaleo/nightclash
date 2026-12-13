@@ -1,8 +1,8 @@
 using System.Numerics;
-using Nightclash.Mod.Game;
-using Nightclash.Mod.Models;
+using Nightclash.GameApi.Game;
+using Nightclash.GameApi.Models;
 
-namespace Nightclash.Mod.Repositories;
+namespace Nightclash.GameApi.Repositories;
 
 /// <summary>
 /// Reads and sets the expedition's day clock (WorldPlayAreaManager, MEMORY_MAP §16). Nothing is patched: the clock speed is a
@@ -16,14 +16,14 @@ public static class NightTideRepository
     const int EmptyMailbox = -1;
     const float MapTileSize = 256f;
 
-    static nint GetManager(nint exeBase) => GameMemory.Read<nint>(exeBase + Offsets.Executable.WorldPlayAreaManager);
+    static nint GetManager() => GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldPlayAreaManager);
 
     /// <summary>
     /// The clock, or null outside an expedition (no manager, or a manager with no clock yet).
     /// </summary>
-    public static PlayAreaClock? GetClock(nint exeBase)
+    public static PlayAreaClock? GetClock()
     {
-        nint manager = GetManager(exeBase);
+        nint manager = GetManager();
         if (manager == 0 || GameMemory.Read<ulong>(manager + Offsets.PlayArea.ClockValue) == 0)
             return null;
 
@@ -46,9 +46,9 @@ public static class NightTideRepository
     /// takes it off the players' positions too). It moves the origin and the centre at different moments of a frame, so a read
     /// right after a teleport can be wrong by the length of the teleport.
     /// </summary>
-    public static TideCircle? GetCircle(nint exeBase, Player local)
+    public static TideCircle? GetCircle(Player local)
     {
-        nint manager = GetManager(exeBase);
+        nint manager = GetManager();
         if (manager == 0 || GameMemory.Read<byte>(manager + Offsets.PlayArea.CircleActive) == 0)
             return null;
 
@@ -85,9 +85,9 @@ public static class NightTideRepository
         return (centre, GameMemory.Read<float>(record + Offsets.PlayArea.StageRadius));
     }
 
-    public static void SetSpeed(nint exeBase, float speed)
+    public static void SetSpeed(float speed)
     {
-        nint manager = GetManager(exeBase);
+        nint manager = GetManager();
         if (manager != 0)
             GameMemory.Write(manager + Offsets.PlayArea.Speed, speed);
     }
@@ -97,9 +97,9 @@ public static class NightTideRepository
     /// them every frame (while the night clock holds at 23:59:59 it reads the record plus 0.025 m), so the tide follows
     /// (MEMORY_MAP §16). Which of the two it reads is not known: both are written.
     /// </summary>
-    public static void SetFinalRadius(nint exeBase, float radius)
+    public static void SetFinalRadius(float radius)
     {
-        nint manager = GetManager(exeBase);
+        nint manager = GetManager();
         if (manager == 0)
             return;
 
@@ -111,9 +111,9 @@ public static class NightTideRepository
     /// Asks the game to set the clock to `time` on its next frame. False when there is no clock or the last request is still
     /// waiting. The hour goes last: the game takes the mailbox only once all three are valid.
     /// </summary>
-    public static bool RequestTime(nint exeBase, ClockTime time)
+    public static bool RequestTime(ClockTime time)
     {
-        nint manager = GetManager(exeBase);
+        nint manager = GetManager();
         if (manager == 0 || GameMemory.Read<int>(manager + Offsets.PlayArea.SetHour) != EmptyMailbox)
             return false;
 

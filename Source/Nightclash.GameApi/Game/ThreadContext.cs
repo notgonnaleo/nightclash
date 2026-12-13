@@ -1,10 +1,10 @@
-namespace Nightclash.Mod.Game;
+namespace Nightclash.GameApi.Game;
 
 /// <summary>
 /// The Windows x64 CONTEXT record a breakpoint handler gets (winnt.h): where each register sits, plus the exception code and
 /// the flag a handler sets to go on. Windows layout, not the game's: a game patch never moves these.
 /// </summary>
-public static class ThreadContext
+internal static class ThreadContext
 {
     /// <summary>
     /// EXCEPTION_SINGLE_STEP: what a hardware breakpoint raises.

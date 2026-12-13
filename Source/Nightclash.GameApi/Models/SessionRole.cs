@@ -1,4 +1,4 @@
-namespace Nightclash.Mod.Models;
+namespace Nightclash.GameApi.Models;
 
 public enum SessionRole
 {

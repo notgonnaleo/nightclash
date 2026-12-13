@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Nightclash.Mod.Game;
+namespace Nightclash.GameApi.Game;
 
 /// <summary>
 /// Keeps one hardware execute breakpoint (a debug register slot, DR1 to DR3) on every thread of the game. GameThreadService
@@ -9,7 +9,7 @@ namespace Nightclash.Mod.Game;
 /// Every Apply reads every thread again: a thread can lose the breakpoint after we set it (the game thread returning from an
 /// exception handler gets back the debug registers it had when the exception was raised).
 /// </summary>
-public static unsafe partial class DebugRegisters
+internal static unsafe partial class DebugRegisters
 {
     const uint ContextDebugRegisters = 0x00100010;
     const uint ThreadAccess = 0x0002 | 0x0008 | 0x0010 | 0x0040;

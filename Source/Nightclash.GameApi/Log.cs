@@ -1,4 +1,4 @@
-namespace Nightclash.Mod;
+namespace Nightclash.GameApi;
 
 /// <summary>
 /// The mod's log file, <c>nightclash.log</c> next to the DLL. Any thread may call it.
@@ -9,6 +9,9 @@ public static class Log
     static readonly object _lock = new();
     static readonly Queue<string> recent = new();
     static string? _path;
+
+    /// <summary>Starts a fresh log next to the mod's DLL.</summary>
+    public static void InitNextToDll() => Init(Game.Native.DllDirectory());
 
     /// <summary>Starts a fresh log in <paramref name="directory"/>. Lines written before this are dropped.</summary>
     public static void Init(string directory)
@@ -27,7 +30,7 @@ public static class Log
     public static void Info(string message) => Write("INFO", message);
     public static void Error(string message) => Write("ERROR", message);
 
-    internal static string[] Recent()
+    public static string[] Recent()
     {
         lock (_lock)
             return recent.ToArray();

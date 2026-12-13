@@ -1,8 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
 using System.Reflection;
-using Nightclash.Mod.Models;
-using Nightclash.Mod.Repositories;
 
 namespace Nightclash.Mod.Services;
 
@@ -64,7 +62,7 @@ public static class IslandMapService
             unknownSince = null;
             return;
         }
-        if (PlayerRepository.GetMapLocation(local) is not { } location)
+        if (local.GetMapLocation() is not { } location)
         {
             Problem("no map location for the local player");
             return;
@@ -142,7 +140,7 @@ public static class IslandMapService
     {
         if (grid is null)
             return $"island map: {loadError}";
-        string location = local is not null && PlayerRepository.GetMapLocation(local) is { } l
+        string location = local is not null && local.GetMapLocation() is { } l
             ? $"map location 0x{l.MapId:X8} local ({l.Local.X:F1}, {l.Local.Y:F1}, {l.Local.Z:F1})"
             : "no map location";
         if (frameShift is not { } shift || local is null)

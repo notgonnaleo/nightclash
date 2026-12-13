@@ -1,9 +1,8 @@
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Nightclash.Mod.Game;
-using Nightclash.Mod.Repositories;
+using Nightclash.GameApi.Game;
+using Nightclash.GameApi.Repositories;
 
-namespace Nightclash.Mod.Services;
+namespace Nightclash.GameApi.Services;
 
 /// <summary>
 /// The Commence button of the expedition menu, on the Arena or Battle Royale card, runs our matchmaking instead of a solo expedition:
@@ -97,11 +96,11 @@ public static unsafe class CommenceService
     /// Main loop, every tick once the game is up: finds the dialog text slot and installs the detour once, then only logs the
     /// presses. False while it cannot work yet (the text tables are not loaded).
     /// </summary>
-    public static bool Update(nint exeBase)
+    public static bool Update()
     {
         if (checksAddress == 0)
         {
-            if (!Install(exeBase))
+            if (!Install())
                 return false;
         }
 
@@ -120,21 +119,21 @@ public static unsafe class CommenceService
 
     static bool installFailed;
 
-    static bool Install(nint exeBase)
+    static bool Install()
     {
         if (installFailed)
             return false;
         try
         {
-            if (!Matches(exeBase + Offsets.GameFunctions.CommenceChecks, CommenceChecksBytes) ||
-                !Matches(exeBase + Offsets.GameFunctions.CommenceNotice, CommenceNoticeBytes))
+            if (!Matches(GameMemory.ExeBase + Offsets.GameFunctions.CommenceChecks, CommenceChecksBytes) ||
+                !Matches(GameMemory.ExeBase + Offsets.GameFunctions.CommenceNotice, CommenceNoticeBytes))
             {
                 installFailed = true;
                 Log.Error("[MATCHMAKING] the Commence checks do not match game 1.03.3: Commence stays vanilla, no matchmaking");
                 return false;
             }
 
-            (nint table, nint slot) = TextRepository.FindOffsetSlot(exeBase, DialoguesCategory, NoticeTextId);
+            (nint table, nint slot) = TextRepository.FindOffsetSlot(DialoguesCategory, NoticeTextId);
             if (table == 0 || slot == 0)
                 return false; // the text tables are not loaded yet: try again next tick
 
@@ -145,8 +144,8 @@ public static unsafe class CommenceService
 
             dialoguesTable = table;
             noticeSlot = slot;
-            noticeAddress = exeBase + Offsets.GameFunctions.CommenceNotice;
-            nint site = exeBase + Offsets.GameFunctions.CommenceChecks;
+            noticeAddress = GameMemory.ExeBase + Offsets.GameFunctions.CommenceNotice;
+            nint site = GameMemory.ExeBase + Offsets.GameFunctions.CommenceChecks;
 
             // The replaced instruction is mov rcx, [rip + disp32]: its absolute address goes into the detour.
             nint global = site + ReplacedLength + GameMemory.Read<int>(site + 3);
@@ -157,7 +156,7 @@ public static unsafe class CommenceService
             BitConverter.TryWriteBytes(code.AsSpan(CodeNotice), (long)noticeAddress);
             try
             {
-                CallSitePatcher.Detour(exeBase, site, CommenceChecksBytes, code, sizeof(long), CodeData);
+                CallSitePatcher.Detour(site, CommenceChecksBytes, code, sizeof(long), CodeData);
             }
             catch (Exception error) when (error is InvalidOperationException or ArgumentException)
             {

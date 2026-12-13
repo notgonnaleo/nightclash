@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Nightclash.Mod.Game;
+using Nightclash.GameApi.Game;
 
-namespace Nightclash.Mod.Services;
+namespace Nightclash.GameApi.Services;
 
 /// <summary>
 /// Keeps the local player dead (a Battle Royale defeat). A dead player's comeback is a chain of timed steps; its first step
@@ -41,9 +41,9 @@ public static unsafe class DeathHoldService
     /// <summary>
     /// Holds (or stops holding) the local player's comeback. False when the hold cannot work on this build.
     /// </summary>
-    public static bool SetHold(nint exeBase, bool on)
+    public static bool SetHold(bool on)
     {
-        if (on && !Install(exeBase))
+        if (on && !Install())
             return false;
         if (hold != on)
             Log.Info($"[DEATH-HOLD] {(on ? "on: the local player stays dead" : "off")}");
@@ -76,14 +76,14 @@ public static unsafe class DeathHoldService
             Log.Error("[DEATH-HOLD] no thread holds the breakpoint (slot taken?): the player may come back");
     }
 
-    static bool Install(nint exeBase)
+    static bool Install()
     {
         if (stepAddress != 0)
             return true;
         if (failed)
             return false;
 
-        nint address = exeBase + Offsets.GameFunctions.RespawnSequenceStart;
+        nint address = GameMemory.ExeBase + Offsets.GameFunctions.RespawnSequenceStart;
         for (int index = 0; index < Signature.Length; index++)
         {
             if (GameMemory.Read<byte>(address + index) != Signature[index])

@@ -1,8 +1,8 @@
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Nightclash.Mod.Game;
+using Nightclash.GameApi.Game;
+using Nightclash.GameApi.Repositories;
 
-namespace Nightclash.Mod.Services;
+namespace Nightclash.GameApi.Services;
 
 /// <summary>
 /// Keeps rivals off the HUD parts that show allies. Six per-frame HUD producers look a player (or a placed map marker) up
@@ -24,19 +24,31 @@ public static unsafe class RivalHudService
     static bool installTried;
 
     /// <summary>
+    /// UserDispLogParam rows of the "Ally is showing location" / "Ally is also showing location" toasts and their vanilla texts.
+    /// A negative text id makes the game skip the toast. Row 6100 (known text) tells the param apart from the others.
+    /// </summary>
+    const uint KnownRow = 6100;
+    const int KnownRowText = 337740;
+    static readonly (uint Row, int VanillaText)[] AllyMarkerToasts = [(6120, 337750), (6130, 337720)];
+    const int NoText = -1;
+
+    static int toastParamIndex = -2; // -2 = not looked for yet, -1 = not found
+    static bool? toastsOff;
+
+    /// <summary>
     /// Main loop, once: points the six calls at the hooks. A site that fails is logged and left vanilla.
     /// </summary>
-    public static void Install(nint exeBase)
+    public static void Install()
     {
         if (installTried)
             return;
         installTried = true;
 
-        findByMapId = exeBase + Offsets.GameFunctions.FindCharacterByMapId;
-        findByHandle = exeBase + Offsets.GameFunctions.FindCharacterByHandle;
-        addMapPin = exeBase + Offsets.GameFunctions.AddMapPin;
-        addWorldMarker = exeBase + Offsets.GameFunctions.AddWorldMarker;
-        syncMarkerBeam = exeBase + Offsets.GameFunctions.SyncMarkerBeam;
+        findByMapId = GameMemory.ExeBase + Offsets.GameFunctions.FindCharacterByMapId;
+        findByHandle = GameMemory.ExeBase + Offsets.GameFunctions.FindCharacterByHandle;
+        addMapPin = GameMemory.ExeBase + Offsets.GameFunctions.AddMapPin;
+        addWorldMarker = GameMemory.ExeBase + Offsets.GameFunctions.AddWorldMarker;
+        syncMarkerBeam = GameMemory.ExeBase + Offsets.GameFunctions.SyncMarkerBeam;
 
         (string Name, int Site, nint Callee, nint Hook)[] sites =
         [
@@ -52,7 +64,7 @@ public static unsafe class RivalHudService
         {
             try
             {
-                CallSitePatcher.Redirect(exeBase, exeBase + site, callee, hook);
+                CallSitePatcher.Redirect(GameMemory.ExeBase + site, callee, hook);
                 Log.Info($"[RIVAL-HUD] {name} hooked at exe+0x{site:X}");
             }
             catch (Exception error)
@@ -77,6 +89,37 @@ public static unsafe class RivalHudService
             Log.Info($"[RIVAL-HUD] rivals {(hide ? "hidden from" : "back on")} the map, compass, party bar, name tags and markers " +
                      $"(handles [{string.Join(", ", handles.Select(h => $"0x{h:X}"))}], map ids [{string.Join(", ", mapIds)}])");
         }
+    }
+
+    /// <summary>
+    /// The "Ally is showing location" toasts (another player placed or moved a marker). Off = the toast rows point at no text;
+    /// on = their vanilla texts. A row holding anything else is left alone.
+    /// </summary>
+    public static void SetAllyMarkerToasts(bool off)
+    {
+        if (toastsOff == off)
+            return;
+        if (toastParamIndex == -2)
+            toastParamIndex = ParamRepository.FindParamIndex(KnownRow, KnownRowText);
+        if (toastParamIndex < 0)
+        {
+            if (toastsOff is null)
+                Log.Error("[RIVAL-HUD] toast param not found: the \"Ally is showing location\" toasts stay");
+            toastsOff = off;
+            return;
+        }
+
+        foreach ((uint row, int vanillaText) in AllyMarkerToasts)
+        {
+            nint address = ParamRepository.GetRow(toastParamIndex, row);
+            if (address == 0)
+                continue;
+            int text = GameMemory.Read<int>(address + Offsets.ToastRow.TextId);
+            if (text == vanillaText || text == NoText)
+                GameMemory.Write(address + Offsets.ToastRow.TextId, off ? NoText : vanillaText);
+        }
+        toastsOff = off;
+        Log.Info($"[RIVAL-HUD] \"Ally is showing location\" toasts {(off ? "off" : "on")}");
     }
 
     /// <summary>

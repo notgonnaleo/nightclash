@@ -1,12 +1,18 @@
 using System.Runtime.InteropServices;
 
-namespace Nightclash.Mod.Game;
+namespace Nightclash.GameApi.Game;
 
 /// <summary>
 /// Mod driver interface to actually manage the game memory addresses
 /// </summary>
-public static unsafe partial class GameMemory
+internal static unsafe partial class GameMemory
 {
+    /// <summary>
+    /// Where nightreign.exe starts in memory; every address in Offsets.Executable and Offsets.GameFunctions is added to it.
+    /// Set once by GameModule.Find, before anything else runs.
+    /// </summary>
+    public static nint ExeBase { get; set; }
+
     /// <summary>
     /// Copy the process address bytes into an actual variable and uses MarshalAs to parses 
     /// it into boolen to confirm if the read succeeded or not 

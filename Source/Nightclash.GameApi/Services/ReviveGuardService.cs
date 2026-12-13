@@ -1,8 +1,7 @@
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-using Nightclash.Mod.Game;
+using Nightclash.GameApi.Game;
+using Nightclash.GameApi.Models;
 
-namespace Nightclash.Mod.Services;
+namespace Nightclash.GameApi.Services;
 
 /// <summary>
 /// Rivals never revive the local player (re/PROJECT_SCOPE.md §3), with the Rust build's rule (T-041, MEMORY_MAP §6):
@@ -126,9 +125,9 @@ public static unsafe class ReviveGuardService
     /// Every tick while a Battle Royale match runs: who the local player and the rivals are, whether the local player has a
     /// teammate, and whether they are downed now. Each down ends with one line saying what the guard did.
     /// </summary>
-    public static void Update(nint exeBase, nint local, IReadOnlyList<ulong> rivals, bool localHasTeammate, bool downed)
+    public static void Update(LocalPlayer local, IReadOnlyList<ulong> rivals, bool localHasTeammate, bool downed)
     {
-        if (!Install(exeBase))
+        if (!Install())
             return;
 
         // The handles first, then the count: the detours read the count first.
@@ -137,7 +136,7 @@ public static unsafe class ReviveGuardService
             *(ulong*)(data + DataRivals + index * 8) = rivals[index];
         Volatile.Write(ref *(int*)(data + DataRivalCount), count);
         *(int*)(data + DataBlockEveryone) = localHasTeammate ? 0 : 1;
-        Volatile.Write(ref *(nint*)(data + DataLocal), local);
+        Volatile.Write(ref *(nint*)(data + DataLocal), local.Address);
 
         int copies = CopiesKept;
         if (copies != copiesLogged)
@@ -170,16 +169,16 @@ public static unsafe class ReviveGuardService
         }
     }
 
-    static bool Install(nint exeBase)
+    static bool Install()
     {
         if (data != 0)
             return true;
         if (failed)
             return false;
 
-        nint hit = exeBase + Offsets.GameFunctions.ReviveBarStore;
-        nint check = exeBase + Offsets.GameFunctions.ReviveCheck;
-        nint noEvent = exeBase + Offsets.GameFunctions.ReviveNoEvent;
+        nint hit = GameMemory.ExeBase + Offsets.GameFunctions.ReviveBarStore;
+        nint check = GameMemory.ExeBase + Offsets.GameFunctions.ReviveCheck;
+        nint noEvent = GameMemory.ExeBase + Offsets.GameFunctions.ReviveNoEvent;
         if (!Matches(check, ReviveCheckSignature) || !Matches(noEvent, NoEventSignature))
         {
             failed = true;
@@ -193,10 +192,10 @@ public static unsafe class ReviveGuardService
             byte[] code = (byte[])HitDetourCode.Clone();
             fixed (byte* bytes = code)
             {
-                *(nint*)(bytes + CodeSkip) = exeBase + Offsets.GameFunctions.ReviveHitAfterPause;
+                *(nint*)(bytes + CodeSkip) = GameMemory.ExeBase + Offsets.GameFunctions.ReviveHitAfterPause;
                 *(nint*)(bytes + CodeBack) = hit + HitSignature.Length;
             }
-            (_, nint block) = CallSitePatcher.Detour(exeBase, hit, HitSignature, code, DataSize, CodeData);
+            (_, nint block) = CallSitePatcher.Detour(hit, HitSignature, code, DataSize, CodeData);
 
             // The revive check shares that data block (the local player, the rivals, the counters).
             byte[] checkCode = (byte[])CheckDetourCode.Clone();
@@ -206,7 +205,7 @@ public static unsafe class ReviveGuardService
                 *(nint*)(bytes + CheckNoEvent) = noEvent;
                 *(nint*)(bytes + CheckBack) = check + ReviveCheckSignature.Length;
             }
-            CallSitePatcher.Detour(exeBase, check, ReviveCheckSignature, checkCode, sizeof(long), CheckOwnData);
+            CallSitePatcher.Detour(check, ReviveCheckSignature, checkCode, sizeof(long), CheckOwnData);
             data = block;
         }
         catch (Exception error)

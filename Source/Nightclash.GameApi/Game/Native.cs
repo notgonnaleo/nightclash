@@ -1,9 +1,9 @@
 using System.Runtime.InteropServices;
 
-namespace Nightclash.Mod.Game;
+namespace Nightclash.GameApi.Game;
 
 /// <summary>Calls into Windows (kernel32) that .NET has no managed API for.</summary>
-static unsafe partial class Native
+internal static unsafe partial class Native
 {
     /// <summary>
     /// Mod DLL folder. Not <c>AppContext.BaseDirectory</c>: inside the game that can be the game's folder.
@@ -12,8 +12,8 @@ static unsafe partial class Native
     {
         const uint FromAddress = 0x4, UnchangedRefCount = 0x2;
 
-        // Any address inside our DLL works; we use our own Init function.
-        nint addressInOurDll = (nint)(delegate* unmanaged[Cdecl]<byte>)&Program.Init;
+        // Any address inside our DLL works (this project is compiled into the mod's DLL).
+        nint addressInOurDll = (nint)(delegate* unmanaged<void>)&InsideOurDll;
 
         // "Which DLL contains this address?"
         if (!GetModuleHandleExW(FromAddress | UnchangedRefCount, addressInOurDll, out nint module))
@@ -28,6 +28,9 @@ static unsafe partial class Native
         string dllPath = new string(buffer, 0, (int)length);
         return Path.GetDirectoryName(dllPath)!;
     }
+
+    [UnmanagedCallersOnly]
+    static void InsideOurDll() { }
 
     /// <summary>
     /// Address where the game's exe (nightreign.exe) starts in memory. Changes on every launch (ASLR).

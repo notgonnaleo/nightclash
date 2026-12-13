@@ -1,6 +1,6 @@
-using Nightclash.Mod.Game;
+using Nightclash.GameApi.Game;
 
-namespace Nightclash.Mod.Repositories;
+namespace Nightclash.GameApi.Repositories;
 
 /// <summary>
 /// Reads the params the game has loaded (from regulation.bin), straight from memory.
@@ -14,17 +14,23 @@ public static class ParamRepository
     const int MaxUpgradeLevel = 25;
 
     /// <summary>
+    /// This game build has the weapon (a loadout saved on another build may name one it does not).
+    /// </summary>
+    public static bool WeaponExists(uint weaponId) =>
+        HasRow(Offsets.ParamRepository.EquipParamWeapon, weaponId) || HasRow(Offsets.ParamRepository.EquipParamCustomWeapon, weaponId);
+
+    /// <summary>
     /// True when the param table holds this row.
     /// </summary>
-    public static bool HasRow(nint exeBase, int paramIndex, uint rowId) => GetRow(exeBase, paramIndex, rowId) != 0;
+    internal static bool HasRow(int paramIndex, uint rowId) => GetRow(paramIndex, rowId) != 0;
 
     /// <summary>
     /// The address of a row's data, 0 when the table has no such row. Each table keeps a list of (row id, row index) sorted
     /// by id right after its file, so this is a binary search over that list; the row index then gives the data offset.
     /// </summary>
-    public static nint GetRow(nint exeBase, int paramIndex, uint rowId)
+    internal static nint GetRow(int paramIndex, uint rowId)
     {
-        nint repository = GameMemory.Read<nint>(exeBase + Offsets.Executable.ParamRepository);
+        nint repository = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.ParamRepository);
         nint entry = repository + paramIndex * Offsets.ParamRepository.EntrySize;
         if (GameMemory.Read<uint>(entry + Offsets.ParamRepository.IsLoaded) == 0)
             return 0;
@@ -68,15 +74,15 @@ public static class ParamRepository
     /// rows (type + level), and the highest existing row is the maximum (common +3 ... legendary +0, Nightfarer weapons +14).
     /// The id comes back unchanged when anything is missing.
     /// </summary>
-    public static uint GetMaxUpgradeWeaponId(nint exeBase, uint weaponId)
+    public static uint GetMaxUpgradeWeaponId(uint weaponId)
     {
         uint plainId = weaponId - weaponId % UpgradeLevelSpan;
-        short reinforceType = GetWeaponReinforceType(exeBase, weaponId);
+        short reinforceType = GetWeaponReinforceType(weaponId);
         if (reinforceType < 0)
             return weaponId;
 
         for (int level = MaxUpgradeLevel; level >= 0; level--)
-            if (HasRow(exeBase, Offsets.ParamRepository.ReinforceParamWeapon, (uint)(reinforceType + level)))
+            if (HasRow(Offsets.ParamRepository.ReinforceParamWeapon, (uint)(reinforceType + level)))
                 return plainId + (uint)level;
 
         return weaponId;
@@ -86,14 +92,14 @@ public static class ParamRepository
     /// The index of the first loaded param whose `rowId` row starts with `firstInt`, -1 when none. For a param whose index we
     /// do not know: a row with a known value tells it apart.
     /// </summary>
-    public static int FindParamIndex(nint exeBase, uint rowId, int firstInt)
+    internal static int FindParamIndex(uint rowId, int firstInt)
     {
         const int MaxParamIndex = 0x200;
         for (int paramIndex = 0; paramIndex < MaxParamIndex; paramIndex++)
         {
             try
             {
-                nint row = GetRow(exeBase, paramIndex, rowId);
+                nint row = GetRow(paramIndex, rowId);
                 if (row != 0 && GameMemory.Read<int>(row) == firstInt)
                     return paramIndex;
             }
@@ -108,9 +114,9 @@ public static class ParamRepository
     /// <summary>
     /// The weapon's reinforce type (EquipParamWeapon.reinforceTypeId of its +0 row), -1 when unknown.
     /// </summary>
-    public static short GetWeaponReinforceType(nint exeBase, uint weaponId)
+    internal static short GetWeaponReinforceType(uint weaponId)
     {
-        nint weaponRow = GetRow(exeBase, Offsets.ParamRepository.EquipParamWeapon, weaponId - weaponId % UpgradeLevelSpan);
+        nint weaponRow = GetRow(Offsets.ParamRepository.EquipParamWeapon, weaponId - weaponId % UpgradeLevelSpan);
         return weaponRow == 0 ? (short)-1 : GameMemory.Read<short>(weaponRow + Offsets.ParamRepository.WeaponReinforceTypeId);
     }
 }

@@ -1,8 +1,9 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using Nightclash.Mod.Game;
+using Nightclash.GameApi.Game;
+using Nightclash.GameApi.Models;
 
-namespace Nightclash.Mod.Services;
+namespace Nightclash.GameApi.Services;
 
 /// <summary>
 /// The local player's hawk rides (MEMORY_MAP §14). The player's action script (c0000.hks) asks the engine its values with
@@ -117,12 +118,12 @@ public static unsafe class HawkRideService
     /// respawned character still for seconds, so the request waits until it is answered or taken back (CancelRequest).
     /// False when the swap cannot be made (the log says why).
     /// </summary>
-    public static bool RequestRide(nint exeBase, nint localPlayer, int holdSeconds)
+    public static bool RequestRide(LocalPlayer localPlayer, int holdSeconds)
     {
-        if (!EnsureSwapped(exeBase))
+        if (!EnsureSwapped())
             return false;
 
-        localCharacter = localPlayer;
+        localCharacter = localPlayer.Address;
         holdTicks = holdSeconds * Stopwatch.Frequency;
         holdUntil = Stopwatch.GetTimestamp() + holdTicks; // the script may answer before the next tick
         phase = (int)Phase.None; // a free ride: the crossing's stick lock must not carry over
@@ -148,10 +149,10 @@ public static unsafe class HawkRideService
     /// Every tick: keeps the swap while the crossing is wanted (a Battle Royale match), ends the dive and the ride hold when
     /// their time is up, and logs what the hook did.
     /// </summary>
-    public static void Update(nint exeBase, nint localPlayer, bool crossingWanted)
+    public static void Update(LocalPlayer? localPlayer, bool crossingWanted)
     {
-        if (localPlayer != 0)
-            localCharacter = localPlayer;
+        if (localPlayer is not null)
+            localCharacter = localPlayer.Address;
 
         if (crossingWanted != crossing)
         {
@@ -160,7 +161,7 @@ public static unsafe class HawkRideService
             Log.Info($"[HAWK] crossing {(crossingWanted ? "on: start rides cruise the crossing line" : "off")}");
         }
         if (crossingWanted)
-            EnsureSwapped(exeBase);
+            EnsureSwapped();
 
         LogCounts();
         UpdateCrossing();
@@ -237,15 +238,15 @@ public static unsafe class HawkRideService
     /// Swaps the env switch for EnvHook. Refuses when the slot holds anything but the game's own function (another build,
     /// or another mod swapped it).
     /// </summary>
-    static bool EnsureSwapped(nint exeBase)
+    static bool EnsureSwapped()
     {
-        nint environment = GameMemory.Read<nint>(exeBase + Offsets.Executable.ScriptEnvironment);
+        nint environment = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.ScriptEnvironment);
         if (environment == 0)
             return Refuse("no script environment yet");
 
         nint slot = environment + Offsets.ScriptEnvironment.Switch;
         nint hook = (nint)(delegate* unmanaged<uint, nint, nint, nint, ulong>)&EnvHook;
-        nint gameSwitch = exeBase + Offsets.GameFunctions.ScriptEnvironmentSwitch;
+        nint gameSwitch = GameMemory.ExeBase + Offsets.GameFunctions.ScriptEnvironmentSwitch;
         nint current = GameMemory.Read<nint>(slot);
         if (current == hook)
             return true;
@@ -255,7 +256,7 @@ public static unsafe class HawkRideService
         // Set before the swap: the first call into the hook needs them. One atomic store, so a game thread sees the old or
         // the new pointer, never a mix.
         originalSwitch = gameSwitch;
-        luaToInteger = exeBase + Offsets.GameFunctions.LuaToInteger;
+        luaToInteger = GameMemory.ExeBase + Offsets.GameFunctions.LuaToInteger;
         if (Interlocked.CompareExchange(ref *(nint*)slot, hook, gameSwitch) != gameSwitch)
             return Refuse("the env switch changed while swapping");
 

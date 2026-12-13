@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
-using Nightclash.Mod.Game;
-using Nightclash.Mod.Repositories;
+using Nightclash.GameApi.Game;
+using Nightclash.GameApi.Repositories;
 
-namespace Nightclash.Mod.Services;
+namespace Nightclash.GameApi.Services;
 
 /// <summary>
 /// A line of our own text as one of the game's toasts (the messages at the bottom right).
@@ -55,7 +55,6 @@ public static unsafe class ToastService
     static readonly byte[] ShowToastSignature = [0x48, 0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89];
 
     static readonly ConcurrentQueue<(string Line, long QueuedMs)> Lines = new();
-    static nint gameBase;
     static bool hooked;
     static delegate* unmanaged<nint, float, nint, nint, nint> originalFeUpdate;
     static long lastShownMs;
@@ -70,18 +69,17 @@ public static unsafe class ToastService
     /// <summary>
     /// Startup: checks the toast function and hooks the menu update's call. Throws when the game does not match (no toasts).
     /// </summary>
-    public static void Init(nint exeBase)
+    public static void Init()
     {
         if (hooked)
             return;
         for (int index = 0; index < ShowToastSignature.Length; index++)
-            if (GameMemory.Read<byte>(exeBase + Offsets.GameFunctions.ShowToast + index) != ShowToastSignature[index])
+            if (GameMemory.Read<byte>(GameMemory.ExeBase + Offsets.GameFunctions.ShowToast + index) != ShowToastSignature[index])
                 throw new InvalidOperationException("the toast function does not match this game build");
 
-        gameBase = exeBase;
-        nint callee = exeBase + Offsets.GameFunctions.FeUpdate;
+        nint callee = GameMemory.ExeBase + Offsets.GameFunctions.FeUpdate;
         originalFeUpdate = (delegate* unmanaged<nint, float, nint, nint, nint>)callee;
-        CallSitePatcher.Redirect(exeBase, exeBase + Offsets.CallSites.FeUpdate, callee,
+        CallSitePatcher.Redirect(GameMemory.ExeBase + Offsets.CallSites.FeUpdate, callee,
             (nint)(delegate* unmanaged<nint, float, nint, nint, nint>)&OnFeUpdate);
         hooked = true;
         Log.Info($"[TOAST] hooked the menu update's call at exe+0x{Offsets.CallSites.FeUpdate:X}: toasts are shown from the menu system's update");
@@ -99,7 +97,7 @@ public static unsafe class ToastService
     /// <summary>
     /// Main loop, every tick: finds the tables once (reads only), and drops lines that waited too long for them.
     /// </summary>
-    public static void Update(nint exeBase)
+    public static void Update()
     {
         if (!hooked || texts is not null || Lines.IsEmpty)
             return;
@@ -110,7 +108,7 @@ public static unsafe class ToastService
         lastFindMs = now;
         try
         {
-            FindTables(exeBase);
+            FindTables();
         }
         catch (Exception error)
         {
@@ -166,7 +164,7 @@ public static unsafe class ToastService
             GameMemory.Write(toastRow + Offsets.ToastRow.IconId, 0);
             try
             {
-                var showToast = (delegate* unmanaged<uint, nint, byte, uint, nint, byte*, nint>)(gameBase + Offsets.GameFunctions.ShowToast);
+                var showToast = (delegate* unmanaged<uint, nint, byte, uint, nint, byte*, nint>)(GameMemory.ExeBase + Offsets.GameFunctions.ShowToast);
                 byte* unused = stackalloc byte[16];
                 showToast(ToastRow, 0, 0, 0, 0, unused);
             }
@@ -185,17 +183,17 @@ public static unsafe class ToastService
     /// <summary>
     /// Mod thread: finds our placeholder texts and the toast row once.
     /// </summary>
-    static void FindTables(nint exeBase)
+    static void FindTables()
     {
-        int paramIndex = ParamRepository.FindParamIndex(exeBase, KnownRow, KnownRowText);
-        nint row = paramIndex < 0 ? 0 : ParamRepository.GetRow(exeBase, paramIndex, ToastRow);
+        int paramIndex = ParamRepository.FindParamIndex(KnownRow, KnownRowText);
+        nint row = paramIndex < 0 ? 0 : ParamRepository.GetRow(paramIndex, ToastRow);
         if (row == 0 || GameMemory.Read<int>(row + Offsets.ToastRow.TextId) is not ToastRowText and not -1) // -1: RivalHudModule turned that toast off
             throw new InvalidOperationException($"toast row {ToastRow} not found");
 
         var found = new nint[TextCount];
         for (int index = 0; index < TextCount; index++)
         {
-            nint text = TextRepository.FindText(exeBase, FirstTextId + index);
+            nint text = TextRepository.FindText(FirstTextId + index);
             if (text == 0 || GameMemory.Read<char>(text) != '_')
                 throw new InvalidOperationException($"placeholder text {FirstTextId + index} not found");
             found[index] = text;

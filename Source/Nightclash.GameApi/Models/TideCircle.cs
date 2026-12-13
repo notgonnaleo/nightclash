@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace Nightclash.Mod.Models;
+namespace Nightclash.GameApi.Models;
 
 /// <summary>
 /// The circle of the Night's Tide (MEMORY_MAP §16), centres as x / z in the players' Position frame. While it closes its centre

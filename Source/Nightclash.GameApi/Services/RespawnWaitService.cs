@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
-using Nightclash.Mod.Game;
+using Nightclash.GameApi.Game;
 
-namespace Nightclash.Mod.Services;
+namespace Nightclash.GameApi.Services;
 
 /// <summary>
 /// Cuts the game's two waits at the end of a death respawn (MEMORY_MAP §17). After the game has put the player back and
@@ -26,18 +26,18 @@ public static unsafe class RespawnWaitService
     /// <summary>
     /// Startup. Throws when the game's code is not the one we know (the waits then stay as they are).
     /// </summary>
-    public static void Init(nint exeBase)
+    public static void Init()
     {
         if (hooked)
             return;
 
-        nint fileQueueIdleAddress = exeBase + Offsets.GameFunctions.FileQueueIdle;
-        nint worldReadyAddress = exeBase + Offsets.GameFunctions.WorldReady;
+        nint fileQueueIdleAddress = GameMemory.ExeBase + Offsets.GameFunctions.FileQueueIdle;
+        nint worldReadyAddress = GameMemory.ExeBase + Offsets.GameFunctions.WorldReady;
         fileQueueIdle = (delegate* unmanaged<nint, uint, byte>)fileQueueIdleAddress;
         worldReady = (delegate* unmanaged<nint, byte, byte>)worldReadyAddress;
-        CallSitePatcher.Redirect(exeBase, exeBase + Offsets.CallSites.RespawnFileWait, fileQueueIdleAddress,
+        CallSitePatcher.Redirect(GameMemory.ExeBase + Offsets.CallSites.RespawnFileWait, fileQueueIdleAddress,
             (nint)(delegate* unmanaged<nint, uint, byte>)&OnFileQueueIdle);
-        CallSitePatcher.Redirect(exeBase, exeBase + Offsets.CallSites.RespawnWorldWait, worldReadyAddress,
+        CallSitePatcher.Redirect(GameMemory.ExeBase + Offsets.CallSites.RespawnWorldWait, worldReadyAddress,
             (nint)(delegate* unmanaged<nint, byte, byte>)&OnWorldReady);
         hooked = true;
         Log.Info("[RESPAWN] the game's respawn waits can be cut");

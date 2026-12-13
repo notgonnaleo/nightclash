@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
-namespace Nightclash.Mod.Game;
+namespace Nightclash.GameApi.Game;
 
 internal static unsafe partial class BreakpointExceptionHandler
 {

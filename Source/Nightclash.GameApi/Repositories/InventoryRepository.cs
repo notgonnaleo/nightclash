@@ -1,7 +1,7 @@
-using Nightclash.Mod.Game;
-using Nightclash.Mod.Models;
+using Nightclash.GameApi.Game;
+using Nightclash.GameApi.Models;
 
-namespace Nightclash.Mod.Repositories;
+namespace Nightclash.GameApi.Repositories;
 
 /// <summary>
 /// The local player's inventory, hands and pouch, as small read and write operations. Modules put them together
@@ -10,7 +10,7 @@ namespace Nightclash.Mod.Repositories;
 /// is a copy their game sends us, and writing it changes nothing on their side.
 /// The Get methods only read memory, any thread may call them. The others call game functions: GAME THREAD ONLY (GameThreadService).
 /// </summary>
-public static class InventoryRepository
+internal static class InventoryRepository
 {
     public const int HandSlotCount = 6;
     public const int PouchSlotCount = 18;
@@ -33,10 +33,10 @@ public static class InventoryRepository
     /// <summary>
     /// Throws unless the game functions are where we expect them. Call it before the first change of a batch.
     /// </summary>
-    public static void EnsureGameFunctions(nint exeBase)
+    public static void EnsureGameFunctions()
     {
         for (int index = 0; index < RemoveItemSignature.Length; index++)
-            if (GameMemory.Read<byte>(exeBase + Offsets.GameFunctions.RemoveItem + index) != RemoveItemSignature[index])
+            if (GameMemory.Read<byte>(GameMemory.ExeBase + Offsets.GameFunctions.RemoveItem + index) != RemoveItemSignature[index])
                 throw new InvalidOperationException("RemoveItem signature does not match this game build");
     }
 
@@ -68,7 +68,7 @@ public static class InventoryRepository
     /// <summary>
     /// The weapons in the hands, empty hands left out.
     /// </summary>
-    public static List<HandWeapon> GetHandWeapons(nint exeBase, nint gameData)
+    public static List<HandWeapon> GetHandWeapons(nint gameData)
     {
         var weapons = new List<HandWeapon>();
         for (int handSlot = 0; handSlot < HandSlotCount; handSlot++)
@@ -78,7 +78,7 @@ public static class InventoryRepository
                 continue;
 
             uint handle = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponHandles + handSlot * 4);
-            nint instance = FindItemInstance(exeBase, handle);
+            nint instance = FindItemInstance(handle);
             if (instance == 0)
                 throw new InvalidOperationException($"hand slot {handSlot}: weapon instance not found");
 
@@ -125,9 +125,9 @@ public static class InventoryRepository
     /// <summary>
     /// GAME THREAD. Adds a stack and answers its inventory index.
     /// </summary>
-    public static unsafe uint AddItem(nint exeBase, nint gameData, uint itemId, uint quantity)
+    public static unsafe uint AddItem(nint gameData, uint itemId, uint quantity)
     {
-        var addItem = (delegate* unmanaged<nint, uint*, uint, byte, byte, byte, uint>)(exeBase + Offsets.GameFunctions.AddItem);
+        var addItem = (delegate* unmanaged<nint, uint*, uint, byte, byte, byte, uint>)(GameMemory.ExeBase + Offsets.GameFunctions.AddItem);
         uint* itemDefinition = stackalloc uint[ItemDefinitionLength];
         new Span<uint>(itemDefinition, ItemDefinitionLength).Clear();
         itemDefinition[0] = itemId;
@@ -137,18 +137,18 @@ public static class InventoryRepository
     /// <summary>
     /// GAME THREAD. Takes quantity off the stack; the stack leaves the inventory when it reaches zero.
     /// </summary>
-    public static unsafe void RemoveItem(nint exeBase, nint gameData, uint inventoryIndex, uint quantity)
+    public static unsafe void RemoveItem(nint gameData, uint inventoryIndex, uint quantity)
     {
-        var removeItem = (delegate* unmanaged<nint, uint, int, byte, int>)(exeBase + Offsets.GameFunctions.RemoveItem);
+        var removeItem = (delegate* unmanaged<nint, uint, int, byte, int>)(GameMemory.ExeBase + Offsets.GameFunctions.RemoveItem);
         removeItem(gameData + Offsets.PlayerGameData.Equipment, inventoryIndex, -(int)quantity, 1);
     }
 
     /// <summary>
     /// GAME THREAD. Puts the inventory stack in a hand slot and checks the hand now holds it.
     /// </summary>
-    public static unsafe void EquipWeapon(nint exeBase, nint gameData, int handSlot, uint inventoryIndex, uint expectedItemId)
+    public static unsafe void EquipWeapon(nint gameData, int handSlot, uint inventoryIndex, uint expectedItemId)
     {
-        var equipWeapon = (delegate* unmanaged<nint, int, int, byte, ulong>)(exeBase + Offsets.GameFunctions.EquipWeapon);
+        var equipWeapon = (delegate* unmanaged<nint, int, int, byte, ulong>)(GameMemory.ExeBase + Offsets.GameFunctions.EquipWeapon);
         equipWeapon(gameData + Offsets.PlayerGameData.Equipment, handSlot, (int)inventoryIndex, 0);
 
         if (GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponIds + handSlot * 4) != expectedItemId)
@@ -158,19 +158,19 @@ public static class InventoryRepository
     /// <summary>
     /// GAME THREAD. Empties a hand slot (the weapon stays in the inventory).
     /// </summary>
-    public static unsafe void ClearHand(nint exeBase, nint gameData, int handSlot)
+    public static unsafe void ClearHand(nint gameData, int handSlot)
     {
-        var equipWeapon = (delegate* unmanaged<nint, int, int, byte, ulong>)(exeBase + Offsets.GameFunctions.EquipWeapon);
+        var equipWeapon = (delegate* unmanaged<nint, int, int, byte, ulong>)(GameMemory.ExeBase + Offsets.GameFunctions.EquipWeapon);
         equipWeapon(gameData + Offsets.PlayerGameData.Equipment, handSlot, -1, 0);
     }
 
     /// <summary>
     /// Writes the rolled extras of the weapon in a hand slot. A freshly added weapon has the defaults.
     /// </summary>
-    public static void SetWeaponExtras(nint exeBase, nint gameData, int handSlot, uint customWeaponRow, uint skill, uint spell1, uint spell2)
+    public static void SetWeaponExtras(nint gameData, int handSlot, uint customWeaponRow, uint skill, uint spell1, uint spell2)
     {
         uint handle = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponHandles + handSlot * 4);
-        nint instance = FindItemInstance(exeBase, handle);
+        nint instance = FindItemInstance(handle);
         if (instance == 0)
             throw new InvalidOperationException($"hand slot {handSlot}: weapon instance not found");
 
@@ -183,11 +183,11 @@ public static class InventoryRepository
     /// <summary>
     /// GAME THREAD. Puts an inventory stack in the first free pouch slot. Added goods stay invisible until they sit in the pouch.
     /// </summary>
-    public static unsafe void PutInPouch(nint exeBase, nint gameData, uint inventoryIndex)
+    public static unsafe void PutInPouch(nint gameData, uint inventoryIndex)
     {
         nint equipment = gameData + Offsets.PlayerGameData.Equipment;
-        var findFreePouchSlot = (delegate* unmanaged<nint, int>)(exeBase + Offsets.GameFunctions.FindFreePouchSlot);
-        var assignPouchItem = (delegate* unmanaged<nint, int, uint, ulong>)(exeBase + Offsets.GameFunctions.AssignPouchItem);
+        var findFreePouchSlot = (delegate* unmanaged<nint, int>)(GameMemory.ExeBase + Offsets.GameFunctions.FindFreePouchSlot);
+        var assignPouchItem = (delegate* unmanaged<nint, int, uint, ulong>)(GameMemory.ExeBase + Offsets.GameFunctions.AssignPouchItem);
 
         int pouchSlot = findFreePouchSlot(equipment);
         if (pouchSlot is < FirstPouchSlot or >= PouchSlotsEnd)
@@ -199,9 +199,9 @@ public static class InventoryRepository
     /// <summary>
     /// The ItemManager instance with this handle, or 0. Instances can be freed while we scan, so a failed read just skips one.
     /// </summary>
-    static nint FindItemInstance(nint exeBase, uint handle)
+    static nint FindItemInstance(uint handle)
     {
-        nint itemManager = GameMemory.Read<nint>(exeBase + Offsets.Executable.ItemManager);
+        nint itemManager = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.ItemManager);
         for (int offset = Offsets.ItemManager.FirstInstance; offset < Offsets.ItemManager.InstancesEnd; offset += 8)
         {
             nint instance = GameMemory.Read<nint>(itemManager + offset);

@@ -1,22 +1,22 @@
-using Nightclash.Mod.Models;
-using Nightclash.Mod.Repositories;
+using Nightclash.GameApi.Models;
+using Nightclash.GameApi.Repositories;
 
-namespace Nightclash.Mod.Services;
+namespace Nightclash.GameApi.Services;
 
 /// <summary>
 /// Reads and swaps the equipment a loadout owns: the hand weapons and the pouch goods. Used by the saved loadouts
 /// at the Sparring Equipment and by the Arena (the kit built at the Roundtable, given back in the arena).
 /// </summary>
-public static class EquipmentService
+internal static class EquipmentService
 {
     /// <summary>
     /// What a loadout keeps of the player right now: the hand weapons and the pouch goods (not the flask), one entry per
     /// pouch slot. A good in several slots is one stack in the inventory, so its entries repeat the same quantity.
     /// Only reads memory.
     /// </summary>
-    public static SavedEquipment Capture(nint exeBase, nint gameData)
+    public static SavedEquipment Capture(nint gameData)
     {
-        var weapons = InventoryRepository.GetHandWeapons(exeBase, gameData)
+        var weapons = InventoryRepository.GetHandWeapons(gameData)
             .Select(weapon => new SavedWeapon((uint)weapon.HandSlot, weapon.ItemId, weapon.CustomWeaponRow, weapon.Skill, weapon.Spell1, weapon.Spell2))
             .ToList();
 
@@ -39,14 +39,14 @@ public static class EquipmentService
     /// GAME THREAD. Swaps what a loadout owns (hand weapons, pouch goods) for the requested ones. The flask and anything
     /// else in the pouch stay. Everything that can be checked is checked before the first change.
     /// </summary>
-    public static void Apply(nint exeBase, nint gameData, SavedEquipment requested)
+    public static void Apply(nint gameData, SavedEquipment requested)
     {
         requested.Validate();
-        InventoryRepository.EnsureGameFunctions(exeBase);
+        InventoryRepository.EnsureGameFunctions();
 
         // Inventory index -> how many to remove. Sorted so the removals always run in the same order.
         var toRemove = new SortedDictionary<uint, uint>();
-        foreach (HandWeapon weapon in InventoryRepository.GetHandWeapons(exeBase, gameData))
+        foreach (HandWeapon weapon in InventoryRepository.GetHandWeapons(gameData))
             toRemove[weapon.InventoryIndex] = 1;
 
         List<PouchItem> pouch = InventoryRepository.GetPouchItems(gameData);
@@ -61,20 +61,20 @@ public static class EquipmentService
 
         // From here on the inventory changes.
         foreach (var (inventoryIndex, quantity) in toRemove)
-            InventoryRepository.RemoveItem(exeBase, gameData, inventoryIndex, quantity);
+            InventoryRepository.RemoveItem(gameData, inventoryIndex, quantity);
 
         for (int handSlot = 0; handSlot < InventoryRepository.HandSlotCount; handSlot++)
-            InventoryRepository.ClearHand(exeBase, gameData, handSlot);
+            InventoryRepository.ClearHand(gameData, handSlot);
 
         foreach (SavedWeapon weapon in requested.Weapons)
         {
             uint countBefore = InventoryRepository.GetInventoryCount(gameData);
-            uint inventoryIndex = InventoryRepository.AddItem(exeBase, gameData, weapon.ItemId, 1);
+            uint inventoryIndex = InventoryRepository.AddItem(gameData, weapon.ItemId, 1);
             if (InventoryRepository.GetInventoryCount(gameData) <= countBefore)
                 throw new InvalidOperationException($"cannot add weapon {weapon.ItemId}");
 
-            InventoryRepository.EquipWeapon(exeBase, gameData, (int)weapon.HandSlot, inventoryIndex, weapon.ItemId);
-            InventoryRepository.SetWeaponExtras(exeBase, gameData, (int)weapon.HandSlot, weapon.CustomWeaponRow, weapon.Skill, weapon.Spell1, weapon.Spell2);
+            InventoryRepository.EquipWeapon(gameData, (int)weapon.HandSlot, inventoryIndex, weapon.ItemId);
+            InventoryRepository.SetWeaponExtras(gameData, (int)weapon.HandSlot, weapon.CustomWeaponRow, weapon.Skill, weapon.Spell1, weapon.Spell2);
         }
 
         // A good saved in several pouch slots is one stack: added once, then put in each of its slots.
@@ -83,10 +83,10 @@ public static class EquipmentService
         {
             if (!addedStacks.TryGetValue(item.ItemId, out uint inventoryIndex))
             {
-                inventoryIndex = InventoryRepository.AddItem(exeBase, gameData, item.ItemId, item.Quantity);
+                inventoryIndex = InventoryRepository.AddItem(gameData, item.ItemId, item.Quantity);
                 addedStacks[item.ItemId] = inventoryIndex;
             }
-            InventoryRepository.PutInPouch(exeBase, gameData, inventoryIndex);
+            InventoryRepository.PutInPouch(gameData, inventoryIndex);
         }
     }
 

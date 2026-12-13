@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
 using Nightclash.Shared;
 
-namespace Nightclash.Mod.Models;
+namespace Nightclash.GameApi.Models;
 
 /// <summary>
 /// One equipped weapon as the game rolled it: which hand slot, which weapon, and the rolled extras.
@@ -18,17 +18,6 @@ public readonly record struct SavedWeapon(uint HandSlot, uint ItemId, uint Custo
 /// One quick item in the pouch: the item id (category 4 in the top 4 bits) and how many.
 /// </summary>
 public readonly record struct SavedQuickItem(uint ItemId, uint Quantity);
-
-/// <summary>
-/// The whole loadouts.json: a format version and the saved slots by slot number (1 to 10). Empty slots are left out.
-/// </summary>
-public sealed record LoadoutFile(int Version, Dictionary<int, SavedEquipment> Slots)
-{
-    /// <summary>
-    /// 2 = weapons keep their spells. Version 1 files have no spell fields.
-    /// </summary>
-    public const int CurrentVersion = 2;
-}
 
 /// <summary>
 /// What a loadout slot holds: the hand weapons and the pouch, in pouch order.

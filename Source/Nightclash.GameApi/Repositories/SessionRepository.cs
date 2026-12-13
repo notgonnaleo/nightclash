@@ -1,22 +1,30 @@
-using Nightclash.Mod.Game;
-using Nightclash.Mod.Models;
+using Nightclash.GameApi.Game;
+using Nightclash.GameApi.Models;
 
-namespace Nightclash.Mod.Repositories;
+namespace Nightclash.GameApi.Repositories;
 
 /// <summary>
-/// Reads the game's online session (CSSessionManager).
+/// Reads the players the game has loaded and its online session (CSSessionManager).
 /// </summary>
-public static unsafe class SessionRepository
+public static class SessionRepository
 {
     const int HostRole = 3, ClientRole = 6;
+
+    /// <summary>
+    /// The session now. The modules get this tick's from the mod thread; a job on the game thread runs later, so it asks for its own.
+    /// </summary>
+    /// <param name="localSteamId">Our Steam id, for the Roundtable, where the game does not fill it (0 = leave it unknown).</param>
+    public static Session GetCurrent(ulong localSteamId = 0) => new(PlayerRepository.GetPlayers(localSteamId));
+
+    internal static long GetWorldId() => GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldChrManSlot);
 
     /// <summary>
     /// Whether this game hosts the session, joined one, or is in none. Known on every game as soon as the session exists,
     /// before the other players' characters load.
     /// </summary>
-    public static SessionRole GetRole(nint exeBase)
+    internal static SessionRole GetRole()
     {
-        nint sessionManager = GameMemory.Read<nint>(exeBase + Offsets.Executable.SessionManager);
+        nint sessionManager = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.SessionManager);
         if (sessionManager == 0)
             return SessionRole.None;
 

@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Nightclash.Mod.Game;
+using Nightclash.GameApi.Game;
 
-namespace Nightclash.Mod.Services;
+namespace Nightclash.GameApi.Services;
 
 /// <summary>
 /// Runs jobs on the game's own thread. Some game functions (adding items, equipping, toasts) use the game thread's
@@ -37,14 +37,14 @@ public static unsafe partial class GameThreadService
     [LibraryImport("kernel32")] private static partial int CloseHandle(nint handle);
     [LibraryImport("kernel32")] private static partial uint GetCurrentThreadId();
 
-    public static void Init(nint exeBase)
+    public static void Init()
     {
         if (hooked || handler != 0) return;
-        frameAddress = exeBase + Offsets.GameFunctions.FrameUpdate;
+        frameAddress = GameMemory.ExeBase + Offsets.GameFunctions.FrameUpdate;
         try
         {
             originalFrameUpdate = (delegate* unmanaged<nint, nint, void>)frameAddress;
-            CallSitePatcher.Redirect(exeBase, exeBase + Offsets.CallSites.FrameUpdate, frameAddress,
+            CallSitePatcher.Redirect(GameMemory.ExeBase + Offsets.CallSites.FrameUpdate, frameAddress,
                 (nint)(delegate* unmanaged<nint, nint, void>)&OnFrame);
             hooked = true;
             Log.Info($"[GAME-THREAD] per-frame hook at exe+0x{Offsets.CallSites.FrameUpdate:X}: jobs run with no thread suspended");

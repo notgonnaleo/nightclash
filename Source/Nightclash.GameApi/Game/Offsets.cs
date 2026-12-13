@@ -1,12 +1,12 @@
-namespace Nightclash.Mod.Game;
+namespace Nightclash.GameApi.Game;
 
 /// <summary>
-/// Every game address the mod uses, as an offset from the exe's base address (<see cref="GameModule.Base"/>).
+/// Every game address the mod uses, as an offset from the exe's base address (<see cref="GameMemory.ExeBase"/>).
 /// All verified on exe 1.3.3.0 (game 1.03.3); a game patch can move any of them.
 /// Source of each one: .claude/re/MEMORY_MAP.md, section named in its comment. - I will probably update the path later.
 /// An offset is never the full value we need, it's just the key piece that we add to the address that we are looking. 
 /// </summary>
-public static class Offsets
+internal static class Offsets
 {
     /// <summary>
     /// The only exe version these offsets were verified on. Any other version: the mod reads nothing.
@@ -367,11 +367,10 @@ public static class Offsets
     }
 
     /// <summary>
-    /// Also known as "Chr"
+    /// Also known as "ChrIns": any character, player or enemy
     /// </summary>
     public static class Character
     {
-        public const int Session = 0x5D0;
         public const int Handle = 0x08;
         public const int MapId = 0x38; // the map id, e.g. the Arena map m13_20_00_00 = 0x0D140000 (MEMORY_MAP §27, §31)
         public const int Type = 0x70;
@@ -379,10 +378,19 @@ public static class Offsets
         public const int SessionId = 0x78;
         public const int Modules = 0x1B8;
         public const int GridOrigin = 0x80;
-        public const int GameData = 0x5A0; // PlayerGameData
-        public const int MapLocation = 0x5F0; // the object that holds the map id and the tile-local position (CharacterMapLocation; MEMORY_MAP §32)
         public const int DowningAttacker = 0x198; // u64 handle of the attacker whose hit took the HP to 0 (stored by exe+0x43C121; MEMORY_MAP §21)
         public const int LastAttacker = 0x1A0; // u64 handle of whoever hit this character last; only valid on the victim's own game (MEMORY_MAP §7, §21)
+    }
+
+    /// <summary>
+    /// Also known as "PlayerIns": what a player has on top of Character. The exe builds players and enemies from the same
+    /// ChrIns constructor, and the fields of each start at 0x5A0 (constructors exe+0x3C6130, exe+0x6667F0, exe+0x4D9310).
+    /// </summary>
+    public static class Player
+    {
+        public const int Session = 0x5D0;
+        public const int GameData = 0x5A0; // PlayerGameData
+        public const int MapLocation = 0x5F0; // the object that holds the map id and the tile-local position (CharacterMapLocation; MEMORY_MAP §32)
         public const int CombatState = 0x710; // u8: 0 normal, 1 downed (HP 0, waiting for a revive), 2 getting up after a revive (MEMORY_MAP §6)
         public const int ReviveBar = 0x714; // f32 left to fill; hits empty it and the player gets up (MEMORY_MAP §6)
         public const int BleedOutClock = 0x718; // f32 seconds left; the player dies at 0 (MEMORY_MAP §6)
@@ -392,7 +400,7 @@ public static class Offsets
     }
 
     /// <summary>
-    /// [Character+MapLocation]: what exe+0x66B7C0 / exe+0x66B800 read for an item drop (game 1.03.3, MEMORY_MAP §32). The map id is
+    /// [Player+MapLocation]: what exe+0x66B7C0 / exe+0x66B800 read for an item drop (game 1.03.3, MEMORY_MAP §32). The map id is
     /// the small tile 0x3CXXYYV0 (m60_XX_YY_V0) on the island; the position is relative to that tile's centre.
     /// </summary>
     public static class CharacterMapLocation

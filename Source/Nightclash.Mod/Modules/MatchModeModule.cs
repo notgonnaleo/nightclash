@@ -1,5 +1,4 @@
 using Nightclash.Mod.Models;
-using Nightclash.Mod.Repositories;
 using Nightclash.Shared.ModFlags;
 
 namespace Nightclash.Mod.Modules;
@@ -15,15 +14,16 @@ public static class MatchModeModule
     /// </summary>
     public static MatchMode Current { get; private set; } = MatchMode.None;
 
-    public static void Update(nint exeBase, List<Player> players)
+    public static void Update(Session session)
     {
+        List<Player> players = session.Players;
         // Title screen or loading: no local player and the event flags are not there yet. Keep the last mode.
         if (!players.Any(p => p.IsLocalPlayer))
             return;
 
         // Direct Arena has no expedition card, so its queue supplies the mode.
         // Normal expeditions, including Battle Royale, get their mode from the card event.
-        MatchMode mode = MatchmakingModule.MatchedMode != MatchMode.None ? MatchmakingModule.MatchedMode : ReadMode(exeBase);
+        MatchMode mode = MatchmakingModule.MatchedMode != MatchMode.None ? MatchmakingModule.MatchedMode : ReadMode();
         if (mode == Current)
             return;
 
@@ -31,13 +31,13 @@ public static class MatchModeModule
         Current = mode;
     }
 
-    static MatchMode ReadMode(nint exeBase)
+    static MatchMode ReadMode()
     {
-        if (EventFlagRepository.IsOn(exeBase, GameFlags.MatchMode.Arena))
+        if (EventFlagRepository.IsOn(GameFlags.MatchMode.Arena))
             return MatchMode.Arena;
-        if (EventFlagRepository.IsOn(exeBase, GameFlags.MatchMode.BattleRoyale))
+        if (EventFlagRepository.IsOn(GameFlags.MatchMode.BattleRoyale))
             return MatchMode.BattleRoyale;
-        if (EventFlagRepository.IsOn(exeBase, GameFlags.MatchMode.FreeForAll))
+        if (EventFlagRepository.IsOn(GameFlags.MatchMode.FreeForAll))
             return MatchMode.FreeForAll;
         return MatchMode.None;
     }

@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
-using Nightclash.Mod.Game;
+using Nightclash.GameApi.Game;
 
-namespace Nightclash.Mod.Services;
+namespace Nightclash.GameApi.Services;
 
 /// <summary>
 /// Kill runes go only to the player who landed the killing blow (Leonardo 2026-12-10; with teams, to that player's team;
@@ -55,9 +55,9 @@ public static unsafe class RuneShareService
     /// <summary>
     /// Every tick: the filter on during a Battle Royale match, with who the local player and the rivals are.
     /// </summary>
-    public static void Update(nint exeBase, bool on, ulong local, IReadOnlyList<ulong> rivals, bool localHasTeammate)
+    public static void Update(bool on, ulong local, IReadOnlyList<ulong> rivals, bool localHasTeammate)
     {
-        if (on && !Install(exeBase))
+        if (on && !Install())
             return;
 
         int count = Math.Min(rivals.Count, MaxRivals);
@@ -74,7 +74,7 @@ public static unsafe class RuneShareService
             Log.Info($"[RUNES] {e.Site} credit of {e.Amount:F0} rune(s), killing blow 0x{e.Killer:X} = {e.Who} -> {(e.Blocked ? "BLOCKED (not this player's kill)" : "credited")}");
     }
 
-    static bool Install(nint exeBase)
+    static bool Install()
     {
         if (installed)
             return true;
@@ -82,12 +82,12 @@ public static unsafe class RuneShareService
             return false;
         try
         {
-            originalCredit = exeBase + Offsets.GameFunctions.RuneCredit;
-            CallSitePatcher.Redirect(exeBase, exeBase + Offsets.CallSites.KillingHit, exeBase + Offsets.GameFunctions.CharacterOfModule,
+            originalCredit = GameMemory.ExeBase + Offsets.GameFunctions.RuneCredit;
+            CallSitePatcher.Redirect(GameMemory.ExeBase + Offsets.CallSites.KillingHit, GameMemory.ExeBase + Offsets.GameFunctions.CharacterOfModule,
                 (nint)(delegate* unmanaged<nint, ulong, nint>)&KillingHitHook, PassAttacker);
-            CallSitePatcher.Redirect(exeBase, exeBase + Offsets.CallSites.KillRuneCredit, originalCredit,
+            CallSitePatcher.Redirect(GameMemory.ExeBase + Offsets.CallSites.KillRuneCredit, originalCredit,
                 (nint)(delegate* unmanaged<nint, float, nint, byte, int>)&DeathCreditHook);
-            CallSitePatcher.Redirect(exeBase, exeBase + Offsets.CallSites.MessageRuneCredit, originalCredit,
+            CallSitePatcher.Redirect(GameMemory.ExeBase + Offsets.CallSites.MessageRuneCredit, originalCredit,
                 (nint)(delegate* unmanaged<nint, float, nint, byte, int>)&MessageCreditHook);
             installed = true;
             Log.Info("[RUNES] killing hit, death credit and message credit calls redirected");

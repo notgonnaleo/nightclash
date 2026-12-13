@@ -1,6 +1,6 @@
-using Nightclash.Mod.Game;
+using Nightclash.GameApi.Game;
 
-namespace Nightclash.Mod.Repositories;
+namespace Nightclash.GameApi.Repositories;
 
 /// <summary>
 /// Creates and leaves the game's multiplayer lobby without opening the Invite Members menu.
@@ -21,9 +21,9 @@ public static unsafe class GameLobbyRepository
     /// <summary>
     /// Whether the game holds a lobby now, and how many members it has. Any thread (reads only).
     /// </summary>
-    public static (bool Held, int Members) Read(nint exeBase)
+    public static (bool Held, int Members) Read()
     {
-        nint lobby = GameMemory.Read<nint>(exeBase + Offsets.Executable.GameLobby);
+        nint lobby = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.GameLobby);
         if (lobby == 0)
             return (false, 0);
         bool held = GameMemory.Read<uint>(lobby + Offsets.GameLobby.Active) != 0 && GameMemory.Read<byte>(lobby + Offsets.GameLobby.State) == HeldState;
@@ -34,10 +34,10 @@ public static unsafe class GameLobbyRepository
     /// <summary>
     /// GAME THREAD. Makes the game's multiplayer lobby. False when the game is busy with its lobby (`state` says how).
     /// </summary>
-    public static bool StartLobbyJob(nint exeBase, out byte state)
+    public static bool StartLobbyJob(out byte state)
     {
-        Check(exeBase, Offsets.GameFunctions.StartLobbyJob, StartLobbyJobBytes);
-        nint lobby = GameMemory.Read<nint>(exeBase + Offsets.Executable.GameLobby);
+        Check(Offsets.GameFunctions.StartLobbyJob, StartLobbyJobBytes);
+        nint lobby = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.GameLobby);
         if (lobby == 0)
             throw new InvalidOperationException("no game lobby object");
 
@@ -46,21 +46,21 @@ public static unsafe class GameLobbyRepository
         if ((state & 0xF9) != 0 || state == 4)
             return false;
 
-        ((delegate* unmanaged<nint, byte>)(exeBase + Offsets.GameFunctions.StartLobbyJob))(lobby);
+        ((delegate* unmanaged<nint, byte>)(GameMemory.ExeBase + Offsets.GameFunctions.StartLobbyJob))(lobby);
         return true;
     }
 
     /// <summary>
     /// GAME THREAD. Leaves the game's lobby. False when none is held.
     /// </summary>
-    public static bool Leave(nint exeBase)
+    public static bool Leave()
     {
-        Check(exeBase, Offsets.GameFunctions.LeaveLobby, LeaveLobbyBytes);
-        if (!Read(exeBase).Held)
+        Check(Offsets.GameFunctions.LeaveLobby, LeaveLobbyBytes);
+        if (!Read().Held)
             return false;
 
-        nint lobby = GameMemory.Read<nint>(exeBase + Offsets.Executable.GameLobby);
-        ((delegate* unmanaged<nint, byte, ulong>)(exeBase + Offsets.GameFunctions.LeaveLobby))(lobby, 0);
+        nint lobby = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.GameLobby);
+        ((delegate* unmanaged<nint, byte, ulong>)(GameMemory.ExeBase + Offsets.GameFunctions.LeaveLobby))(lobby, 0);
         return true;
     }
 
@@ -68,12 +68,12 @@ public static unsafe class GameLobbyRepository
     /// GAME THREAD. Marks this player ready; with `sendSettings` (the leader) it first sends the settings with `targetCard` as
     /// the expedition's only card. The start does not take that card yet (re/MEMORY_MAP §12): the mode comes from the queue.
     /// </summary>
-    public static void MarkReady(nint exeBase, bool sendSettings, int targetCard)
+    public static void MarkReady(bool sendSettings, int targetCard)
     {
-        Check(exeBase, Offsets.GameFunctions.SendSettings, SendSettingsBytes);
-        Check(exeBase, Offsets.GameFunctions.SetReady, SetReadyBytes);
-        Check(exeBase, Offsets.GameFunctions.SetTargets, SetTargetsBytes);
-        nint party = GameMemory.Read<nint>(exeBase + Offsets.Executable.Party);
+        Check(Offsets.GameFunctions.SendSettings, SendSettingsBytes);
+        Check(Offsets.GameFunctions.SetReady, SetReadyBytes);
+        Check(Offsets.GameFunctions.SetTargets, SetTargetsBytes);
+        nint party = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.Party);
         if (party == 0)
             throw new InvalidOperationException("no party object");
 
@@ -88,15 +88,15 @@ public static unsafe class GameLobbyRepository
             *(nint*)(settings + Offsets.ExpeditionSettings.TargetsBegin) = (nint)target;
             *(nint*)(settings + Offsets.ExpeditionSettings.TargetsEnd) = (nint)(target + 1);
 
-            ((delegate* unmanaged<nint, byte*, byte, void>)(exeBase + Offsets.GameFunctions.SetTargets))(0, settings + Offsets.ExpeditionSettings.TargetList, 0);
-            ((delegate* unmanaged<nint, byte*, void>)(exeBase + Offsets.GameFunctions.SendSettings))(party, settings);
+            ((delegate* unmanaged<nint, byte*, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.SetTargets))(0, settings + Offsets.ExpeditionSettings.TargetList, 0);
+            ((delegate* unmanaged<nint, byte*, void>)(GameMemory.ExeBase + Offsets.GameFunctions.SendSettings))(party, settings);
         }
-        ((delegate* unmanaged<nint, byte, void>)(exeBase + Offsets.GameFunctions.SetReady))(party, 1);
+        ((delegate* unmanaged<nint, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.SetReady))(party, 1);
     }
-    static void Check(nint exeBase, int function, byte[] expected)
+    static void Check(int function, byte[] expected)
     {
         for (int index = 0; index < expected.Length; index++)
-            if (GameMemory.Read<byte>(exeBase + function + index) != expected[index])
+            if (GameMemory.Read<byte>(GameMemory.ExeBase + function + index) != expected[index])
                 throw new InvalidOperationException($"exe+0x{function:X} does not match game 1.03.3");
     }
 }

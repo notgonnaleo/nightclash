@@ -1,8 +1,5 @@
 using System.Diagnostics;
 using System.Numerics;
-using Nightclash.Mod.Game;
-using Nightclash.Mod.Models;
-using Nightclash.Mod.Repositories;
 using Nightclash.Mod.Services;
 using Nightclash.Shared.ModFlags;
 
@@ -27,9 +24,10 @@ public static class BattleRoyaleSpectateModule
     static bool left;
     static bool leaveWasDown, nextWasDown, previousWasDown;
 
-    public static void Update(nint exeBase, List<Player> players)
+    public static void Update(Session session)
     {
-        Player? local = players.Find(p => p.IsLocalPlayer);
+        List<Player> players = session.Players;
+        LocalPlayer? local = session.Local;
         if (local is null || !BattleRoyaleEndModule.IsDefeated || BattleRoyaleEndModule.IsDecided)
         {
             if (defeatedAt is not null)
@@ -51,7 +49,7 @@ public static class BattleRoyaleSpectateModule
         if (leave && !left)
         {
             left = true;
-            EventFlagRepository.Set(exeBase, GameFlags.Arena.LoseFlag, true);
+            EventFlagRepository.Set(GameFlags.Arena.LoseFlag, true);
             Log.Info("[BR] spectator: F10, the failure screen is asked for");
             return;
         }
@@ -91,7 +89,7 @@ public static class BattleRoyaleSpectateModule
 
         try
         {
-            PlayerRepository.SetLocalPosition(exeBase, local, target.Position, null);
+            local.Teleport(target.Position, null);
         }
         catch (InvalidOperationException)
         {

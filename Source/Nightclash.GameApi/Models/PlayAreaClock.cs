@@ -1,4 +1,4 @@
-namespace Nightclash.Mod.Models;
+namespace Nightclash.GameApi.Models;
 
 /// <summary>
 /// A time of the expedition's day clock (07:00 to 23:59:59).

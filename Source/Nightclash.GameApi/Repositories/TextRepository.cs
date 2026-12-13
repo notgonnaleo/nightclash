@@ -1,9 +1,10 @@
-using Nightclash.Mod.Game;
+using System.Runtime.InteropServices;
+using Nightclash.GameApi.Game;
 
-namespace Nightclash.Mod.Repositories;
+namespace Nightclash.GameApi.Repositories;
 
 /// <summary>
-/// Reads the text tables (FMG) the game has loaded, straight from memory.
+/// The text tables (FMG) the game has loaded, straight from memory.
 /// </summary>
 public static class TextRepository
 {
@@ -14,12 +15,33 @@ public static class TextRepository
     const int MaxGroups = 100000;
 
     /// <summary>
+    /// Writes `replacement` over the text `id`, only while it still reads `expected`. Both have the same length: a text has no
+    /// room to grow. False when nothing was written.
+    /// </summary>
+    public static bool TryReplace(int id, string expected, string replacement)
+    {
+        if (replacement.Length != expected.Length)
+            throw new ArgumentException("the replacement must be as long as the text it replaces", nameof(replacement));
+
+        nint text = FindText(id);
+        var current = new char[expected.Length + 1]; // the text and its terminator
+        if (text == 0 || !GameMemory.TryReadBytes(text, MemoryMarshal.AsBytes(current.AsSpan())) || current[^1] != '\0')
+            return false;
+        if (!current.AsSpan(0, expected.Length).SequenceEqual(expected))
+            return false;
+
+        for (int index = 0; index < replacement.Length; index++)
+            GameMemory.Write(text + index * sizeof(char), replacement[index]);
+        return true;
+    }
+
+    /// <summary>
     /// The address of the UTF-16 text `id` in whichever loaded table holds it (the first one found), 0 when none does.
     /// Each table splits its ids into groups (first id, last id, index of the first id's offset), so this is the game's own lookup.
     /// </summary>
-    public static nint FindText(nint exeBase, int id)
+    internal static nint FindText(int id)
     {
-        nint repository = GameMemory.Read<nint>(exeBase + Offsets.Executable.MessageRepository);
+        nint repository = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.MessageRepository);
         if (repository == 0)
             return 0;
 
@@ -45,9 +67,9 @@ public static class TextRepository
     /// The text table of `category` and the address of the u64 slot that holds text `id`'s offset from that table's start
     /// (writing the slot makes the game show another text for that id). (0, 0) when the table or the id is not there.
     /// </summary>
-    public static (nint Table, nint OffsetSlot) FindOffsetSlot(nint exeBase, int category, int id)
+    internal static (nint Table, nint OffsetSlot) FindOffsetSlot(int category, int id)
     {
-        nint repository = GameMemory.Read<nint>(exeBase + Offsets.Executable.MessageRepository);
+        nint repository = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.MessageRepository);
         if (repository == 0 || category >= GameMemory.Read<int>(repository + Offsets.MessageRepository.CategoryCount))
             return (0, 0);
         nint tables = GameMemory.Read<nint>(GameMemory.Read<nint>(repository + Offsets.MessageRepository.Table));

@@ -1,4 +1,4 @@
-namespace Nightclash.Mod.Models;
+namespace Nightclash.GameApi.Models;
 
 /// <summary>
 /// One stack in the player's inventory.
