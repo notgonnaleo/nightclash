@@ -23,26 +23,27 @@ Starting point: `Source/Nightclash.Mod/` (Sam, `ad44c67`): a net10.0 NativeAOT c
    per-frame hooks; zero AOT warnings (IL2026/IL3050/IL3000).
 7. Hard rules from CLAUDE.md still apply: never online with mods, never modify or redistribute Seamless Co-op, pin versions.
 
-## 1. Architecture (proposal, decide in review)
+## 1. Architecture (Leonardo, 2026-12-12)
 
 ```
-Source/Nightclash.Mod/
-  Entry.cs           export me3 calls; starts the mod thread
-  Core/              log, config (nrpvp.toml), version, crash guard
-  Game/              ALL game memory lives here: offsets, struct views, reads/writes, hooks
-    Offsets.cs       every offset/AOB in one file, each with its MEMORY_MAP § and game version
-    Memory/          safe read/write, PE sections, pattern scan, singletons
-    Hooks/           call-site patch (trampoline), hardware breakpoints
-    World/           players, teams, positions, HP: "what is true this tick"
-  Features/          one class per feature, IFeature { Name; Tick(World, Actions) }
-  Match/             match state machine (BR, Arena), shared by the features
-  Online/            Steam, matchmaking, mod-to-mod messages
-  Dev/               dev-only tools (#if DEV)
-Source/Nightclash.Mod.Tests/   xUnit: rules and match logic without the game
+Source/Nightclash.GameApi/   THE GAME. The only project that touches memory; compiled into the mod's DLL
+  Game/            internal: offsets (each with its MEMORY_MAP section), raw reads/writes, breakpoints, call-site patches
+  Models/          Session, Character > Player > LocalPlayer, PlayerData, DownedState, inventory, clock
+  Repositories/    reads by key: flags, params, texts, night tide, game lobby
+  Services/        hooks and game functions: toasts, hawk ride, death hold, item drop, enemy scaling
+Source/Nightclash.Mod/       OUR RULES. No address, no offset, no `unsafe` on game memory
+  Modules/         one class per rule, Update(Session session) once per tick
+  Threads/         the mod thread (reads one Session per tick, calls every module) and the network thread
+  Services/        what is ours and not the game's: Steam, console, keyboard, island map
+Source/Nightclash.Shared/    ids both the mod and the game-data builder need
 ```
 
-The idea in one line: **Game/ reads the world once per tick → Features/ decide → Game/ applies the actions.** Features never
-touch memory directly, so they can be unit-tested with a fake World.
+- `Session.Players` / `Session.Local` are a photo of the tick. Values that change inside a tick are live and say so in their
+  comment (`Local.Downed`, `LastAttacker`, `GetData()`, `Session.Role`).
+- What only works on our own player is on `LocalPlayer`, so using it on a rival does not compile.
+- A job for the game thread runs later: it asks `SessionRepository.GetCurrent()` again and compares with `IsSame`.
+- Nothing public in GameApi exposes an address (`nint`). A new game value = an offset in `Game/Offsets.cs` (with its MEMORY_MAP
+  section) + a property or method on the model; then the module uses it.
 
 ## M0: a DLL that me3 loads (the one real unknown)
 

@@ -1,7 +1,3 @@
-using Nightclash.Mod.Game;
-using Nightclash.Mod.Models;
-using Nightclash.Mod.Repositories;
-using Nightclash.Mod.Services;
 using Nightclash.Shared.ModFlags;
 
 namespace Nightclash.Mod.Modules;
@@ -24,7 +20,7 @@ public static class ArenaLoadoutModule
     static SavedEquipment? startingKit; // the first stable capture of this Roundtable: what the Roundtable and the wipe hand out
     static SavedEquipment? lastCapture;
     static long lastCaptureMs;
-    static nint roundtableWorld; // the WorldChrMan of the Roundtable we capture in, 0 = not in the Roundtable
+    static long roundtableWorld; // the Session.WorldId of the Roundtable we capture in, 0 = not in the Roundtable
     static long applyQueuedAtMs; // when the last apply was queued, 0 = it ran (written by both threads, always Volatile)
 
     /// <summary>
@@ -43,16 +39,16 @@ public static class ArenaLoadoutModule
     /// Main loop, while the rounds are played: when the level slipped (not ArenaLevel, or the max HP below what the last
     /// SetLevel left) it is set again on the game thread, at most every HoldLevelEveryMs, with no heal (a fight may be on).
     /// </summary>
-    public static void HoldLevel(nint exeBase, Player local)
+    public static void HoldLevel(LocalPlayer local)
     {
         uint held = Volatile.Read(ref heldMaxHp);
         long now = Environment.TickCount64;
         if (held == 0 || now - lastHoldMs < HoldLevelEveryMs)
             return;
 
-        nint gameData = PlayerRepository.GetGameData(exeBase, local);
-        uint level = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.Level);
-        uint maxHp = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.MaxHp);
+        LocalPlayerData data = local.GetData();
+        uint level = data.Level;
+        uint maxHp = data.MaxHealthPoints;
         if (level == ArenaLevel && maxHp >= held)
             return;
 
@@ -62,8 +58,8 @@ public static class ArenaLoadoutModule
         {
             try
             {
-                PlayerRepository.SetLevel(exeBase, gameData, ArenaLevel);
-                PlayerRepository.SendPlayerData(exeBase);
+                data.SetLevel(ArenaLevel);
+                data.SendToOtherPlayers();
             }
             catch (Exception error)
             {
@@ -93,9 +89,9 @@ public static class ArenaLoadoutModule
     /// Main loop, every tick. At the Roundtable: capture the equipment every second and keep it as the kit when it is not the
     /// starting kit and did not change since the last capture. Elsewhere the kit stays for the arena.
     /// </summary>
-    public static void Update(nint exeBase, List<Player> players)
+    public static void Update(Session session)
     {
-        Player? local = players.FirstOrDefault(p => p.IsLocalPlayer);
+        LocalPlayer? local = session.Local;
         if (local is null || !local.IsPlayerAtRoundtable)
         {
             roundtableWorld = 0;
@@ -103,7 +99,7 @@ public static class ArenaLoadoutModule
         }
 
         // A new Roundtable (the game started, or back from an expedition): build the next kit from scratch.
-        nint world = GameMemory.Read<nint>(exeBase + Offsets.Executable.WorldChrManSlot);
+        long world = session.WorldId;
         if (world != roundtableWorld)
         {
             roundtableWorld = world;
@@ -121,7 +117,7 @@ public static class ArenaLoadoutModule
         SavedEquipment equipment;
         try
         {
-            equipment = EquipmentService.Capture(exeBase, PlayerRepository.GetGameData(exeBase, local));
+            equipment = local.GetData().CaptureEquipment();
         }
         catch (Exception error) when (error is InvalidOperationException or InvalidDataException)
         {
@@ -152,49 +148,46 @@ public static class ArenaLoadoutModule
     /// other games, then HP / FP and the flasks refilled. With no kit, the weapons the player holds now (the starting kit) are
     /// upgraded. Also between Arena rounds: it gives back the used consumables and undoes any level change.
     /// </summary>
-    public static void QueueApply(nint exeBase, Player local)
+    public static void QueueApply(LocalPlayer local)
     {
         Volatile.Write(ref applyQueuedAtMs, Environment.TickCount64);
-        nint gameData = PlayerRepository.GetGameData(exeBase, local);
+        LocalPlayerData data = local.GetData();
         SavedEquipment? chosenKit = kit;
-        nint playerAddress = local.Address;
-        GameThreadService.Enqueue(() => Apply(exeBase, playerAddress, gameData, chosenKit));
+        GameThreadService.Enqueue(() => Apply(local, data, chosenKit));
         Log.Info($"[ARENA-KIT] apply queued for the game thread ({(chosenKit is null ? "no Sparring kit: the starting weapons" : "the Sparring kit")})");
     }
 
     /// <summary>
     /// GAME THREAD.
     /// </summary>
-    static void Apply(nint exeBase, nint playerAddress, nint gameData, SavedEquipment? kit)
+    static void Apply(LocalPlayer queuedFor, LocalPlayerData data, SavedEquipment? kit)
     {
         try
         {
             // The job can run a little after it was queued: it must still be the same player.
-            Player? local = PlayerRepository.GetPlayers(exeBase, 0).FirstOrDefault(p => p.IsLocalPlayer);
-            if (local is null || local.Address != playerAddress || PlayerRepository.GetGameData(exeBase, local) != gameData)
+            LocalPlayer? local = SessionRepository.GetCurrent().Local;
+            if (local is null || !local.IsSame(queuedFor) || !local.GetData().IsSame(data))
                 throw new InvalidOperationException("the local player changed before the kit was applied");
 
-            PlayerRepository.SetLevel(exeBase, gameData, ArenaLevel);
-            Volatile.Write(ref heldMaxHp, GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.MaxHp));
+            data.SetLevel(ArenaLevel);
+            Volatile.Write(ref heldMaxHp, data.MaxHealthPoints);
 
-            SavedEquipment chosen = kit ?? EquipmentService.Capture(exeBase, gameData);
+            SavedEquipment chosen = kit ?? data.CaptureEquipment();
             SavedEquipment upgraded = chosen with
             {
                 Weapons = chosen.Weapons
-                    .Select(weapon => weapon with { ItemId = ParamRepository.GetMaxUpgradeWeaponId(exeBase, weapon.ItemId) })
+                    .Select(weapon => weapon with { ItemId = ParamRepository.GetMaxUpgradeWeaponId(weapon.ItemId) })
                     .ToList(),
             };
 
-            EquipmentService.Apply(exeBase, gameData, upgraded);
-            SavedEquipment result = EquipmentService.Capture(exeBase, gameData);
+            data.ApplyEquipment(upgraded);
+            SavedEquipment result = data.CaptureEquipment();
             if (!result.SameAs(upgraded))
                 Log.Error($"[ARENA-KIT] the equipment after the apply differs from the kit: {result}");
 
-            PlayerRepository.SendPlayerData(exeBase);
+            data.SendToOtherPlayers();
 
-            uint level = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.Level);
-            uint maxHp = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.MaxHp);
-            Log.Info($"[ARENA-KIT] applied: level {level}, max HP {maxHp}, {upgraded}");
+            Log.Info($"[ARENA-KIT] applied: level {data.Level}, max HP {data.MaxHealthPoints}, {upgraded}");
         }
         catch (Exception error)
         {
@@ -203,8 +196,8 @@ public static class ArenaLoadoutModule
         finally
         {
             // Even after a failed apply: a round must never start with the HP the last one left.
-            EventFlagRepository.Set(exeBase, GameFlags.Arena.HealFlag, true);
-            EventFlagRepository.Set(exeBase, GameFlags.Arena.RefillFlasksFlag, true);
+            EventFlagRepository.Set(GameFlags.Arena.HealFlag, true);
+            EventFlagRepository.Set(GameFlags.Arena.RefillFlasksFlag, true);
             Volatile.Write(ref applyQueuedAtMs, 0);
         }
     }

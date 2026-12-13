@@ -1,8 +1,6 @@
 using System.Diagnostics;
-using Nightclash.Mod.Game;
+using System.Numerics;
 using Nightclash.Mod.Models;
-using Nightclash.Mod.Repositories;
-using Nightclash.Mod.Services;
 
 namespace Nightclash.Mod.Modules;
 
@@ -17,7 +15,7 @@ namespace Nightclash.Mod.Modules;
 /// [HYPOTHESIS] a drop asked on a client's game is forwarded by the game to the host (MEMORY_MAP §24: the client path exists,
 /// not seen live; the Rust build sent it to the host through its own channel). The two-game test shows it.
 /// </summary>
-public static unsafe class BattleRoyaleLootModule
+public static class BattleRoyaleLootModule
 {
     const double RivalWindowSeconds = 30;
     const double DeathSettleSeconds = 0.8;
@@ -35,9 +33,9 @@ public static unsafe class BattleRoyaleLootModule
     static List<(uint ItemId, uint Handle)> droppedStacks = [];
     static int drops;
 
-    public static void Update(nint exeBase, List<Player> players)
+    public static void Update(Session session)
     {
-        Player? local = players.Find(p => p.IsLocalPlayer);
+        LocalPlayer? local = session.Local;
         bool inMatch = MatchModeModule.Current == MatchMode.BattleRoyale && local is { IsPlayerAtRoundtable: false };
         if (!inMatch)
         {
@@ -47,22 +45,21 @@ public static unsafe class BattleRoyaleLootModule
         }
         active = true;
 
-        CaptureStartingKit(exeBase, local!);
-        WatchDeath(exeBase, local!);
-        GiveKitBack(exeBase, local!);
+        CaptureStartingKit(local!);
+        WatchDeath(local!);
+        GiveKitBack(local!);
     }
 
     /// <summary>
     /// Once a match: what the player holds when it begins is the Nightfarer's starting kit.
     /// </summary>
-    static void CaptureStartingKit(nint exeBase, Player local)
+    static void CaptureStartingKit(LocalPlayer local)
     {
         if (startingKit is not null || local.HealthPoints == 0)
             return;
         try
         {
-            nint gameData = PlayerRepository.GetGameData(exeBase, local);
-            SavedEquipment kit = EquipmentService.Capture(exeBase, gameData);
+            SavedEquipment kit = local.GetData().CaptureEquipment();
             if (kit.Weapons.Count == 0)
                 return; // not loaded yet
             startingKit = kit;
@@ -74,7 +71,7 @@ public static unsafe class BattleRoyaleLootModule
         }
     }
 
-    static void WatchDeath(nint exeBase, Player local)
+    static void WatchDeath(LocalPlayer local)
     {
         if (!local.IsDead || BattleRoyaleCombatModule.RedowningLocal)
         {
@@ -104,25 +101,24 @@ public static unsafe class BattleRoyaleLootModule
         kitOwed = !BattleRoyaleModule.IsDeathmatch;
         defeatDropped = !kitOwed;
         Log.Info($"[BR] killed by a rival (hit {seconds:F0} s before): dropping the gear{(kitOwed ? ", starting kit after the respawn" : "")}");
-        nint address = local.Address;
-        GameThreadService.Enqueue(() => DropGear(exeBase, address));
+        GameThreadService.Enqueue(() => DropGear(local));
     }
 
     /// <summary>
     /// GAME THREAD. The local player's weapons, talismans and goods on the ground where they fell.
     /// </summary>
-    static void DropGear(nint exeBase, nint localAddress)
+    static void DropGear(LocalPlayer local)
     {
         try
         {
-            nint gameData = GameMemory.Read<nint>(localAddress + Offsets.Character.GameData);
-            var items = new List<(uint Id, ushort Count)>();
-            foreach (HandWeapon weapon in InventoryRepository.GetHandWeapons(exeBase, gameData))
+            LocalPlayerData data = local.GetDataUnchecked();
+            var items = new List<(uint ItemId, ushort Count)>();
+            foreach (HandWeapon weapon in data.GetHandWeapons())
                 items.Add((weapon.ItemId, 1));
 
             // Talismans from the inventory (they are removed after the respawn), at most MaxTalismans.
             var stacks = new List<(uint, uint)>();
-            foreach (InventoryItem item in InventoryRepository.GetInventory(gameData))
+            foreach (InventoryItem item in data.GetInventory())
             {
                 if (stacks.Count >= MaxTalismans)
                     break;
@@ -136,7 +132,7 @@ public static unsafe class BattleRoyaleLootModule
             // Consumables only from the pouch: the inventory also holds goods the player never sees (the chalices, rows
             // under 10000), which a row filter lets through. A stack in several pouch slots drops once. At most MaxConsumables.
             var pouchHandles = new HashSet<uint>();
-            foreach (PouchItem item in InventoryRepository.GetPouchItems(gameData))
+            foreach (PouchItem item in data.GetPouchItems())
             {
                 if (pouchHandles.Count >= MaxConsumables)
                     break;
@@ -152,36 +148,9 @@ public static unsafe class BattleRoyaleLootModule
                 return;
             }
 
-            nint mapItemManager = GameMemory.Read<nint>(exeBase + Offsets.Executable.MapItemManager);
-            if (mapItemManager == 0)
-                throw new InvalidOperationException("no MapItemMan");
-
-            var getMap = (delegate* unmanaged<nint, uint*, uint*>)(exeBase + Offsets.GameFunctions.CharacterMapId);
-            var getPosition = (delegate* unmanaged<nint, float*, float*>)(exeBase + Offsets.GameFunctions.CharacterBlockPosition);
-            var makeEntry = (delegate* unmanaged<byte*, uint*, ushort, nint>)(exeBase + Offsets.GameFunctions.ItemDropEntry);
-            var drop = (delegate* unmanaged<nint, ulong*, float*, uint*, float, ulong>)(exeBase + Offsets.GameFunctions.ItemDrop);
-
-            uint mapOut = 0;
-            float* positionOut = stackalloc float[3];
-            uint map = *getMap(localAddress, &mapOut);
-            float* position = getPosition(localAddress, positionOut);
-            float* place = stackalloc float[3] { position[0], position[1], position[2] };
-
-            byte* entries = stackalloc byte[items.Count * Offsets.ItemDropEntry.Size];
-            new Span<byte>(entries, items.Count * Offsets.ItemDropEntry.Size).Clear();
-            for (int index = 0; index < items.Count; index++)
-            {
-                uint id = items[index].Id;
-                makeEntry(entries + index * Offsets.ItemDropEntry.Size, &id, items[index].Count);
-            }
-
-            // Vector header: [0] unused, [1] begin, [2] end, [3] capacity end. The function does not take ownership.
-            ulong begin = (ulong)entries, end = begin + (ulong)(items.Count * Offsets.ItemDropEntry.Size);
-            ulong* vector = stackalloc ulong[4] { 0, begin, end, end };
-            ulong result = drop(mapItemManager, vector, place, &map, 0f);
-
+            (uint map, Vector3 place, ulong result) = ItemDropService.Drop(local, items);
             droppedStacks = stacks;
-            Log.Info($"[BR] dropped {items.Count} item(s) at map 0x{map:X} ({place[0]:F1}, {place[1]:F1}, {place[2]:F1}) -> {result:X}: {string.Join(", ", items.Select(i => $"{i.Id:X}x{i.Count}"))}");
+            Log.Info($"[BR] dropped {items.Count} item(s) at map 0x{map:X} ({place.X:F1}, {place.Y:F1}, {place.Z:F1}) -> {result:X}: {string.Join(", ", items.Select(i => $"{i.ItemId:X}x{i.Count}"))}");
         }
         catch (Exception error)
         {
@@ -192,7 +161,7 @@ public static unsafe class BattleRoyaleLootModule
     /// <summary>
     /// Once the victim stands again: the starting kit back, the dropped talismans and goods out of the inventory.
     /// </summary>
-    static void GiveKitBack(nint exeBase, Player local)
+    static void GiveKitBack(LocalPlayer local)
     {
         if (!kitOwed || local.HealthPoints == 0 || local.CombatState != 0)
             return;
@@ -203,24 +172,22 @@ public static unsafe class BattleRoyaleLootModule
             return;
         }
 
-        nint address = local.Address;
         List<(uint ItemId, uint Handle)> stacks = droppedStacks;
         GameThreadService.Enqueue(() =>
         {
             try
             {
-                nint gameData = GameMemory.Read<nint>(address + Offsets.Character.GameData);
-                InventoryRepository.EnsureGameFunctions(exeBase);
+                LocalPlayerData data = local.GetDataUnchecked();
                 foreach ((uint itemId, uint handle) in stacks)
                 {
                     // Read again before each removal: a removal may move the entries after it.
-                    List<InventoryItem> inventory = InventoryRepository.GetInventory(gameData);
+                    List<InventoryItem> inventory = data.GetInventory();
                     int index = inventory.FindIndex(i => i.Handle == handle && i.ItemId == itemId);
                     if (index >= 0 && inventory[index].Quantity > 0)
-                        InventoryRepository.RemoveItem(exeBase, gameData, (uint)index, inventory[index].Quantity);
+                        data.RemoveItem(index, inventory[index].Quantity);
                 }
-                EquipmentService.Apply(exeBase, gameData, kit);
-                PlayerRepository.SendPlayerData(exeBase);
+                data.ApplyEquipment(kit);
+                data.SendToOtherPlayers();
                 Log.Info($"[BR] starting kit given back ({kit.Weapons.Count} weapon(s)); {stacks.Count} dropped talisman(s) removed, pouch goods swapped for the kit");
             }
             catch (Exception error)

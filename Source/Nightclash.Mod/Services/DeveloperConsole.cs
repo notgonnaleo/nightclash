@@ -2,11 +2,8 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
-using Nightclash.Mod.Game;
-using Nightclash.Mod.Models;
 using Nightclash.Mod.Modules;
 using Nightclash.Mod.Network;
-using Nightclash.Mod.Repositories;
 
 namespace Nightclash.Mod.Services;
 
@@ -34,7 +31,7 @@ internal static partial class DeveloperConsole
     static readonly List<string> history = [];
     static readonly ConsoleCommands commands = new(Print);
     static GameModule? currentGame;
-    static List<Player> players = [];
+    static Session session = Session.Empty;
     static nint owner, panel, header, output, prompt, input;
     static nint panelBrush, outputBrush, inputBrush;
     static nint bodyFont, headerFont, windowInstance;
@@ -65,11 +62,11 @@ internal static partial class DeveloperConsole
         commands.Register("status", "Print player, session, matchmaking, and Arena state", _ =>
         {
             if (currentGame is { } game)
-                Print(BuildText(game, players));
+                Print(BuildText(game, session));
         });
         commands.Register("pos", "Print local map and world coordinates, and where the player is on the island's walkable grid", _ =>
         {
-            Player? local = players.Find(player => player.IsLocalPlayer);
+            Player? local = session.Local;
             Print(local is null ? "Local player unavailable." : $"{FormatPosition(local)}\n{IslandMapService.Describe(local)}");
         });
         commands.Register("net", "Print the messages between the mods: own Steam id, players heard, counters", _ => Print(MessageBus.Describe()));
@@ -94,12 +91,12 @@ internal static partial class DeveloperConsole
         commands.Register("clock", "Print the expedition clock, or set it: clock hh:mm[:ss] | day1end | circle | night | end", args =>
         {
             if (currentGame is { } game)
-                Print(RunClock(game.Base, args));
+                Print(RunClock(args));
         });
         commands.Register("br", "Print the Battle Royale rules' state", _ =>
         {
             if (currentGame is { } game)
-                Print($"{BattleRoyaleModule.Describe(game.Base)}, {BattleRoyaleRespawnModule.Describe()}, {BattleRoyaleEndModule.Describe()}, {BattleRoyaleDifficultyModule.Describe()}, {BattleRoyaleCombatModule.Describe()}, {BattleRoyaleLootModule.Describe()}, {BattleRoyaleSpectateModule.Describe()}");
+                Print($"{BattleRoyaleModule.Describe()}, {BattleRoyaleRespawnModule.Describe()}, {BattleRoyaleEndModule.Describe()}, {BattleRoyaleDifficultyModule.Describe()}, {BattleRoyaleCombatModule.Describe()}, {BattleRoyaleLootModule.Describe()}, {BattleRoyaleSpectateModule.Describe()}");
         });
         commands.RegisterVariable("br_enemy_hp", () => BattleRoyaleDifficultyModule.EnemyHpPercent.ToString(), value =>
         {
@@ -159,10 +156,10 @@ internal static partial class DeveloperConsole
 
     static bool echo = true;
 
-    public static void Update(GameModule game, List<Player> snapshot)
+    public static void Update(GameModule game, Session snapshot)
     {
         currentGame = game;
-        players = snapshot;
+        session = snapshot;
         nint focused = KeyboardService.FocusedWindow();
         bool down = KeyboardService.IsPhysicallyDown(ToggleKey) || KeyboardService.IsPhysicallyDown(KeyboardService.F8);
         bool toggle = down && !toggleWasDown && focused != 0;
@@ -474,21 +471,22 @@ internal static partial class DeveloperConsole
         if (restoreFocus)
             SetForegroundWindow(game);
     }
-    static string BuildText(GameModule game, List<Player> players)
+    static string BuildText(GameModule game, Session session)
     {
+        List<Player> players = session.Players;
         var text = new StringBuilder();
         text.AppendLine($"Nightclash   |   Game {game.FileVersion}");
         text.AppendLine($"Mode: {MatchModeModule.Current}   |   Commence: {CommenceService.CurrentPhase}");
 
-        Player? local = players.Find(player => player.IsLocalPlayer);
+        Player? local = session.Local;
         if (local is null)
         {
             text.AppendLine("Local player unavailable (menu or loading)");
         }
         else
         {
-            var (held, members) = GameLobbyRepository.Read(game.Base);
-            text.AppendLine($"Session: {SessionRepository.GetRole(game.Base)}   |   Game lobby: {(held ? members.ToString() : "not held")}");
+            var (held, members) = GameLobbyRepository.Read();
+            text.AppendLine($"Session: {session.Role}   |   Game lobby: {(held ? members.ToString() : "not held")}");
             text.AppendLine($"Map: 0x{local.MapId:X8}   |   {(local.IsInArena ? "Arena" : local.IsPlayerAtRoundtable ? "Roundtable" : "Expedition")}");
             text.AppendLine(FormatPosition(local));
             if (local.IsPlayerAtRoundtable)
@@ -530,9 +528,9 @@ internal static partial class DeveloperConsole
     /// Console `clock`: print the clock, or ask the game for another time. In a session only the host's time is sent to the
     /// others, so set it on the host.
     /// </summary>
-    static string RunClock(nint exeBase, string[] args)
+    static string RunClock(string[] args)
     {
-        PlayAreaClock? clock = NightTideRepository.GetClock(exeBase);
+        PlayAreaClock? clock = NightTideRepository.GetClock();
         if (clock is null)
             return "No expedition clock (only in an expedition).";
         if (args.Length == 0)
@@ -540,7 +538,7 @@ internal static partial class DeveloperConsole
 
         if (!ClockPresets.TryGetValue(args[0], out ClockTime time) && !ClockTime.TryParse(args[0], out time))
             return $"Expected hh:mm, hh:mm:ss or one of {string.Join(", ", ClockPresets.Keys)}.";
-        if (!NightTideRepository.RequestTime(exeBase, time))
+        if (!NightTideRepository.RequestTime(time))
             return "The game has not taken the last time yet.";
 
         Log.Info($"[CONSOLE] clock {clock.Time} -> {time} asked");

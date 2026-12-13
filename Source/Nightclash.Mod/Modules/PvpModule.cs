@@ -1,5 +1,4 @@
 using Nightclash.Mod.Models;
-using Nightclash.Mod.Repositories;
 
 namespace Nightclash.Mod.Modules;
 
@@ -8,11 +7,11 @@ public static class PvpModule
     /// <summary>
     /// This applies the team types to the players based on the criteria we define at the upper-level.
     /// </summary>
-    /// <param name="exeBase"></param>
-    /// <param name="players"></param>
-    public static void Update(nint exeBase, List<Player> players)
+    /// <param name="session"></param>
+    public static void Update(Session session)
     {
-        Player? local = players.FirstOrDefault(p => p.IsLocalPlayer);
+        List<Player> players = session.Players;
+        LocalPlayer? local = session.Local;
 
         if (local is null)
             return;
@@ -20,7 +19,7 @@ public static class PvpModule
         // The direct Arena warp can carry the Roundtable team into the arena. A normal expedition sets the co-op team itself.
         bool directArena = local.IsInArena && MatchmakingModule.MatchedMode == MatchMode.Arena;
         if (directArena && local.Team == TeamType.RoundtablePlayer)
-            PlayerRepository.SetTeam(exeBase, local, TeamType.Coop);
+            local.SetTeam(TeamType.Coop);
         else if (local.Team != TeamType.Coop)
             return;
 
@@ -35,7 +34,7 @@ public static class PvpModule
             if (player.SteamId == 0)
                 continue; // just joined, not fully loaded yet: try again next tick
 
-            PlayerRepository.SetTeam(exeBase, player, TeamType.Indiscriminate);
+            player.SetTeam(TeamType.Indiscriminate);
             Log.Info($"pvp: slot {player.Slot} (steam {player.SteamId}) is now a rival");
         }
     }

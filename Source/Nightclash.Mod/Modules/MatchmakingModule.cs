@@ -1,8 +1,6 @@
 using System.Runtime.InteropServices;
 using Nightclash.Mod.Models;
-using Nightclash.Mod.Repositories;
 using Nightclash.Mod.Services;
-using Nightclash.Shared;
 
 namespace Nightclash.Mod.Modules;
 
@@ -117,10 +115,10 @@ public static partial class MatchmakingModule
     // The lobbies this game entered (newest last), from Steam's LobbyEnter_t.
     static readonly List<ulong> enteredLobbies = [];
 
-    public static void Update(nint exeBase, List<Player> players)
+    public static void Update(Session session)
     {
-        Player? local = players.FirstOrDefault(p => p.IsLocalPlayer);
-        
+        LocalPlayer? local = session.Local;
+
         if (unavailable)
             return;
 
@@ -141,17 +139,17 @@ public static partial class MatchmakingModule
 
         if (local is not null)
         {
-            CommenceService.Update(exeBase);
-            LogLobbyState(exeBase);
+            CommenceService.Update();
+            LogLobbyState(session);
         }
 
         switch (CommenceService.TakeRequest())
         {
             case CommenceService.Request.StartSearch:
-                StartSearch(exeBase, local, Queue.Arena);
+                StartSearch(local, Queue.Arena);
                 break;
             case CommenceService.Request.StartBattleRoyaleSearch:
-                StartSearch(exeBase, local, Queue.BattleRoyale);
+                StartSearch(local, Queue.BattleRoyale);
                 break;
             case CommenceService.Request.StopSearch:
                 StopSearch("Commence pressed again");
@@ -172,10 +170,10 @@ public static partial class MatchmakingModule
                 Search(now);
                 break;
             case Step.Matched:
-                Match(exeBase, local, players, now);
+                Match(session, now);
                 break;
             case Step.Departing:
-                UpdateDeparture(exeBase, local, players, now);
+                UpdateDeparture(session, now);
                 break;
             case Step.InMatch:
                 // The character type reads 0 during a map load too (map id FFFFFFFF), so wait for the m10 map id.
@@ -184,7 +182,7 @@ public static partial class MatchmakingModule
                     LeaveQueueLobby();
                     step = Step.Idle;
                     Log.Info("[MATCHMAKING] back at the Roundtable: the match is over, the queue is idle");
-                    LeaveGameLobby(exeBase, "back from a matchmade match (the opponent is not a party member)");
+                    LeaveGameLobby("back from a matchmade match (the opponent is not a party member)");
                 }
                 break;
         }
@@ -211,7 +209,7 @@ public static partial class MatchmakingModule
         return true;
     }
 
-    static void StartSearch(nint exeBase, Player? local, Queue from)
+    static void StartSearch(LocalPlayer? local, Queue from)
     {
         if (step != Step.Idle)
             return;
@@ -227,7 +225,7 @@ public static partial class MatchmakingModule
             ToastService.Show("Matchmaking needs Seamless Co-op");
             return;
         }
-        (bool held, int members) = GameLobbyRepository.Read(exeBase);
+        (bool held, int members) = GameLobbyRepository.Read();
         if (held && members > 1)
         {
             ToastService.Show("Leave your Seamless Co-op party to search");
@@ -235,7 +233,7 @@ public static partial class MatchmakingModule
             return;
         }
         if (held)
-            LeaveGameLobby(exeBase, "a lobby left over from an earlier match, alone in it");
+            LeaveGameLobby("a lobby left over from an earlier match, alone in it");
 
         queue = from;
         searchStartedAtMs = Environment.TickCount64;
@@ -424,8 +422,10 @@ public static partial class MatchmakingModule
         ToastService.Show(queue == Queue.BattleRoyale ? "Players found! Starting the match..." : "Opponent found! Starting the match...");
     }
 
-    static void Match(nint exeBase, Player? local, List<Player> players, long now)
+    static void Match(Session session, long now)
     {
+        List<Player> players = session.Players;
+        LocalPlayer? local = session.Local;
         bool isHost = host == ownId;
         if (isHost)
         {
@@ -436,12 +436,12 @@ public static partial class MatchmakingModule
                 {
                     gameLobbyKnownAtMs = now;
                 }
-                else if (lobbyJobTries < LobbyJobTries && now - lastLobbyJobMs >= LobbyJobEveryMs && !GameLobbyRepository.Read(exeBase).Held)
+                else if (lobbyJobTries < LobbyJobTries && now - lastLobbyJobMs >= LobbyJobEveryMs && !GameLobbyRepository.Read().Held)
                 {
                     lobbyJobTries++;
                     lastLobbyJobMs = now;
                     Log.Info($"[MATCHMAKING] host: asking the game for its lobby (try {lobbyJobTries})");
-                    StartGameLobby(exeBase);
+                    StartGameLobby();
                 }
             }
 
@@ -466,7 +466,7 @@ public static partial class MatchmakingModule
             }
         }
 
-        SessionRole role = SessionRepository.GetRole(exeBase);
+        SessionRole role = session.Role;
         List<ulong> members = gameLobby == 0 ? [] : SteamService.GetMembers(gameLobby);
         bool opponentLoaded = players.Any(p => !p.IsLocalPlayer && p.SteamId == opponent);
         bool inSession = role == (isHost ? SessionRole.Host : SessionRole.Client);
@@ -532,21 +532,23 @@ public static partial class MatchmakingModule
                 partyGoneSinceMs = now;
             else if (now - partyGoneSinceMs >= PartyGoneMs)
             {
-                MissMatch(exeBase, $"the party broke up (game lobby members [{string.Join(", ", members)}])");
+                MissMatch($"the party broke up (game lobby members [{string.Join(", ", members)}])");
                 return;
             }
         }
 
         if (now - matchedAtMs >= GiveUpAfterMs)
-            MissMatch(exeBase, "both players did not connect at the Roundtable");
+            MissMatch("both players did not connect at the Roundtable");
     }
 
     // Both clients ready their own player through the native party flow. ArenaModule warps the party only after the
     // expedition load: the game's own departure, character select included (commit e19afb3).
-    static void UpdateDeparture(nint exeBase, Player? local, List<Player> players, long now)
+    static void UpdateDeparture(Session session, long now)
     {
+        List<Player> players = session.Players;
+        LocalPlayer? local = session.Local;
         string name = QueueName;
-        bool loaded = local is { IsPlayerAtRoundtable: false, Team: TeamType.Coop } && SessionRepository.GetRole(exeBase) != SessionRole.None;
+        bool loaded = local is { IsPlayerAtRoundtable: false, Team: TeamType.Coop } && session.Role != SessionRole.None;
         if (loaded)
         {
             step = Step.InMatch;
@@ -558,7 +560,7 @@ public static partial class MatchmakingModule
         // Arena: character select can take a while, so only give up while still at the Roundtable.
         if (now - warpRequestedAtMs >= DepartureTimeoutMs && local is { IsPlayerAtRoundtable: true })
         {
-            MissMatch(exeBase, $"{name} expedition did not start");
+            MissMatch($"{name} expedition did not start");
             return;
         }
 
@@ -575,17 +577,17 @@ public static partial class MatchmakingModule
         {
             try
             {
-                if (SessionRepository.GetRole(exeBase) != (isHost ? SessionRole.Host : SessionRole.Client))
+                Session current = SessionRepository.GetCurrent();
+                if (current.Role != (isHost ? SessionRole.Host : SessionRole.Client))
                     return;
 
-                List<Player> current = PlayerRepository.GetPlayers(exeBase, 0);
-                if (!current.Any(p => p.IsLocalPlayer && p.IsPlayerAtRoundtable) ||
-                    !current.Any(p => !p.IsLocalPlayer && p.SteamId == expectedOpponent))
+                if (current.Local is not { IsPlayerAtRoundtable: true } ||
+                    !current.Players.Any(p => !p.IsLocalPlayer && p.SteamId == expectedOpponent))
                     return;
 
                 // Both Arena paths depart on the Arena card's row (e19afb3 and 400ad0e did): its expedition gets the Arena rules.
                 // Battle Royale departs on its own card: the card event turns the Battle Royale mode on in every game.
-                GameLobbyRepository.MarkReady(exeBase, isHost, cardRow);
+                GameLobbyRepository.MarkReady(isHost, cardRow);
                 Log.Info($"[MATCHMAKING] {name} native ready sent");
             }
             catch (Exception error)
@@ -595,11 +597,11 @@ public static partial class MatchmakingModule
         });
     }
 
-    static void MissMatch(nint exeBase, string reason)
+    static void MissMatch(string reason)
     {
         Log.Info($"[MATCHMAKING] match missed: {reason}");
         LeaveQueueLobby();
-        LeaveGameLobby(exeBase, reason);
+        LeaveGameLobby(reason);
         step = Step.Idle;
         ToastService.Show("Match missed: press Commence to search again");
     }
@@ -608,10 +610,10 @@ public static partial class MatchmakingModule
     /// Logs the game's lobby and session when they change. With a lobby held the Commence button takes the party path,
     /// which our Commence breakpoint never sees.
     /// </summary>
-    static void LogLobbyState(nint exeBase)
+    static void LogLobbyState(Session session)
     {
-        (bool held, int members) = GameLobbyRepository.Read(exeBase);
-        string state = $"game lobby {(held ? $"held, {members} member(s)" : "not held")}, session role {SessionRepository.GetRole(exeBase)}";
+        (bool held, int members) = GameLobbyRepository.Read();
+        string state = $"game lobby {(held ? $"held, {members} member(s)" : "not held")}, session role {session.Role}";
         if (state == lastLobbyState)
             return;
         lastLobbyState = state;
@@ -620,11 +622,11 @@ public static partial class MatchmakingModule
 
     // The game's lobby and start functions run on the game thread (they allocate): each one is queued for the next frame.
 
-    static void StartGameLobby(nint exeBase) => GameThreadService.Enqueue(() =>
+    static void StartGameLobby() => GameThreadService.Enqueue(() =>
     {
         try
         {
-            if (GameLobbyRepository.StartLobbyJob(exeBase, out byte state))
+            if (GameLobbyRepository.StartLobbyJob(out byte state))
                 Log.Info($"[MATCHMAKING] the game's lobby job started from state {state}");
             else
                 Log.Info($"[MATCHMAKING] the game is busy with its lobby (state {state}): no second lobby");
@@ -635,11 +637,11 @@ public static partial class MatchmakingModule
         }
     });
 
-    static void LeaveGameLobby(nint exeBase, string why) => GameThreadService.Enqueue(() =>
+    static void LeaveGameLobby(string why) => GameThreadService.Enqueue(() =>
     {
         try
         {
-            if (GameLobbyRepository.Leave(exeBase))
+            if (GameLobbyRepository.Leave())
                 Log.Info($"[MATCHMAKING] left the game's lobby: {why}");
         }
         catch (Exception error)
