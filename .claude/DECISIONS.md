@@ -431,3 +431,9 @@ Replaces "Respawn far is back" (2026-12-10).
 - The screen is black from the start of the respawn until the hawk carries the player: they never see the respawn, only their
   flight, to choose where to drop. No exception for places where the game holds the player for long: the mod cuts the game's two
   respawn waits (MEMORY_MAP §17) instead. With no hawk the player stays on the ground, invincible for 3 s.
+
+## 2026-12-13 — End goal: player-made servers and mods; now: functional, high quality (Leonardo)
+- The final goal is the feeling of the Source engine: players create their own servers and install more mods.
+- For now the mod only has to be functional, with high quality. The proof-of-concept / MVP phase is over.
+- For our own screens his preference is the game's own UI parts, over an overlay. What we know about them: `re/GFX_UI.md` §10. ImGui
+  stays the fallback (2026-12-01).

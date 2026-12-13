@@ -28,6 +28,8 @@ internal static class Offsets
         public const int SessionManager = 0x3C21EC8; // "CSSessionManager": the online session this game is in
         public const int MessageRepository = 0x3C246A8; // "MsgRepository": every text table (FMG) the game has loaded
         public const int GameLobby = 0x3C21FC8; // the game's multiplayer lobby object (not CSSessionManager): see GameLobby
+        public const int MenuManager = 0x3C149D8; // "CSMenuMan": the game's windows (MEMORY_MAP §33)
+        public const int ScaleformManager = 0x3C299C8; // what loads and runs the game's layout files (GFX_UI §11)
         public const int Party = 0x3C21F48; // native expedition settings and ready call
         public const int WorldPlayAreaManager = 0x3C13158; // the expedition's day clock and the circle; null outside an expedition (MEMORY_MAP §16)
         public const int MapItemManager = 0x3C10B68; // "MapItemMan": items lying on the ground (MEMORY_MAP §22, §24)
@@ -134,6 +136,18 @@ internal static class Offsets
         public const int SetLevel = 0x209E20; // (PlayerGameData*, level): writes the level and the attributes, not max HP / FP
         public const int RecalculateStats = 0x20DCD0; // (PlayerGameData*): max HP / FP / stamina from the attributes
         public const int SendPlayerData = 0xDE20E0; // (): sends the local PlayerGameData to the session, what the other games draw
+        public const int ClearChoices = 0x85FBE0; // GAME THREAD. (choice list): removes every row (MEMORY_MAP §33)
+        public const int AddChoice = 0x85FAA0; // GAME THREAD. (choice list, 16-byte row*): copies the row in and sets the result to -1 (MEMORY_MAP §33)
+        public const int OpenChoiceWindow = 0x86BB90; // GAME THREAD. (window* out, title text id, u8 title table, u8 kind): shows the rows as a window (MEMORY_MAP §33)
+        public const int LoadLayout = 0xEB87D0; // GAME THREAD. (ScaleformManager, LayoutRequest*): loads menu/(name).gfx in the background, once per name (GFX_UI §11)
+        public const int IsLayoutLoaded = 0xEB8630; // GAME THREAD. (ScaleformManager, LayoutRequest*) -> u8 (GFX_UI §11)
+        public const int OpenLayout = 0x810430; // GAME THREAD. (job** out, context, LayoutRequest*, window factory) -> out: queues a window with a layout file (GFX_UI §11)
+        public const int UpdateListWindow = 0x7F1190; // GAME THREAD. (window, float seconds, argument): the per-frame update every list window shares (GFX_UI §11)
+        public const int FindWindowPart = 0x792FA0; // (scene, part* out, "A/B" ascii format string) -> out; the part must be released (GFX_UI §10)
+        public const int ReleaseWindowPart = 0xECAAE0; // (part + WindowPart.Value) (GFX_UI §10)
+        public const int SetPartText = 0x792C70; // (part + WindowPart.TextTarget, utf-16 text): does nothing when the part does not exist (GFX_UI §10)
+        public const int SetPartVisible = 0x777770; // (part, u8): does nothing when the part does not exist (GFX_UI §10)
+        public const int CloseWindows = 0x8668E0; // GAME THREAD. (): closes the game's windows, what a dialogue's ForceCloseMenu runs (MEMORY_MAP §33)
         public const int ShowToast = 0x86833F; // (UserDispLogParam row, chr, u8 kind, u32 id, a5, a6): shows that row as a toast
         public const int FindCharacterByMapId = 0x5197E0; // (WorldChrMan*, u32 map id) -> character or null
         public const int FindCharacterByHandle = 0x518F30; // (WorldChrMan*, u64* handle) -> character or null
@@ -147,6 +161,51 @@ internal static class Offsets
         public const int SetTargets = 0x8DEE80; // (unused, target list object, u8 0): keeps the leader's own chosen cards
         public const int SendSettings = 0xDF9E90; // (Party*, settings*): the party leader sends the expedition settings to everyone
         public const int SetReady = 0xDFA0A0; // (Party*, u8 ready): marks this player ready; all ready = the game departs
+    }
+
+    /// <summary>
+    /// "CSMenuMan" in the game (Executable.MenuManager).
+    /// </summary>
+    public static class MenuManager
+    {
+        public const int OpenWindows = 0x48; // u32 bits, worked out again every frame: which kinds of window are open
+        public const int Controller = 0xA0; // pointer, see MenuController
+    }
+
+    /// <summary>
+    /// The object behind MenuManager.Controller: the window that is open and the choice list of the dialogues.
+    /// </summary>
+    public static class MenuController
+    {
+        public const int WindowJob = 0x100; // pointer, 0 = no window
+        public const int WindowId = 0x180; // u64, counts up with every window
+        public const int Choices = 0x188; // the choice list: its rows, then Choice
+        public const int Choice = 0x190; // i32: the number of the chosen row, -1 = none
+    }
+
+    /// <summary>
+    /// What GameFunctions.OpenLayout is asked to open: a number and flag of the game's, then the file name.
+    /// </summary>
+    public static class LayoutRequest
+    {
+        public const int FileName = 0x08; // utf-16, without folder and ".gfx"; the game keeps the pointer
+    }
+
+    /// <summary>
+    /// "MenuWindow" in the game: an open window.
+    /// </summary>
+    public static class MenuWindow
+    {
+        public const int Scene = 0x120; // where GameFunctions.FindWindowPart starts to look
+    }
+
+    /// <summary>
+    /// "SceneObjProxy" in the game: a part of a window, filled by GameFunctions.FindWindowPart.
+    /// </summary>
+    public static class WindowPart
+    {
+        public const int TextTarget = 0x08;
+        public const int Value = 0x28;
     }
 
     /// <summary>
@@ -201,6 +260,8 @@ internal static class Offsets
     public static class CallSites
     {
         public const int FrameUpdate = 0x637EEE; // GameFunctions.FrameUpdate(rcx manager, rdx), its only direct call: GameThreadService's per-frame hook (game 1.03.3, static read 2026-12-11)
+        public const int OpenListLayout = 0x7F06DA; // GameFunctions.OpenLayout, where every list window is opened: ScreenService gives it our layout (GFX_UI §11)
+        public const int ListWindowUpdate = 0x973729; // GameFunctions.UpdateListWindow, in the update of the dialogues' side menu (CSEventListDialog): ScreenService (GFX_UI §11)
         public const int FeUpdate = 0x7B5DD4; // GameFunctions.FeUpdate, its only direct call (in the menu update): ToastService shows toasts from here (game 1.03.3, static read 2026-12-11, MEMORY_MAP §13)
         public const int RespawnFileWait = 0x5CB5F4; // FileQueueIdle, in the death respawn's first wait (ResLoadEnd); RespawnWaitService (game 1.03.3, static read 2026-12-12, MEMORY_MAP §17)
         public const int RespawnWorldWait = 0x5CBB73; // WorldReady, in the death respawn's second wait (StableAllEnd) (MEMORY_MAP §17)

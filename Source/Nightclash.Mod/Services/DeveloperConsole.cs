@@ -82,6 +82,16 @@ internal static partial class DeveloperConsole
                 ? $"Queued {number}: the other games log \"[NET] test message\" (net shows the sends)."
                 : "Not sent: the network queue is full (see net).");
         });
+        commands.Register("menu_test", "Open a test menu in the game's own window (closes the console)", _ =>
+        {
+            Close(); // the game only reads the keyboard while its window has the focus
+            MenuTest.OpenAfterConsole();
+        });
+        commands.Register("screen_test", "Open a made-up match room with the mod's own layout (closes the console)", _ =>
+        {
+            Close();
+            ScreenTest.OpenAfterConsole();
+        });
         commands.Register("logs", "Print recent Nightclash log messages", _ =>
         {
             foreach (string line in Log.Recent())

@@ -61,6 +61,9 @@ public static class ModThread
                 RivalHudModule.Update(session);
                 MatchmakingModule.Update(session);
                 ToastService.Update();
+                MenuService.Update();
+                MenuTest.Update();
+                ScreenTest.Update();
 
                 string summary = players.Count == 0
                     ? "players: none"
@@ -197,6 +200,24 @@ public static class ModThread
         catch (Exception e)
         {
             Log.Error($"[TOAST] toasts off (killfeed, matchmaking, arena messages): {e.Message}");
+        }
+
+        try
+        {
+            MenuService.Init();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[MENU] the mod's own menus stay off: {e.Message}");
+        }
+
+        try
+        {
+            ScreenService.Init();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[SCREEN] the mod's own screens stay off: {e.Message}");
         }
 
         try

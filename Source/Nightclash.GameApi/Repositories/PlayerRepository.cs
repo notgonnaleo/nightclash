@@ -11,6 +11,16 @@ internal static class PlayerRepository
 {
     private const int MaxPlayerSlots = 6; // Today we rely on SeamlessCoop, and it's capped to 6 players, So we also work based on that.
 
+    /// <summary>
+    /// False in the menus before the world and in loading screens.
+    /// </summary>
+    public static bool IsLocalPlayerLoaded()
+    {
+        nint worldCharacterManager = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldChrManSlot);
+        nint entries = worldCharacterManager == 0 ? 0 : GameMemory.Read<nint>(worldCharacterManager + Offsets.WorldCharacterManager.PlayerListEntries);
+        return entries != 0 && GameMemory.Read<nint>(entries) != 0;
+    }
+
     public static List<Player> GetPlayers(ulong localSteamId)
     {
         var players = new List<Player>();

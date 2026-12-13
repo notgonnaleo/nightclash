@@ -113,10 +113,13 @@ Regular builds use the committed bitmap and only need Python's standard library.
 The installed test override is `Game/NightreignPvP/gamedata/menu/05_000_title.gfx`; removing that one file restores the stock menu.
 Evidence and version hashes are recorded in `testing-log/2026-11-12-title-background.md`.
 
-## 9. Own menu screens and buttons (MENU-0, started 2026-12-01)
+## 9. Own menu screens and buttons (MENU-0, closed 2026-12-13)
+
+**Verdict: yes, with the game's own UI, no overlay** `[VERIFIED: in game 2026-12-13]`. The rows are the game's choice list opened from code
+(MEMORY_MAP §33), the rest is our own layout file (§11). It needs neither `fscommand` nor `ExternalInterface`; what follows is the earlier lead.
 
 The question: can a button **we** add to a menu run our code, so we can build our own screens instead of borrowing stock controls
-(TASKS MENU-0 has the routes and the plan)? The look is solved (§4); the behaviour is not.
+(card MENU-0, in git, had the routes and the plan)? The look is solved (§4); the behaviour is not.
 
 - **Leads in the exe** `[VERIFIED: RTTI / string search of nightreign.exe 1.3.3.0, 2026-12-01]`: RTTI `.?AVFSCommandHandler@GFx@Scaleform@@`
   and `.?AVActionControl@GFx@Scaleform@@`; the AS3 class strings `ExternalInterface::objectID` / `ExternalInterface::marshallExceptions`;
@@ -127,3 +130,53 @@ The question: can a button **we** add to a menu run our code, so we can build ou
   draws every screen of its own with hudhook (DX12) + imgui, styled with the game's extracted menu textures and fonts, and previews each
   screen without the game through a CPU rasterizer. Allowed for players (DECISIONS 2026-12-01); native GFx comes first, ImGui for what
   GFx cannot do.
+
+## 10. The code side: how a screen is found, filled and opened (2026-12-13)
+
+Answers §5 route 1 and part of §9. Everything here is `[VERIFIED: static, Ghidra, exe 1.3.3.0]` unless tagged. **Only the text call is used by the mod** (`RoundtableMenuTitleService`,
+since 2026-12-10: it swaps the side menu's title for NIGHTCLASH while the game writes it; no test entry records the result); nothing else was called from our DLL yet. Every window class and every layout with its named parts: [UI_CATALOG.md](UI_CATALOG.md) (58 KB: search it, do not read it whole).
+
+| What | Where | Notes |
+|---|---|---|
+| **Find a part by name** | `exe+0x792FA0(proxy, out, "A/B/C")` (a jump to `exe+0x5BAB423`); release with `exe+0xECAAE0(out+0x28)` | Path of instance names, also with a format (`"Frame%d"`). Returns a `CS::SceneObjProxy` (vtable `exe+0x2BE4990`, the Scaleform value at `+0x28`). Called all over as a thunk |
+| **Write a text** | `exe+0x792C70(proxy+8, wchar*)` | Checks the value's type, then `exe+0xED1140` -> slot `+0x128` of the Scaleform object interface. Any UTF-16 text, no message id needed. Example: `LobbySelectDialog` (`exe+0x9E0560`) writes `"StatusTitle_0/Text_0"` |
+| **Set an icon** | `exe+0x794E30(proxy, icon, bool)` | Looks for a child `IconImage` |
+| **Show / hide** | `exe+0x777770(proxy, bool)` (a jump to `exe+0x85DE45`) | Checks the type (`exe+0xED1360`), so a part that does not exist is ignored; the text call does the same |
+| **Open a screen** | `exe+0x810850(out, ctx, {id, L"01_950_SystemToast"}, factory)`, then `exe+0x80B770` | The layout goes by file name; the factory is a `std::function<MenuWindow*(SceneProxy&)>`. Smallest example: the toast, `exe+0x7B2F30` |
+| **A choice list** | `CS::CommandSelectDialog` (constructor `exe+0x7EEDA0`, 0x2C50 bytes) | The rows are data: a vector of 0x110-byte entries (title text, a `std::function` that runs on select, predicates). `LobbySelectDialog::Create` (`exe+0x9E0BF0`) builds its rows in a loop: the best example to copy. The talk menus (our saved loadouts) are the same class with `03_063_TalkChoice` (`exe+0x859770`) |
+| **Rows on screen** | parts named `Item_<row>_<column>`, each with `Cursor` and `Text_0` | Every list layout uses these names. `[HYPOTHESIS: GridControl binds cursor, pad and mouse by them, so a layout of ours that follows them works with the game's own input]` |
+| **`fscommand` from a layout** | `CSScaleformFsCommandHandler` slot 1 = `exe+0xEB90D0` | The game has a handler and it is an **empty function** (`ret`): a place to receive our own buttons. Whether it is set on every movie is UNKNOWN |
+
+Parts that fit a match room: a player row with `PlayerName`, `PlatformId`, `Level`, `HeroIcon`, `PlayerColorBar` (`02_070_status`, 3 rows),
+`Ready` / `Selecting` states (`02_600_heroselect`), a list of 14 rows (`02_171_lobbyselect`), combo boxes and tabs (`02_200_matching`),
+typing a text (`02_990_textinput`), message box (`01_010_messagebox`). The exe also names `02_210_GroupMembers` and `02_060_Kick`, whose files are not in the unpacked game.
+
+**Simplest way in, used by `Nightclash.GameApi.UI.Menu`:** the dialogues' choice list, opened with plain integers: MEMORY_MAP §33. It replaces
+(2) below (no C++ object of ours). Console: `menu_test`. `[VERIFIED: in game 2026-12-13, testing-log/2026-12-13-mod-menu.md]`
+
+**Not proven, in the order to prove it:** (1) our DLL finds a part by name and writes it when **we** want, not only inside a call the game makes; (2) our DLL opens a `CommandSelectDialog`
+with our own rows and gets the selection; (3) a layout file with a **new name** loads from our package and works with that class.
+All calls on the game thread. Budget: if (2) is not working after one session, stop and report (ImGui is the fallback, DECISIONS 2026-12-01).
+
+## 11. Our own screens: `Nightclash.GameApi.UI.Screen` (2026-12-13)
+
+A `Screen` is a `Menu` (MEMORY_MAP §33: the game's rows, cursor, pad, sounds) opened with **our layout file**, plus texts and boxes the mod
+writes. `[VERIFIED: static, Ghidra + capstone, exe 1.3.3.0]` and
+`[VERIFIED: in game 2026-12-13, screenshot + log]`: boxes, texts and rows show, and the texts change while it is open (console: `screen_test`).
+
+| What | Where | Notes |
+|---|---|---|
+| The window | `CS::CSEventListDialog` (vtable `exe+0x2C544C0`, 0x2D70 bytes), a `CommandSelectDialog` | Its scene (what parts are searched from) is at **`window+0x120`**; our parts are in the clip `Base` |
+| Our layout instead of the game's | the call at `exe+0x7F06DA` -> `exe+0x810430(out, context, {i32, u8, wchar* file name}*, window factory)` | Every list window goes through it. The name is swapped only while `MenuRepository.Open` runs. The game **keeps the pointer** (`job+0x60`), so a name is never freed |
+| When it is safe to write | the call at `exe+0x973729` -> `exe+0x7F1190(window, float seconds, arg)`, in this class's per-frame update (slot 15, `exe+0x973720`) | Inside the window's own update it cannot be gone |
+| **Load it first** | `exe+0xEB87D0([exe+0x3C299C8], {i32 0xB, i32 0, wchar* name}*)` starts loading `menu/<name>.gfx`, once per name; `exe+0xEB8630(same)` = loaded | The game's file opener (`CSScaleformFileOpener`, `exe+0xEB8CA0`) reads **only** from the cache `GfxFileCap` fills (slot `exe+0x3C23B88`, lookup `exe+0xE2F540`), never from disk. The game asks for its own layouts this way (`exe+0x875E80`, `exe+0x875EF0`) |
+| Short lists | `exe+0x865960` takes `03_070_UseWarpItem1` for one row, `03_071_UseWarpItem2` for two, `03_000_ShopTop` for the rest | A one-row menu closed by itself after 29 ms in the Roundtable `[VERIFIED: in game 2026-12-13]`, most likely because that file is not loaded there `[HYPOTHESIS]`. The mod always gives `03_000_ShopTop` to a plain `Menu`, and a one-row menu then stays open `[VERIFIED: in game 2026-12-13]` |
+| A layout that does not load | `exe+0xEB7F50` returns 0 and the window's job ends (`exe+0x810CA1`) | So the menu closes instead of hanging `[VERIFIED: in game 2026-12-13, three times, 30 ms]`. The mod logs `closed without a window` |
+| File path | `menu:/Win/%s.gfx`, then `menu:/%s.gfx` (`exe+0xEC7950`) | me3 serves a file with a name the game does not have `[VERIFIED: me3 log 2026-12-13, override=...99_000_room.gfx]` |
+
+**Making a layout:** describe it in `Source/Nightclash.Shared/ScreenLayouts.cs` (boxes and texts, pixels of a 1920x1080 stage) and build the game data.
+`ScreenLayoutPatch` writes `menu/<name>.gfx`: the game's `03_000_shoptop.gfx` with our shapes and text fields added to its `Base` clip, so they fade
+with it. Checked with JPEXS: tags, names and the drawn boxes `[VERIFIED: ffdec dump and frame export]`. To see one without the game:
+`ffdec-cli.exe -format frame:png -export frame <out folder> <file>` (no fonts, the game's images show red).
+
+**Not there yet:** icons (`exe+0x794E30` is known), changing a row's text without opening the screen again, typing a text.

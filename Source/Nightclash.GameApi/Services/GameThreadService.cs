@@ -29,6 +29,16 @@ public static unsafe partial class GameThreadService
     private static delegate* unmanaged<nint, nint, void> originalFrameUpdate;
     private static readonly HashSet<uint> ArmedThreads = [];
 
+    /// <summary>
+    /// GAME THREAD, once a frame after the waiting jobs, only while RunsEveryFrame. It must not throw and must be quick.
+    /// </summary>
+    internal static Action? EveryFrame { get; set; }
+
+    /// <summary>
+    /// True with the per-frame hook, false on the breakpoint fallback (which runs only when a job waits).
+    /// </summary>
+    internal static bool RunsEveryFrame => hooked;
+
     [LibraryImport("kernel32", SetLastError = true)] private static partial nint OpenThread(uint access, int inherit, uint id);
     [LibraryImport("kernel32")] private static partial uint SuspendThread(nint thread);
     [LibraryImport("kernel32")] private static partial uint ResumeThread(nint thread);
@@ -73,6 +83,8 @@ public static unsafe partial class GameThreadService
                     break;
             }
         }
+        try { EveryFrame?.Invoke(); }
+        catch (Exception error) { Log.Error($"per-frame work failed: {error}"); }
         originalFrameUpdate(manager, argument);
     }
 
