@@ -41,3 +41,14 @@ events from the highest id to the lowest `[VERIFIED: static, MEMORY_MAP §27]`, 
 Fixed in two places: `ArenaModule` waits on the spawn until the black screen event has taken its flag, so the round no longer starts for a
 player whose world is stopped; and fade-in is now event 99100901, so it wins if both flags are ever ON together (Battle Royale's respawn
 uses the same two events). **Mod and game data build, not run in game yet.** A slow load shows `[ARENA] on the spawn, but the arena's events do not run yet: waiting`.
+
+## Third run, 13:40-13:45: Arena after the black screen fix and the cleanup
+
+Logs `nightclash-5f5eabd7…` and `nightclash-e8048ece…`. Two matches in a row, each game host once. Leonardo: much more consistent.
+
+| Part | Seen | Result |
+|---|---|---|
+| Screen back in round 1, both matches, both games | fade-in on the spawn, both players move and fight in every round | PASS |
+| Two matches without a restart | both back at the Roundtable, queue again, second match starts | PASS |
+| Cleanup (direct entry code removed) | entry, rounds, endings and the way back unchanged | PASS |
+| Waiting for late events on a slow load | `events do not run yet` in neither log: this time the warp took 0.5-1 s | **NOT EXERCISED** |
