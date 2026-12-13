@@ -18,6 +18,11 @@ public static class ScreenLayouts
             new("TeamBBox", 1280, 200, 500, 400, Panel),
             new("InfoBox", 740, 640, 1040, 120, Panel),
         ],
+        Pictures:
+        [
+            new("TeamAHero", 1090, 440, 140, 140),
+            new("TeamBHero", 1630, 440, 140, 140),
+        ],
         Texts:
         [
             new("TeamATitle", 770, 220, 440, 50, 30, Heading),

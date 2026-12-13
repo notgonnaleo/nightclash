@@ -5,7 +5,7 @@ namespace Nightclash.Mod.Services;
 
 /// <summary>
 /// Developer test of the mod's own screens (console: screen_test): a match room with made-up players. Nothing is sent to anyone.
-/// It shows our layout file, texts that change while the screen is open, parts that hide, and rows on the same screen.
+/// Almost everything happens without closing the screen: rows and texts that change, a typed name, and the heroes' portraits.
 /// </summary>
 internal static class ScreenTest
 {
@@ -13,10 +13,19 @@ internal static class ScreenTest
     const int JoinEveryMs = 2_000;
 
     static readonly string[] Rivals = ["Wylder", "João & Zoë", "<Recluse>"];
+    static readonly string[] Heroes = ["Wylder", "Guardian", "Ironeye", "Duchess", "Raider", "Revenant", "Recluse", "Executor"];
 
     static long openAtMs, openedMs;
-    static bool inTeamB, teamBHidden;
+    static bool ready, inTeamB;
+    static int hero;
+    static string roomName = "Arena";
     static Screen? room;
+
+    static readonly Button Ready = new("", () => ready = !ready) { StaysOpen = true };
+    static readonly Button Team = new("", () => inTeamB = !inTeamB) { StaysOpen = true };
+    static readonly Button Hero = new("", () => hero = (hero + 1) % Heroes.Length) { StaysOpen = true };
+    static readonly Button Name = new("", () => room?.AskText("Info", roomName, typed => roomName = typed)) { StaysOpen = true };
+    static readonly Button Close = new("");
 
     public static void OpenAfterConsole() => openAtMs = Environment.TickCount64 + AfterConsoleMs;
 
@@ -38,13 +47,7 @@ internal static class ScreenTest
 
     static void Open()
     {
-        room = new Screen(ScreenLayouts.Room, "CUSTOM MATCH")
-        {
-            new Button("Change team", () => { inTeamB = !inTeamB; Open(); }),
-            new Button(teamBHidden ? "Show team B" : "Hide team B", () => { teamBHidden = !teamBHidden; Open(); }),
-            new Button("Open a menu and come back", OpenMenu),
-            new Button("Close"),
-        };
+        room = new Screen(ScreenLayouts.Room, "CUSTOM MATCH") { Ready, Team, Hero, Name, new Button("Open a menu and come back", OpenMenu), Close };
         Write(room);
         room.Open();
     }
@@ -63,12 +66,18 @@ internal static class ScreenTest
         string[] teamA = inTeamB ? ["Guardian"] : ["You", "Guardian"];
         string[] teamB = [.. inTeamB ? new[] { "You" } : [], .. Rivals.Take(joined)];
 
+        Ready.Text = ready ? "Ready: YES" : "Ready: no";
+        Team.Text = inTeamB ? "Team: B" : "Team: A";
+        Hero.Text = $"Hero: {Heroes[hero]}";
+        Name.Text = $"Room name: {roomName}";
+        Close.Text = $"Close (open for {open / 1000} s)";
+
         screen.Label("TeamATitle").Text = $"TEAM A  {teamA.Length}/3";
         screen.Label("TeamAPlayers").Text = string.Join('\n', teamA);
         screen.Label("TeamBTitle").Text = $"TEAM B  {teamB.Length}/4";
         screen.Label("TeamBPlayers").Text = string.Join('\n', teamB);
-        screen.Label("Info").Text = $"Arena  ·  best of 5  ·  open for {open / 1000} s";
-        foreach (string part in new[] { "TeamBBox", "TeamBTitle", "TeamBPlayers" })
-            screen.Find(part).Visible = !teamBHidden;
+        screen.Label("Info").Text = $"{roomName}  ·  best of 5";
+        screen.Picture("TeamAHero").Icon = inTeamB ? null : Icon.HeroPortrait(hero + 1);
+        screen.Picture("TeamBHero").Icon = inTeamB ? Icon.HeroEmblem(hero + 1) : null;
     }
 }

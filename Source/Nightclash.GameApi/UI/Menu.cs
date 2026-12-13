@@ -5,8 +5,8 @@ using Nightclash.Shared;
 namespace Nightclash.GameApi.UI;
 
 /// <summary>
-/// A list in one of the game's own windows: cursor, pad, mouse and sounds are the game's. One menu is open at a time, and
-/// choosing a row closes it.
+/// A list in one of the game's own windows: cursor, pad, mouse and sounds are the game's. One menu is open at a time,
+/// choosing a row closes it, and the player stands still while it is open.
 /// <code>
 /// new Menu("Custom match")
 /// {

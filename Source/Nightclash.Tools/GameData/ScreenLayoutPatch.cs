@@ -7,7 +7,7 @@ namespace Nightclash.Tools.GameData;
 
 /// <summary>
 /// Builds the mod's own screens (ScreenLayouts): new files next to the game's menus, made from the dialogues' side menu with our
-/// boxes and texts added to its "Base" clip, so they fade in and out with it. The game's file itself is not changed.
+/// boxes, pictures and texts added to its "Base" clip, so they fade in and out with it. The game's file itself is not changed.
 /// GFx is SWF with another header: tags of (type, length, body), sizes in twips (1/20 pixel). See re/GFX_UI.md §11.
 /// </summary>
 internal static class ScreenLayoutPatch
@@ -19,7 +19,9 @@ internal static class ScreenLayoutPatch
     const int FirstFreeCharacter = 100; // the original uses 1..21
     const int FirstFreeDepth = 100; // in "Base" the original uses up to 75; a higher depth is drawn in front
 
-    const int PlaceObject2 = 26, DefineShape3 = 32, DefineEditText = 37, DefineSprite = 39;
+    const uint PictureColor = 0xFF333333; // under the icon, never seen: a picture without an icon is hidden
+
+    const int ShowFrame = 1, PlaceObject2 = 26, DefineShape3 = 32, DefineEditText = 37, DefineSprite = 39;
 
     public static void Apply(string unpackedDir, string targetPath)
     {
@@ -35,7 +37,7 @@ internal static class ScreenLayoutPatch
             if (File.Exists(Path.Combine(unpackedDir, "menu", file)))
                 throw new InvalidDataException($"The game has a {file} of its own.");
             File.WriteAllBytes(Path.Combine(menuOut, file), Build(original, layout));
-            Console.WriteLine($"menu/{file}: {layout.Boxes.Length} boxes, {layout.Texts.Length} texts");
+            Console.WriteLine($"menu/{file}: {layout.Boxes.Length} boxes, {layout.Pictures.Length} pictures, {layout.Texts.Length} texts");
         }
     }
 
@@ -47,8 +49,16 @@ internal static class ScreenLayoutPatch
         ushort character = FirstFreeCharacter, depth = FirstFreeDepth;
         foreach (BoxShape box in layout.Boxes)
         {
-            WriteTag(definitions, DefineShape3, Rectangle(character, box));
+            WriteTag(definitions, DefineShape3, Rectangle(character, box.Width, box.Height, box.Color));
             WriteTag(placements, PlaceObject2, Placement(character++, depth++, box.Name, box.X, box.Y));
+        }
+        foreach (PictureShape picture in layout.Pictures)
+        {
+            // The game repaints the shape inside a clip, so a picture is a clip with one rectangle in it.
+            ushort shape = character++;
+            WriteTag(definitions, DefineShape3, Rectangle(shape, picture.Width, picture.Height, PictureColor));
+            WriteTag(definitions, DefineSprite, ClipAround(character, shape));
+            WriteTag(placements, PlaceObject2, Placement(character++, depth++, picture.Name, picture.X, picture.Y));
         }
         foreach (TextShape text in layout.Texts)
         {
@@ -99,7 +109,7 @@ internal static class ScreenLayoutPatch
     /// </summary>
     static void CheckNames(ScreenLayout layout)
     {
-        string[] names = [.. layout.Boxes.Select(box => box.Name), .. layout.Texts.Select(text => text.Name)];
+        string[] names = [.. layout.Boxes.Select(box => box.Name), .. layout.Pictures.Select(picture => picture.Name), .. layout.Texts.Select(text => text.Name)];
         foreach (string name in names)
             if (name.Length == 0 || !name.All(char.IsAsciiLetterOrDigit))
                 throw new InvalidDataException($"{layout.FileName}: \"{name}\" is not a valid part name.");
@@ -107,15 +117,34 @@ internal static class ScreenLayoutPatch
             throw new InvalidDataException($"{layout.FileName}: two parts have the same name.");
     }
 
-    static byte[] Rectangle(ushort character, BoxShape box)
+    /// <summary>
+    /// A clip of one frame that shows `shape` at its top left corner.
+    /// </summary>
+    static byte[] ClipAround(ushort character, ushort shape)
     {
-        int width = box.Width * 20, height = box.Height * 20;
+        using var body = new MemoryStream();
+        Write16(body, character);
+        Write16(body, 1); // frames
+        using var place = new MemoryStream();
+        place.WriteByte(0x06); // has a position and a character
+        Write16(place, 1); // depth
+        Write16(place, shape);
+        place.WriteByte(0); // at 0, 0
+        WriteTag(body, PlaceObject2, place.ToArray());
+        WriteTag(body, ShowFrame, []);
+        Write16(body, 0); // end
+        return body.ToArray();
+    }
+
+    static byte[] Rectangle(ushort character, int widthPixels, int heightPixels, uint color)
+    {
+        int width = widthPixels * 20, height = heightPixels * 20;
         using var body = new MemoryStream();
         Write16(body, character);
         body.Write(Bounds(width, height));
         body.WriteByte(1); // one fill style
         body.WriteByte(0); // solid
-        WriteColor(body, box.Color);
+        WriteColor(body, color);
         body.WriteByte(0); // no line style
 
         var bits = new BitWriter();

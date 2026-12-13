@@ -213,6 +213,23 @@ internal static class PlayerRepository
     }
 
     /// <summary>
+    /// Whether the pad and keyboard move the local player and start its actions. Nothing happens when no player is loaded, and
+    /// a player that loads later has its controls.
+    /// </summary>
+    public static void SetLocalControls(bool on)
+    {
+        if (!IsLocalPlayerLoaded())
+            return;
+        nint entries = GameMemory.Read<nint>(GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldChrManSlot) + Offsets.WorldCharacterManager.PlayerListEntries);
+        nint flags = GameMemory.Read<nint>(entries) + Offsets.Character.ControlFlags;
+        const byte Off = Offsets.Character.NoActions | Offsets.Character.NoMovement;
+        byte now = GameMemory.Read<byte>(flags);
+        byte wanted = (byte)(on ? now & ~Off : now | Off);
+        if (wanted != now)
+            GameMemory.Write(flags, wanted);
+    }
+
+    /// <summary>
     /// Writes the value the game itself uses for "nobody" over the local player's last attacker (MEMORY_MAP §7).
     /// </summary>
     public static void ForgetLastAttacker(LocalPlayer local) =>

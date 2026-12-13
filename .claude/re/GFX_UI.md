@@ -174,9 +174,27 @@ writes. `[VERIFIED: static, Ghidra + capstone, exe 1.3.3.0]` and
 | A layout that does not load | `exe+0xEB7F50` returns 0 and the window's job ends (`exe+0x810CA1`) | So the menu closes instead of hanging `[VERIFIED: in game 2026-12-13, three times, 30 ms]`. The mod logs `closed without a window` |
 | File path | `menu:/Win/%s.gfx`, then `menu:/%s.gfx` (`exe+0xEC7950`) | me3 serves a file with a name the game does not have `[VERIFIED: me3 log 2026-12-13, override=...99_000_room.gfx]` |
 
-**Making a layout:** describe it in `Source/Nightclash.Shared/ScreenLayouts.cs` (boxes and texts, pixels of a 1920x1080 stage) and build the game data.
+**Making a layout:** describe it in `Source/Nightclash.Shared/ScreenLayouts.cs` (boxes, pictures and texts, pixels of a 1920x1080 stage) and build the game data.
 `ScreenLayoutPatch` writes `menu/<name>.gfx`: the game's `03_000_shoptop.gfx` with our shapes and text fields added to its `Base` clip, so they fade
 with it. Checked with JPEXS: tags, names and the drawn boxes `[VERIFIED: ffdec dump and frame export]`. To see one without the game:
 `ffdec-cli.exe -format frame:png -export frame <out folder> <file>` (no fonts, the game's images show red).
 
-**Not there yet:** icons (`exe+0x794E30` is known), changing a row's text without opening the screen again, typing a text.
+### Changing rows, typing and icons (2026-12-13)
+
+`[VERIFIED: static, Ghidra + capstone, exe 1.3.3.0]` for the addresses. `[VERIFIED: in game
+2026-12-13, testing-log/2026-12-13-mod-menu.md, seventh and eighth runs]`: changing rows, buttons that stay open, icons, typing and getting the text. An
+unsupported character comes back as `*`, after a message of the game. That cancelling gives no text is still `[HYPOTHESIS]` (static only).
+
+| What | Where | Notes |
+|---|---|---|
+| A row's text | rows `window+0x17C8`..`+0x17D0`, 0x220 bytes each; **`row+0x10` = text pointer**, used before the string object at `row+0x18` when not null | We point it at the row's placeholder text, which never moves |
+| Draw one row again | list grid `window+0xDE8`: cursor `+0xD4`, columns `+0xD8`, lines `+0xDC`. `exe+0x781B60(grid, cell*)` = the row a visible cell shows; `exe+0x781A60(grid, part* out, cell*)` = that cell; `exe+0x7EFC00(row, part*)` draws it and releases the part | The same pair the game runs when a row scrolls in (`exe+0x7F1CA0`) |
+| A button that leaves the screen open | the call at `exe+0x7F0F7D` -> `exe+0x7F1CF0(window, row*, 1)`: runs the row's action and closes the window | Not calling it keeps the window. The other call of `0x7F1CF0` (`exe+0x7F1120`) is for the cursor only moving to a row. **Every list window comes through here, also the OK of the game's messages: compare the window first** `[VERIFIED: in game 2026-12-13, it blocked an OK]` |
+| Typing box | `exe+0x874600(job** out, window+0x50, text, {i32 x, i32 y}*, std::function<void(MenuString const&)>*)`, then `exe+0x80D270(window+0x10, job**)` runs it on top of the window | The box of the multiplayer password (`exe+0x845130`): 16 characters (`job+0xC0`), the game's word filter, Steam's keyboard for a pad. Layout `02_990_TextInput`, loaded first. Cancel or empty = no callback |
+| Is the box gone | `exe+0x80D250(window+0x10)` = nothing queued or running on the window | The window takes no input meanwhile (`exe+0x78E250`); how the job ended does not matter to the window |
+| Our callback | MSVC `std::function`: 0x40 bytes, target pointer at `+0x38`; its table is copy, move, call, type, delete, get | One permanent object of ours whose copy and move return itself |
+| An icon | `exe+0x794E30(part, icon*, 1)`: icon = 0x40 bytes, `+0x34` f32 0.1, `+0x38` u8 kind (0 item, 1 property, 2 status, 3 menu), `+0x3C` number -> texture `MENU_MenuIcon_%05d` | The part must be a **clip with one shape in it** (as `HeroIcon/Value_1/IconImage` in `02_070_status`); the game repaints the shape with the texture and keeps the size. No texture = the part is hidden |
+| Which icons | common textures (`01_common`, 26 atlases): portraits 41000, 41010 .. 41070 (514x514) and round emblems 41600 .. 41670, in the order Wylder, Guardian, Ironeye, Duchess, Raider, Revenant, Recluse, Executor `[VERIFIED: textures unpacked and looked at]` | `HeroParam` row id = hero number, `+0x0C` = portrait, `+0x10` = emblem. Rows 9 and 10 (DLC, 41080 / 41090) are not in the common textures: where they are loaded is UNKNOWN |
+
+**Not there yet:** a typing box longer than 16 characters (`02_992_TextInput3`, 18, is `exe+0x874C40`), the decide sound of a button that stays open (listen
+for it in the test).

@@ -143,10 +143,18 @@ internal static class Offsets
         public const int IsLayoutLoaded = 0xEB8630; // GAME THREAD. (ScaleformManager, LayoutRequest*) -> u8 (GFX_UI §11)
         public const int OpenLayout = 0x810430; // GAME THREAD. (job** out, context, LayoutRequest*, window factory) -> out: queues a window with a layout file (GFX_UI §11)
         public const int UpdateListWindow = 0x7F1190; // GAME THREAD. (window, float seconds, argument): the per-frame update every list window shares (GFX_UI §11)
+        public const int ListRowInCell = 0x781B60; // (ListWindow.Grid, i32 column and line*) -> i32: the row that visible cell shows (GFX_UI §11)
+        public const int FindListCell = 0x781A60; // (ListWindow.Grid, part* out, i32 column and line*) -> out; the part must be released (GFX_UI §11)
+        public const int DrawListRow = 0x7EFC00; // (ListRow*, part*): text, icon and visibility of one row in its cell; releases the part (GFX_UI §11)
+        public const int ChooseListRow = 0x7F1CF0; // GAME THREAD. (window, ListRow*, u8 1), void: runs the row's action and closes the window (GFX_UI §11)
+        public const int CreateTextInput = 0x874600; // GAME THREAD. (job** out, MenuWindow.Components, utf-16 text, i32 x and y*, std::function<void(text)>*): the typing box, 16 characters (GFX_UI §11)
+        public const int QueueWindowJob = 0x80D270; // GAME THREAD. (MenuWindow.JobQueue, job**): runs it on top of the window; takes the reference (GFX_UI §11)
+        public const int IsWindowQueueEmpty = 0x80D250; // (MenuWindow.JobQueue) -> u8 (GFX_UI §11)
         public const int FindWindowPart = 0x792FA0; // (scene, part* out, "A/B" ascii format string) -> out; the part must be released (GFX_UI §10)
         public const int ReleaseWindowPart = 0xECAAE0; // (part + WindowPart.Value) (GFX_UI §10)
         public const int SetPartText = 0x792C70; // (part + WindowPart.TextTarget, utf-16 text): does nothing when the part does not exist (GFX_UI §10)
         public const int SetPartVisible = 0x777770; // (part, u8): does nothing when the part does not exist (GFX_UI §10)
+        public const int SetPartIcon = 0x794E30; // (part, icon*, u8 1 = keep the part's size): paints the icon over the shape in the part and shows it, or hides the part when the texture is not there (GFX_UI §11)
         public const int CloseWindows = 0x8668E0; // GAME THREAD. (): closes the game's windows, what a dialogue's ForceCloseMenu runs (MEMORY_MAP §33)
         public const int ShowToast = 0x86833F; // (UserDispLogParam row, chr, u8 kind, u32 id, a5, a6): shows that row as a toast
         public const int FindCharacterByMapId = 0x5197E0; // (WorldChrMan*, u32 map id) -> character or null
@@ -196,7 +204,46 @@ internal static class Offsets
     /// </summary>
     public static class MenuWindow
     {
+        public const int JobQueue = 0x10; // what runs on top of the window, one at a time; the window takes no input meanwhile
+        public const int Components = 0x50; // "ComponentStack": what a job opened from the window needs
         public const int Scene = 0x120; // where GameFunctions.FindWindowPart starts to look
+    }
+
+    /// <summary>
+    /// "CommandSelectDialog" in the game: a MenuWindow with a list of rows.
+    /// </summary>
+    public static class ListWindow
+    {
+        public const int Grid = 0xDE8; // see ListGrid
+        public const int Rows = 0x17C8; // pointer to the first ListRow
+        public const int RowsEnd = 0x17D0;
+    }
+
+    /// <summary>
+    /// "GridControl" in the game: which rows of a list are in view, and where.
+    /// </summary>
+    public static class ListGrid
+    {
+        public const int CurrentRow = 0xD4; // i32, from 0
+        public const int Columns = 0xD8; // i32, in view
+        public const int Lines = 0xDC; // i32, in view
+    }
+
+    public static class ListRow
+    {
+        public const int Size = 0x220;
+        public const int Text = 0x10; // utf-16 pointer, not owned; null = the game's own string object after it
+    }
+
+    /// <summary>
+    /// What GameFunctions.SetPartIcon paints.
+    /// </summary>
+    public static class MenuIcon
+    {
+        public const int Size = 0x40;
+        public const int Scale = 0x34; // f32, the game's constructors put 0.1
+        public const int Kind = 0x38; // u8: 3 = MENU_MenuIcon_(number)
+        public const int Number = 0x3C; // i32
     }
 
     /// <summary>
@@ -262,6 +309,7 @@ internal static class Offsets
         public const int FrameUpdate = 0x637EEE; // GameFunctions.FrameUpdate(rcx manager, rdx), its only direct call: GameThreadService's per-frame hook (game 1.03.3, static read 2026-12-11)
         public const int OpenListLayout = 0x7F06DA; // GameFunctions.OpenLayout, where every list window is opened: ScreenService gives it our layout (GFX_UI §11)
         public const int ListWindowUpdate = 0x973729; // GameFunctions.UpdateListWindow, in the update of the dialogues' side menu (CSEventListDialog): ScreenService (GFX_UI §11)
+        public const int ChooseListRow = 0x7F0F7D; // GameFunctions.ChooseListRow, when the player presses a row (not when the cursor only moves to it): ScreenService (GFX_UI §11)
         public const int FeUpdate = 0x7B5DD4; // GameFunctions.FeUpdate, its only direct call (in the menu update): ToastService shows toasts from here (game 1.03.3, static read 2026-12-11, MEMORY_MAP §13)
         public const int RespawnFileWait = 0x5CB5F4; // FileQueueIdle, in the death respawn's first wait (ResLoadEnd); RespawnWaitService (game 1.03.3, static read 2026-12-12, MEMORY_MAP §17)
         public const int RespawnWorldWait = 0x5CBB73; // WorldReady, in the death respawn's second wait (StableAllEnd) (MEMORY_MAP §17)
@@ -441,6 +489,9 @@ internal static class Offsets
         public const int GridOrigin = 0x80;
         public const int DowningAttacker = 0x198; // u64 handle of the attacker whose hit took the HP to 0 (stored by exe+0x43C121; MEMORY_MAP §21)
         public const int LastAttacker = 0x1A0; // u64 handle of whoever hit this character last; only valid on the victim's own game (MEMORY_MAP §7, §21)
+        public const int ControlFlags = 0x550; // u8, see the two bits below (MEMORY_MAP §33)
+        public const byte NoActions = 0x10; // the pad and keyboard start no attack, dodge, jump or item
+        public const byte NoMovement = 0x20; // nor move the character
     }
 
     /// <summary>

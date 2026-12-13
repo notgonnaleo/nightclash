@@ -30,7 +30,11 @@ public static class MenuService
     static Request? waiting; // asked for, not open yet
     static Request? shown; // on the screen
     static MenuRepository.Window window; // the one `shown` is in
+    static nint listWindow; // the same one, as its own update and its rows know it; 0 until its first update
     static bool closing, closeSent; // `shown` is going away because the mod wants it to: its answer does not count
+    static string[] shownTexts = []; // what the window has in the rows of `shown`
+
+    static bool holdingPlayer; // game thread: the player's controls are off
 
     static readonly ConcurrentQueue<Action> Answers = new(); // game thread -> mod thread
 
@@ -117,16 +121,31 @@ public static class MenuService
     }
 
     /// <summary>
-    /// GAME THREAD, from a list window's own update: runs `write` when that window is a Screen of the mod. It never waits for
-    /// the mod thread: when the lock is taken the next frame does it.
+    /// GAME THREAD, from a list window's own update: when that window is a menu of the mod, writes the rows whose text changed,
+    /// and runs `write` when it is a Screen. It never waits for the mod thread: when the lock is taken the next frame does it.
     /// </summary>
-    internal static unsafe void WithShownScreen(nint gameWindow, delegate*<Screen, nint, void> write)
+    internal static unsafe void WithShownMenu(nint gameWindow, delegate*<Screen, nint, void> write)
     {
-        if (shown?.Menu is not Screen || !Sync.TryEnter())
+        if (shown is null || !Sync.TryEnter())
             return;
         try
         {
-            if (shown?.Menu is Screen screen && !closing && MenuRepository.IsOpen(window))
+            if (shown is null || closing || !MenuRepository.IsOpen(window))
+                return;
+            if (listWindow == 0)
+                listWindow = gameWindow; // ours: it only opens when no other is
+            if (gameWindow != listWindow)
+                return;
+            for (int row = 0; row < shownTexts.Length; row++)
+            {
+                string text = shown.Rows[row].Text;
+                if (text == shownTexts[row])
+                    continue;
+                shownTexts[row] = text;
+                WriteText(texts![row + 1], text);
+                ListWindowRepository.SetRowText(gameWindow, row, texts[row + 1]);
+            }
+            if (shown.Menu is Screen screen)
                 write(screen, gameWindow);
         }
         finally
@@ -136,11 +155,37 @@ public static class MenuService
     }
 
     /// <summary>
+    /// GAME THREAD, when the player presses a row (from 0) of a list window, which may also be the OK of a message of the game
+    /// on top of ours. True when it is a button of the mod that stays open: its code is on its way and the game must not close
+    /// the window.
+    /// </summary>
+    internal static bool PressStayingButton(nint gameWindow, int row)
+    {
+        lock (Sync)
+        {
+            if (shown is null || closing || gameWindow != listWindow || !MenuRepository.IsOpen(window) || row < 0 || row >= shown.Rows.Length)
+                return false;
+            Button button = shown.Rows[row];
+            if (!button.StaysOpen)
+                return false;
+            Log.Info($"[MENU] \"{shown.Menu.Title}\": row {row + 1}, \"{button.Text}\", stays open");
+            if (button.Pressed is { } code)
+                Answer(code);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Runs it on the mod thread, in the next Update.
+    /// </summary>
+    internal static void Answer(Action code) => Answers.Enqueue(code);
+
+    /// <summary>
     /// GAME THREAD, once a frame.
     /// </summary>
     static void OnFrame()
     {
-        if (waiting is null && shown is null)
+        if (waiting is null && shown is null && !holdingPlayer)
             return;
 
         lock (Sync)
@@ -151,6 +196,7 @@ public static class MenuService
                     FollowShown();
                 if (waiting is not null)
                     TryOpenWaiting();
+                HoldPlayer(shown is not null);
             }
             catch (Exception error)
             {
@@ -160,6 +206,17 @@ public static class MenuService
                 shown = waiting = null;
             }
         }
+    }
+
+    /// <summary>
+    /// The game lets the player walk with this window open, and the keys typed in a text would make it act. Written every frame:
+    /// the player may be another object after a loading screen.
+    /// </summary>
+    static void HoldPlayer(bool hold)
+    {
+        if (hold || holdingPlayer)
+            PlayerRepository.SetLocalControls(on: !hold);
+        holdingPlayer = hold;
     }
 
     static void FollowShown()
@@ -186,7 +243,7 @@ public static class MenuService
         bool chosen = choice >= 1 && choice <= answered.Rows.Length;
         Log.Info($"[MENU] \"{answered.Menu.Title}\": {(chosen ? $"row {choice}, \"{answered.Rows[choice - 1].Text}\"" : "cancelled")}");
         if ((chosen ? answered.Rows[choice - 1].Pressed : answered.Menu.Cancelled) is { } code)
-            Answers.Enqueue(code);
+            Answer(code);
     }
 
     static void TryOpenWaiting()
@@ -207,9 +264,10 @@ public static class MenuService
 
         WriteText(found[0], request.Menu.Title);
         Span<int> rowIds = stackalloc int[request.Rows.Length];
+        string[] rowTexts = [.. request.Rows.Select(button => button.Text)];
         for (int row = 0; row < rowIds.Length; row++)
         {
-            WriteText(found[row + 1], request.Rows[row].Text);
+            WriteText(found[row + 1], rowTexts[row]);
             rowIds[row] = MenuTextIds.FirstRow + row;
         }
 
@@ -226,7 +284,9 @@ public static class MenuService
         }
 
         window = opened.Value;
+        listWindow = 0;
         shown = request;
+        shownTexts = rowTexts;
         closing = closeSent = false;
         Log.Info($"[MENU] \"{request.Menu.Title}\" open, {request.Rows.Length} rows, {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:F1} ms, {Environment.TickCount64 - request.AskedMs} ms after it was asked for (open windows 0x{openWindows:X})");
     }
@@ -235,7 +295,7 @@ public static class MenuService
     {
         Log.Error($"[MENU] \"{request.Menu.Title}\" not shown: {reason}");
         if (request.Menu.Cancelled is { } code)
-            Answers.Enqueue(code);
+            Answer(code);
     }
 
     /// <summary>

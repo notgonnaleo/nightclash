@@ -26,6 +26,7 @@ internal static unsafe class WindowPartRepository
         (Offsets.GameFunctions.ReleaseWindowPart, [0xE9, 0x61, 0xB8, 0x0B, 0x00]),
         (Offsets.GameFunctions.SetPartText, [0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x09, 0x48, 0x8B, 0xDA]),
         (Offsets.GameFunctions.SetPartVisible, [0xE9, 0xD0, 0x66, 0x0E, 0x00]),
+        (Offsets.GameFunctions.SetPartIcon, [0x48, 0x89, 0x5C, 0x24, 0x20, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56]),
     ];
 
     /// <summary>
@@ -47,6 +48,25 @@ internal static unsafe class WindowPartRepository
         byte* found = stackalloc byte[PartBuffer];
         Find(window, part, found);
         ((delegate* unmanaged<byte*, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.SetPartVisible))(found, visible ? (byte)1 : (byte)0);
+        Release(found);
+    }
+
+    /// <summary>
+    /// Paints one of the game's menu icons over a picture, which keeps its size, and shows it. A texture that is not in memory
+    /// hides it.
+    /// </summary>
+    public static void SetIcon(nint window, string part, int number)
+    {
+        const byte MenuIconKind = 3;
+        byte* icon = stackalloc byte[Offsets.MenuIcon.Size];
+        new Span<byte>(icon, Offsets.MenuIcon.Size).Clear();
+        *(float*)(icon + Offsets.MenuIcon.Scale) = 0.1f;
+        icon[Offsets.MenuIcon.Kind] = MenuIconKind;
+        *(int*)(icon + Offsets.MenuIcon.Number) = number;
+
+        byte* found = stackalloc byte[PartBuffer];
+        Find(window, part, found);
+        ((delegate* unmanaged<byte*, byte*, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.SetPartIcon))(found, icon, 1);
         Release(found);
     }
 

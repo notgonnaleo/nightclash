@@ -19,9 +19,16 @@ public class Part
         set => visible = value;
     }
 
+    private protected virtual bool ShouldShow => visible;
+
+    /// <summary>
+    /// The game itself just made the part visible.
+    /// </summary>
+    private protected void GameShowedIt() => shownVisible = true;
+
     internal bool TakeVisible(out bool value)
     {
-        value = visible;
+        value = ShouldShow;
         bool changed = shownVisible != value && !(shownVisible is null && value); // a new window shows every part
         shownVisible = value;
         return changed;
@@ -61,5 +68,41 @@ public sealed class Label : Part
     {
         base.Forget();
         shownText = "";
+    }
+}
+
+/// <summary>
+/// A place for one of the game's icons on a Screen. Hidden while it has none.
+/// </summary>
+public sealed class Picture : Part
+{
+    volatile Icon? icon;
+    Icon? shownIcon;
+
+    internal Picture(string name) : base(name) { }
+
+    public Icon? Icon
+    {
+        get => icon;
+        set => icon = value;
+    }
+
+    private protected override bool ShouldShow => base.ShouldShow && icon is not null;
+
+    internal bool TakeIcon(out int number)
+    {
+        Icon? value = icon;
+        number = value?.Number ?? 0;
+        if (value is null || value == shownIcon)
+            return false;
+        shownIcon = value;
+        GameShowedIt();
+        return true;
+    }
+
+    internal override void Forget()
+    {
+        base.Forget();
+        shownIcon = null;
     }
 }
