@@ -65,10 +65,8 @@ public static class ArenaModule
     }
 
     static Step step = Step.WaitExpedition;
-    // Direct matchmaking enters from the Roundtable. Card-based Arena still waits for a loaded expedition.
-    static bool directEntry;
 
-    internal static string DebugStatus => $"{step}{(directEntry ? " (direct)" : "")}";
+    internal static string DebugStatus => step.ToString();
 
     /// <summary>
     /// Times from Environment.TickCount64; 0 = not yet.
@@ -94,39 +92,6 @@ public static class ArenaModule
     public static bool OnSpawn => step == Step.Done;
 
     /// <summary>
-    /// Starts only the matchmade Arena path. Battle Royale will let the game depart through its normal expedition flow.
-    /// </summary>
-    public static void BeginDirectEntry(bool isHost, long now)
-    {
-        spawnIndex = isHost ? 0 : 1;
-        warpedAtMs = now;
-        heldSinceMs = 0;
-        EventFlagRepository.Set(GameFlags.Arena.WinFlag, false);
-        EventFlagRepository.Set(GameFlags.Arena.LoseFlag, false);
-        EventFlagRepository.Set(GameFlags.Arena.DirectMatchFlag, true);
-        EventFlagRepository.Set(GameFlags.Arena.BlackScreenFlag, true);
-        EventFlagRepository.Set(GameFlags.Arena.WarpFlag, true);
-        directEntry = true;
-        step = Step.WaitWarp;
-        Log.Info($"[ARENA] direct warp requested for spawn {SpawnName()}");
-    }
-
-    public static void AbortDirectEntry()
-    {
-        CancelDirectEntry();
-        step = Step.Failed;
-        EventFlagRepository.Set(GameFlags.Arena.ReturnToRoundtableFlag, true);
-    }
-
-    public static void CancelDirectEntry()
-    {
-        EventFlagRepository.Set(GameFlags.Arena.WarpFlag, false);
-        EventFlagRepository.Set(GameFlags.Arena.BlackScreenFlag, false);
-        EventFlagRepository.Set(GameFlags.Arena.FadeInFlag, true);
-        Reset();
-    }
-
-    /// <summary>
     /// Between two rounds (the screen already black): the player goes back to its spawn, and once the move holds the kit
     /// is applied again and the screen comes back, as at the match entry.
     /// </summary>
@@ -145,17 +110,17 @@ public static class ArenaModule
         if (local is null)
             return; // title screen or loading
 
-        if (local.IsPlayerAtRoundtable && !(directEntry && step is Step.WaitWarp or Step.WaitArrival))
+        if (local.IsPlayerAtRoundtable)
         {
             if (step != Step.WaitExpedition)
                 Reset();
             else if (EventFlagRepository.IsOn(GameFlags.Arena.DirectMatchFlag))
-                CancelDirectEntry();
+                EventFlagRepository.Set(GameFlags.Arena.DirectMatchFlag, false); // left ON in a save by an older version
             return;
         }
 
         // The mode flag is ON already at the Roundtable, so the expedition itself is checked too.
-        if (!directEntry && (MatchModeModule.Current != MatchMode.Arena || local.Team != TeamType.Coop))
+        if (MatchModeModule.Current != MatchMode.Arena || local.Team != TeamType.Coop)
         {
             inExpeditionSinceMs = 0;
             return;
@@ -324,7 +289,6 @@ public static class ArenaModule
         Log.Info($"[ARENA] back at the Roundtable (entry was {step}): ready for the next match");
         EventFlagRepository.Set(GameFlags.Arena.DirectMatchFlag, false);
         EventFlagRepository.Set(GameFlags.Arena.ReturnToRoundtableFlag, false);
-        directEntry = false;
         step = Step.WaitExpedition;
         inExpeditionSinceMs = 0;
         heldSinceMs = 0;

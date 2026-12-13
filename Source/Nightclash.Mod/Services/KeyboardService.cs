@@ -8,8 +8,7 @@ namespace Nightclash.Mod.Services;
 /// </summary>
 public static partial class KeyboardService
 {
-    public const int F8 = 0x77;
-    public const int F9 = 0x78; // Windows virtual-key code for F9
+    public const int F8 = 0x77; // Windows virtual-key codes
     public const int F10 = 0x79;
     public const int MouseLeft = 0x01;
     public const int MouseRight = 0x02;
@@ -31,6 +30,4 @@ public static partial class KeyboardService
     }
 
     internal static bool IsPhysicallyDown(int virtualKey) => (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
-
-    public static bool IsDown(int virtualKey) => FocusedWindow() != 0 && IsPhysicallyDown(virtualKey);
 }

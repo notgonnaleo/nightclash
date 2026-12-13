@@ -82,11 +82,6 @@ public static class BattleRoyaleModule
     /// </summary>
     public static bool IsDeathmatch => deathmatchSince is not null;
 
-    /// <summary>
-    /// Day 2 has begun (the game's own flag; before it: the free Day 1 and Night 1, no tide).
-    /// </summary>
-    public static bool IsDayTwo() => EventFlagRepository.IsOn(DayTwoFlag);
-
     static float? vanillaSpeed;
     static bool slowed;
     static bool dayTwoSpeedLogged;

@@ -31,8 +31,6 @@ public static unsafe class DeathHoldService
     static long lastApplyMs;
     static bool failed;
 
-    public static bool IsHolding => hold;
-
     /// <summary>
     /// How many times the comeback was stopped (the body is hidden from the others once it was).
     /// </summary>
