@@ -50,6 +50,10 @@ All Steam calls run on our own worker thread through the game's `steam_api64.dll
 | 9 | each mod | 2 s later marks its player ready, the host sending the settings first (Battle Royale card, row 9). All ready: the game departs by itself, about a minute to the expedition | `In match` |
 | 10 | everyone | Back at the Roundtable after the expedition: the match is over, queue idle again | `Not in a queue` |
 
+C# mod, step 8 and 9 (2026-12-14): a game counts everybody as there from the Steam lobby, the loaded players and, on the host, the game's own member count,
+**never from the session role** (TRAPS). 2 s later each game writes `arena_ready=go`, the host `arena_start=go`, and every game marks itself ready.
+Custom match rooms use the same steps, with the players pressing Ready first (CUSTOM_MATCHES §5).
+
 Teams (MM-FILL part B): in the match the teams come from the roster's `team` numbers (via `nrpvp_pid`, §4), not from sorting the session ids.
 After the match (part C): a player who queued Duo / Trio **alone** leaves that match's Seamless Co-op lobby once back at the Roundtable
 (log `back from a Duo match with random teammates: leaving its Seamless Co-op lobby`); its members are randoms and rivals, who would

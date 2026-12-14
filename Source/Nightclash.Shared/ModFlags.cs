@@ -76,6 +76,12 @@ public static class GameFlags
         public const uint Arena = 10007600;
         public const uint BattleRoyale = 10007601;
         public const uint FreeForAll = 10007602;
+
+        /// <summary>
+        /// The mod holds it ON from the departure of a Battle Royale match until the Roundtable. It counts as the Battle Royale
+        /// card: a custom match departs without anyone choosing a card, and the expedition then comes from none of ours.
+        /// </summary>
+        public const uint DirectBattleRoyale = 10007603;
     }
 
     /// <summary>
@@ -116,6 +122,16 @@ public static class GameFlags
     {
         public const uint OpenRequested = 10007840; // dialogue -> mod: open the custom match menus (the mod turns it OFF)
         public const uint MenuOpen = 10007841;      // mod -> dialogue: ON while one of those menus is open; the table waits
+
+        // A started match waits for its players to be ready: the table's menu starts with Ready. Mod -> dialogue:
+        public const uint MatchWaiting = 10007842;
+        public const uint IsReady = 10007843; // this player is
+        public const uint IsOwner = 10007844; // this player owns the room
+
+        // Dialogue -> mod, the row pressed (the mod turns it OFF once it is done):
+        public const uint ReadyPressed = 10007845;
+        public const uint ForcePressed = 10007846;
+        public const uint LeavePressed = 10007847;
     }
 }
 

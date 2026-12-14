@@ -45,9 +45,9 @@ internal static class RoomCommands
             IReadOnlyList<RoomListing> rooms = CustomRoomModule.Rooms;
             Answer(CustomRoomModule.Join(room <= (ulong)rooms.Count ? rooms[(int)room - 1].Lobby : room), "Entering the room (see room_status)...");
         });
-        commands.Register("room_status", "Print the room: players, teams, ready, what is missing", _ => print(Describe()));
+        commands.Register("room_status", "Print the room: players, teams, what is missing", _ => print(Describe()));
         commands.Register("room_team", "Go to the other team", _ => Answer(CustomRoomModule.ChangeSide(), "Changing teams..."));
-        commands.Register("room_ready", "Ready / not ready", _ => Answer(CustomRoomModule.ToggleReady(), "Changed (see room_status)."));
+        commands.Register("room_mode", "Owner: the next mode", _ => Answer(CustomRoomModule.NextMode(), "Changed (see room_status)."));
         commands.Register("room_invite", "Open Steam's invite window, or invite one friend: room_invite [steam id]", args =>
         {
             ulong friend = 0;
@@ -68,6 +68,12 @@ internal static class RoomCommands
         commands.Register("room_remove", "Owner: take a player out of the room: room_remove <number>", args =>
             OnPlayer(args, "room_remove", CustomRoomModule.Remove, "removed"));
         commands.Register("room_start", "Owner: start the match", _ => Answer(CustomRoomModule.Start(), "Starting the match..."));
+        commands.Register("room_ready", "After the start, at the Roundtable: ready / not ready", _ =>
+            Answer(MatchmakingModule.ToggleReady(), MatchmakingModule.IsReady ? "You are ready." : "You are not ready."));
+        commands.Register("room_force", "Owner, after the start: start in 10 s, whoever is not ready", _ =>
+            Answer(MatchmakingModule.ForceStart(), "Counting down..."));
+        commands.Register("room_cancel", "After the start, before the match loads: the owner cancels it, a guest leaves the room", _ =>
+            Answer(CustomRoomModule.LeaveMatch(), "Cancelled."));
         commands.Register("room_leave", "Leave the room (the owner leaving closes it)", _ => Answer(CustomRoomModule.Leave(), "Out of the room."));
     }
 
@@ -78,8 +84,8 @@ internal static class RoomCommands
             return (CustomRoomModule.IsBusy ? "Getting into a room..." : "Not in a room.") + news;
 
         var players = room.Players.Select((player, index) =>
-            $" {index + 1}. {CustomRoomModule.TeamName(player.InTeamB)}   {player.Name}   {(player.IsOwner ? "owner" : player.Ready ? "ready" : "not ready")}");
+            $" {index + 1}. {CustomRoomModule.TeamName(player.InTeamB)}   {player.Name}   {(player.IsOwner ? "owner" : "guest")}");
         return $"{room.OwnerName}'s room   {(room.IsPrivate ? "private" : "public")}   {room.Mode.Name}   {room.Players.Count}/{room.Mode.Places}   lobby {room.Lobby}\n" +
-               $"{string.Join('\n', players)}\n{room.Missing() ?? "Everyone is ready"}{news}";
+               $"{string.Join('\n', players)}\n{room.Missing() ?? "The owner can start"}{news}";
     }
 }

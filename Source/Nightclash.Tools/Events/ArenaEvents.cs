@@ -69,8 +69,9 @@ public static class ArenaEvents
                 NewEvent(ModEventIds.MatchMode.CardEvent,
                 [
                     NetworkSyncOff(),
-                    // Direct Arena has no selected expedition card. Battle Royale uses the card checks below.
+                    // A match that departed without a card: the mod says which mode it is.
                     GotoIfFlagOn(0, GameFlags.Arena.DirectMatchFlag),
+                    GotoIfFlagOn(1, GameFlags.MatchMode.DirectBattleRoyale),
                     GotoIfExpeditionCard(0, ExpeditionCards.ArenaRow),
                     GotoIfExpeditionCard(1, ExpeditionCards.BattleRoyaleRow),
                     GotoIfExpeditionCard(2, ExpeditionCards.FreeForAllRow),

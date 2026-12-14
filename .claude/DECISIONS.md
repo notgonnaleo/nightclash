@@ -444,3 +444,7 @@ Replaces "Respawn far is back" (2026-12-10).
 - Invites go through Steam's own window, not a friends list of ours. A friend without the mod open has to open it themselves.
 - The room stays open after a match. The owner leaving closes it. Arena 1v1 first; the other modes come later in the same room.
 - The room is our own Steam lobby; the game's lobby exists only during a match (approved the same day). Full rules and design: CUSTOM_MATCHES.md.
+- After the first two-player test, same day: no Ready in the room; after Start the first row of the table is Ready. The owner can force the start
+  (10 s countdown) or cancel it. The normal queue stays with no Ready.
+- **The owner of a custom match decides mode and size, nothing is fixed by the mode** (Arena 1x3 is valid). Recommended sizes are only where a
+  room starts; minimum and maximum belong to the normal queue.

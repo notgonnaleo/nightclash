@@ -9,6 +9,8 @@ namespace Nightclash.Mod.Modules;
 /// <summary>
 /// The screens of custom matches, opened by "Custom Matches" at the Roundtable's table: make a room or find one, the list of
 /// public rooms, the room. They only show CustomRoomModule and call it; leaving a screen never leaves the room.
+/// Once the owner started, the players meet at the owner's Roundtable and the table's own menu takes over: its first row is Ready,
+/// and the owner has Force start and Cancel match there (MatchmakingModule, Ready).
 /// The table's dialogue and this module talk through event flags (GameFlags.CustomMatch): the dialogue asks, and waits while one
 /// of these screens is open.
 /// </summary>
@@ -35,7 +37,7 @@ public static class CustomRoomMenu
     static bool toldRoomStays;
 
     static readonly Button Start = Action("Start match", CustomRoomModule.Start);
-    static readonly Button Ready = Action("", CustomRoomModule.ToggleReady);
+    static readonly Button Mode = Action("", CustomRoomModule.NextMode);
     static readonly Button Team = Action("Change team", CustomRoomModule.ChangeSide);
     static readonly Button Invite = Action("Invite friends", () => CustomRoomModule.Invite());
     static readonly Button Access = Action("", () => CustomRoomModule.SetPrivate(CustomRoomModule.Current?.IsPrivate != true));
@@ -55,14 +57,32 @@ public static class CustomRoomMenu
         {
             // The table waits from the moment its request goes OFF: tell it first that a screen is coming.
             busyAtMs = Environment.TickCount64;
-            SetFlag(true);
+            SetFlag(GameFlags.CustomMatch.MenuOpen, true);
             EventFlagRepository.Set(GameFlags.CustomMatch.OpenRequested, false);
             OpenFirst();
         }
 
+        OnTableRow(GameFlags.CustomMatch.ReadyPressed, "Ready", MatchmakingModule.ToggleReady);
+        OnTableRow(GameFlags.CustomMatch.ForcePressed, "Force start", MatchmakingModule.ForceStart);
+        OnTableRow(GameFlags.CustomMatch.LeavePressed, "Cancel match / Leave room", CustomRoomModule.LeaveMatch);
+
         FollowRoom();
         FollowList();
         TellTable();
+    }
+
+    /// <summary>
+    /// A row of the table's own menu was pressed while a match waits for its players.
+    /// </summary>
+    static void OnTableRow(uint flag, string row, Func<string?> act)
+    {
+        if (!EventFlagRepository.IsOn(flag))
+            return;
+        Log.Info($"[ROOM] table: {row}");
+        if (act() is { } refused)
+            ToastService.Show(refused);
+        TellTable(); // before the answer: the menu may open again at once, with the new rows
+        EventFlagRepository.Set(flag, false);
     }
 
     // ---- The way in ----
@@ -205,8 +225,8 @@ public static class CustomRoomMenu
         notice = "";
         var screen = new Screen(ScreenLayouts.Room, "CUSTOM MATCH") { Cancelled = LeftTheScreen };
         Button[] rows = CustomRoomModule.IsOwner
-            ? [Start, Team, Invite, Access, new Button("Players", OpenPlayers), new Button("Close room", AskToClose)]
-            : [Ready, Team, Invite, new Button("Leave room", Leave)];
+            ? [Start, Mode, Team, Invite, Access, new Button("Players", OpenPlayers), new Button("Close room", AskToClose)]
+            : [Team, Invite, new Button("Leave room", Leave)];
         foreach (Button row in rows)
             screen.Add(row);
         Write(screen, room);
@@ -224,14 +244,13 @@ public static class CustomRoomMenu
 
     static void Write(Screen screen, CustomRoom room)
     {
-        bool ready = room.Players.Any(player => player.SteamId == CustomRoomModule.OwnId && player.Ready);
-        Ready.Text = ready ? "Cancel ready" : "I am ready";
+        Mode.Text = $"Mode: {room.Mode.Name}";
         Access.Text = room.IsPrivate ? "Room: private" : "Room: public";
 
         WriteTeam(screen, room, "TeamA", inTeamB: false);
         WriteTeam(screen, room, "TeamB", inTeamB: true);
 
-        string status = room.Missing() ?? (CustomRoomModule.IsOwner ? "Everyone is ready: start the match" : "Waiting for the owner to start");
+        string status = room.Missing() ?? (CustomRoomModule.IsOwner ? "You can start the match" : "Waiting for the owner to start");
         if (notice != "" && Environment.TickCount64 - noticeAtMs < NoticeMs)
             status = notice;
         screen.Label("Info").Text = $"{Short(room.OwnerName)}'s room   {room.Mode.Name}   {(room.IsPrivate ? "Private" : "Public")}\n{status}";
@@ -240,9 +259,9 @@ public static class CustomRoomMenu
     static void WriteTeam(Screen screen, CustomRoom room, string part, bool inTeamB)
     {
         RoomPlayer[] team = [.. room.Players.Where(player => player.InTeamB == inTeamB)];
-        screen.Label($"{part}Title").Text = $"{CustomRoomModule.TeamName(inTeamB).ToUpperInvariant()}   {team.Length}/{room.Mode.TeamSize}";
-        screen.Label($"{part}Players").Text = string.Join('\n', team.Select(player =>
-            $"{player.Name}\n{(player.IsOwner ? "Owner" : player.Ready ? "Ready" : "Not ready")}"));
+        string title = room.Mode.HasTeams ? CustomRoomModule.TeamName(inTeamB) : inTeamB ? "Rivals" : "Players";
+        screen.Label($"{part}Title").Text = $"{title.ToUpperInvariant()}   {team.Length}/{room.Mode.TeamSize}";
+        screen.Label($"{part}Players").Text = string.Join('\n', team.Select(player => player.IsOwner ? $"{player.Name}\nOwner" : player.Name));
     }
 
     // ---- The owner's menus ----
@@ -324,14 +343,17 @@ public static class CustomRoomMenu
         long now = Environment.TickCount64;
         if (open is { IsOpen: true } || searching || (CustomRoomModule.IsBusy && CustomRoomModule.Current is null))
             busyAtMs = now;
-        SetFlag(now - busyAtMs < ClosedAfterMs);
+        SetFlag(GameFlags.CustomMatch.MenuOpen, now - busyAtMs < ClosedAfterMs);
+        SetFlag(GameFlags.CustomMatch.MatchWaiting, MatchmakingModule.WaitsForReady);
+        SetFlag(GameFlags.CustomMatch.IsReady, MatchmakingModule.WaitsForReady && MatchmakingModule.IsReady);
+        SetFlag(GameFlags.CustomMatch.IsOwner, MatchmakingModule.WaitsForReady && CustomRoomModule.IsOwner);
     }
 
-    static void SetFlag(bool on)
+    static void SetFlag(uint flag, bool on)
     {
-        // Read, not remembered: a save can hold the flag ON from a game that was closed with a screen open.
-        if (EventFlagRepository.IsOn(GameFlags.CustomMatch.MenuOpen) != on)
-            EventFlagRepository.Set(GameFlags.CustomMatch.MenuOpen, on);
+        // Read, not remembered: a save can hold a flag ON from a game that was closed at a bad moment.
+        if (EventFlagRepository.IsOn(flag) != on)
+            EventFlagRepository.Set(flag, on);
     }
 
     static string Short(string name) => name.Length <= RowNameLength ? name : name[..(RowNameLength - 1)] + "…";

@@ -37,6 +37,12 @@ public static class ModThread
                 // Arms the game-thread breakpoint while a job waits, removes it once the queue is empty.
                 GameThreadService.UpdateThreadExecutionBreakpoints();
 
+                if (MainMenuService.TakeArrival())
+                {
+                    MatchmakingModule.OnMainMenu();
+                    CustomRoomModule.OnMainMenu();
+                }
+
                 // The game as it is this tick: the players, which one is ours, and our role in the online session.
                 session = SessionRepository.GetCurrent(localSteamId);
                 List<Player> players = session.Players;
@@ -229,6 +235,15 @@ public static class ModThread
         catch (Exception e)
         {
             Log.Error($"[RESPAWN] the game's respawn waits stay: {e.Message}");
+        }
+
+        try
+        {
+            MainMenuService.Init();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[MAIN-MENU] quitting to the main menu does not leave a room or a match: {e.Message}");
         }
 
         NetworkThread.Start();
