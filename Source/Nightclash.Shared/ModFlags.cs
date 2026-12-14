@@ -5,6 +5,12 @@
 /// </summary>
 public static class GameFlags
 {
+    public static class Matchmaking
+    {
+        // The mod sets this flag to request a blinking message. The Roundtable event clears it.
+        public const uint Searching = 10007200;
+    }
+
     /// <summary>
     /// Flags that we use for Arena mode, it's the Nightlord Arena so I'm pretty sure it's re-usable.
     /// </summary>
@@ -104,9 +110,20 @@ public static class GameFlags
         public const uint FirstOccupiedSlot = 10007820; // mod -> dialogue: slot N holds a saved loadout ("Saved", not "Empty")
         public const uint MenuReady = 10007830;         // mod -> dialogue: Save and Load are shown only while this is ON
         public const uint RequestSucceeded = 10007831;  // mod -> dialogue: the last request worked
+        public const uint EditHasChanges = 10007833;
         public const uint RequestFailed = 10007832;     // mod -> dialogue: the last request failed
-        public const uint RefreshRequested = 10007834;  // dialogue -> mod: publish the occupied flags again (the mod turns it OFF)
+        public const uint ReviewSideMenu = 10007834;
         public const uint CustomSideMenu = 10007835;     // dialogue -> mod: use the Nightclash title for this side menu
+        public const uint LibrarySideMenu = 10007836;
+        public const uint NameRequestActive = 10007837;
+        public const uint RequestCancelled = 10007838;
+        public const uint FirstEquippedSlot = 10007880;
+        public const uint FirstReviewRequest = 10007890;
+        public const uint FirstCreateRequest = 10007840;
+        public const uint FirstRenameRequest = 10007850;
+        public const uint FirstDeleteRequest = 10007860;
+        public const uint FirstDetailTitle = 10007870;
+
     }
 }
 

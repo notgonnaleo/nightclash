@@ -67,8 +67,7 @@ public sealed record SavedEquipment(List<SavedWeapon> Weapons, List<SavedQuickIt
     /// </summary>
     public void Validate()
     {
-        if (Name is not null && (string.IsNullOrWhiteSpace(Name) || Name.Length > LoadoutMenuText.MaxNameLength ||
-            Name.Any(character => char.IsControl(character) || character is '<' or '>')))
+        if (Name is not null && !LoadoutMenuText.IsValidName(Name))
             throw new InvalidDataException("Invalid loadout name.");
 
         var usedHandSlots = new HashSet<uint>();

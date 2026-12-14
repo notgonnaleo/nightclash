@@ -34,10 +34,10 @@ public static class GameDataCommand
         string eventsOut = Path.Combine(targetPath, "event");
 
         Parallel.Invoke(
-            // Arena and Battle Royale patch different event files (common, m13_20 / common_func), so they can run together.
-            () => Parallel.ForEach(ArenaEvents.Patches.Concat(BattleRoyaleEvents.Patches), patch => patch.Apply(eventsIn, eventsOut)),
+            () => Parallel.ForEach(ArenaEvents.Patches.Concat(BattleRoyaleEvents.Patches).Append(MatchmakingEvents.Patch),
+                patch => patch.Apply(eventsIn, eventsOut)),
             () => TextFilePatch.ApplyAll(unpackedDir, targetPath,
-                LoadoutTexts.Patch, CardTexts.Patch, ToastTexts.Patch, RoundtableShortcuts.Texts),
+                LoadoutTexts.Patch, CardTexts.Patch, ToastTexts.Patch, RoundtableShortcuts.Texts, MatchmakingEvents.Texts),
             () => ExpeditionCards.Patch.Apply(unpackedDir, targetPath),
             () =>
             {
