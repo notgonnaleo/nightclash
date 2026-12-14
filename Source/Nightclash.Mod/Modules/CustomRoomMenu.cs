@@ -1,0 +1,338 @@
+using Nightclash.GameApi.UI;
+using Nightclash.Mod.Models;
+using Nightclash.Mod.Services;
+using Nightclash.Shared;
+using Nightclash.Shared.ModFlags;
+
+namespace Nightclash.Mod.Modules;
+
+/// <summary>
+/// The screens of custom matches, opened by "Custom Matches" at the Roundtable's table: make a room or find one, the list of
+/// public rooms, the room. They only show CustomRoomModule and call it; leaving a screen never leaves the room.
+/// The table's dialogue and this module talk through event flags (GameFlags.CustomMatch): the dialogue asks, and waits while one
+/// of these screens is open.
+/// </summary>
+public static class CustomRoomMenu
+{
+    const long RefreshListEveryMs = 5000;
+    const long NoticeMs = 4000;
+    const long ClosedAfterMs = 300; // between two screens none is open for a moment: the table keeps waiting
+    const int RowNameLength = 18;
+
+    static Menu? open; // the last one opened
+    static Screen? roomScreen; // the same one, when it is the room
+    static Menu? listMenu; // the last list of rooms opened
+    static bool searching; // the list opens when Steam answers
+    static bool fromList; // the player is entering a room of the list: if it fails, back to the list
+    static bool wasBusy, wasInRoom;
+
+    static IReadOnlyList<RoomListing> listed = []; // the rows of the open list
+    static readonly List<Button> listRows = [];
+    static long listAtMs;
+
+    static string notice = ""; // why the last press did nothing, shown for a moment
+    static long noticeAtMs;
+    static bool toldRoomStays;
+
+    static readonly Button Start = Action("Start match", CustomRoomModule.Start);
+    static readonly Button Ready = Action("", CustomRoomModule.ToggleReady);
+    static readonly Button Team = Action("Change team", CustomRoomModule.ChangeSide);
+    static readonly Button Invite = Action("Invite friends", () => CustomRoomModule.Invite());
+    static readonly Button Access = Action("", () => CustomRoomModule.SetPrivate(CustomRoomModule.Current?.IsPrivate != true));
+
+    static long busyAtMs; // the last time a screen was open or on its way
+
+    public static void Update(Session session)
+    {
+        if (session.Local is not { IsPlayerAtRoundtable: true })
+        {
+            CloseAll(); // no table and no screens out of the Roundtable; a flag left ON goes OFF back here
+            wasInRoom = CustomRoomModule.Current is not null;
+            return;
+        }
+
+        if (EventFlagRepository.IsOn(GameFlags.CustomMatch.OpenRequested))
+        {
+            // The table waits from the moment its request goes OFF: tell it first that a screen is coming.
+            busyAtMs = Environment.TickCount64;
+            SetFlag(true);
+            EventFlagRepository.Set(GameFlags.CustomMatch.OpenRequested, false);
+            OpenFirst();
+        }
+
+        FollowRoom();
+        FollowList();
+        TellTable();
+    }
+
+    // ---- The way in ----
+
+    static void OpenFirst()
+    {
+        if (CustomRoomModule.Current is not null)
+            OpenRoom();
+        else if (CustomRoomModule.IsBusy)
+            ToastService.Show("Getting into a room...");
+        else
+            Show(new Menu("CUSTOM MATCHES")
+            {
+                new Button("Create public room", () => Create(isPrivate: false)),
+                new Button("Create private room", () => Create(isPrivate: true)),
+                new Button("Browse rooms", Browse),
+            });
+    }
+
+    static void Create(bool isPrivate)
+    {
+        fromList = false;
+        if (CustomRoomModule.Create(isPrivate) is { } refused)
+            ToastService.Show(refused);
+    }
+
+    // ---- The list of public rooms ----
+
+    static void Browse()
+    {
+        searching = true;
+        if (CustomRoomModule.Search(OpenList) is { } refused)
+        {
+            searching = false;
+            ToastService.Show(refused);
+        }
+    }
+
+    static void OpenList(IReadOnlyList<RoomListing> rooms)
+    {
+        if (!searching)
+            return; // the player went somewhere else meanwhile
+        searching = false;
+        listed = rooms.Take(Menu.MaxRows - 2).ToArray();
+        listAtMs = Environment.TickCount64;
+
+        listRows.Clear();
+        foreach (RoomListing room in listed)
+            listRows.Add(new Button(RowOf(room), () => Enter(room)));
+
+        var menu = new Menu("OPEN ROOMS") { Cancelled = OpenFirst };
+        menu.Add(new Button(listed.Count == 0 ? "No open rooms. Search again" : "Search again", Browse));
+        foreach (Button row in listRows)
+            menu.Add(row);
+        menu.Add(new Button("Back", OpenFirst));
+        Show(menu);
+        listMenu = menu;
+    }
+
+    /// <summary>
+    /// While the list is open its rooms are searched again: the rows say what changed, and stay where they are so that nobody
+    /// presses the wrong one. New rooms come in with "Search again", or at once when the list was empty.
+    /// </summary>
+    static void FollowList()
+    {
+        if (listMenu is not { IsOpen: true } list || Environment.TickCount64 - listAtMs < RefreshListEveryMs)
+            return;
+        listAtMs = Environment.TickCount64;
+        CustomRoomModule.Search(rooms =>
+        {
+            if (listMenu != list || !list.IsOpen)
+                return;
+            if (listed.Count == 0 && rooms.Count > 0)
+            {
+                searching = true;
+                OpenList(rooms);
+                return;
+            }
+            for (int index = 0; index < listed.Count; index++)
+                listRows[index].Text = rooms.FirstOrDefault(room => room.Lobby == listed[index].Lobby) is { } room
+                    ? RowOf(room)
+                    : $"{Short(listed[index].OwnerName)}'s room: no longer open";
+        });
+    }
+
+    static string RowOf(RoomListing room) => $"{Short(room.OwnerName)}'s room   {room.Mode.Name}   {room.Players}/{room.Mode.Places}";
+
+    static void Enter(RoomListing room)
+    {
+        fromList = true;
+        if (CustomRoomModule.Join(room.Lobby) is { } refused)
+            ToastService.Show(refused);
+    }
+
+    // ---- The room ----
+
+    /// <summary>
+    /// The room opens by itself when the player gets into one (made, chosen in the list, or by an invite), and its screens go away
+    /// with it and when the match starts.
+    /// </summary>
+    static void FollowRoom()
+    {
+        bool busy = CustomRoomModule.IsBusy;
+        if (CustomRoomModule.Current is not { } room)
+        {
+            if (wasInRoom)
+                CloseAll();
+            else if (wasBusy && !busy && fromList)
+                Browse(); // the room did not let the player in (the toast said why)
+            if (!busy)
+                fromList = false;
+            wasInRoom = false;
+            wasBusy = busy;
+            return;
+        }
+
+        if (!wasInRoom)
+        {
+            toldRoomStays = fromList = false;
+            OpenRoom();
+        }
+        wasInRoom = wasBusy = true;
+
+        if (CustomRoomModule.IsPlaying)
+            CloseAll();
+        else if (roomScreen is { IsOpen: true } screen)
+            Write(screen, room);
+    }
+
+    static void OpenRoom()
+    {
+        if (CustomRoomModule.Current is not { } room)
+            return;
+        if (CustomRoomModule.IsPlaying)
+        {
+            ToastService.Show("The match is starting");
+            return;
+        }
+
+        notice = "";
+        var screen = new Screen(ScreenLayouts.Room, "CUSTOM MATCH") { Cancelled = LeftTheScreen };
+        Button[] rows = CustomRoomModule.IsOwner
+            ? [Start, Team, Invite, Access, new Button("Players", OpenPlayers), new Button("Close room", AskToClose)]
+            : [Ready, Team, Invite, new Button("Leave room", Leave)];
+        foreach (Button row in rows)
+            screen.Add(row);
+        Write(screen, room);
+        Show(screen);
+        roomScreen = screen;
+    }
+
+    static void LeftTheScreen()
+    {
+        if (CustomRoomModule.Current is null || toldRoomStays)
+            return;
+        toldRoomStays = true;
+        ToastService.Show("You are still in the room: Custom Matches brings you back");
+    }
+
+    static void Write(Screen screen, CustomRoom room)
+    {
+        bool ready = room.Players.Any(player => player.SteamId == CustomRoomModule.OwnId && player.Ready);
+        Ready.Text = ready ? "Cancel ready" : "I am ready";
+        Access.Text = room.IsPrivate ? "Room: private" : "Room: public";
+
+        WriteTeam(screen, room, "TeamA", inTeamB: false);
+        WriteTeam(screen, room, "TeamB", inTeamB: true);
+
+        string status = room.Missing() ?? (CustomRoomModule.IsOwner ? "Everyone is ready: start the match" : "Waiting for the owner to start");
+        if (notice != "" && Environment.TickCount64 - noticeAtMs < NoticeMs)
+            status = notice;
+        screen.Label("Info").Text = $"{Short(room.OwnerName)}'s room   {room.Mode.Name}   {(room.IsPrivate ? "Private" : "Public")}\n{status}";
+    }
+
+    static void WriteTeam(Screen screen, CustomRoom room, string part, bool inTeamB)
+    {
+        RoomPlayer[] team = [.. room.Players.Where(player => player.InTeamB == inTeamB)];
+        screen.Label($"{part}Title").Text = $"{CustomRoomModule.TeamName(inTeamB).ToUpperInvariant()}   {team.Length}/{room.Mode.TeamSize}";
+        screen.Label($"{part}Players").Text = string.Join('\n', team.Select(player =>
+            $"{player.Name}\n{(player.IsOwner ? "Owner" : player.Ready ? "Ready" : "Not ready")}"));
+    }
+
+    // ---- The owner's menus ----
+
+    static void OpenPlayers()
+    {
+        RoomPlayer[] others = [.. (CustomRoomModule.Current?.Players ?? []).Where(player => !player.IsOwner)];
+        var menu = new Menu(others.Length == 0 ? "NOBODY ELSE IS HERE" : "PLAYERS") { Cancelled = OpenRoom };
+        foreach (RoomPlayer player in others)
+            menu.Add(new Button($"{Short(player.Name)}   {CustomRoomModule.TeamName(player.InTeamB)}", () => OpenPlayer(player)));
+        menu.Add(new Button("Back", OpenRoom));
+        Show(menu);
+    }
+
+    static void OpenPlayer(RoomPlayer player)
+    {
+        var menu = new Menu(Short(player.Name)) { Cancelled = OpenPlayers };
+        menu.Add(new Button("Move to the other team", () => BackToRoom(CustomRoomModule.Move(player.SteamId))));
+        menu.Add(new Button("Remove from the room", () => BackToRoom(CustomRoomModule.Remove(player.SteamId))));
+        menu.Add(new Button("Back", OpenPlayers));
+        Show(menu);
+    }
+
+    static void AskToClose()
+    {
+        if (CustomRoomModule.Current is not { Players.Count: > 1 })
+        {
+            Leave();
+            return;
+        }
+        var menu = new Menu("CLOSE THE ROOM FOR EVERYONE?") { Cancelled = OpenRoom };
+        menu.Add(new Button("No", OpenRoom));
+        menu.Add(new Button("Yes, close it", Leave));
+        Show(menu);
+    }
+
+    static void Leave()
+    {
+        if (CustomRoomModule.Leave() is { } refused)
+            ToastService.Show(refused);
+    }
+
+    static void BackToRoom(string? refused)
+    {
+        OpenRoom();
+        Notice(refused);
+    }
+
+    // ---- Shared ----
+
+    /// <summary>
+    /// A row of the room that leaves the screen open; when it cannot be done the screen says why.
+    /// </summary>
+    static Button Action(string text, Func<string?> act) => new(text, () => Notice(act())) { StaysOpen = true };
+
+    static void Notice(string? refused)
+    {
+        notice = refused ?? "";
+        noticeAtMs = Environment.TickCount64;
+    }
+
+    static void Show(Menu menu)
+    {
+        roomScreen = null;
+        open = menu;
+        menu.Open();
+    }
+
+    static void CloseAll()
+    {
+        searching = false;
+        open?.Close();
+        open = null;
+        roomScreen = null;
+    }
+
+    static void TellTable()
+    {
+        long now = Environment.TickCount64;
+        if (open is { IsOpen: true } || searching || (CustomRoomModule.IsBusy && CustomRoomModule.Current is null))
+            busyAtMs = now;
+        SetFlag(now - busyAtMs < ClosedAfterMs);
+    }
+
+    static void SetFlag(bool on)
+    {
+        // Read, not remembered: a save can hold the flag ON from a game that was closed with a screen open.
+        if (EventFlagRepository.IsOn(GameFlags.CustomMatch.MenuOpen) != on)
+            EventFlagRepository.Set(GameFlags.CustomMatch.MenuOpen, on);
+    }
+
+    static string Short(string name) => name.Length <= RowNameLength ? name : name[..(RowNameLength - 1)] + "…";
+}

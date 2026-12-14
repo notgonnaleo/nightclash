@@ -241,14 +241,15 @@ public static class ArenaModule
 
     /// <summary>
     /// Both games must pick different spawns without talking, and without waiting for the other player's character to load:
-    /// the session host takes spawn A, a client B (1v1; with more players every client takes B). No session: A.
+    /// in a custom match the room's team says which; otherwise the session host takes spawn A, a client B (1v1; with more players
+    /// every client takes B). No session: A.
     /// </summary>
     static int PickSpawn(Session session)
     {
         SessionRole role = session.Role;
 
         // Couldn't this be just a mere boolean try parse? 
-        int index = role == SessionRole.Client ? 1 : 0;
+        int index = (CustomRoomModule.MatchInTeamB ?? role == SessionRole.Client) ? 1 : 0;
         Log.Info($"[ARENA] session role {role}, {session.Players.Count} player(s) loaded: this player takes spawn {(index == 0 ? "A" : "B")}");
         return index;
     }

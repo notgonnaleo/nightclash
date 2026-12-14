@@ -11,6 +11,8 @@ namespace Nightclash.Mod.Modules;
 /// - The owner's game writes the lobby data: mode, access, teams, who was removed. It is the only judge, so two players can
 ///   never take the same place.
 /// - Each player's game writes its own member data: the invite it came with, the side it asks for, ready.
+/// The owner starts the match by writing it in the lobby's state; from there MatchmakingModule does in each game what it does for
+/// the queue, and once it is done each game is back in the room and the owner's opens it for the next round.
 /// A room whose lobby no longer belongs to the player who made it is closed: every game leaves it.
 /// The actions (Create, Join, ...) answer null when done, or the reason they were refused, in words for the player.
 /// Everything runs on the main loop.
@@ -20,7 +22,8 @@ public static class CustomRoomModule
     // Lobby data. `proto` changes whenever this format changes, so different builds never meet.
     const string KeyTag = "nrpvp", KeyProto = "proto", KeyAccess = "access", KeyMode = "mode", KeyState = "state";
     const string KeyHost = "host", KeyName = "name", KeyRound = "round", KeyTeams = "teams", KeyRemoved = "removed", KeyDenied = "denied";
-    const string Tag = "room", Proto = "room1", Public = "public", Private = "private", Waiting = "waiting";
+    const string Tag = "room", Proto = "room2", Public = "public", Private = "private", Waiting = "waiting";
+    const string StartState = "start:"; // a state: "start:<round>:<teams>", one value so that a game never sees half of a start
 
     // Member data. `token`: the invite this player came with. `invite`: the one this player invites others with.
     const string KeyToken = "token", KeyInvite = "invite", KeySide = "side", KeyReady = "ready";
@@ -46,6 +49,11 @@ public static class CustomRoomModule
     static string ownInvite = ""; // the one this player gives to others, "" = none yet
     static ulong host; // who made the room
     static long lostSinceMs, awaySinceMs;
+
+    static int playedRound; // the last round this game played a match of
+    static bool playing; // from the start of a match until this game is back, or the match did not start
+    static bool wentAway; // the match took the player out of the Roundtable
+    static bool matchInTeamB;
 
     // Owner only.
     static RoomTeams teams = new();
@@ -76,6 +84,18 @@ public static class CustomRoomModule
     public static bool IsBusy => step != Step.Idle;
 
     public static bool IsOwner => step == Step.InRoom && host == ownId;
+
+    internal static ulong OwnId => ownId;
+
+    /// <summary>
+    /// A match of the room is starting or going on: nothing in the room changes.
+    /// </summary>
+    public static bool IsPlaying => playing;
+
+    /// <summary>
+    /// This player's side in the room's match, null outside of one.
+    /// </summary>
+    public static bool? MatchInTeamB => playing ? matchInTeamB : null;
 
     /// <summary>
     /// The public rooms the last search found.
@@ -157,19 +177,38 @@ public static class CustomRoomModule
     /// </summary>
     public static string? Leave()
     {
-        if (step != Step.InRoom)
-            return "You are not in a room";
+        if (WhyNot() is { } reason)
+            return reason;
         Exit(IsOwner ? "You closed the room" : "You left the room");
+        return null;
+    }
+
+    /// <summary>
+    /// Owner: starts the match, with everyone ready.
+    /// </summary>
+    public static string? Start()
+    {
+        if (WhyNot(ownerOnly: true) is { } reason)
+            return reason;
+        if (Current!.Missing() is { } missing)
+            return missing;
+        if (WhyNotOnline() is { } offline)
+            return offline;
+
+        // Nobody enters from here on, and the room is out of the list.
+        SteamService.SetJoinable(lobby, false);
+        SteamService.SetData(lobby, KeyState, $"{StartState}{round}:{teams}");
+        BeginMatch(round, teams);
         return null;
     }
 
     public static string? ToggleReady()
     {
-        if (Current is not { } room)
-            return "You are not in a room";
+        if (WhyNot() is { } reason)
+            return reason;
         if (IsOwner)
             return "The owner starts the match, no need to be ready";
-        bool ready = room.Players.Any(player => player.SteamId == ownId && player.Ready);
+        bool ready = Current!.Players.Any(player => player.SteamId == ownId && player.Ready);
         // Ready holds the round it is for: once the owner's game moves to the next round, nobody is ready.
         SteamService.SetMemberData(lobby, KeyReady, ready ? "" : SteamService.GetData(lobby, KeyRound));
         return null;
@@ -180,8 +219,8 @@ public static class CustomRoomModule
     /// </summary>
     public static string? ChangeSide()
     {
-        if (Current is not { } room)
-            return "You are not in a room";
+        if (WhyNot() is { } reason)
+            return reason;
         if (IsOwner)
             return Move(ownId);
 
@@ -189,7 +228,7 @@ public static class CustomRoomModule
         if (!now.Has(ownId))
             return "Wait for the owner's game to give you a place";
         bool toTeamB = !now.InTeamB(ownId);
-        if (!now.HasPlace(toTeamB, room.Mode.TeamSize))
+        if (!now.HasPlace(toTeamB, Current!.Mode.TeamSize))
             return $"{TeamName(toTeamB)} is full: the owner can change your places";
         // The time makes each request a new one, also when it asks for the same side again.
         SteamService.SetMemberData(lobby, KeySide, $"{Environment.TickCount64}:{(toTeamB ? "B" : "A")}");
@@ -201,9 +240,9 @@ public static class CustomRoomModule
     /// </summary>
     public static string? Move(ulong player)
     {
-        if (!IsOwner || Current is not { } room)
-            return "Only the owner of the room can do that";
-        return teams.ChangeSide(player, room.Mode.TeamSize, swap: true) ? null : "That player is not in the room";
+        if (WhyNot(ownerOnly: true) is { } reason)
+            return reason;
+        return teams.ChangeSide(player, Current!.Mode.TeamSize, swap: true) ? null : "That player is not in the room";
     }
 
     /// <summary>
@@ -212,8 +251,8 @@ public static class CustomRoomModule
     /// </summary>
     public static string? Remove(ulong player)
     {
-        if (!IsOwner)
-            return "Only the owner of the room can do that";
+        if (WhyNot(ownerOnly: true) is { } reason)
+            return reason;
         if (player == ownId)
             return "You are the owner: leave to close the room";
         if (!accepted.Contains(player))
@@ -227,8 +266,8 @@ public static class CustomRoomModule
     /// </summary>
     public static string? SetPrivate(bool isPrivate)
     {
-        if (!IsOwner)
-            return "Only the owner of the room can do that";
+        if (WhyNot(ownerOnly: true) is { } reason)
+            return reason;
         SteamService.SetData(lobby, KeyAccess, isPrivate ? Private : Public);
         return null;
     }
@@ -238,8 +277,8 @@ public static class CustomRoomModule
     /// </summary>
     public static string? Invite(ulong friend = 0)
     {
-        if (Current is null)
-            return "You are not in a room";
+        if (WhyNot() is { } reason)
+            return reason;
         if (friend == 0 && !SteamService.OverlayEnabled)
             return "Turn on the Steam overlay to invite friends";
 
@@ -283,9 +322,28 @@ public static class CustomRoomModule
             return "Rooms open only at the Roundtable";
         if (!MatchmakingModule.IsIdle)
             return "Stop searching for a match first";
+        return WhyNotOnline();
+    }
+
+    /// <summary>
+    /// What would keep a match from starting on this game.
+    /// </summary>
+    static string? WhyNotOnline()
+    {
+        if (!MatchmakingModule.SeamlessIsLoaded)
+            return "Custom matches need Seamless Co-op";
         (bool held, int members) = GameLobbyRepository.Read();
         return held && members > 1 ? "Leave your Seamless Co-op party first" : null;
     }
+
+    /// <summary>
+    /// What keeps the player from changing the room now.
+    /// </summary>
+    static string? WhyNot(bool ownerOnly = false) =>
+        step != Step.InRoom || Current is null ? "You are not in a room"
+        : playing ? "The match is starting"
+        : ownerOnly && !IsOwner ? "Only the owner of the room can do that"
+        : null;
 
     // ---- Getting in ----
 
@@ -369,6 +427,8 @@ public static class CustomRoomModule
         lostSinceMs = awaySinceMs = 0;
         teams = new RoomTeams();
         round = 1;
+        playedRound = 0;
+        playing = false;
         accepted.Clear();
         removed.Clear();
         denied.Clear();
@@ -393,6 +453,14 @@ public static class CustomRoomModule
 
     static void UpdateRoom(long now)
     {
+        if (playing)
+        {
+            wentAway |= local is { IsPlayerAtRoundtable: false };
+            if (!MatchmakingModule.IsIdle)
+                return;
+            EndMatch();
+        }
+
         List<ulong> members = SteamService.GetMembers(lobby);
         if (!members.Contains(ownId))
         {
@@ -437,6 +505,55 @@ public static class CustomRoomModule
         CustomRoom room = ReadRoom();
         TellChanges(Current, room);
         Current = room;
+
+        if (host != ownId)
+            FollowStart(SteamService.GetData(lobby, KeyState));
+    }
+
+    /// <summary>
+    /// A guest's game: the owner wrote a start this game did not play yet.
+    /// </summary>
+    static void FollowStart(string state)
+    {
+        if (!state.StartsWith(StartState, StringComparison.Ordinal))
+            return;
+        string[] parts = state.Split(':');
+        if (parts.Length != 3 || !int.TryParse(parts[1], out int started) || started <= playedRound)
+            return;
+        RoomTeams sides = RoomTeams.Parse(parts[2]);
+        if (sides.Has(ownId))
+            BeginMatch(started, sides);
+    }
+
+    static void BeginMatch(int started, RoomTeams sides)
+    {
+        playedRound = started;
+        playing = true;
+        wentAway = false;
+        matchInTeamB = sides.InTeamB(ownId);
+        ulong rival = sides.Players.First(player => player != ownId);
+        Log.Info($"[ROOM] match of round {started} starts: {TeamName(matchInTeamB)}, rival {rival}");
+        MatchmakingModule.StartFromRoom(lobby, host, rival, $"{started}:");
+    }
+
+    /// <summary>
+    /// This game is done with the match: back at the Roundtable, or it did not start. The owner's game opens the room again for
+    /// the next round, which makes everyone not ready.
+    /// </summary>
+    static void EndMatch()
+    {
+        playing = false;
+        lostSinceMs = awaySinceMs = 0;
+        Log.Info($"[ROOM] match of round {playedRound} is over for this game ({(wentAway ? "played" : "it did not start")})");
+        if (host == ownId && SteamService.GetOwner(lobby) == ownId)
+        {
+            round++;
+            SteamService.SetData(lobby, KeyRound, round.ToString());
+            SteamService.SetData(lobby, KeyState, Waiting);
+            SteamService.SetJoinable(lobby, true);
+        }
+        if (wentAway && SteamService.GetOwner(lobby) == host)
+            Tell("Your room is still open: Custom Matches, at the table");
     }
 
     /// <summary>

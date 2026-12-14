@@ -1,4 +1,4 @@
-﻿namespace Nightclash.Shared.ModFlags;
+namespace Nightclash.Shared.ModFlags;
 
 /// <summary>
 /// All game flags (10007xxx), both the Tool and Mod project uses it to identify triggers. 
@@ -107,6 +107,15 @@ public static class GameFlags
         public const uint RequestFailed = 10007832;     // mod -> dialogue: the last request failed
         public const uint RefreshRequested = 10007834;  // dialogue -> mod: publish the occupied flags again (the mod turns it OFF)
         public const uint CustomSideMenu = 10007835;     // dialogue -> mod: use the Nightclash title for this side menu
+    }
+
+    /// <summary>
+    /// "Custom Matches" of the Roundtable table's menu: the dialogue asks, the mod opens its own menus.
+    /// </summary>
+    public static class CustomMatch
+    {
+        public const uint OpenRequested = 10007840; // dialogue -> mod: open the custom match menus (the mod turns it OFF)
+        public const uint MenuOpen = 10007841;      // mod -> dialogue: ON while one of those menus is open; the table waits
     }
 }
 

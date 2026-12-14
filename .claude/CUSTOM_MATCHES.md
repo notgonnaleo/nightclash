@@ -1,6 +1,6 @@
 # Custom matches: the room (design)
 
-Status: **design approved (Leonardo, 2026-12-14). Stages 1 and 2 built the same day, console only; not run in the game yet** (test: §10). Owns: rules, screens, lobby data, failure cases and
+Status: **built for Arena 1v1 with its screens (2026-12-14), not run in the game yet** (test: §10). Owns: rules, screens, lobby data, failure cases and
 build order of custom matches. The queue stays in [MATCHMAKING.md](MATCHMAKING.md), the menu parts in [re/GFX_UI.md](re/GFX_UI.md) §11.
 
 Goal: set up a closed match with friends, or enter an open room, without leaving the game and without a code.
@@ -77,7 +77,9 @@ player walks around and reopens it at the table.
 
 ### 3a. Roundtable table menu
 
-One more row under Armory: **Custom Matches**. In a room it opens the room screen at once; otherwise 3b.
+One more row under Armory: **Custom Matches**. In a room it opens the room screen at once; otherwise 3b. The dialogue sets flag
+10007840 and waits while the mod holds 10007841 (a screen is open), so the table's own button does nothing under our screens.
+The room screen also opens by itself when the player gets into a room, by invite too.
 
 ### 3b. Custom Matches
 
@@ -89,8 +91,9 @@ One more row under Armory: **Custom Matches**. In a room it opens the room scree
 
 ### 3c. Room list
 
-One row per room: `Leonardo's room   Arena 1v1   1/2`. Up to 18 rooms, refreshed every 5 s while open. Choosing a row enters it.
-Only rooms of the same mod version that are waiting and have a free place. Empty: "No open rooms. Create one." First row: Refresh.
+One row per room: `Leonardo's room   Arena 1v1   1/2`. Up to 18 rooms, searched again every 5 s while open: the rows say what changed and
+keep their place, so nobody presses the wrong one; new rooms come with "Search again", or at once when the list was empty.
+Only rooms of the same mod version that are waiting and have a free place.
 
 ### 3d. Room
 
@@ -125,12 +128,12 @@ Steam lets **only the owner** write lobby data, and each member write only their
 | `mode` | `arena1` |
 | `host` | Owner's Steam id when the room was made |
 | `name` | Owner's name, for the list (a search cannot read the members) |
-| `state` | `waiting` / `starting` / `match` (stage 3 adds the last two). A room is closed when its Steam owner is no longer `host` |
+| `state` | `waiting`, or `start:<round>:<teams>` from Start until the owner is back. A room is closed when its Steam owner is no longer `host` |
 | `round` | Number, +1 when the mode changes and when a match ends or fails to start |
 | `teams` | `<id>,<id>;<id>` (team A; team B) |
 | `removed` | Ids the owner took out: they cannot come back |
 | `denied` | Ids inside without a valid invite (private room): their game leaves; a good invite lets them in later |
-| `sc_lobby`, `arena_start`, `roster` | The queue's own keys, written only for a start, cleared after it |
+| `sc_lobby`, `arena_start` | The queue's own keys. In a room each value starts with `<round>:`, so one left from an earlier match does not count |
 
 | Member key (each player writes) | Value |
 |---|---|
@@ -139,7 +142,7 @@ Steam lets **only the owner** write lobby data, and each member write only their
 | `invite` | The key they invite others with |
 | `side` | The team they ask for, with the time so that each request is new |
 | `ready` | The `round` number they are ready for |
-| `arena_ready` | The queue's own key, at a start |
+| `arena_ready` | The queue's own key, with the round too |
 
 - **Teams:** a player asks, the owner's mod grants it if there is a place and writes `teams`. One writer, so two players can never take the
   last place. Screens always show `teams`, not the request.
@@ -192,57 +195,53 @@ Mod/Services/RoomCommands.cs      the console commands
 Mod/Models/CustomRoom.cs          the room as one photo per tick: players, teams, ready, mode. No Steam in it
 Mod/Models/RoomTeams.cs           who is on which side, and who may move
 Mod/Modules/CustomRoomModule.cs   the rules of §1, §5, §6: create, enter, grant teams, start, close
-Mod/Modules/MatchStartModule.cs   split from MatchmakingModule: everything from "these players play now" to "back at the Roundtable".
-                                  The queue and the room both call it; only this file knows about Seamless Co-op
-Mod/Modules/CustomRoomScreens.cs  the three screens; reads CustomRoom, calls CustomRoomModule
+Mod/Modules/MatchmakingModule.cs  + StartFromRoom: the queue's own start, with the room's lobby in the queue lobby's place. Not split into a
+                                  file of its own as first designed: the working queue changes less this way
+Mod/Modules/CustomRoomMenu.cs     the screens; reads CustomRoom, calls CustomRoomModule
 Tools/Dialogues/RoundtableShortcuts.cs, Shared/ModFlags.cs   the Custom Matches row and the flag it sets
 ```
 
 - Console commands, for the stages with no screen: `room_create public|private`, `room_list`, `room_join <n | lobby id>`, `room_status`,
-  `room_team`, `room_ready`, `room_invite [steam id]`, `room_access public|private`, `room_move <n>`, `room_remove <n>`, `room_leave`; `room_start` comes
-  with stage 3.
-- The split of MatchmakingModule changes no behaviour. It is the only risk to what works today, so stage 1 re-runs one Arena queue match.
+  `room_team`, `room_ready`, `room_invite [steam id]`, `room_access public|private`, `room_move <n>`, `room_remove <n>`, `room_start`, `room_leave`.
+- The queue's start code was touched, so one Arena queue match is played again with the test (§10).
 
-## 8. Build order and tests
+## 8. Built and next
 
-| Stage | Builds | Passes when |
-|---|---|---|
-| 1 | Room with no screen: create, list, enter, teams, ready, remove, close | Two instances, console only: each line of §6 that needs no match |
-| 2 | Invite window and the join-request listener | **Real Steam with a friend:** invite accepted with the game open enters the private room; the friend does not see it in `room_list`; `room_join` without the key is turned away |
-| 3 | `MatchStartModule` and Start | Two instances: two Arena matches in a row from the same room, plus one from the queue |
-| 4 | Table row, Custom Matches and room screens | Leonardo plays the whole flow with no console |
-| 5 | Room list screen | A public room appears, fills, disappears, comes back after the match |
+Built together (Leonardo, 2026-12-14: the whole thing with its screens, not stage by stage): room, invites, Start for Arena 1v1, table row, all
+screens, public list.
 
 Then: Battle Royale in the room (the departure already knows its card), 2v2 / 3v3 and Free-for-All with Samuel's Arena work. The rooms'
 data and screens already take 6 players; the queue's departure code is written for 2 (`Need`, `opponent`) and has to take a list.
 
 ## 9. Unknown, and where it gets answered
 
-- The invite text reaching our mod on real Steam, and the game ignoring it: stage 2.
-- The room lobby staying held through a whole match, next to the match lobby: stage 3.
-- The hero number in player data: before stage 4, only if cheap.
+- The invite text reaching our mod on real Steam, and the game ignoring it: the test of §10.
+- The room lobby staying held through a whole match, next to the match lobby: the test of §10.
+- The hero number in player data, for the portraits of the room screen.
 
-## 10. Test of stages 1 and 2 (two PCs, real Steam, Leonardo L + Samuel S)
+## 10. Test (two PCs, real Steam, Leonardo L + Samuel S)
 
-Before it: the room rules passed 52 checks with three simulated games on a fake Steam, real room code (2026-12-14; private and public rooms, invites,
-teams, ready, removal, owner crash, version mismatch). What only this test shows: Steam's invite reaching the mod, and the game and
-Seamless Co-op leaving our lobby alone.
+Before it: 107 checks passed with three simulated games on a fake Steam, with the real room, menu and queue code (2026-12-14): screens, invites, teams,
+ready, removal, three matches in one room with a failed start between them, owner crash, the normal queue. What only this test shows: the
+screens in the game, Steam's invite reaching the mod, the real match start, and the room lobby surviving a match.
 
-Both at the Roundtable, same build, not in a party. Console: F8; commands are typed there.
+Both need the same DLL **and** the same game data (the table row is in it). Both at the Roundtable, not in a party. No console.
 
 | # | Who | Do | Expect |
 |---|---|---|---|
-| 1 | L | `room_create private`, then `room_status` | "Private room created"; status shows Leonardo alone and the lobby id |
-| 2 | S | `room_list` | "No open rooms." |
-| 3 | S | `room_join <lobby id>` (L sends the number) | "This room is private: you need an invite" |
-| 4 | L | `room_invite`, invite Samuel in Steam's window | The window opens with friends to invite |
-| 5 | S | Accept, with the game open | "You entered ...'s room"; L sees "... entered the room". **The main question** |
-| 6 | S | `room_ready` | L: "Everyone is ready: you can start the match" |
-| 7 | L | `room_team`, then `room_status` on both | The two changed places, same on both |
-| 8 | L | `room_remove <S's number>` | S: "The owner removed you from the room"; accepting the old invite again does not let S in |
-| 9 | L | `room_leave`, `room_create public` | "Public room created" |
-| 10 | S | `room_list`, `room_join 1` | One room, 1/2; S is in |
-| 11 | Both | Walk around for 2 minutes, then `room_status` | Still both in: nothing threw us out of the lobby |
-| 12 | L | Close the game | S: "The owner left: the room is closed" |
+| 1 | L | Table, Custom Matches, Create private room | The room screen opens, L in Team A |
+| 2 | S | Table, Custom Matches, Browse rooms | "No open rooms" |
+| 3 | L | Invite friends, invite Samuel in Steam's window | The window opens |
+| 4 | S | Accept with the game open | S's room screen opens by itself, S in Team B on both. **Main question 1** |
+| 5 | L | Change team | Both change places on both screens |
+| 6 | S | I am ready | L sees "Everyone is ready: start the match" |
+| 7 | L | Start match | Screens close, both meet at the Roundtable, the Arena loads, each on their own side. **Main question 2** |
+| 8 | Both | Play to the end | Both back at the Roundtable: "Your room is still open" |
+| 9 | Both | Table, Custom Matches; S ready, L starts | A second match in the same room. **Main question 3** |
+| 10 | L | Room: public; then Players, Samuel, Remove from the room | S is out, with the notice |
+| 11 | L | Close room, Create public room | New room |
+| 12 | S | Browse rooms, Leonardo's room | S is in |
+| 13 | L | Close room, Yes | S: "The owner left: the room is closed" |
+| 14 | Both | Commence on the Arena card | The normal queue still makes a match |
 
 Both logs needed (`nightclash-*.log`, newest, next to the DLL).

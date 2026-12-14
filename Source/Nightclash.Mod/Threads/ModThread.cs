@@ -63,6 +63,7 @@ public static class ModThread
                 MatchmakingModule.Update(session);
                 ToastService.Update();
                 MenuService.Update();
+                CustomRoomMenu.Update(session);
                 MenuTest.Update();
                 ScreenTest.Update();
 

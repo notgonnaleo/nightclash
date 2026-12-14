@@ -67,6 +67,7 @@ internal static class RoomCommands
             OnPlayer(args, "room_move", CustomRoomModule.Move, "moved"));
         commands.Register("room_remove", "Owner: take a player out of the room: room_remove <number>", args =>
             OnPlayer(args, "room_remove", CustomRoomModule.Remove, "removed"));
+        commands.Register("room_start", "Owner: start the match", _ => Answer(CustomRoomModule.Start(), "Starting the match..."));
         commands.Register("room_leave", "Leave the room (the owner leaving closes it)", _ => Answer(CustomRoomModule.Leave(), "Out of the room."));
     }
 

@@ -23,6 +23,8 @@ namespace Nightclash.Mod.Modules;
 /// The Battle Royale card has its own queue (Leonardo 2026-12-10): the same steps, the departure on the Battle Royale card's row and
 /// no warp (the card's events and the BR modules run the match). A Battle Royale queue match is Need players for now.
 /// The Arena warp and its recovery belong only to Arena.
+/// A custom match room (CustomRoomModule) starts its Arena match here too, from step 3 on: its lobby takes the queue lobby's place
+/// and stays open after the match.
 /// The status is shown in toasts; the Commence dialog says what a press did (CommenceService).
 /// </summary>
 public static partial class MatchmakingModule
@@ -93,6 +95,11 @@ public static partial class MatchmakingModule
     static Queue queue; // the card this search came from
     static long nextReadyAt;
     static int readyAttempts;
+
+    // The match comes from a custom match room: queueLobby is the room's lobby, which this module never leaves. A room starts many
+    // matches in the same lobby, so every value of a start begins with startTag: one left from an earlier match does not count.
+    static bool fromRoom;
+    static string startTag = "";
 
     // Searching
     static ulong queueLobby;
@@ -228,8 +235,7 @@ public static partial class MatchmakingModule
             ToastService.Show("Search only from the Roundtable");
             return;
         }
-        // Never online without Seamless Co-op: the game's own servers (and their anti-cheat) are never used with mods.
-        if (GetModuleHandleW("nrsc.dll") == 0)
+        if (!SeamlessIsLoaded)
         {
             Log.Error("[MATCHMAKING] Seamless Co-op (nrsc.dll) is not loaded: no search");
             ToastService.Show("Matchmaking needs Seamless Co-op");
@@ -246,12 +252,40 @@ public static partial class MatchmakingModule
             LeaveGameLobby("a lobby left over from an earlier match, alone in it");
 
         queue = from;
+        fromRoom = false;
+        startTag = "";
         searchStartedAtMs = Environment.TickCount64;
         step = Step.Searching;
         lastSearchMs = 0;
         lastMemberCount = 0;
         Log.Info($"[MATCHMAKING] searching ({QueueMode})");
         ToastService.Show(queue == Queue.BattleRoyale ? "Battle Royale: searching for players..." : "Searching for an opponent...");
+    }
+
+    /// <summary>
+    /// Never online without Seamless Co-op: the game's own servers (and their anti-cheat) are never used with mods.
+    /// </summary>
+    internal static bool SeamlessIsLoaded => GetModuleHandleW("nrsc.dll") != 0;
+
+    /// <summary>
+    /// The custom match room `room` starts an Arena 1v1. Every game of the room calls it with the same `tag`, new for each start.
+    /// </summary>
+    internal static void StartFromRoom(ulong room, ulong hostId, ulong rival, string tag)
+    {
+        if (!IsIdle)
+        {
+            Log.Error($"[MATCHMAKING] the room cannot start a match now (step {step})");
+            return;
+        }
+        queue = Queue.Arena;
+        fromRoom = true;
+        startTag = tag;
+        queueLobby = room;
+        // A lobby of the game left from before would be taken for this match's.
+        enteredLobbies.Clear();
+        if (GameLobbyRepository.Read().Held)
+            LeaveGameLobby("left over from before this room's match");
+        EnterMatched(hostId, [ownId, rival], Environment.TickCount64);
     }
 
     static void StopSearch(string why)
@@ -276,6 +310,11 @@ public static partial class MatchmakingModule
     {
         if (queueLobby == 0)
             return;
+        if (fromRoom)
+        {
+            queueLobby = 0; // the room stays open
+            return;
+        }
         SteamService.LeaveLobby(queueLobby);
         Log.Info($"[MATCHMAKING] left the queue lobby {queueLobby}");
         queueLobby = 0;
@@ -438,7 +477,8 @@ public static partial class MatchmakingModule
         bothInGameLobby = false;
         partyGoneSinceMs = 0;
         Log.Info($"[MATCHMAKING] MATCH READY: host {host} ({(host == ownId ? "this game" : "the opponent")}), opponent {opponent}");
-        ToastService.Show(queue == Queue.BattleRoyale ? "Players found! Starting the match..." : "Opponent found! Starting the match...");
+        ToastService.Show(fromRoom ? "Starting the match..."
+            : queue == Queue.BattleRoyale ? "Players found! Starting the match..." : "Opponent found! Starting the match...");
     }
 
     static void Match(Session session, long now)
@@ -465,7 +505,7 @@ public static partial class MatchmakingModule
             }
 
             if (gameLobby != 0 && !gameLobbyPublished && queueLobby != 0 &&
-                SteamService.SetData(queueLobby, KeyGameLobby, gameLobby.ToString()))
+                SteamService.SetData(queueLobby, KeyGameLobby, startTag + gameLobby))
             {
                 gameLobbyPublished = true;
                 Log.Info($"[MATCHMAKING] host: the game's lobby is {gameLobby}, published for the opponent");
@@ -473,7 +513,8 @@ public static partial class MatchmakingModule
         }
         else
         {
-            if (gameLobby == 0 && queueLobby != 0 && ulong.TryParse(SteamService.GetData(queueLobby, KeyGameLobby), out ulong published) && published != 0)
+            string lobbyData = gameLobby == 0 && queueLobby != 0 ? SteamService.GetData(queueLobby, KeyGameLobby) : "";
+            if (lobbyData.StartsWith(startTag, StringComparison.Ordinal) && ulong.TryParse(lobbyData[startTag.Length..], out ulong published) && published != 0)
             {
                 gameLobby = published;
                 Log.Info($"[MATCHMAKING] the host published its game's lobby {gameLobby}");
@@ -516,16 +557,16 @@ public static partial class MatchmakingModule
 
         if (!isHost && queueLobby != 0 && guestReady != present)
         {
-            SteamService.SetMemberData(queueLobby, KeyArenaReady, present ? Go : "");
+            SteamService.SetMemberData(queueLobby, KeyArenaReady, present ? startTag + Go : "");
             guestReady = present;
         }
 
         // Both clients must see the party before the host signals the start. The game's own party-ready state then
         // coordinates the departure.
         bool start = isHost
-            ? present && SteamService.GetMemberData(queueLobby, opponent, KeyArenaReady) == Go &&
-              SteamService.SetData(queueLobby, KeyArenaStart, Go)
-            : queueLobby != 0 && SteamService.GetData(queueLobby, KeyArenaStart) == Go;
+            ? present && SteamService.GetMemberData(queueLobby, opponent, KeyArenaReady) == startTag + Go &&
+              SteamService.SetData(queueLobby, KeyArenaStart, startTag + Go)
+            : queueLobby != 0 && SteamService.GetData(queueLobby, KeyArenaStart) == startTag + Go;
         if (start && present)
         {
             warpRequestedAtMs = now;
@@ -622,7 +663,7 @@ public static partial class MatchmakingModule
         LeaveQueueLobby();
         LeaveGameLobby(reason);
         step = Step.Idle;
-        ToastService.Show("Match missed: press Commence to search again");
+        ToastService.Show(fromRoom ? "The match did not start" : "Match missed: press Commence to search again");
     }
 
     /// <summary>
