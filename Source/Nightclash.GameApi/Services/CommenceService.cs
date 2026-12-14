@@ -24,7 +24,7 @@ public static unsafe class CommenceService
     /// <summary>
     /// What the matchmaking is doing, as the handler needs it (MatchmakingModule writes it).
     /// </summary>
-    public enum Phase { Idle, Searching, Matched }
+    public enum Phase { Idle, Searching, Matched, InRoom }
 
     const int DialoguesCategory = 204; // CL_Dialogues
     const int NoticeTextId = 506040;
@@ -77,7 +77,7 @@ public static unsafe class CommenceService
     public const int BattleRoyaleCardRow = Nightclash.Shared.ModFlags.GameFlags.ExpeditionCards.BattleRoyaleRow;
 
     static nint checksAddress, noticeAddress, dialoguesTable, noticeSlot;
-    static nint searchingText, battleRoyaleSearchingText, stoppedText, matchedText;
+    static nint searchingText, battleRoyaleSearchingText, stoppedText, matchedText, inRoomText;
 
     public static volatile Phase CurrentPhase = Phase.Idle;
     static int pendingRequest;
@@ -141,6 +141,7 @@ public static unsafe class CommenceService
             battleRoyaleSearchingText = Marshal.StringToHGlobalUni("Battle Royale: searching for players.\nYou will be told when the match is found.\nTo stop, press Commence again.");
             stoppedText = Marshal.StringToHGlobalUni("Stopped searching.");
             matchedText = Marshal.StringToHGlobalUni("Match found.\nThe match starts by itself.");
+            inRoomText = Marshal.StringToHGlobalUni("You are in a custom match room.\nLeave it to search for a match.");
 
             dialoguesTable = table;
             noticeSlot = slot;
@@ -199,6 +200,9 @@ public static unsafe class CommenceService
                 case Phase.Searching:
                     Interlocked.Exchange(ref pendingRequest, (int)Request.StopSearch);
                     text = stoppedText;
+                    break;
+                case Phase.InRoom:
+                    text = inRoomText;
                     break;
                 default:
                     text = matchedText;

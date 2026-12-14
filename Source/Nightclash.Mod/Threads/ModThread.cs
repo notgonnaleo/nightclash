@@ -59,6 +59,7 @@ public static class ModThread
                 BattleRoyaleSpectateModule.Update(session);
                 BattleRoyaleRespawnModule.Update(session);
                 RivalHudModule.Update(session);
+                CustomRoomModule.Update(session);
                 MatchmakingModule.Update(session);
                 ToastService.Update();
                 MenuService.Update();

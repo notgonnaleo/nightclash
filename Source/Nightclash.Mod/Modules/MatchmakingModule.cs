@@ -78,6 +78,16 @@ public static partial class MatchmakingModule
     /// </summary>
     public static MatchMode MatchedMode => (step is Step.Departing or Step.InMatch) && queue != Queue.BattleRoyale ? MatchMode.Arena : MatchMode.None;
 
+    /// <summary>
+    /// Neither searching nor in a match: a custom match room can open.
+    /// </summary>
+    internal static bool IsIdle => step is Step.Off or Step.Idle;
+
+    /// <summary>
+    /// From the match found until the players are back at the Roundtable.
+    /// </summary>
+    internal static bool InMatch => step is Step.Matched or Step.Departing or Step.InMatch;
+
     static bool unavailable; // Steam's matchmaking is not there: Commence stays vanilla for this run
     static ulong ownId;
     static Queue queue; // the card this search came from
@@ -191,7 +201,7 @@ public static partial class MatchmakingModule
         {
             Step.Searching => CommenceService.Phase.Searching,
             Step.Matched or Step.Departing or Step.InMatch => CommenceService.Phase.Matched,
-            _ => CommenceService.Phase.Idle,
+            _ => CustomRoomModule.IsBusy ? CommenceService.Phase.InRoom : CommenceService.Phase.Idle,
         };
     }
 
@@ -211,7 +221,7 @@ public static partial class MatchmakingModule
 
     static void StartSearch(LocalPlayer? local, Queue from)
     {
-        if (step != Step.Idle)
+        if (step != Step.Idle || CustomRoomModule.IsBusy)
             return;
         if (local is null || !local.IsPlayerAtRoundtable)
         {
@@ -251,6 +261,15 @@ public static partial class MatchmakingModule
         pendingKind = Call.None;
         step = Step.Idle;
         Log.Info($"[MATCHMAKING] search stopped: {why}");
+    }
+
+    /// <summary>
+    /// The player accepted an invite to a custom match room: the room comes before the search.
+    /// </summary>
+    internal static void StopForRoom()
+    {
+        if (step == Step.Searching)
+            StopSearch("invited to a custom match room");
     }
 
     static void LeaveQueueLobby()

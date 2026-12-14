@@ -437,3 +437,10 @@ Replaces "Respawn far is back" (2026-12-10).
 - For now the mod only has to be functional, with high quality. The proof-of-concept / MVP phase is over.
 - For our own screens his preference is the game's own UI parts, over an overlay. What we know about them: `re/GFX_UI.md` §10. ImGui
   stays the fallback (2026-12-01).
+
+## 2026-12-14 — Custom matches: rules of the room (Leonardo)
+- Opened from a new "Custom Matches" row at the Roundtable table, under Armory. Public rooms (in the list, anyone enters) and private
+  rooms (not in the list, by invite only). No password and no room code; replaces the code of the Rust launcher.
+- Invites go through Steam's own window, not a friends list of ours. A friend without the mod open has to open it themselves.
+- The room stays open after a match. The owner leaving closes it. Arena 1v1 first; the other modes come later in the same room.
+- The room is our own Steam lobby; the game's lobby exists only during a match (approved the same day). Full rules and design: CUSTOM_MATCHES.md.
