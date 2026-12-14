@@ -25,7 +25,7 @@ namespace Nightclash.Mod.Modules;
 /// The Battle Royale card has its own queue (Leonardo 2026-12-10): the same steps, the departure on the Battle Royale card's row and
 /// no warp (the card's events and the BR modules run the match). A Battle Royale queue match is Need players for now.
 /// The Arena warp and its recovery belong only to Arena.
-/// A custom match room (CustomRoomModule) starts its Arena match here too, from step 3 on: its lobby takes the queue lobby's place
+/// A custom match room (CustomRoomModule) starts its match here too, of any size and with its teams, from step 3 on: its lobby takes the queue lobby's place
 /// and stays open after the match.
 /// The status is shown in toasts; the Commence dialog says what a press did (CommenceService).
 /// </summary>
@@ -88,6 +88,12 @@ public static partial class MatchmakingModule
         : MatchMode.Arena;
 
     /// <summary>
+    /// The teams of the match this game is in, null when there are none. Fixed from the start to the Roundtable, also when the room
+    /// closes meanwhile.
+    /// </summary>
+    internal static RoomTeams? Teams => InMatch ? teams : null;
+
+    /// <summary>
     /// Neither searching nor in a match: a custom match room can open.
     /// </summary>
     internal static bool IsIdle => step is Step.Off or Step.Idle;
@@ -120,6 +126,7 @@ public static partial class MatchmakingModule
     // Matched
     static ulong host;
     static ulong[] rivals = []; // the match's other players
+    static RoomTeams? teams; // who plays with whom, null = everyone alone (a queue's match)
     static long matchedAtMs;
     static ulong gameLobby; // the host's game lobby (Seamless Co-op's)
     static long gameLobbyKnownAtMs;
@@ -299,6 +306,7 @@ public static partial class MatchmakingModule
 
         queue = from;
         fromRoom = false;
+        teams = null;
         startTag = "";
         searchStartedAtMs = Environment.TickCount64;
         step = Step.Searching;
@@ -316,7 +324,7 @@ public static partial class MatchmakingModule
     /// <summary>
     /// The custom match room `room` starts a match of `mode`. Every game of the room calls it with the same `tag`, new for each start.
     /// </summary>
-    internal static void StartFromRoom(ulong room, ulong hostId, List<ulong> roster, MatchMode mode, string tag)
+    internal static void StartFromRoom(ulong room, ulong hostId, RoomTeams matchTeams, MatchMode mode, string tag)
     {
         if (!IsIdle)
         {
@@ -326,12 +334,13 @@ public static partial class MatchmakingModule
         queue = mode == MatchMode.BattleRoyale ? Queue.BattleRoyale : Queue.Arena;
         fromRoom = true;
         startTag = tag;
+        teams = RoomTeams.Parse(matchTeams.ToString()); // a copy: the room goes on changing its own after the match
         queueLobby = room;
         // A lobby of the game left from before would be taken for this match's.
         enteredLobbies.Clear();
         if (GameLobbyRepository.Read().Held)
             LeaveGameLobby("left over from before this room's match");
-        EnterMatched(hostId, roster, Environment.TickCount64);
+        EnterMatched(hostId, [.. matchTeams.Players], Environment.TickCount64);
     }
 
     static void StopSearch(string why)

@@ -34,7 +34,7 @@ internal static class RoomCommands
             Answer(CustomRoomModule.Search(rooms => print(rooms.Count == 0
                 ? "No open rooms."
                 : string.Join('\n', rooms.Select((room, index) =>
-                    $" {index + 1}. {room.OwnerName}'s room   {room.Mode.Name}   {room.Players}/{room.Mode.Places}")))), "Searching..."));
+                    $" {index + 1}. {room.OwnerName}'s room   {room.Mode.Name}   {room.Players}/{room.Size}")))), "Searching..."));
         commands.Register("room_join", "Enter a room: room_join <number from room_list | lobby id>", args =>
         {
             if (args.Length != 1 || !ulong.TryParse(args[0], out ulong room) || room == 0)
@@ -46,8 +46,10 @@ internal static class RoomCommands
             Answer(CustomRoomModule.Join(room <= (ulong)rooms.Count ? rooms[(int)room - 1].Lobby : room), "Entering the room (see room_status)...");
         });
         commands.Register("room_status", "Print the room: players, teams, what is missing", _ => print(Describe()));
-        commands.Register("room_team", "Go to the other team", _ => Answer(CustomRoomModule.ChangeSide(), "Changing teams..."));
-        commands.Register("room_mode", "Owner: the next mode", _ => Answer(CustomRoomModule.NextMode(), "Changed (see room_status)."));
+        commands.Register("room_team", "Go to the next team with a free place", _ => Answer(CustomRoomModule.ChangeTeam(), "Changing teams..."));
+        commands.Register("room_mode", "Owner: Arena / Battle Royale", _ => Answer(CustomRoomModule.NextMatch(), "Changed (see room_status)."));
+        commands.Register("room_split", "Owner: Solo / Duo / Trio of a Battle Royale", _ => Answer(CustomRoomModule.NextSplit(), "Changed (see room_status)."));
+        commands.Register("room_size", "Owner: the next room size (2 to 6 players)", _ => Answer(CustomRoomModule.NextSize(), "Changed (see room_status)."));
         commands.Register("room_invite", "Open Steam's invite window, or invite one friend: room_invite [steam id]", args =>
         {
             ulong friend = 0;
@@ -63,8 +65,13 @@ internal static class RoomCommands
             else
                 print("Usage: room_access public | private");
         });
-        commands.Register("room_move", "Owner: move a player to the other team: room_move <number>", args =>
-            OnPlayer(args, "room_move", CustomRoomModule.Move, "moved"));
+        commands.Register("room_move", "Owner: put a player in another team: room_move <number> <A | B | C>", args =>
+        {
+            if (args is [_, [var letter]] && char.ToUpperInvariant(letter) - 'A' is >= 0 and < 3 and var team)
+                OnPlayer(args[..1], "room_move", player => CustomRoomModule.Move(player, team), "moved");
+            else
+                print("Usage: room_move <player number, see room_status> <A | B | C>");
+        });
         commands.Register("room_remove", "Owner: take a player out of the room: room_remove <number>", args =>
             OnPlayer(args, "room_remove", CustomRoomModule.Remove, "removed"));
         commands.Register("room_start", "Owner: start the match", _ => Answer(CustomRoomModule.Start(), "Starting the match..."));
@@ -84,8 +91,8 @@ internal static class RoomCommands
             return (CustomRoomModule.IsBusy ? "Getting into a room..." : "Not in a room.") + news;
 
         var players = room.Players.Select((player, index) =>
-            $" {index + 1}. {CustomRoomModule.TeamName(player.InTeamB)}   {player.Name}   {(player.IsOwner ? "owner" : "guest")}");
-        return $"{room.OwnerName}'s room   {(room.IsPrivate ? "private" : "public")}   {room.Mode.Name}   {room.Players.Count}/{room.Mode.Places}   lobby {room.Lobby}\n" +
+            $" {index + 1}. {(room.Mode.HasTeams ? $"{CustomRoomModule.TeamName(player.Team)}   " : "")}{player.Name}   {(player.IsOwner ? "owner" : "guest")}");
+        return $"{room.OwnerName}'s room   {(room.IsPrivate ? "private" : "public")}   {room.Mode.Name}   {room.Players.Count}/{room.Size}   lobby {room.Lobby}\n" +
                $"{string.Join('\n', players)}\n{room.Missing() ?? "The owner can start"}{news}";
     }
 }

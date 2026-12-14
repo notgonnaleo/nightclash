@@ -8,9 +8,9 @@ namespace Nightclash.Mod.Modules;
 /// Custom matches: the room where players meet, pick teams and the owner the mode (.claude/CUSTOM_MATCHES.md).
 /// The room is a Steam lobby of ours, hidden from friends like the queue's, so it needs nothing from the game or Seamless Co-op
 /// and stays open between matches. Who writes what:
-/// - The owner's game writes the lobby data: mode, access, teams, who was removed. It is the only judge, so two players can
+/// - The owner's game writes the lobby data: mode, size, access, teams, who was removed. It is the only judge, so two players can
 ///   never take the same place.
-/// - Each player's game writes its own member data: the invite it came with, the side it asks for.
+/// - Each player's game writes its own member data: the invite it came with, the team it asks for.
 /// The owner starts the match by writing it in the lobby's state; from there MatchmakingModule does in each game what it does for
 /// the queue, with the players getting ready at the owner's Roundtable, and once it is done each game is back in the room and the owner's opens it for the next round.
 /// A room whose lobby no longer belongs to the player who made it is closed: every game leaves it.
@@ -21,12 +21,13 @@ public static class CustomRoomModule
 {
     // Lobby data. `proto` changes whenever this format changes, so different builds never meet.
     const string KeyTag = "nrpvp", KeyProto = "proto", KeyAccess = "access", KeyMode = "mode", KeyState = "state";
-    const string KeyHost = "host", KeyName = "name", KeyTeams = "teams", KeyRemoved = "removed", KeyDenied = "denied";
-    const string Tag = "room", Proto = "room3", Public = "public", Private = "private", Waiting = "waiting";
+    const string KeyHost = "host", KeyName = "name", KeyTeams = "teams", KeyRemoved = "removed", KeyDenied = "denied", KeySize = "size";
+    const string Tag = "room", Proto = "room4", Public = "public", Private = "private", Waiting = "waiting";
+    const string FullNews = "This room is full";
     const string StartState = "start:"; // a state: "start:<round>:<teams>", one value so that a game never sees half of a start
 
     // Member data. `token`: the invite this player came with. `invite`: the one this player invites others with.
-    const string KeyToken = "token", KeyInvite = "invite", KeySide = "side";
+    const string KeyToken = "token", KeyInvite = "invite", KeyTeam = "team";
 
     const string InvitePrefix = "nightclash_room=";
 
@@ -53,15 +54,15 @@ public static class CustomRoomModule
     static int playedRound; // the last round this game played a match of
     static bool playing; // from the start of a match until this game is back, or the match did not start
     static bool wentAway; // the match took the player out of the Roundtable
-    static bool matchInTeamB;
 
     // Owner only.
     static RoomTeams teams = new();
+    static bool sizeChosen; // the owner picked the room's size: another mode keeps it
     static int round;
     static readonly HashSet<ulong> accepted = [], removed = [], denied = [];
     static readonly HashSet<string> invites = []; // every invite a player of this room gave out
     static readonly Dictionary<ulong, long> seenAtMs = []; // since when a player not accepted yet is in the lobby
-    static readonly Dictionary<ulong, string> sideRequests = []; // the last request handled of each player
+    static readonly Dictionary<ulong, string> teamRequests = []; // the last request handled of each player
 
     // An accepted Steam invite waiting for the player to be free (at the Roundtable, out of the queue). The newest one counts.
     static (ulong Lobby, string Token)? pendingInvite;
@@ -92,11 +93,6 @@ public static class CustomRoomModule
     /// A match of the room is starting or going on: nothing in the room changes.
     /// </summary>
     public static bool IsPlaying => playing;
-
-    /// <summary>
-    /// This player's side in the room's match, null outside of one.
-    /// </summary>
-    public static bool? MatchInTeamB => playing ? matchInTeamB : null;
 
     /// <summary>
     /// The public rooms the last search found.
@@ -159,7 +155,7 @@ public static class CustomRoomModule
 
         createPrivate = isPrivate;
         token = "";
-        call = SteamService.CreateLobby(SteamService.LobbyTypeInvisible, RoomMode.Arena.Places);
+        call = SteamService.CreateLobby(SteamService.LobbyTypeInvisible, RoomMode.Arena.Recommended);
         callAtMs = Environment.TickCount64;
         step = Step.Creating;
         Log.Info($"[ROOM] creating a {(isPrivate ? Private : Public)} room");
@@ -228,47 +224,83 @@ public static class CustomRoomModule
     }
 
     /// <summary>
-    /// Owner: the next mode.
+    /// Owner: the other match, Arena or Battle Royale.
     /// </summary>
-    public static string? NextMode()
+    public static string? NextMatch() => WhyNot(ownerOnly: true) ?? Choose(Mode().NextMatch);
+
+    /// <summary>
+    /// Owner: the match's next split of the players into teams.
+    /// </summary>
+    public static string? NextSplit() =>
+        WhyNot(ownerOnly: true) ?? (Mode().NextSplit == Mode() ? $"{Mode().Name} always has two teams: each player picks one" : Choose(Mode().NextSplit));
+
+    static string? Choose(RoomMode mode)
     {
-        if (WhyNot(ownerOnly: true) is { } reason)
-            return reason;
-        SteamService.SetData(lobby, KeyMode, Mode().Next.Id);
+        SteamService.SetData(lobby, KeyMode, mode.Id);
+        if (!sizeChosen)
+            SetSize(Math.Max(mode.Recommended, SteamService.GetMemberCount(lobby)));
+        // At once, not on the next tick: a start never goes out with the teams of the mode before.
+        SeatPlayers(accepted);
         return null;
     }
 
     /// <summary>
-    /// Goes to the other side. The owner changes places with somebody when it is full; the others need a free place.
+    /// Owner: the next room size, from the players who are here up to the most Seamless Co-op takes, then over again.
     /// </summary>
-    public static string? ChangeSide()
+    public static string? NextSize()
+    {
+        if (WhyNot(ownerOnly: true) is { } reason)
+            return reason;
+        int least = Math.Max(RoomMode.MinPlayers, SteamService.GetMemberCount(lobby));
+        if (least >= RoomMode.MaxPlayers)
+            return "The room is full: everyone here needs a place";
+        sizeChosen = true;
+        SetSize(Size() < RoomMode.MaxPlayers ? Math.Max(Size() + 1, least) : least);
+        SeatPlayers(accepted);
+        return null;
+    }
+
+    static void SetSize(int size)
+    {
+        SteamService.SetData(lobby, KeySize, size.ToString());
+        SteamService.SetMemberLimit(lobby, size);
+    }
+
+    /// <summary>
+    /// Goes to the next team with a free place. When there is none the owner changes places with somebody; the others cannot.
+    /// </summary>
+    public static string? ChangeTeam()
     {
         if (WhyNot() is { } reason)
             return reason;
-        if (!Current!.Mode.HasTeams)
-            return $"{Current.Mode.Name} has no teams";
-        if (IsOwner)
-            return Move(ownId);
-
-        RoomTeams now = RoomTeams.Parse(SteamService.GetData(lobby, KeyTeams));
-        if (!now.Has(ownId))
+        RoomMode mode = Mode();
+        if (!mode.HasTeams)
+            return $"{mode.Name} has no teams: everyone plays alone";
+        RoomTeams now = IsOwner ? teams : RoomTeams.Parse(SteamService.GetData(lobby, KeyTeams));
+        if (now.TeamOf(ownId) is not { } own)
             return "Wait for the owner's game to give you a place";
-        bool toTeamB = !now.InTeamB(ownId);
-        if (!now.HasPlace(toTeamB, Current!.Mode.TeamSize))
-            return $"{TeamName(toTeamB)} is full: the owner can change your places";
-        // The time makes each request a new one, also when it asks for the same side again.
-        SteamService.SetMemberData(lobby, KeySide, $"{Environment.TickCount64}:{(toTeamB ? "B" : "A")}");
+
+        int[] others = [.. Enumerable.Range(1, mode.TeamCount - 1).Select(step => (own + step) % mode.TeamCount)];
+        int? free = others.Select(team => (int?)team).FirstOrDefault(team => now.HasPlace(team!.Value, Places()));
+        if (IsOwner)
+            return Move(ownId, free ?? others[0]);
+        if (free is null)
+            return $"{(others.Length == 1 ? $"{TeamName(others[0])} is" : "The other teams are")} full: the owner can change your places";
+        // The time makes each request a new one, also when it asks for the same team again.
+        SteamService.SetMemberData(lobby, KeyTeam, $"{Environment.TickCount64}:{free}");
         return null;
     }
 
     /// <summary>
-    /// Owner: moves a player to the other side.
+    /// Owner: puts a player in another team, changing places with somebody when it is full.
     /// </summary>
-    public static string? Move(ulong player)
+    public static string? Move(ulong player, int team)
     {
         if (WhyNot(ownerOnly: true) is { } reason)
             return reason;
-        return teams.ChangeSide(player, Current!.Mode.TeamSize, swap: true) ? null : "That player is not in the room";
+        if (!Mode().HasTeams)
+            return $"{Mode().Name} has no teams: everyone plays alone";
+        return teams.Move(player, team, Places(), swap: true) ? null : "That player cannot go there";
     }
 
     /// <summary>
@@ -390,6 +422,7 @@ public static class CustomRoomModule
         SteamService.SetData(lobby, KeyProto, Proto);
         SteamService.SetData(lobby, KeyAccess, createPrivate ? Private : Public);
         SteamService.SetData(lobby, KeyMode, RoomMode.Arena.Id);
+        SteamService.SetData(lobby, KeySize, RoomMode.Arena.Recommended.ToString());
         SteamService.SetData(lobby, KeyHost, ownId.ToString());
         SteamService.SetData(lobby, KeyName, SteamService.GetName(ownId));
         SteamService.SetData(lobby, KeyState, Waiting);
@@ -429,6 +462,7 @@ public static class CustomRoomModule
             : RoomTeams.ParseIds(SteamService.GetData(lobby, KeyRemoved)).Contains(ownId) ? "The owner removed you from this room"
             : SteamService.GetData(lobby, KeyState) != Waiting ? "This room is already in a match"
             : SteamService.GetData(lobby, KeyAccess) == Private && token == "" ? "This room is private: you need an invite"
+            : IsFullWithoutUs() ? FullNews
             : null;
         if (refused is not null)
         {
@@ -443,6 +477,16 @@ public static class CustomRoomModule
         Tell($"You entered {NameOf(maker)}'s room");
     }
 
+    /// <summary>
+    /// Every place is given and none to this player. Steam itself refuses one player too many, but its emulator lets them in, so the
+    /// room never relies on it: the owner's game gives no more places than the room has, and who got none leaves.
+    /// </summary>
+    static bool IsFullWithoutUs()
+    {
+        RoomTeams seated = RoomTeams.Parse(SteamService.GetData(lobby, KeyTeams));
+        return !seated.Has(ownId) && seated.Players.Count() >= Size();
+    }
+
     static void EnterRoom(ulong maker)
     {
         step = Step.InRoom;
@@ -452,13 +496,13 @@ public static class CustomRoomModule
         teams = new RoomTeams();
         round = 1;
         playedRound = 0;
-        playing = false;
+        playing = sizeChosen = false;
         accepted.Clear();
         removed.Clear();
         denied.Clear();
         invites.Clear();
         seenAtMs.Clear();
-        sideRequests.Clear();
+        teamRequests.Clear();
         if (maker == ownId)
             accepted.Add(ownId);
     }
@@ -526,6 +570,11 @@ public static class CustomRoomModule
             Exit("This room is private: you need a new invite");
             return;
         }
+        else if (IsFullWithoutUs())
+        {
+            Exit(FullNews); // somebody else took the last place at the same moment
+            return;
+        }
 
         CustomRoom room = ReadRoom();
         TellChanges(Current, room);
@@ -545,20 +594,19 @@ public static class CustomRoomModule
         string[] parts = state.Split(':');
         if (parts.Length != 3 || !int.TryParse(parts[1], out int started) || started <= playedRound)
             return;
-        RoomTeams sides = RoomTeams.Parse(parts[2]);
-        if (sides.Has(ownId))
-            BeginMatch(started, sides);
+        RoomTeams matchTeams = RoomTeams.Parse(parts[2]);
+        if (matchTeams.Has(ownId))
+            BeginMatch(started, matchTeams);
     }
 
-    static void BeginMatch(int started, RoomTeams sides)
+    static void BeginMatch(int started, RoomTeams matchTeams)
     {
         playedRound = started;
         playing = true;
         wentAway = false;
-        matchInTeamB = sides.InTeamB(ownId);
         RoomMode mode = Mode();
-        Log.Info($"[ROOM] match of round {started} starts: {mode.Name}, {TeamName(matchInTeamB)}, teams {sides}");
-        MatchmakingModule.StartFromRoom(lobby, host, [.. sides.Players], mode.Match, $"{started}:");
+        Log.Info($"[ROOM] match of round {started} starts: {mode.Name}, teams {matchTeams}");
+        MatchmakingModule.StartFromRoom(lobby, host, matchTeams, mode.Match, $"{started}:");
     }
 
     /// <summary>
@@ -600,6 +648,8 @@ public static class CustomRoomModule
         {
             if (accepted.Contains(member) || removed.Contains(member) || denied.Contains(member))
                 continue;
+            if (accepted.Count >= Size())
+                break; // no place left: their own game leaves (IsFullWithoutUs)
             seenAtMs.TryAdd(member, now);
             bool sameVersion = SteamService.GetMemberData(lobby, member, KeyProto) == Proto;
             if (sameVersion && (!isPrivate || invites.Contains(SteamService.GetMemberData(lobby, member, KeyToken))))
@@ -607,7 +657,7 @@ public static class CustomRoomModule
                 accepted.Add(member);
                 seenAtMs.Remove(member);
                 // A request left from an earlier visit is not a new one.
-                sideRequests[member] = SteamService.GetMemberData(lobby, member, KeySide);
+                teamRequests[member] = SteamService.GetMemberData(lobby, member, KeyTeam);
             }
             else if (now - seenAtMs[member] >= DataTimeoutMs)
             {
@@ -616,17 +666,15 @@ public static class CustomRoomModule
             }
         }
 
-        int teamSize = Mode().TeamSize;
-        teams.Update([.. members.Where(accepted.Contains)], teamSize);
-
+        SeatPlayers([.. members.Where(accepted.Contains)]);
         foreach (ulong player in accepted)
         {
-            string request = SteamService.GetMemberData(lobby, player, KeySide);
-            if (player == ownId || request == sideRequests.GetValueOrDefault(player, ""))
+            string request = SteamService.GetMemberData(lobby, player, KeyTeam);
+            if (player == ownId || request == teamRequests.GetValueOrDefault(player, ""))
                 continue;
-            sideRequests[player] = request;
-            if (teams.Has(player) && teams.InTeamB(player) != request.EndsWith(":B"))
-                teams.ChangeSide(player, teamSize, swap: false);
+            teamRequests[player] = request;
+            if (int.TryParse(request[(request.IndexOf(':') + 1)..], out int team))
+                teams.Move(player, team, Places(), swap: false);
         }
 
         Write(KeyTeams, teams.ToString());
@@ -641,13 +689,25 @@ public static class CustomRoomModule
             SteamService.SetData(lobby, key, value);
     }
 
+    static void SeatPlayers(IReadOnlyCollection<ulong> players) => teams.Update(players, Mode().TeamCount, Places());
+
     static RoomMode Mode() => RoomMode.Find(SteamService.GetData(lobby, KeyMode)) ?? RoomMode.Arena;
+
+    static int Size() => SizeOf(lobby, Mode());
+
+    static int SizeOf(ulong room, RoomMode mode) =>
+        int.TryParse(SteamService.GetData(room, KeySize), out int size) ? Math.Clamp(size, RoomMode.MinPlayers, RoomMode.MaxPlayers) : mode.Recommended;
+
+    /// <summary>
+    /// The places of each team.
+    /// </summary>
+    static int Places() => Mode().PlacesIn(Size());
 
     static CustomRoom ReadRoom()
     {
-        RoomTeams sides = RoomTeams.Parse(SteamService.GetData(lobby, KeyTeams));
-        List<RoomPlayer> players = [.. sides.Players.Select(id => new RoomPlayer(id, NameOf(id), sides.InTeamB(id), id == host))];
-        return new CustomRoom(lobby, host, NameOf(host), SteamService.GetData(lobby, KeyAccess) == Private, Mode(), players);
+        RoomTeams seated = RoomTeams.Parse(SteamService.GetData(lobby, KeyTeams));
+        List<RoomPlayer> players = [.. seated.Players.Select(id => new RoomPlayer(id, NameOf(id), seated.TeamOf(id) ?? 0, id == host))];
+        return new CustomRoom(lobby, host, NameOf(host), SteamService.GetData(lobby, KeyAccess) == Private, Mode(), Size(), seated, players);
     }
 
     /// <summary>
@@ -682,8 +742,9 @@ public static class CustomRoomModule
         for (int index = 0; index < (count ?? 0); index++)
         {
             ulong room = SteamService.GetLobbyByIndex(index);
-            if (room != 0 && room != lobby && RoomMode.Find(SteamService.GetData(room, KeyMode)) is { } mode)
-                found.Add(new RoomListing(room, CleanName(SteamService.GetData(room, KeyName)), mode, SteamService.GetMemberCount(room)));
+            if (room != 0 && room != lobby && RoomMode.Find(SteamService.GetData(room, KeyMode)) is { } mode &&
+                SteamService.GetMemberCount(room) < SizeOf(room, mode))
+                found.Add(new RoomListing(room, CleanName(SteamService.GetData(room, KeyName)), mode, SteamService.GetMemberCount(room), SizeOf(room, mode)));
         }
         Rooms = found;
         Log.Info($"[ROOM] search: {(count is null or < 0 ? "Steam did not answer" : $"{found.Count} room(s)")}");
@@ -749,7 +810,7 @@ public static class CustomRoomModule
         ToastService.Show(news);
     }
 
-    internal static string TeamName(bool inTeamB) => inTeamB ? "Team B" : "Team A";
+    internal static string TeamName(int team) => $"Team {(char)('A' + team)}";
 
     internal static string NameOf(ulong player) => CleanName(SteamService.GetName(player));
 

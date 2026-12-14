@@ -6,7 +6,7 @@ namespace Nightclash.Mod.Modules;
 
 /// <summary>
 /// The Arena match entry, once per match: the screen goes black, the local player is warped into the Nightlord arena,
-/// moved to its side's spawn facing the other side, then the screen comes back. Every game of the session does this for
+/// moved to its team's spawn facing the other team, then the screen comes back. Every game of the session does this for
 /// its own player (the events and the position write touch only the local player).
 /// </summary>
 public static class ArenaModule
@@ -82,9 +82,32 @@ public static class ArenaModule
     static long waitingForEventsSinceMs;
 
     /// <summary>
-    /// 0 = spawn A, 1 = spawn B. Picked at the warp, while every player is still in the same map.
+    /// Teammates start side by side, this far apart across the arena.
     /// </summary>
-    static int spawnIndex;
+    const float TeammateGapMeters = 3f;
+
+    /// <summary>
+    /// Where a player out of a round is put before their character is hidden, so far out on their side that nobody sees them there.
+    /// </summary>
+    const float BenchMeters = 120f, BenchHeight = 3f;
+
+    /// <summary>
+    /// 0 = spawn A, 1 = spawn B, and the player's place in the team there (0 = in the middle). Picked at the warp, while every player
+    /// is still in the same map.
+    /// </summary>
+    static int spawnIndex, spawnPlace;
+
+    /// <summary>
+    /// This player's own spot: the team's spawn, moved sideways for everyone but the first.
+    /// </summary>
+    static Vector3 SpawnPosition => Spawns[spawnIndex].Position + new Vector3(Sideways(spawnPlace) * TeammateGapMeters, 0f, 0f);
+
+    internal static Vector3 Bench => new(spawnIndex == 0 ? BenchMeters : -BenchMeters, BenchHeight, SpawnPosition.Z + spawnPlace * TeammateGapMeters);
+
+    /// <summary>
+    /// Places 0, 1, 2, 3, 4 stand at 0, 1, -1, 2, -2.
+    /// </summary>
+    static int Sideways(int place) => place % 2 == 1 ? (place + 1) / 2 : -place / 2;
 
     /// <summary>
     /// The player stands on its spawn and the screen is back: the match entry, or a round reset, is over.
@@ -140,7 +163,7 @@ public static class ArenaModule
                 if (now - inExpeditionSinceMs < WarpDelayMs)
                     return;
 
-                spawnIndex = PickSpawn(session);
+                PickSpawn(session);
                 EventFlagRepository.Set(GameFlags.Arena.WarpFlag, true);
                 warpedAtMs = now;
                 step = Step.WaitWarp;
@@ -190,8 +213,7 @@ public static class ArenaModule
                 if (GaveUp(now))
                     return;
 
-                var spawn = Spawns[spawnIndex];
-                float offBy = Vector3.Distance(local.Position, spawn.Position);
+                float offBy = Vector3.Distance(local.Position, SpawnPosition);
                 if (offBy > OnSpawnWithinMeters)
                 {
                     heldSinceMs = 0;
@@ -240,27 +262,24 @@ public static class ArenaModule
     }
 
     /// <summary>
-    /// Both games must pick different spawns without talking, and without waiting for the other player's character to load:
-    /// in a custom match the room's team says which; otherwise the session host takes spawn A, a client B (1v1; with more players
-    /// every client takes B). No session: A.
+    /// Every game must pick a spawn of its own without talking, and without waiting for the other players' characters to load:
+    /// in a custom match the room's teams say which; otherwise the session host takes spawn A, a client B (1v1). No session: A.
     /// </summary>
-    static int PickSpawn(Session session)
+    static void PickSpawn(Session session)
     {
         SessionRole role = session.Role;
-
-        // Couldn't this be just a mere boolean try parse? 
-        int index = (CustomRoomModule.MatchInTeamB ?? role == SessionRole.Client) ? 1 : 0;
-        Log.Info($"[ARENA] session role {role}, {session.Players.Count} player(s) loaded: this player takes spawn {(index == 0 ? "A" : "B")}");
-        return index;
+        (int team, spawnPlace) = MatchTeams.Own ?? (role == SessionRole.Client ? 1 : 0, 0);
+        spawnIndex = team == 0 ? 0 : 1;
+        Log.Info($"[ARENA] session role {role}, {session.Players.Count} player(s) loaded: this player takes spawn {SpawnName()}, place {spawnPlace + 1}");
     }
 
     static void MoveToSpawn(LocalPlayer local, long now)
     {
         var spawn = Spawns[spawnIndex];
-        local.Teleport(spawn.Position, spawn.Yaw);
+        local.Teleport(SpawnPosition, spawn.Yaw);
         EventFlagRepository.Set(spawn.CameraFlag, true);
         lastMoveMs = now;
-        Log.Info($"[ARENA] moved from {Format(local.Position)} to spawn {SpawnName()} {Format(spawn.Position)}, yaw {spawn.Yaw}");
+        Log.Info($"[ARENA] moved from {Format(local.Position)} to spawn {SpawnName()} {Format(SpawnPosition)}, yaw {spawn.Yaw}");
     }
 
     /// <summary>

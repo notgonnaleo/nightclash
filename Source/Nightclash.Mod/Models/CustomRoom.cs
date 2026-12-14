@@ -1,49 +1,86 @@
 namespace Nightclash.Mod.Models;
 
 /// <summary>
-/// A mode a custom match can be played in.
+/// A mode a custom match can be played in, with the way it splits the players.
 /// </summary>
 /// <param name="Id">As the room's lobby data holds it.</param>
-/// <param name="TeamSize">The places a side starts with. Not a rule of the mode: the owner decides a custom match's size
-/// (Leonardo 2026-12-14), which comes with matches of more than 2 players.</param>
-public sealed record RoomMode(string Id, string Name, int TeamSize, MatchMode Match)
+/// <param name="Split">The split as the room's screen calls it.</param>
+/// <param name="TeamPlaces">The places of a team; null = the owner's room size decides: any split that leaves the other team a player.</param>
+/// <param name="Recommended">The room size the mode starts with. Not a rule: the owner decides a custom match's size
+/// (Leonardo 2026-12-14); minimum and maximum belong to the queue.</param>
+public sealed record RoomMode(string Id, MatchMode Match, string Split, int TeamCount, int? TeamPlaces, int Recommended)
 {
-    public static readonly RoomMode Arena = new("arena", "Arena", 1, MatchMode.Arena);
-    public static readonly RoomMode BattleRoyale = new("br", "Battle Royale", 1, MatchMode.BattleRoyale);
+    /// <summary>
+    /// Seamless Co-op's limit.
+    /// </summary>
+    public const int MaxPlayers = 6;
+    public const int MinPlayers = 2;
 
-    static readonly RoomMode[] All = [Arena, BattleRoyale];
+    public static readonly RoomMode Arena = new("arena", MatchMode.Arena, "2 teams", 2, null, 2);
+    public static readonly RoomMode Solo = new("br-solo", MatchMode.BattleRoyale, "Solo", MaxPlayers, 1, MaxPlayers);
+    public static readonly RoomMode Duo = new("br-duo", MatchMode.BattleRoyale, "Duo", 3, 2, MaxPlayers);
+    public static readonly RoomMode Trio = new("br-trio", MatchMode.BattleRoyale, "Trio", 2, 3, MaxPlayers);
+
+    static readonly RoomMode[] All = [Arena, Solo, Duo, Trio];
+
+    public string MatchName => Match == MatchMode.Arena ? "Arena" : "Battle Royale";
+    public string Name => Match == MatchMode.Arena ? MatchName : $"{MatchName} {Split}";
 
     /// <summary>
-    /// In a Battle Royale everyone is on their own: no sides to pick.
+    /// Short enough for a row of the list of rooms.
     /// </summary>
-    public bool HasTeams => Match == MatchMode.Arena;
+    public string ShortName => Match == MatchMode.Arena ? MatchName : $"BR {Split}";
 
-    public RoomMode Next => All[(Array.IndexOf(All, this) + 1) % All.Length];
+    public string Goal =>
+        this == Solo ? "Everyone against everyone: the last one standing wins"
+        : Match == MatchMode.Arena ? "The first team to win 2 rounds wins"
+        : "The last team standing wins";
 
-    public int Places => TeamSize * 2;
+    /// <summary>
+    /// The players have teammates, so they pick a team.
+    /// </summary>
+    public bool HasTeams => TeamPlaces != 1;
+
+    public RoomMode NextMatch => Match == MatchMode.Arena ? Solo : Arena;
+
+    /// <summary>
+    /// The next split of the same match; the same one when there is no other.
+    /// </summary>
+    public RoomMode NextSplit
+    {
+        get
+        {
+            RoomMode[] splits = [.. All.Where(mode => mode.Match == Match)];
+            return splits[(Array.IndexOf(splits, this) + 1) % splits.Length];
+        }
+    }
+
+    public int PlacesIn(int roomSize) => TeamPlaces ?? roomSize - 1;
 
     public static RoomMode? Find(string id) => All.FirstOrDefault(mode => mode.Id == id);
 }
 
-public sealed record RoomPlayer(ulong SteamId, string Name, bool InTeamB, bool IsOwner);
+/// <param name="Team">0 = Team A.</param>
+public sealed record RoomPlayer(ulong SteamId, string Name, int Team, bool IsOwner);
 
 /// <summary>
 /// The custom match room this player is in, as it is this tick (CustomRoomModule).
 /// </summary>
-/// <param name="Players">Who the owner's game gave a place: a player who just entered is not here yet.</param>
-public sealed record CustomRoom(ulong Lobby, ulong Owner, string OwnerName, bool IsPrivate, RoomMode Mode, IReadOnlyList<RoomPlayer> Players)
+/// <param name="Size">The most players it takes, the owner's choice.</param>
+/// <param name="Teams">Who is in which team: only who the owner's game gave a place, a player who just entered is not here yet.</param>
+public sealed record CustomRoom(
+    ulong Lobby, ulong Owner, string OwnerName, bool IsPrivate, RoomMode Mode, int Size, RoomTeams Teams, IReadOnlyList<RoomPlayer> Players)
 {
     /// <summary>
     /// What the match still needs before the owner can start it, null when everything is there.
     /// </summary>
-    public string? Missing()
-    {
-        bool both = Players.Any(player => player.InTeamB) && Players.Any(player => !player.InTeamB);
-        return both ? null : "Waiting for a rival";
-    }
+    public string? Missing() =>
+        Players.Count < RoomMode.MinPlayers ? "Waiting for a rival"
+        : Players.DistinctBy(player => player.Team).Count() < 2 ? "Everyone is in the same team"
+        : null;
 }
 
 /// <summary>
 /// A room of the public list.
 /// </summary>
-public sealed record RoomListing(ulong Lobby, string OwnerName, RoomMode Mode, int Players);
+public sealed record RoomListing(ulong Lobby, string OwnerName, RoomMode Mode, int Players, int Size);

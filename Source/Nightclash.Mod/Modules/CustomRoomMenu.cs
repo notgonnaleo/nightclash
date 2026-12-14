@@ -37,8 +37,10 @@ public static class CustomRoomMenu
     static bool toldRoomStays;
 
     static readonly Button Start = Action("Start match", CustomRoomModule.Start);
-    static readonly Button Mode = Action("", CustomRoomModule.NextMode);
-    static readonly Button Team = Action("Change team", CustomRoomModule.ChangeSide);
+    static readonly Button Match = Action("", CustomRoomModule.NextMatch);
+    static readonly Button Split = Action("", CustomRoomModule.NextSplit);
+    static readonly Button Size = Action("", CustomRoomModule.NextSize);
+    static readonly Button Team = Action("", CustomRoomModule.ChangeTeam);
     static readonly Button Invite = Action("Invite friends", () => CustomRoomModule.Invite());
     static readonly Button Access = Action("", () => CustomRoomModule.SetPrivate(CustomRoomModule.Current?.IsPrivate != true));
 
@@ -164,11 +166,11 @@ public static class CustomRoomMenu
             for (int index = 0; index < listed.Count; index++)
                 listRows[index].Text = rooms.FirstOrDefault(room => room.Lobby == listed[index].Lobby) is { } room
                     ? RowOf(room)
-                    : $"{Short(listed[index].OwnerName)}'s room: no longer open";
+                    : $"{Short(listed[index].OwnerName)}'s room: full or closed";
         });
     }
 
-    static string RowOf(RoomListing room) => $"{Short(room.OwnerName)}'s room   {room.Mode.Name}   {room.Players}/{room.Mode.Places}";
+    static string RowOf(RoomListing room) => $"{Short(room.OwnerName)}'s room   {room.Mode.ShortName}   {room.Players}/{room.Size}";
 
     static void Enter(RoomListing room)
     {
@@ -225,7 +227,7 @@ public static class CustomRoomMenu
         notice = "";
         var screen = new Screen(ScreenLayouts.Room, "CUSTOM MATCH") { Cancelled = LeftTheScreen };
         Button[] rows = CustomRoomModule.IsOwner
-            ? [Start, Mode, Team, Invite, Access, new Button("Players", OpenPlayers), new Button("Close room", AskToClose)]
+            ? [Start, Match, Split, Size, Team, Invite, Access, new Button("Players", OpenPlayers), new Button("Close room", AskToClose)]
             : [Team, Invite, new Button("Leave room", Leave)];
         foreach (Button row in rows)
             screen.Add(row);
@@ -244,24 +246,64 @@ public static class CustomRoomMenu
 
     static void Write(Screen screen, CustomRoom room)
     {
-        Mode.Text = $"Mode: {room.Mode.Name}";
+        Match.Text = $"Mode: {room.Mode.MatchName}";
+        Split.Text = $"Teams: {room.Mode.Split}";
+        Size.Text = $"Room size: {room.Size}";
+        Team.Text = room.Mode.HasTeams ? "Change team" : "Change team: no teams";
         Access.Text = room.IsPrivate ? "Room: private" : "Room: public";
 
-        WriteTeam(screen, room, "TeamA", inTeamB: false);
-        WriteTeam(screen, room, "TeamB", inTeamB: true);
+        if (room.Mode.HasTeams)
+            WriteTeams(screen, room);
+        else
+            WriteEveryone(screen, room);
 
         string status = room.Missing() ?? (CustomRoomModule.IsOwner ? "You can start the match" : "Waiting for the owner to start");
         if (notice != "" && Environment.TickCount64 - noticeAtMs < NoticeMs)
             status = notice;
-        screen.Label("Info").Text = $"{Short(room.OwnerName)}'s room   {room.Mode.Name}   {(room.IsPrivate ? "Private" : "Public")}\n{status}";
+        string access = room.IsPrivate ? "Private" : "Public";
+        screen.Label("Info").Text =
+            $"{Short(room.OwnerName)}'s room   {room.Mode.Name}   {access}   {room.Players.Count}/{room.Size} players\n{room.Mode.Goal}\n{status}";
     }
 
-    static void WriteTeam(Screen screen, CustomRoom room, string part, bool inTeamB)
+    static void WriteTeams(Screen screen, CustomRoom room)
     {
-        RoomPlayer[] team = [.. room.Players.Where(player => player.InTeamB == inTeamB)];
-        string title = room.Mode.HasTeams ? CustomRoomModule.TeamName(inTeamB) : inTeamB ? "Rivals" : "Players";
-        screen.Label($"{part}Title").Text = $"{title.ToUpperInvariant()}   {team.Length}/{room.Mode.TeamSize}";
-        screen.Label($"{part}Players").Text = string.Join('\n', team.Select(player => player.IsOwner ? $"{player.Name}\nOwner" : player.Name));
+        string[] boxes = room.Mode.TeamCount == 2 ? ScreenLayouts.RoomTwoTeams : ScreenLayouts.RoomThreeTeams;
+        ShowBoxes(screen, boxes);
+        int[] open = room.Teams.OpenPlaces(room.Mode.TeamCount, room.Mode.PlacesIn(room.Size), room.Size);
+        for (int team = 0; team < boxes.Length; team++)
+        {
+            RoomPlayer[] players = [.. room.Players.Where(player => player.Team == team)];
+            screen.Label($"{boxes[team]}Title").Text = $"{CustomRoomModule.TeamName(team).ToUpperInvariant()}   {players.Length}/{players.Length + open[team]}";
+            screen.Label($"{boxes[team]}Players").Text = string.Join('\n',
+                players.Select(player => player.IsOwner ? $"{Short(player.Name)}\nOwner" : Short(player.Name)).Concat(Enumerable.Repeat("Open", open[team])));
+        }
+    }
+
+    static void WriteEveryone(Screen screen, CustomRoom room)
+    {
+        ShowBoxes(screen, ScreenLayouts.RoomNoTeams);
+        screen.Label("EveryoneTitle").Text = $"PLAYERS   {room.Players.Count}/{room.Size}";
+        screen.Label("EveryonePlayers").Text = string.Join('\n',
+            room.Players.Select(player => player.IsOwner ? $"{Short(player.Name)}   Owner" : Short(player.Name))
+                .Concat(Enumerable.Repeat("Open", Math.Max(0, room.Size - room.Players.Count))));
+    }
+
+    /// <summary>
+    /// The room's boxes lie one over the other: shows these and hides the rest.
+    /// </summary>
+    internal static void ShowBoxes(Screen screen, string[] shown)
+    {
+        foreach (string box in (string[])[.. ScreenLayouts.RoomTwoTeams, .. ScreenLayouts.RoomThreeTeams, .. ScreenLayouts.RoomNoTeams])
+        {
+            bool visible = shown.Contains(box);
+            screen.Find($"{box}Box").Visible = visible;
+            foreach (Label label in (Label[])[screen.Label($"{box}Title"), screen.Label($"{box}Players")])
+            {
+                label.Visible = visible;
+                if (!visible)
+                    label.Text = "";
+            }
+        }
     }
 
     // ---- The owner's menus ----
@@ -269,9 +311,10 @@ public static class CustomRoomMenu
     static void OpenPlayers()
     {
         RoomPlayer[] others = [.. (CustomRoomModule.Current?.Players ?? []).Where(player => !player.IsOwner)];
+        bool hasTeams = CustomRoomModule.Current is { Mode.HasTeams: true };
         var menu = new Menu(others.Length == 0 ? "NOBODY ELSE IS HERE" : "PLAYERS") { Cancelled = OpenRoom };
         foreach (RoomPlayer player in others)
-            menu.Add(new Button($"{Short(player.Name)}   {CustomRoomModule.TeamName(player.InTeamB)}", () => OpenPlayer(player)));
+            menu.Add(new Button(hasTeams ? $"{Short(player.Name)}   {CustomRoomModule.TeamName(player.Team)}" : Short(player.Name), () => OpenPlayer(player)));
         menu.Add(new Button("Back", OpenRoom));
         Show(menu);
     }
@@ -279,7 +322,9 @@ public static class CustomRoomMenu
     static void OpenPlayer(RoomPlayer player)
     {
         var menu = new Menu(Short(player.Name)) { Cancelled = OpenPlayers };
-        menu.Add(new Button("Move to the other team", () => BackToRoom(CustomRoomModule.Move(player.SteamId))));
+        if (CustomRoomModule.Current is { Mode.HasTeams: true } room)
+            foreach (int team in Enumerable.Range(0, room.Mode.TeamCount).Where(team => team != player.Team))
+                menu.Add(new Button($"Move to {CustomRoomModule.TeamName(team)}", () => BackToRoom(CustomRoomModule.Move(player.SteamId, team))));
         menu.Add(new Button("Remove from the room", () => BackToRoom(CustomRoomModule.Remove(player.SteamId))));
         menu.Add(new Button("Back", OpenPlayers));
         Show(menu);

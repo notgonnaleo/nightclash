@@ -106,6 +106,10 @@ public static unsafe partial class SteamService
 
     public static ulong CreateLobby(int type, int maxMembers) => SteamAPI_ISteamMatchmaking_CreateLobby(matchmaking, type, maxMembers);
     public static ulong JoinLobby(ulong lobby) => SteamAPI_ISteamMatchmaking_JoinLobby(matchmaking, lobby);
+    /// <summary>
+    /// How many players Steam lets into a lobby of ours. Who is inside stays.
+    /// </summary>
+    public static bool SetMemberLimit(ulong lobby, int players) => SteamAPI_ISteamMatchmaking_SetLobbyMemberLimit(matchmaking, lobby, players) != 0;
     public static void LeaveLobby(ulong lobby) => SteamAPI_ISteamMatchmaking_LeaveLobby(matchmaking, lobby);
     public static ulong GetLobbyByIndex(int index) => SteamAPI_ISteamMatchmaking_GetLobbyByIndex(matchmaking, index);
     public static ulong GetOwner(ulong lobby) => SteamAPI_ISteamMatchmaking_GetLobbyOwner(matchmaking, lobby);
@@ -268,6 +272,7 @@ public static unsafe partial class SteamService
     [LibraryImport(Dll)] private static partial ulong SteamAPI_ISteamMatchmaking_CreateLobby(nint self, int type, int maxMembers);
     [LibraryImport(Dll)] private static partial ulong SteamAPI_ISteamMatchmaking_JoinLobby(nint self, ulong lobby);
     [LibraryImport(Dll)] private static partial void SteamAPI_ISteamMatchmaking_LeaveLobby(nint self, ulong lobby);
+    [LibraryImport(Dll)] private static partial byte SteamAPI_ISteamMatchmaking_SetLobbyMemberLimit(nint self, ulong lobby, int players);
     [LibraryImport(Dll)] private static partial ulong SteamAPI_ISteamMatchmaking_GetLobbyOwner(nint self, ulong lobby);
     [LibraryImport(Dll)] private static partial int SteamAPI_ISteamMatchmaking_GetNumLobbyMembers(nint self, ulong lobby);
     [LibraryImport(Dll)] private static partial ulong SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex(nint self, ulong lobby, int index);

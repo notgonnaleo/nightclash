@@ -448,3 +448,5 @@ Replaces "Respawn far is back" (2026-12-10).
   (10 s countdown) or cancel it. The normal queue stays with no Ready.
 - **The owner of a custom match decides mode and size, nothing is fixed by the mode** (Arena 1x3 is valid). Recommended sizes are only where a
   room starts; minimum and maximum belong to the normal queue.
+- Same day: a room takes 2 to 6 players in Arena, Battle Royale Solo, Duo and Trio; the owner changes mode, teams and size with the room open.
+  The rules between teammates come with it: no damage, revives, last team standing; in the Arena a beaten player watches a teammate (as decided 2026-11-24).

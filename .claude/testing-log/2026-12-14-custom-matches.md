@@ -33,3 +33,42 @@ Leonardo alone, emulated Steam, DLL of 14:11.
 **Fixed the same day, not run in the game yet:** the mod says which mode a match is (MEMORY_MAP §12 card row, flag 10007603), and leaves
 everything at the main menu (MEMORY_MAP §34). Simulation: 176 checks, with quitting as owner and as guest, in a match, in the room, while
 searching and while the room is being made.
+
+## Third part: sizes and teams, simulated only (no game run)
+
+The mod's own code, one copy per simulated game, with 300 ms between the games.
+
+| What | Result |
+|---|---|
+| Room: 248 checks with up to 7 games (sizes 2 to 6, Arena 1x3 and 2x2, Solo, Duo, Trio, swaps, a full room, owner's crash; every game agrees on who is a teammate) | PASS |
+| Arena rounds: 58 checks with 2 to 6 games (1v1, 2v2, 1x3, 3v3, watching, overtime, players leaving) | PASS |
+
+**Found by it, also in the 1v1 already played:** two players falling within the delay between the games each saw only their own fall, so both games
+counted a lost round and the scores split (1-1 here, 0-2 there). Fixed: the verdict waits 0.6 s and nobody can be hurt meanwhile.
+
+What a simulation cannot show, so the game has to: the boxes of the room hiding, the hidden player and the camera, four games in one
+session, teammates' revives. Test: CUSTOM_MATCHES §10b.
+
+## Fourth part, three players on one PC (18:07 to 18:19, four instances open, the fourth never used)
+
+Leonardo alone, emulated Steam, DLL of 17:43, game 1.3.3.0. Logs `nightclash-21648aa1` (owner, nro3), `73387677` (nro1), `30744cc8` (nro2).
+
+| What | Evidence | Result |
+|---|---|---|
+| Room size 2 to 6 with players inside, wraps to 3, not under the 3 who are in | 18:14:43 to 18:17:51, every value in the rows | PASS |
+| Mode and Solo / Duo / Trio, told to both guests | 18:15:06 to 18:18:25 | PASS |
+| Change team in Duo and Arena: the three games start with the same teams | 18:18:04 `3;1;2` (one each), 18:18:36 `3,2;1` (2 against 1) | PASS |
+| Cancel match, everyone back in the room, started again | 18:18:12, 18:18:36 | PASS |
+| Three players gathered at the owner's Roundtable | start 18:18:36, all loaded 18:18:57 (21 s; 2 s with two games) | PASS |
+| Force start, departure, one session of three (one Host, two Clients), mode Arena in all three | 18:19:00, 18:19:10, 18:19:14 | PASS |
+| The Arena loads, rounds, teammates, watching | all four games closed between 18:19:50 and 18:19:54, 41 to 44 s after the departure; the Arena takes 26 to 39 s with two games | NOT SEEN |
+| The boxes of the room screen | not in the logs | Leonardo's eyes |
+
+The end is the usual one of a game that is closed: "players: none", then the known crash on quit (0xC0000374; one of the four 0xC0000005) seconds later, also in the
+fourth game, which was in no match. No error line before it. Leonardo closed them himself. Whether the departure was stuck or only slow is UNKNOWN.
+
+Also seen:
+- The third player entered a room of 2 that was full (18:14:33) and got a place only when the owner chose size 3 (18:14:43). The emulated Steam
+  seems to ignore the member limit and the "free places" filter; real Steam refuses the entry `[HYPOTHESIS for our call, not run there]`. Leonardo saw it too and wants an error for that player: **fixed the same
+  day**, "This room is full", and a full room is not in the list. Simulated with a Steam that ignores the limit (272 checks in all), not run in the game.
+- 11 to 12 s after the cancelled start both guests still entered the owner's abandoned game lobby (late invites). The next start worked anyway.

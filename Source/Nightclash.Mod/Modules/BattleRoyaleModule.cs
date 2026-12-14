@@ -65,6 +65,7 @@ public static class BattleRoyaleModule
     static readonly ClockTime NightHold = new(23, 59, 59);
 
     const string DeathmatchToast = "Deathmatch started, you are on your own now.";
+    const string TeamDeathmatchToast = "Deathmatch started, your team is on its own now.";
     const string NoMercyToast = "No mercy, good luck";
 
     /// <summary>
@@ -115,10 +116,10 @@ public static class BattleRoyaleModule
         }
 
         UpdateFreeDayOne(session, clock);
-        UpdateDeathmatch(clock);
+        UpdateDeathmatch(session, clock);
     }
 
-    static void UpdateDeathmatch(PlayAreaClock clock)
+    static void UpdateDeathmatch(Session session, PlayAreaClock clock)
     {
         if (deathmatchSince is null)
         {
@@ -134,7 +135,7 @@ public static class BattleRoyaleModule
 
             deathmatchSince = Stopwatch.GetTimestamp();
             closeFrom = clock.Radius;
-            ToastService.Show(DeathmatchToast);
+            ToastService.Show(session.Players.Any(MatchTeams.IsTeammate) ? TeamDeathmatchToast : DeathmatchToast);
             Log.Info($"[BR] deathmatch started at {clock.Time}, radius {clock.Radius:F2}: closes in {DeathmatchHoldSeconds} s");
             return;
         }

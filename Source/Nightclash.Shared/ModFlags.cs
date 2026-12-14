@@ -65,6 +65,15 @@ public static class GameFlags
 
         /// <summary>Returns the local player to the Roundtable after a direct match.</summary>
         public const uint ReturnToRoundtableFlag = 10007512;
+
+        /// <summary>
+        /// A player out of a round who watches a teammate (ArenaSpectateModule). Freeze: the mod turns it ON, the player cannot move until
+        /// the next FadeInFlag (the event turns it OFF). Ghost and Hide: while the mod holds them ON the player has no collision and no
+        /// gravity, and is not drawn on this game (for the others they stay where they were).
+        /// </summary>
+        public const uint FreezeFlag = 10007513;
+        public const uint GhostFlag = 10007514;
+        public const uint HideFlag = 10007515;
     }
 
     /// <summary>

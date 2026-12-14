@@ -176,7 +176,8 @@ writes. `[VERIFIED: static, Ghidra + capstone, exe 1.3.3.0]` and
 
 **Making a layout:** describe it in `Source/Nightclash.Shared/ScreenLayouts.cs` (boxes, pictures and texts, pixels of a 1920x1080 stage) and build the game data.
 `ScreenLayoutPatch` writes `menu/<name>.gfx`: the game's `03_000_shoptop.gfx` with our shapes and text fields added to its `Base` clip, so they fade
-with it. Checked with JPEXS: tags, names and the drawn boxes `[VERIFIED: ffdec dump and frame export]`. To see one without the game:
+with it. A box is a clip with one rectangle inside, as a picture is: only a clip or a text has a name the game can find, so only those can be
+hidden (`Part.Visible`) `[HYPOTHESIS for the boxes: seen hidden in the game only for pictures]`. Checked with JPEXS: tags, names and the drawn boxes `[VERIFIED: ffdec dump and frame export]`. To see one without the game:
 `ffdec-cli.exe -format frame:png -export frame <out folder> <file>` (no fonts, the game's images show red).
 
 ### Changing rows, typing and icons (2026-12-13)

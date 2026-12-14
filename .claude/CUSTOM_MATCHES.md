@@ -1,7 +1,7 @@
 # Custom matches: the room (design)
 
-Status: **first version played by two players on real Steam (2026-12-14, testing-log); Ready at the table, Force start, the modes and
-the queue fix built the same day, not run in the game yet** (test: §10). Owns: rules, screens, lobby data, failure cases and
+Status: **first version played by two players on real Steam (2026-12-14, testing-log). Built the same day, not run in the game yet:** the Battle
+Royale and main menu fixes, and room sizes of 2 to 6 with teams (test: §10). Owns: rules, screens, lobby data, failure cases and
 build order of custom matches. The queue stays in [MATCHMAKING.md](MATCHMAKING.md), the menu parts in [re/GFX_UI.md](re/GFX_UI.md) §11.
 
 Goal: set up a closed match with friends, or enter an open room, without leaving the game and without a code.
@@ -21,16 +21,36 @@ Goal: set up a closed match with friends, or enter an open room, without leaving
 - The normal queue has no Ready: nothing to press after Commence.
 - Only the owner removes a player. The owner leaving closes the room, and everyone is told.
 - At most 6 players (Seamless Co-op's limit). After a match everybody returns to the Roundtable **with the room still open**.
-- Now: Arena and Battle Royale with 2 players. Next: free sizes up to 6, uneven teams included (§8).
+- Arena, and Battle Royale as Solo, Duo or Trio, each with 2 to 6 players (§1a).
 - Out: password, in-game friends list, chat, handing the room to another owner, a server of ours.
 
 Follows from the rules (agent, for review):
 
-- Until the free sizes, a room takes 2 players, one on each side.
+- The size goes from the players already inside up to 6. A new room starts at the mode's usual size (Arena 2, Battle Royale 6); once the owner
+  chose a size, changing the mode keeps it.
+- The only thing a start needs: players in at least two teams.
 - The owner gets ready at the table like everyone else.
 - A removed player cannot come back to that room.
 - A player is in one room at a time, and cannot be in a room and in the queue at once.
 - The room is named after its owner ("Leonardo's room"). A name typed by the owner is not in the first version (the typing box exists).
+
+### 1a. Teams
+
+| Mode | Teams | Places in a team |
+|---|---|---|
+| Arena | 2 | Room size − 1, so any split: in a room of 4, 1x3 and 2x2 are both just players picking a side |
+| Battle Royale Solo | none, everyone alone | |
+| Battle Royale Duo | 3 | 2 |
+| Battle Royale Trio | 2 | 3 |
+
+In the match (who is with whom: `MatchTeams`, the same teams in every game, fixed at Start):
+
+- Teammates are no enemies, and revive each other (Battle Royale). Runes of a kill stay in the team.
+- **Battle Royale:** the last team standing wins, and its fallen players win with it. Who is out watches their team first, and the others only once
+  no teammate is left.
+- **Arena:** a player at 1 HP is out until the next round; the round ends when a whole team is out. Who is out while a teammate fights on
+  watches them (left / right click: another one). Teammates start 3 m apart. On time, the team with more HP on average wins. A team
+  plays on without a player who left; a match with no rival left is won.
 
 ## 2. The main choice: the room is our own Steam lobby
 
@@ -112,23 +132,26 @@ is not quitting (MEMORY_MAP §34).
 
 ### 3c. Room list
 
-One row per room: `Leonardo's room   Arena   1/2`. Up to 18 rooms, searched again every 5 s while open: the rows say what changed and
+One row per room: `Leonardo's room   BR Duo   3/6`. Up to 18 rooms, searched again every 5 s while open: the rows say what changed and
 keep their place, so nobody presses the wrong one; new rooms come with "Search again", or at once when the list was empty.
 Only rooms of the same mod version that are waiting and have a free place.
 
 ### 3d. Room
 
-Right side: Team A and Team B with their players (owner marked), and one line under them saying what is missing
-("Waiting for a rival", "You can start the match", "Waiting for the owner to start").
+Right side: the players, owner marked, free places as "Open". Two boxes (Arena, Trio), three (Duo), or one list (Solo). Under them the mode,
+how many are in, what wins, and what is missing ("Waiting for a rival", "Everyone is in the same team", "You can start the match",
+"Waiting for the owner to start").
 
 | Row | Who | Does |
 |---|---|---|
 | Start match | Owner | Starts; while something is missing it only says what (our rows cannot be greyed yet) |
-| Change team | All | Goes to the other team if it has a place. The owner swaps places with a player there when it is full (in 1v1, always) |
+| Teams: Solo / Duo / Trio | Owner | Battle Royale only; the Arena always has two teams and says so |
+| Room size: 2 to 6 | Owner | Next size, never under the players inside |
+| Change team | All | Goes to the next team with a place. The owner swaps places with a player when all are full (in 1v1, always). In Solo it only says there are no teams |
 | Invite friends | All | Steam's invite window |
-| Mode: Arena / Battle Royale | Owner | Next mode; guests are told. A Battle Royale has no teams, so Change team only says so |
+| Mode: Arena / Battle Royale | Owner | The other mode; guests are told |
 | Room: Public / Private | Owner | Switches; everyone inside stays |
-| Players | Owner | Pick a player, then: Move to the other team / Remove from the room |
+| Players | Owner | Pick a player, then: Move to Team A, B, C / Remove from the room |
 | Leave room / Close room | Guest / owner | Asks to confirm for the owner when somebody else is inside |
 
 Names are the players' Steam names, with the characters the game cannot show cleaned. Hero portraits are drawn in the layout but need
@@ -146,11 +169,12 @@ Steam lets **only the owner** write lobby data, and each member write only their
 | `nrpvp` | `room` (the queue uses `1`, so neither search finds the other) |
 | `proto` | Room protocol version; changes whenever two mod versions cannot play together |
 | `access` | `public` / `private` |
-| `mode` | `arena` / `br` |
+| `mode` | `arena` / `br-solo` / `br-duo` / `br-trio` |
+| `size` | `2` to `6` |
 | `host` | Owner's Steam id when the room was made |
 | `name` | Owner's name, for the list (a search cannot read the members) |
 | `state` | `waiting`, or `start:<round>:<teams>` from Start until the owner is back. A room is closed when its Steam owner is no longer `host` |
-| `teams` | `<id>,<id>;<id>` (team A; team B) |
+| `teams` | `<id>,<id>;<id>` (team A; team B; ...; in Solo one player each) |
 | `removed` | Ids the owner took out: they cannot come back |
 | `denied` | Ids inside without a valid invite (private room): their game leaves; a good invite lets them in later |
 | `sc_lobby`, `arena_start`, `arena_force` | The queue's own keys (`arena_start`: `go` / `cancel`). In a room each value starts with `<round>:`, so one left from an earlier match does not count |
@@ -160,19 +184,20 @@ Steam lets **only the owner** write lobby data, and each member write only their
 | `proto` | The player's room protocol version |
 | `token` | The invite key they came with, empty when from the list |
 | `invite` | The key they invite others with |
-| `side` | The team they ask for, with the time so that each request is new |
+| `team` | The team they ask for, with the time so that each request is new |
 | `arena_ready` | The queue's own key, with the round too: `here` = this game sees everybody at the Roundtable, `go` = and its player is ready |
 
 - **Teams:** a player asks, the owner's mod grants it if there is a place and writes `teams`. One writer, so two players can never take the
   last place. Screens always show `teams`, not the request.
 - **Ready belongs to one start:** its value begins with the round, so nobody is ready for the next match by accident.
-- Member limit = the mode's size (`SetLobbyMemberLimit`), so Steam itself refuses a third player.
+- Member limit = the room's size (`SetLobbyMemberLimit`), so Steam itself refuses one player too many. Not trusted alone (the emulated Steam
+  lets them in, 2026-12-14): the owner's mod gives no more places than the size, and a mod that finds every place taken leaves.
 
 ## 5. From Create to the next match
 
 1. **Create.** Refused with the reason when: not at the Roundtable, searching in the queue, in a room, in a Seamless Co-op party.
-2. **Waiting.** The owner's mod keeps `teams` right as people come and go. New players go to the side with fewer people.
-3. **Start.** Checks: both sides have somebody. Then `state=start:...`, the lobby closes to newcomers, and all mod screens close.
+2. **Waiting.** The owner's mod keeps `teams` right as people come and go. New players go to the team with fewer people.
+3. **Start.** Checks: at least two teams have somebody. Then `state=start:...`, the lobby closes to newcomers, and all mod screens close.
 4. **Meeting and ready.** As the queue after "match found" (MATCHMAKING.md): the owner's game makes the match lobby, guests open its join link,
    all meet at the owner's Roundtable. 2 s after a game sees everybody it says `here`; once its player pressed Ready, `go`. All at `go` (or
    `here`, 10 s after Force start): the owner's game writes `arena_start`, each game marks itself ready in the game's party, the
@@ -182,7 +207,7 @@ Steam lets **only the owner** write lobby data, and each member write only their
 6. **Back at the Roundtable.** Every game leaves the match lobby, as today, and stays in the room. The owner's mod counts one round more and writes
    `state=waiting`, opens the lobby again (and the list, if public), and the room screen can be opened.
 
-In the first version the team picks the spawn: Team A takes spawn A, Team B spawn B (today the host is always A).
+In the Arena the team picks the spawn: Team A takes spawn A, Team B spawn B. In the queue the host is always A.
 
 ## 6. When something goes wrong
 
@@ -215,16 +240,19 @@ GameApi/                          nothing new (leaving and making the match lobb
 Mod/Services/SteamService.cs      + invite window, the join-request listener, member names
 Mod/Services/RoomCommands.cs      the console commands
 Mod/Models/CustomRoom.cs          the room as one photo per tick: players, teams, mode. No Steam in it
-Mod/Models/RoomTeams.cs           who is on which side, and who may move
+Mod/Models/RoomTeams.cs           who is in which team, and who may move
 Mod/Modules/CustomRoomModule.cs   the rules of §1, §5, §6: create, enter, grant teams, start, close
 Mod/Modules/MatchmakingModule.cs  + StartFromRoom: the queue's own start, with the room's lobby in the queue lobby's place, and Ready. Not split into a
                                   file of its own as first designed: the working queue changes less this way
 Mod/Modules/CustomRoomMenu.cs     the screens; reads CustomRoom, calls CustomRoomModule
+Mod/Modules/MatchTeams.cs         in the match: teammate or rival. Every rule of a match asks here
+Mod/Modules/ArenaRoundModule.cs   rounds between two teams of any size
+Mod/Modules/ArenaSpectateModule.cs   out of a round: watch a teammate (events: Tools/Events/ArenaEvents.cs)
 Tools/Dialogues/RoundtableShortcuts.cs, Shared/ModFlags.cs   the Custom Matches row and the flag it sets
 ```
 
 - Console commands, for the stages with no screen: `room_create public|private`, `room_list`, `room_join <n | lobby id>`, `room_status`,
-  `room_team`, `room_mode`, `room_invite [steam id]`, `room_access public|private`, `room_move <n>`, `room_remove <n>`, `room_start`, then `room_ready`,
+  `room_team`, `room_mode`, `room_split`, `room_size`, `room_invite [steam id]`, `room_access public|private`, `room_move <n> <A | B | C>`, `room_remove <n>`, `room_start`, then `room_ready`,
   `room_force`, `room_cancel`; `room_leave`.
 - The queue's start code was touched, so one Arena queue match is played again with the test (§10).
 
@@ -236,12 +264,8 @@ screens, public list.
 Second part, same day: Ready at the table, Force start, Cancel match, Battle Royale in the room, and the queue's missing automatic ready
 (MATCHMAKING §3, C# note).
 
-Next: **free sizes, 2 to 6 players, the owner's choice for each side** (Arena 1x3, 2x2, ...; Battle Royale 2 to 6).
-- Ready already: the meeting, ready, force and departure take any number of players; teams and screens take 6.
-- Missing in the room: the rows that set the size of each side, and the lobby's member limit following it.
-- Missing in the Arena (rounds and spawns are written for one rival): teammates are not enemies (`PvpModule`), a round ends when a whole side
-  is at 1 HP, what a beaten player does meanwhile, spawn points side by side. Samuel works on Duo / Trio: agree on it with him first.
-- Three players or more were never started by the C# mod: needs a third person.
+Third part, same day: room sizes, Solo / Duo / Trio, the screen for each, and the team rules in both modes (§1a). The Arena's rules are the ones
+Leonardo played in a 2v2 on four instances on 2026-11-25. Samuel works on Duo / Trio for the queue: `MatchTeams` is where its teams plug in.
 
 ## 9. Unknown, and where it gets answered
 
@@ -251,14 +275,18 @@ Next: **free sizes, 2 to 6 players, the owner's choice for each side** (Arena 1x
 - Whether Seamless Co-op leaves its own Steam lobbies when a player quits to the main menu in a match: the log line "Steam lobbies this game is still in".
 - Which Nightlord and map variation an expedition without a card gets: it loads `[VERIFIED: same test]`, the rest is UNKNOWN.
 - What a forced start does to a player with the equipment menu open: the test of §10.
+- A match with three players or more was never started by the C# mod: the test of §10b.
+- What lies 120 m beside the Arena, where a beaten player is put before they are hidden (the same distance worked in the old arena map).
 - The hero number in player data, for the portraits of the room screen.
 
 ## 10. Test (two PCs, real Steam, Leonardo L + Samuel S)
 
-The first version passed on 2026-12-14 (testing-log). Before this one: 151 checks with simulated games, where the session exists only once
+The first version passed on 2026-12-14 (testing-log). Before this one: 272 checks with simulated games, where the session exists only once
 everybody is ready, as in the real logs: the code before this change never starts there, this one does.
 
 Both need the same DLL **and** the same game data (the table's rows are in it). No console.
+
+### 10a. The room and the table
 
 On one PC: `Source/Nightclash.Mod/Launch2Instances.bat` (two games with emulated Steam accounts `nro1` and `nro2`) runs every step below.
 Only Steam's own invite window and the join link stay for real Steam.
@@ -274,4 +302,18 @@ Only Steam's own invite window and the join link stay for real Steam.
 | 7 | L | After the match: start again, then Cancel match | Both are told; S is back at the own Roundtable; the room is still open |
 | 8 | L | Mode: Battle Royale, start, both Ready | A Battle Royale loads |
 
-Both logs needed (`nightclash-*.log`, newest, next to the DLL).
+### 10b. Teams, on one PC with four games (Leonardo)
+
+`Source\Nightclash.Mod\Launch2Instances.bat 4` (3 also works). Close what uses memory first: the script prints the free RAM.
+
+| # | Do | Expect |
+|---|---|---|
+| 1 | Game 1: Custom Matches, Create public room. Press Room size, Mode and Teams through all their values | One box or list at a time, the right one for each; sizes 2 to 6 |
+| 2 | Arena, size 4. Games 2, 3, 4 enter by Browse rooms | 2 and 2, no "Open" left |
+| 3 | Start, Ready on all four | All four in the Arena, teammates side by side, not marked as rivals |
+| 4 | Take one player out | Their screen goes to the teammate; clicks switch when there are two; the round goes on |
+| 5 | Take the other one out | Round over in all four; everyone back, free and visible in the next round |
+| 6 | Same room: one player changes team (1x3), play a round | Ends only when the three are out |
+| 7 | Same room: Battle Royale, Duo, start | Two teams of two, or 2 / 1 / 1 as the screen showed; teammate revives; last team wins |
+
+Every game's log is needed (`nightclash-*.log`, newest, next to the DLL).
