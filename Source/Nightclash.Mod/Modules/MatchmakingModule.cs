@@ -23,8 +23,14 @@ namespace Nightclash.Mod.Modules;
 ///    Faster starts that were tried and dropped (the session was lost on two instances, 2026-12-09) are in MEMORY_MAP §12 and §25.
 /// 5. Back at the Roundtable after the match: each game leaves that match's lobby (the opponent was a stranger), the queue is idle.
 /// The Battle Royale card has its own queue (Leonardo 2026-12-10): the same steps, the departure on the Battle Royale card's row and
-/// no warp (the card's events and the BR modules run the match). A Battle Royale queue match is Need players for now.
+/// no warp (the card's events and the BR modules run the match).
 /// The Arena warp and its recovery belong only to Arena.
+/// Solo, Duo and Trio (Matchmaking Settings > Number of Players) are separate queues of 2 teams each (Leonardo 2026-12-15): 2, 4
+/// and 6 players (mm_need changes it for a test). A Seamless Co-op party queues together: its host searches and publishes the
+/// queue lobby on the party's own lobby (KeyPartyQueue), and the other members follow. Each member's ticket (KeyParty, KeySize)
+/// says which party it belongs to; the queue's owner packs the parties into teams (QueuePacking, never splitting one), fills a
+/// short party with players who came alone, and writes the teams into the roster. The host of the match is the host of the
+/// largest party, whose own lobby becomes the match's; the other parties leave theirs. After the match only that party stays.
 /// A custom match room (CustomRoomModule) starts its match here too, of any size and with its teams, from step 3 on: its lobby takes the queue lobby's place
 /// and stays open after the match.
 /// The status is shown in toasts, and a blinking Roundtable message repeats while searching; the Commence dialog says what a
@@ -32,22 +38,27 @@ namespace Nightclash.Mod.Modules;
 /// </summary>
 public static partial class MatchmakingModule
 {
-    const int Need = 2;
+    /// <summary>
+    /// Players per match for a test (console mm_need), 0 = the mode's own: two teams.
+    /// </summary>
+    internal static int NeedOverride;
+
+    static int NeedFor(int size) => NeedOverride > 0 ? Math.Max(NeedOverride, size + 1) : 2 * size;
 
     // Queue lobby data. `proto` changes whenever this format changes, so different builds never meet.
     const string KeyTag = "nrpvp", KeyProto = "proto", KeyMode = "mode", KeyNeed = "need";
     const string KeyHost = "host", KeyRoster = "roster", KeyState = "state", KeyGameLobby = "sc_lobby";
     const string KeyArenaReady = "arena_ready", KeyArenaStart = "arena_start";
-    const string Proto = "cs7", Go = "go", Here = "here", Cancel = "cancel";
-    static string QueueMode => queue switch
+    const string KeyFit = "fit", KeyBounce = "bounce"; // the largest party that still fits; the parties sent away
+    const string KeyParty = "party", KeySize = "size"; // member data: the ticket (party leader, party size)
+    const string KeyPartyQueue = "nrpvp_q"; // the party host's member data on the party's own lobby: "queue lobby;queue;team size;need"
+    const string Proto = "cs8", Go = "go", Here = "here", Cancel = "cancel";
+    static string QueueMode => $"{(queue == Queue.BattleRoyale ? "battleroyale" : "arena")}-{teamSize}";
+    static string QueueName => (queue == Queue.BattleRoyale ? "Battle Royale" : "Arena") + teamSize switch
     {
-        Queue.BattleRoyale => "battleroyale",
-        _ => "arena1v1",
-    };
-    static string QueueName => queue switch
-    {
-        Queue.BattleRoyale => "Battle Royale",
-        _ => "Arena",
+        2 => " Duo",
+        3 => " Trio",
+        _ => "",
     };
     static int QueueCardRow => queue == Queue.BattleRoyale ? CommenceService.BattleRoyaleCardRow : CommenceService.ArenaCardRow;
     const string SeamlessLobbyKey = "nrsc_lobby_type"; // Seamless Co-op's mark on the game's lobby
@@ -85,7 +96,8 @@ public static partial class MatchmakingModule
 
     static Step step = Step.Off;
 
-    internal static string DebugStatus => unavailable ? "Unavailable" : $"{step} (queue {lastMemberCount}/{Need})";
+    internal static string DebugStatus => unavailable ? "Unavailable"
+        : $"{step} {QueueName} (queue {lastMemberCount}/{need}, party {partySize}{(partyLeader != 0 && partyLeader != ownId ? $" of {partyLeader}" : "")})";
     internal static (ulong Queue, ulong Game) DebugLobbies => (queueLobby, gameLobby);
 
     /// <summary>
@@ -115,6 +127,21 @@ public static partial class MatchmakingModule
     static bool unavailable; // Steam's matchmaking is not there: Commence stays vanilla for this run
     static ulong ownId;
     static Queue queue; // the card this search came from
+    static int teamSize = 1; // 1 Solo, 2 Duo, 3 Trio
+    static int need = 2; // players per match of this search
+
+    // The own ticket. Alone: the own id and 1. In a Seamless Co-op party: its host's id and its size, and its lobby.
+    static ulong partyLeader;
+    static int partySize = 1;
+    static ulong partyLobby;
+    static bool keepsParty; // the match's host is the own party's host: the party stays together after the match
+    static string publishedQueue = ""; // what the party's host last published on the party's lobby
+    static string declinedQueue = ""; // a member stopped following this search of its host
+    static long lastPartyCheckMs;
+    static long lastFollowMs;
+    static ulong ignoredLobby; // a queue lobby that sent this party away
+    static ulong ticketLobby; // the queue lobby the ticket was written on
+    static string lastFit = "", lastBounce = "";
     static long nextReadyAt;
     static int readyAttempts;
 
@@ -191,6 +218,7 @@ public static partial class MatchmakingModule
         if (local is not null)
         {
             CommenceService.Update();
+            NumberOfPlayersLabelService.Update();
             LogLobbyState(session);
             TellGameEvents();
         }
@@ -198,21 +226,32 @@ public static partial class MatchmakingModule
         switch (CommenceService.TakeRequest())
         {
             case CommenceService.Request.StartSearch:
-                StartSearch(local, Queue.Arena);
+                StartSearch(local, Queue.Arena, CommenceService.RequestedTeamSize);
                 break;
             case CommenceService.Request.StartBattleRoyaleSearch:
-                StartSearch(local, Queue.BattleRoyale);
+                StartSearch(local, Queue.BattleRoyale, CommenceService.RequestedTeamSize);
                 break;
             case CommenceService.Request.StopSearch:
-                StopSearch("Commence pressed again");
-                ToastService.Show("Stopped searching");
+                StopByPlayer();
                 break;
+        }
+        if (consoleSearch is { } console)
+        {
+            consoleSearch = null;
+            if (step == Step.Searching)
+                StopByPlayer();
+            else
+                StartSearch(local, console.Item1, console.Item2);
         }
 
         long now = Environment.TickCount64;
 
         switch (step)
         {
+            case Step.Idle:
+                if (local is { IsPlayerAtRoundtable: true } && !CustomRoomModule.IsBusy)
+                    FollowParty(now);
+                break;
             case Step.Searching:
                 if (local is not null && !local.IsPlayerAtRoundtable)
                 {
@@ -234,13 +273,17 @@ public static partial class MatchmakingModule
                     LeaveQueueLobby();
                     step = Step.Idle;
                     Log.Info("[MATCHMAKING] back at the Roundtable: the match is over, the queue is idle");
-                    // A room's party ends once its other players are back too (CustomRoomModule).
-                    if (!fromRoom || host != ownId)
-                        LeaveGameLobby("back from a matchmade match (the opponent is not a party member)");
+                    // A room's party ends once its other players are back too (CustomRoomModule). A queue's party stays only
+                    // when its host was the match's host: the others in that lobby were strangers, and leave it.
+                    if (fromRoom ? host != ownId : !keepsParty)
+                        LeaveGameLobby("back from a matchmade match (the others are not party members)");
+                    else if (!fromRoom)
+                        Log.Info("[MATCHMAKING] back with the own party: staying in its lobby");
                 }
                 break;
         }
 
+        PublishPartyQueue();
         UpdateSearchMessage(now, step == Step.Searching && local is { IsPlayerAtRoundtable: true });
 
         CommenceService.CurrentPhase = step switch
@@ -317,11 +360,11 @@ public static partial class MatchmakingModule
         }
         ownId = SteamService.GetLocalInstanceSteamId();
         step = Step.Idle;
-        Log.Info($"[MATCHMAKING] ready (Steam id {ownId}, app {SteamService.AppId}, {Need} players per match)");
+        Log.Info($"[MATCHMAKING] ready (Steam id {ownId}, app {SteamService.AppId}, Solo / Duo / Trio: {NeedFor(1)} / {NeedFor(2)} / {NeedFor(3)} players per match)");
         return true;
     }
 
-    static void StartSearch(LocalPlayer? local, Queue from)
+    static void StartSearch(LocalPlayer? local, Queue from, int size)
     {
         if (step != Step.Idle || CustomRoomModule.IsBusy)
             return;
@@ -336,27 +379,187 @@ public static partial class MatchmakingModule
             ToastService.Show("Matchmaking needs Seamless Co-op");
             return;
         }
+        size = Math.Clamp(size, 1, 3);
+        ulong lobby = 0;
         (bool held, int members) = GameLobbyRepository.Read();
         if (held && members > 1)
         {
-            ToastService.Show("Leave your Seamless Co-op party to search");
-            Log.Info($"[MATCHMAKING] not searching: the game's lobby holds {members} members (a party)");
-            return;
+            lobby = CurrentPartyLobby(members);
+            string? refusal = lobby == 0 ? "Leave your Seamless Co-op party to search"
+                : SteamService.GetOwner(lobby) != ownId ? "Your party's host searches for the whole party"
+                : members > size ? $"Your party has {members} players: choose {(members == 2 ? "Duo" : "Trio")} in Number of Players"
+                : null;
+            if (refusal is not null)
+            {
+                ToastService.Show(refusal);
+                Log.Info($"[MATCHMAKING] not searching ({size} per team): the game's lobby holds {members} members (party lobby {lobby}, " +
+                         $"its host {(lobby == 0 ? 0 : SteamService.GetOwner(lobby))})");
+                return;
+            }
         }
-        if (held)
+        else if (held)
             LeaveGameLobby("a lobby left over from an earlier match, alone in it");
 
         queue = from;
+        teamSize = size;
+        need = NeedFor(size);
+        partyLeader = ownId;
+        partySize = lobby == 0 ? 1 : members;
+        partyLobby = lobby;
+        BeginSearch();
+        ToastService.Show(partySize > 1 ? $"{QueueName}: your party of {partySize} is searching for players..."
+            : queue == Queue.BattleRoyale || teamSize > 1 ? $"{QueueName}: searching for players..." : "Searching for an opponent...");
+    }
+
+    static void BeginSearch()
+    {
         fromRoom = false;
         teams = null;
+        keepsParty = false;
         startTag = "";
         searchStartedAtMs = Environment.TickCount64;
         step = Step.Searching;
-        lastSearchMs = 0;
+        lastSearchMs = lastFollowMs = 0;
         lastMemberCount = 0;
         nextSearchMessageAt = 0;
-        Log.Info($"[MATCHMAKING] searching ({QueueMode})");
-        ToastService.Show(queue == Queue.BattleRoyale ? "Battle Royale: searching for players..." : "Searching for an opponent...");
+        ignoredLobby = ticketLobby = 0;
+        lastFit = lastBounce = publishedQueue = "";
+        Log.Info($"[MATCHMAKING] searching ({QueueMode}, {need} players, party {partyLeader} of {partySize}, party lobby {partyLobby})");
+    }
+
+    static (Queue, int)? consoleSearch;
+
+    /// <summary>
+    /// Console mm_search: what Commence does on a card (search, or stop a search), for when Commence cannot be used.
+    /// </summary>
+    internal static void SearchFromConsole(bool battleRoyale, int size) => consoleSearch = (battleRoyale ? Queue.BattleRoyale : Queue.Arena, size);
+
+    /// <summary>
+    /// Commence pressed while searching: a party member stops following until its host searches again.
+    /// </summary>
+    static void StopByPlayer()
+    {
+        if (step != Step.Searching)
+            return;
+        if (partyLeader != ownId)
+            declinedQueue = SearchOf(publishedQueueOfLeader);
+        StopSearch("Commence pressed again");
+        ToastService.Show("Stopped searching");
+    }
+
+    // ---- Party ----
+    // The party's host publishes its search on the party's own Seamless Co-op lobby; the others follow it into the queue lobby.
+
+    /// <summary>
+    /// The Seamless Co-op lobby this game is in with `members` players (a party), 0 when it is not known.
+    /// </summary>
+    static ulong CurrentPartyLobby(int members)
+    {
+        for (int index = enteredLobbies.Count - 1; index >= 0; index--)
+        {
+            ulong lobby = enteredLobbies[index];
+            if (lobby == queueLobby || SteamService.GetData(lobby, SeamlessLobbyKey) == "" || SteamService.GetData(lobby, "inviteParam") == "")
+                continue;
+            List<ulong> inside = SteamService.GetMembers(lobby);
+            if (inside.Contains(ownId) && inside.Count == members)
+                return lobby;
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// The party's host: what it publishes while its party searches or meets for a match, "" otherwise.
+    /// </summary>
+    static void PublishPartyQueue()
+    {
+        if (partyLobby == 0 || partyLeader != ownId)
+            return;
+        string value = !fromRoom && step is Step.Searching or Step.Matched or Step.Departing
+            ? $"{queueLobby};{(int)queue};{teamSize};{need}" : "";
+        if (value == publishedQueue)
+            return;
+        SteamService.SetMemberData(partyLobby, KeyPartyQueue, value);
+        publishedQueue = value;
+        Log.Info($"[MATCHMAKING] party host: published \"{value}\" on the party's lobby {partyLobby}");
+        if (value == "" && step == Step.Idle && !keepsParty)
+            partyLobby = 0;
+    }
+
+    static string publishedQueueOfLeader = "";
+
+    /// <summary>
+    /// The published value without its queue lobby: the same search of the host while it moves between queue lobbies.
+    /// </summary>
+    static string SearchOf(string published) => published.IndexOf(';') is var at and >= 0 ? published[(at + 1)..] : "";
+
+    /// <summary>
+    /// What the party's host published: its queue lobby (0 while it looks for one), queue, team size and players per match.
+    /// Null when it does not search.
+    /// </summary>
+    static (ulong Lobby, Queue Queue, int TeamSize, int Need)? ReadLeaderQueue()
+    {
+        string value = SteamService.GetMemberData(partyLobby, partyLeader, KeyPartyQueue);
+        publishedQueueOfLeader = value;
+        string[] parts = value.Split(';');
+        if (parts.Length != 4 || !ulong.TryParse(parts[0], out ulong lobby) || !int.TryParse(parts[1], out int kind) ||
+            !int.TryParse(parts[2], out int size) || !int.TryParse(parts[3], out int players) || size is < 1 or > 3)
+            return null;
+        return (lobby, kind == (int)Queue.BattleRoyale ? Queue.BattleRoyale : Queue.Arena, size, players);
+    }
+
+    /// <summary>
+    /// Idle in a party whose host is someone else: when the host searches, this game searches with it.
+    /// </summary>
+    static void FollowParty(long now)
+    {
+        if (now - lastPartyCheckMs < 1000)
+            return;
+        lastPartyCheckMs = now;
+        (bool held, int members) = GameLobbyRepository.Read();
+        if (!held || members < 2)
+            return;
+        ulong lobby = CurrentPartyLobby(members);
+        ulong leader = lobby == 0 ? 0 : SteamService.GetOwner(lobby);
+        if (leader == 0 || leader == ownId)
+            return;
+
+        partyLobby = lobby;
+        partyLeader = leader;
+        (ulong Lobby, Queue Queue, int TeamSize, int Need)? published = ReadLeaderQueue();
+        if (published is null)
+            declinedQueue = ""; // the host stopped: its next search is followed again
+        if (published is not { } search || SearchOf(publishedQueueOfLeader) == declinedQueue)
+        {
+            partyLobby = 0;
+            partyLeader = 0;
+            return;
+        }
+        queue = search.Queue;
+        teamSize = search.TeamSize;
+        need = search.Need;
+        partySize = members;
+        BeginSearch();
+        ToastService.Show($"{QueueName}: your party's host is searching for players...");
+    }
+
+    /// <summary>
+    /// A party member while searching: goes where its host's search is. False when the host stopped searching.
+    /// </summary>
+    static bool FollowLeader(long now)
+    {
+        if (ReadLeaderQueue() is not { } search)
+            return false;
+        if (queueLobby != 0 && search.Lobby != 0 && search.Lobby != queueLobby)
+        {
+            Log.Info($"[MATCHMAKING] the party's host moved to the queue lobby {search.Lobby}");
+            LeaveQueueLobby();
+        }
+        if (queueLobby == 0 && pendingCall == 0 && search.Lobby != 0 && search.Lobby != ignoredLobby && now - lastFollowMs >= SearchEveryMs)
+        {
+            lastFollowMs = now;
+            Join(search.Lobby, "following the party's host");
+        }
+        return true;
     }
 
     /// <summary>
@@ -375,6 +578,8 @@ public static partial class MatchmakingModule
             return;
         }
         queue = mode == MatchMode.BattleRoyale ? Queue.BattleRoyale : Queue.Arena;
+        teamSize = 1; // the room's teams are its own: no queue split in the names
+        keepsParty = false;
         fromRoom = true;
         startTag = tag;
         teams = RoomTeams.Parse(matchTeams.ToString()); // a copy: the room goes on changing its own after the match
@@ -454,6 +659,14 @@ public static partial class MatchmakingModule
 
     static void Search(long now)
     {
+        bool follower = partyLeader != ownId;
+        if (follower && !FollowLeader(now))
+        {
+            StopSearch("the party's host stopped searching");
+            ToastService.Show("Your party's host stopped searching");
+            return;
+        }
+
         if (pendingCall != 0)
         {
             PollCall(now);
@@ -462,7 +675,7 @@ public static partial class MatchmakingModule
 
         if (queueLobby == 0)
         {
-            if (now - lastSearchMs >= SearchEveryMs)
+            if (!follower && now - lastSearchMs >= SearchEveryMs)
                 RequestSearch(now);
             return;
         }
@@ -477,34 +690,110 @@ public static partial class MatchmakingModule
         if (members.Count != lastMemberCount)
         {
             lastMemberCount = members.Count;
-            Log.Info($"[MATCHMAKING] queue lobby {queueLobby}: {members.Count}/{Need} ({string.Join(", ", members)})");
+            Log.Info($"[MATCHMAKING] queue lobby {queueLobby}: {members.Count}/{need} ({string.Join(", ", members)})");
+        }
+        if (ticketLobby != queueLobby)
+        {
+            ticketLobby = queueLobby;
+            SteamService.SetMemberData(queueLobby, KeyParty, partyLeader.ToString());
+            SteamService.SetMemberData(queueLobby, KeySize, partySize.ToString());
         }
 
         if (SteamService.GetData(queueLobby, KeyState) == Go)
         {
             ulong.TryParse(SteamService.GetData(queueLobby, KeyHost), out ulong hostId);
-            EnterMatched(hostId, members, now);
+            if (teamSize > 1)
+                teams = RoomTeams.Parse(SteamService.GetData(queueLobby, KeyRoster));
+            EnterMatched(hostId, teams is null ? members : [.. teams.Players], now);
+            return;
         }
-        else if (SteamService.GetOwner(queueLobby) == ownId && members.Count >= Need)
+        if (RoomTeams.ParseIds(SteamService.GetData(queueLobby, KeyBounce)).Contains(partyLeader))
         {
-            SteamService.SetJoinable(queueLobby, false);
-            SteamService.SetData(queueLobby, KeyHost, ownId.ToString());
-            SteamService.SetData(queueLobby, KeyRoster, string.Join(",", members));
-            SteamService.SetData(queueLobby, KeyState, Go);
-            EnterMatched(ownId, members, now);
+            Log.Info($"[MATCHMAKING] the queue lobby {queueLobby} cannot fit this party with the others: searching again");
+            ignoredLobby = queueLobby;
+            LeaveQueueLobby();
+            lastSearchMs = 0;
+            return;
         }
-        else if (members.Count == 1 && now - lastSearchMs >= SearchEveryMs)
+
+        if (SteamService.GetOwner(queueLobby) == ownId)
+            OwnQueue(members, now);
+        else if (!follower && members.All(member => TicketOf(member).Party == partyLeader) && now - lastSearchMs >= SearchEveryMs)
+            RequestSearch(now); // only this party here: a lower lobby means two were made at once, and this one moves there
+    }
+
+    static QueueTicket TicketOf(ulong member) => new(
+        ulong.TryParse(SteamService.GetMemberData(queueLobby, member, KeyParty), out ulong party) ? party : 0,
+        int.TryParse(SteamService.GetMemberData(queueLobby, member, KeySize), out int size) ? size : 0);
+
+    /// <summary>
+    /// The queue lobby's owner: sends away a party that does not fit, says how big a party can still come, and starts the match
+    /// once every party is complete and the lobby is full.
+    /// </summary>
+    static void OwnQueue(List<ulong> members, long now)
+    {
+        var tickets = new Dictionary<ulong, QueueTicket>();
+        var players = new List<(ulong Player, ulong Party)>();
+        bool complete = true;
+        foreach (ulong member in members)
         {
-            RequestSearch(now); // alone: a lower lobby means two were made at once, and this one moves there
+            QueueTicket ticket = TicketOf(member);
+            if (ticket.Party == 0 || ticket.Size < 1)
+            {
+                complete = false; // its ticket is not there yet
+                continue;
+            }
+            tickets[ticket.Party] = ticket;
+            players.Add((member, ticket.Party));
         }
+        complete &= tickets.Values.All(ticket => players.Count(entry => entry.Party == ticket.Party) == ticket.Size);
+
+        List<ulong> bounced = QueuePacking.Bounce(tickets.Values, teamSize, need, partyLeader);
+        string bounce = string.Join(",", bounced);
+        if (bounce != lastBounce && SteamService.SetData(queueLobby, KeyBounce, bounce))
+        {
+            lastBounce = bounce;
+            if (bounce != "")
+                Log.Info($"[MATCHMAKING] owner: the parties {bounce} do not fit with the others: sent away");
+        }
+        if (bounced.Count > 0)
+            return;
+
+        string fit = QueuePacking.Fit(tickets.Values, teamSize, need).ToString();
+        if (fit != lastFit && SteamService.SetData(queueLobby, KeyFit, fit))
+            lastFit = fit;
+
+        if (!complete || players.Count < need)
+            return;
+        int teamCount = QueuePacking.TeamsFor(need, teamSize);
+        if (QueuePacking.Pack(tickets.Values, teamSize, teamCount) is not { } packed)
+            return;
+
+        // The host of the largest party hosts the match: its party is already in its lobby.
+        ulong hostId = tickets.Values.Where(ticket => ticket.Size > 1).OrderByDescending(ticket => ticket.Size).ThenBy(ticket => ticket.Party)
+            .Select(ticket => ticket.Party).FirstOrDefault(ownId);
+        teams = teamSize > 1 ? QueuePacking.ToTeams(packed, teamCount, players) : null;
+        SteamService.SetJoinable(queueLobby, false);
+        SteamService.SetData(queueLobby, KeyHost, hostId.ToString());
+        SteamService.SetData(queueLobby, KeyRoster, teams?.ToString() ?? string.Join(",", members));
+        SteamService.SetData(queueLobby, KeyState, Go);
+        Log.Info($"[MATCHMAKING] owner: the match is on, host {hostId}, roster {teams?.ToString() ?? string.Join(",", members)}");
+        EnterMatched(hostId, members, now);
     }
 
     static void RequestSearch(long now)
     {
         lastSearchMs = now;
         pendingKind = Call.Search;
-        pendingCall = SteamService.RequestLobbyList([(KeyTag, "1"), (KeyProto, Proto), (KeyMode, QueueMode), (KeyNeed, Need.ToString())], freeSlots: 1);
+        pendingCall = SteamService.RequestLobbyList([(KeyTag, "1"), (KeyProto, Proto), (KeyMode, QueueMode), (KeyNeed, need.ToString())], freeSlots: partySize);
     }
+
+    /// <summary>
+    /// A searched lobby this party can go into: not the one it is in or was sent away from, and with room for the whole party.
+    /// </summary>
+    static bool CanJoin(ulong lobby) =>
+        lobby != 0 && lobby != queueLobby && lobby != ignoredLobby &&
+        (int.TryParse(SteamService.GetData(lobby, KeyFit), out int fit) ? fit : teamSize) >= partySize;
 
     static void PollCall(long now)
     {
@@ -520,7 +809,7 @@ public static partial class MatchmakingModule
                 for (int index = 0; index < count; index++)
                 {
                     ulong lobby = SteamService.GetLobbyByIndex(index);
-                    if (lobby != 0 && lobby != queueLobby && (lowest == 0 || lobby < lowest))
+                    if (CanJoin(lobby) && (lowest == 0 || lobby < lowest))
                         lowest = lobby;
                 }
 
@@ -531,7 +820,7 @@ public static partial class MatchmakingModule
                     else
                     {
                         pendingKind = Call.Create;
-                        pendingCall = SteamService.CreateLobby(SteamService.LobbyTypeInvisible, Need);
+                        pendingCall = SteamService.CreateLobby(SteamService.LobbyTypeInvisible, need);
                         Log.Info("[MATCHMAKING] no queue lobby found: creating one");
                     }
                 }
@@ -559,7 +848,7 @@ public static partial class MatchmakingModule
                 SteamService.SetData(queueLobby, KeyTag, "1");
                 SteamService.SetData(queueLobby, KeyProto, Proto);
                 SteamService.SetData(queueLobby, KeyMode, QueueMode);
-                SteamService.SetData(queueLobby, KeyNeed, Need.ToString());
+                SteamService.SetData(queueLobby, KeyNeed, need.ToString());
                 Log.Info($"[MATCHMAKING] created the queue lobby {queueLobby}");
                 break;
             }
@@ -603,6 +892,16 @@ public static partial class MatchmakingModule
         ownReady = !fromRoom;
         sharedReady = "";
         othersReady.Clear();
+        if (!fromRoom)
+        {
+            // The match's host keeps its party's lobby for the match; every other party leaves its own to join it.
+            keepsParty = partyLobby != 0 && partySize > 1 && partyLeader == hostId;
+            if (partyLobby != 0 && !keepsParty)
+            {
+                LeaveGameLobby("the party joins the match's host");
+                partyLobby = 0;
+            }
+        }
         Log.Info($"[MATCHMAKING] MATCH READY: {QueueName}, host {host} ({(host == ownId ? "this game" : "another")}), others {string.Join(", ", rivals)}");
         ToastService.Show(fromRoom ? "Meeting at the owner's Roundtable..."
             : queue == Queue.BattleRoyale ? "Players found! Starting the match..." : "Opponent found! Starting the match...");
@@ -955,7 +1254,8 @@ public static partial class MatchmakingModule
     {
         Log.Info($"[MATCHMAKING] match missed: {reason}");
         LeaveQueueLobby();
-        LeaveGameLobby(reason);
+        if (fromRoom || !keepsParty)
+            LeaveGameLobby(reason);
         step = Step.Idle;
         ToastService.Show(news ?? (fromRoom ? "The match did not start" : "Match missed: press Commence to search again"));
     }

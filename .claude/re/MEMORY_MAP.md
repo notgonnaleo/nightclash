@@ -264,7 +264,7 @@ Not memory values but code and Steam facts the matchmaking depends on. How they 
 | Card ids the list shows | `NightBossMenuParam` rows 0..16, 18, 100 only | An added row 17 (written through SoulsFormats, sbwriter mode add) is not shown, like 101 | `[VERIFIED: bots-card-lab 2026-11-06]` |
 | Chosen card (settings object) | `vector<i32>` of `NightBossMenuParam` rows at `[menu+0xFC8]+0x58..+0x60`; our card = row 9. Set by F on a card: the list cursor alone does not change it | **Replaces `menu+0x1338` / `+0x10C4`** (10 and 18 on the save of 2026-11-02, other values on the emulated saves, so a Commence on our card there was left to the game) | `[VERIFIED: exec_trace [9] on our card; mi-zero-click 2026-11-05]` |
 | Commence dialog text | CL_Dialogues (category 204) entry 506040's offset slot: `[[fmg+0x18]+idx*8]`, string = `fmg + offset` | One aligned 8-byte store points the dialog at our own UTF-16 text; the open dialog copies the text when it opens (does not follow later changes) | `[VERIFIED: C1 prototype, Leonardo saw the text]` |
-| CL_MenuText getter | `exe+0x7AC800` (`edx` = id) | Breakpoint here swaps 130409/130417/130408 → our 99100100..102 before SC's `LookupEntry` hook sees them: the list reads Solo / Duo / Trio | `[VERIFIED: UI-1 step 4 solo; FS-UI2 on two PCs]` |
+| CL_MenuText getter | `exe+0x7AC800` (`edx` = id) | Breakpoint here swaps 130409/130417/130408 → our 99100100..102 before SC's `LookupEntry` hook sees them: the list reads Solo / Duo / Trio. C# mod: a detour on the first instruction (`48 89 4C 24 08`, `NumberOfPlayersLabelService`) does the same swap | `[VERIFIED: UI-1 step 4 solo; FS-UI2 on two PCs]`; the C# detour not yet seen in game |
 
 ## 14. The hawk ride: the script's `env()` answers (HAWK-A2/HAWK-3, game 1.03.3)
 

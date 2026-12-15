@@ -116,7 +116,26 @@ internal static partial class DeveloperConsole
             if (currentGame is { } game)
                 Print($"{BattleRoyaleModule.Describe()}, {BattleRoyaleRespawnModule.Describe()}, {BattleRoyaleEndModule.Describe()}, {BattleRoyaleDifficultyModule.Describe()}, {BattleRoyaleCombatModule.Describe()}, {BattleRoyaleLootModule.Describe()}, {BattleRoyaleSpectateModule.Describe()}");
         });
-        commands.RegisterVariable("br_enemy_hp", () => BattleRoyaleDifficultyModule.EnemyHpPercent.ToString(), value =>
+        commands.Register("mm_search", "Search as Commence on a card does, or stop: mm_search br | arena [1 | 2 | 3 players per team]", args =>
+        {
+            if (args.Length is < 1 or > 2 || args[0] is not ("br" or "arena") ||
+                (args.Length == 2 && args[1] is not ("1" or "2" or "3")))
+            {
+                Print("Usage: mm_search br | arena [1 | 2 | 3]");
+                return;
+            }
+            MatchmakingModule.SearchFromConsole(args[0] == "br", args.Length == 2 ? int.Parse(args[1]) : 1);
+        });
+        commands.RegisterVariable("mm_need",() => MatchmakingModule.NeedOverride.ToString(), value =>
+        {
+            // Players per queue match for a test on a few instances (0 = two teams: 2 Solo, 4 Duo, 6 Trio). Every game must use the
+            // same value: it is part of the queue's search filter. Takes effect on the next search.
+            if (!int.TryParse(value, out int players) || players is < 0 or > 6 || players == 1)
+                return false;
+            MatchmakingModule.NeedOverride = players;
+            return true;
+        });
+        commands.RegisterVariable("br_enemy_hp",() => BattleRoyaleDifficultyModule.EnemyHpPercent.ToString(), value =>
         {
             if (!int.TryParse(value, out int percent) || percent is < 10 or > 300)
                 return false;

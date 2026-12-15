@@ -77,10 +77,18 @@ public static unsafe class CommenceService
     public const int BattleRoyaleCardRow = Nightclash.Shared.ModFlags.GameFlags.ExpeditionCards.BattleRoyaleRow;
 
     static nint checksAddress, noticeAddress, dialoguesTable, noticeSlot;
-    static nint searchingText, battleRoyaleSearchingText, stoppedText, matchedText, inRoomText;
+    static nint stoppedText, matchedText, inRoomText;
+    // The searching texts, by team size - 1 (Solo, Duo, Trio).
+    static nint[] arenaSearchingTexts = [], battleRoyaleSearchingTexts = [];
 
     public static volatile Phase CurrentPhase = Phase.Idle;
     static int pendingRequest;
+
+    /// <summary>
+    /// The team size of the last search request: 1 Solo, 2 Duo, 3 Trio (Matchmaking Settings > Number of Players).
+    /// </summary>
+    public static int RequestedTeamSize => Volatile.Read(ref requestedTeamSize);
+    static int requestedTeamSize = 1;
 
     // What the handler saw, for the log (written on the game thread, read by the main loop).
     static int hits, loggedHits;
@@ -137,8 +145,18 @@ public static unsafe class CommenceService
             if (table == 0 || slot == 0)
                 return false; // the text tables are not loaded yet: try again next tick
 
-            searchingText = Marshal.StringToHGlobalUni("Arena: searching for an opponent.\nYou will be told when the match is found.\nTo stop, press Commence again.");
-            battleRoyaleSearchingText = Marshal.StringToHGlobalUni("Battle Royale: searching for players.\nYou will be told when the match is found.\nTo stop, press Commence again.");
+            arenaSearchingTexts =
+            [
+                Marshal.StringToHGlobalUni("Arena: searching for an opponent.\nYou will be told when the match is found.\nTo stop, press Commence again."),
+                Marshal.StringToHGlobalUni("Arena Duo (2 vs 2): searching for players.\nYour party queues together; a missing teammate is found for you.\nTo stop, press Commence again."),
+                Marshal.StringToHGlobalUni("Arena Trio (3 vs 3): searching for players.\nYour party queues together; missing teammates are found for you.\nTo stop, press Commence again."),
+            ];
+            battleRoyaleSearchingTexts =
+            [
+                Marshal.StringToHGlobalUni("Battle Royale: searching for players.\nYou will be told when the match is found.\nTo stop, press Commence again."),
+                Marshal.StringToHGlobalUni("Battle Royale Duo: searching for players.\nYour party queues together; a missing teammate is found for you.\nTo stop, press Commence again."),
+                Marshal.StringToHGlobalUni("Battle Royale Trio: searching for players.\nYour party queues together; missing teammates are found for you.\nTo stop, press Commence again."),
+            ];
             stoppedText = Marshal.StringToHGlobalUni("Stopped searching.");
             matchedText = Marshal.StringToHGlobalUni("Match found.\nThe match starts by itself.");
             inRoomText = Marshal.StringToHGlobalUni("You are in a custom match room.\nLeave it to search for a match.");
@@ -194,8 +212,10 @@ public static unsafe class CommenceService
             {
                 case Phase.Idle:
                     Request request = card == BattleRoyaleCardRow ? Request.StartBattleRoyaleSearch : Request.StartSearch;
+                    int teamSize = ReadTeamSize(menu);
+                    Volatile.Write(ref requestedTeamSize, teamSize);
                     Interlocked.Exchange(ref pendingRequest, (int)request);
-                    text = card == BattleRoyaleCardRow ? battleRoyaleSearchingText : searchingText;
+                    text = (card == BattleRoyaleCardRow ? battleRoyaleSearchingTexts : arenaSearchingTexts)[teamSize - 1];
                     break;
                 case Phase.Searching:
                     Interlocked.Exchange(ref pendingRequest, (int)Request.StopSearch);
@@ -247,6 +267,20 @@ public static unsafe class CommenceService
         lastCards = cards;
         lastCardCount = (int)count;
         return selected;
+    }
+
+    /// <summary>
+    /// Matchmaking Settings > Number of Players as a team size: the byte is 2 for one player, 1 for two, 0 for three.
+    /// </summary>
+    static int ReadTeamSize(nint menu)
+    {
+        nint settings = GameMemory.Read<nint>(menu + Offsets.ExpeditionMenu.Settings);
+        return GameMemory.Read<byte>(settings + Offsets.ExpeditionSettings.NumberOfPlayers) switch
+        {
+            1 => 2,
+            0 => 3,
+            _ => 1,
+        };
     }
 
     static bool Matches(nint address, byte[] expected)

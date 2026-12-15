@@ -113,6 +113,7 @@ internal static class Offsets
     public static class GameFunctions
     {
         // The main menu's steps 2, 3 and 7, all (step, time): MainMenuService (MEMORY_MAP §34).
+        public const int MenuTextGetter = 0x7AC800; // (out, edx = CL_MenuText id): asks before Seamless Co-op's LookupEntry hook: NumberOfPlayersLabelService (MEMORY_MAP CL_MenuText getter)
         public const int TitleBeginLogo = 0xC49710;
         public const int TitleBeginTitle = 0xC49A50;
         public const int TitleGameStepWait = 0xC4A230; // every frame while a character is loaded
