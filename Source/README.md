@@ -12,3 +12,7 @@ The mod reads and writes `%LOCALAPPDATA%/NightreignPvP/loadouts.json`. The curre
 ## Resources
 - .vscode\launch.json: Launch options to start Client, Server or the Mod solutions. (Needs developer to manually set the game file path)
 - .vscode\tasks.json: Tasks to assign on launch options (e.g Mod needs task to build and trigger me3-loader.toml file so it can starts the mode)
+
+## Host-controlled player bots
+
+See the [implementation plan and release criteria](BOTS.md) for Arena and Battle Royale. The current NPC experiments are prototypes.
