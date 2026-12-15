@@ -15,6 +15,9 @@ internal static class ScreenLayoutPatch
     const string Original = "03_000_shoptop.gfx";
     const string OriginalSha256 = "9375C8D55FE4964CC133C2D7584019DAA02738424CACBB303BBDF8BD73E6193A";
 
+    // In the pinned movie, sprite 5 draws MENU_In_bg_05 (1588 square) at half size.
+    const ushort BackgroundClip = 5;
+    const int BackgroundSize = 794;
     const int BaseClip = 21; // the clip named "Base": everything the side menu shows
     const int FirstFreeCharacter = 100; // the original uses 1..21
     const int FirstFreeDepth = 100; // in "Base" the original uses up to 75; a higher depth is drawn in front
@@ -47,13 +50,12 @@ internal static class ScreenLayoutPatch
         using var definitions = new MemoryStream(); // the new characters
         using var placements = new MemoryStream(); // where "Base" shows them
         ushort character = FirstFreeCharacter, depth = FirstFreeDepth;
+        ushort halfMask = character++, panel = character++;
+        WriteTag(definitions, DefineShape3, Rectangle(halfMask, BackgroundSize, BackgroundSize / 2, 0xFFFFFFFF));
+        WriteTag(definitions, DefineSprite, PanelClip(panel, halfMask));
         foreach (BoxShape box in layout.Boxes)
         {
-            // Only a clip or a text has a name the game can find, so a box is a clip too: the mod can hide it.
-            ushort shape = character++;
-            WriteTag(definitions, DefineShape3, Rectangle(shape, box.Width, box.Height, box.Color));
-            WriteTag(definitions, DefineSprite, ClipAround(character, shape));
-            WriteTag(placements, PlaceObject2, Placement(character++, depth++, box.Name, box.X, box.Y));
+            WriteTag(placements, PlaceObject2, Placement(panel, depth++, box.Name, box.X, box.Y, box));
         }
         foreach (PictureShape picture in layout.Pictures)
         {
@@ -118,6 +120,22 @@ internal static class ScreenLayoutPatch
                 throw new InvalidDataException($"{layout.FileName}: \"{name}\" is not a valid part name.");
         if (names.Distinct().Count() != names.Length)
             throw new InvalidDataException($"{layout.FileName}: two parts have the same name.");
+    }
+
+    // The menu texture has a hard top edge. Show its lower half twice, reflected
+    // across the middle. Each mask clips only the next depth inside this sprite.
+    static byte[] PanelClip(ushort character, ushort halfMask)
+    {
+        using var body = new MemoryStream();
+        Write16(body, character);
+        Write16(body, 1);
+        WriteTag(body, PlaceObject2, Placement(halfMask, 1, null, 0, 0, clipDepth: 2));
+        WriteTag(body, PlaceObject2, Placement(BackgroundClip, 2, null, 0, BackgroundSize, flipY: true));
+        WriteTag(body, PlaceObject2, Placement(halfMask, 3, null, 0, BackgroundSize / 2, clipDepth: 4));
+        WriteTag(body, PlaceObject2, Placement(BackgroundClip, 4, null, 0, 0));
+        WriteTag(body, ShowFrame, []);
+        Write16(body, 0);
+        return body.ToArray();
     }
 
     /// <summary>
@@ -191,20 +209,37 @@ internal static class ScreenLayoutPatch
         return body.ToArray();
     }
 
-    static byte[] Placement(ushort character, ushort depth, string name, int x, int y)
+    static byte[] Placement(ushort character, ushort depth, string? name, int x, int y,
+        BoxShape? background = null, ushort clipDepth = 0, bool flipY = false)
     {
         using var body = new MemoryStream();
-        body.WriteByte(0x26); // has a name, a position and a character
+        body.WriteByte((byte)(0x06 | (name is null ? 0 : 0x20) | (clipDepth == 0 ? 0 : 0x40)));
         Write16(body, depth);
         Write16(body, character);
         int size = Math.Max(BitWriter.SignedSize(x * 20), BitWriter.SignedSize(y * 20));
         var bits = new BitWriter();
-        bits.Unsigned(0, 2); // no scale, no rotation
+        int sx = background is null ? 65536 : (int)Math.Round(background.Width * 65536.0 / BackgroundSize);
+        int sy = background is null ? 65536 : (int)Math.Round(background.Height * 65536.0 / BackgroundSize);
+        if (flipY)
+            sy = -sy;
+        bool scaled = sx != 65536 || sy != 65536;
+        bits.Unsigned(scaled ? 1u : 0u, 1);
+        if (scaled)
+        {
+            int scaleBits = Math.Max(BitWriter.SignedSize(sx), BitWriter.SignedSize(sy));
+            bits.Unsigned((uint)scaleBits, 5);
+            bits.Signed(sx, scaleBits);
+            bits.Signed(sy, scaleBits);
+        }
+        bits.Unsigned(0, 1); // no rotation
         bits.Unsigned((uint)size, 5);
         bits.Signed(x * 20, size);
         bits.Signed(y * 20, size);
         body.Write(bits.ToArray());
-        WriteName(body, name);
+        if (name is not null)
+            WriteName(body, name);
+        if (clipDepth != 0)
+            Write16(body, clipDepth);
         return body.ToArray();
     }
 

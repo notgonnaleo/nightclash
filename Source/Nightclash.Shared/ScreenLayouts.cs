@@ -5,7 +5,6 @@ namespace Nightclash.Shared;
 /// </summary>
 public static class ScreenLayouts
 {
-    const uint Panel = 0xB0080C14;
     const uint Heading = 0xFFB9C6EC;
 
     /// <summary>
@@ -22,13 +21,13 @@ public static class ScreenLayouts
     public static readonly ScreenLayout Room = new("99_000_room",
         Boxes:
         [
-            new("TeamABox", 740, 200, 500, 400, Panel),
-            new("TeamBBox", 1280, 200, 500, 400, Panel),
-            new("ThirdABox", 740, 200, 320, 400, Panel),
-            new("ThirdBBox", 1100, 200, 320, 400, Panel),
-            new("ThirdCBox", 1460, 200, 320, 400, Panel),
-            new("EveryoneBox", 740, 200, 1040, 400, Panel),
-            new("InfoBox", 740, 640, 1040, 160, Panel),
+            new("TeamABox", 740, 200, 500, 400),
+            new("TeamBBox", 1280, 200, 500, 400),
+            new("ThirdABox", 740, 200, 320, 400),
+            new("ThirdBBox", 1100, 200, 320, 400),
+            new("ThirdCBox", 1460, 200, 320, 400),
+            new("EveryoneBox", 740, 200, 1040, 400),
+            new("InfoBox", 740, 640, 1040, 160),
         ],
         Pictures:
         [

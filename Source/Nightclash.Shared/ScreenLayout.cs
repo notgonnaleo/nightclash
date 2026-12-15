@@ -21,9 +21,9 @@ public sealed record ScreenLayout(string FileName, BoxShape[] Boxes, PictureShap
 }
 
 /// <summary>
-/// A filled rectangle, drawn behind every picture and text. Color is 0xAARRGGBB.
+/// The side menu's background scaled to fit behind the pictures and text.
 /// </summary>
-public sealed record BoxShape(string Name, int X, int Y, int Width, int Height, uint Color);
+public sealed record BoxShape(string Name, int X, int Y, int Width, int Height);
 
 /// <summary>
 /// A place for one of the game's icons, stretched to this size. Which icon is up to the mod (Nightclash.GameApi.UI.Picture).
