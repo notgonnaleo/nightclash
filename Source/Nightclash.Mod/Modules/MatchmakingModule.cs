@@ -27,7 +27,8 @@ namespace Nightclash.Mod.Modules;
 /// The Arena warp and its recovery belong only to Arena.
 /// A custom match room (CustomRoomModule) starts its match here too, of any size and with its teams, from step 3 on: its lobby takes the queue lobby's place
 /// and stays open after the match.
-/// The status is shown in toasts; the Commence dialog says what a press did (CommenceService).
+/// The status is shown in toasts, and a blinking Roundtable message repeats while searching; the Commence dialog says what a
+/// press did (CommenceService).
 /// </summary>
 public static partial class MatchmakingModule
 {
@@ -52,6 +53,8 @@ public static partial class MatchmakingModule
     const string SeamlessLobbyKey = "nrsc_lobby_type"; // Seamless Co-op's mark on the game's lobby
 
     const long SearchEveryMs = 5000;
+    const long SearchMessageEveryMs = 6000;
+    const long SearchMessagePickupMs = 1000;
     const long LobbyJobEveryMs = 5000;
     const int LobbyJobTries = 3;
     const long InviteAfterMs = 25000;
@@ -128,6 +131,8 @@ public static partial class MatchmakingModule
     static long lastSearchMs;
     static long searchStartedAtMs;
     static int lastMemberCount;
+    static long nextSearchMessageAt;
+    static long clearSearchMessageAt;
 
     // Matched
     static ulong host;
@@ -236,12 +241,38 @@ public static partial class MatchmakingModule
                 break;
         }
 
+        UpdateSearchMessage(now, step == Step.Searching && local is { IsPlayerAtRoundtable: true });
+
         CommenceService.CurrentPhase = step switch
         {
             Step.Searching => CommenceService.Phase.Searching,
             Step.Matched or Step.Departing or Step.InMatch => CommenceService.Phase.Matched,
             _ => CustomRoomModule.IsBusy ? CommenceService.Phase.InRoom : CommenceService.Phase.Idle,
         };
+    }
+
+    static void UpdateSearchMessage(long now, bool show)
+    {
+        try
+        {
+            if (clearSearchMessageAt != 0 && (!show || now >= clearSearchMessageAt))
+            {
+                // The event normally clears the request. Expire any request the game did not pick up.
+                EventFlagRepository.Set(GameFlags.Matchmaking.Searching, false);
+                clearSearchMessageAt = 0;
+            }
+
+            if (show && now >= nextSearchMessageAt)
+            {
+                nextSearchMessageAt = now + SearchMessageEveryMs;
+                EventFlagRepository.Set(GameFlags.Matchmaking.Searching, true);
+                clearSearchMessageAt = now + SearchMessagePickupMs;
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // Flag storage can be unavailable during map transitions. Retry pending cleanup on the next tick.
+        }
     }
 
     /// <summary>
@@ -323,6 +354,7 @@ public static partial class MatchmakingModule
         step = Step.Searching;
         lastSearchMs = 0;
         lastMemberCount = 0;
+        nextSearchMessageAt = 0;
         Log.Info($"[MATCHMAKING] searching ({QueueMode})");
         ToastService.Show(queue == Queue.BattleRoyale ? "Battle Royale: searching for players..." : "Searching for an opponent...");
     }

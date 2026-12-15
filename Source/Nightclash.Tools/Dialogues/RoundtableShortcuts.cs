@@ -25,7 +25,7 @@ internal static class RoundtableShortcuts
             [Expedition] = "Commence expedition",
             [Character] = "Change character",
             [Relics] = "Relic Rites",
-            [Armory] = "Armory",
+            [Armory] = "Loadouts",
             [CustomMatches] = "Custom Matches",
             [Ready] = "Ready",
             [CancelReady] = "Cancel ready",

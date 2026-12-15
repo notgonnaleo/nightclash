@@ -31,6 +31,7 @@ internal static class MenuArtworkPatch
         }
 
         ReplaceImages(menuIn, menuOut, "02_904_nowloading3.gfx", loadingFrames, fitArtwork: false);
+        LoadoutMenuArtwork.Apply(unpackedDir, targetPath);
     }
 
     private static SKRectI FindArtworkBounds(SKBitmap artwork)

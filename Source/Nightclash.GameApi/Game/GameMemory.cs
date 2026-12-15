@@ -76,7 +76,7 @@ internal static unsafe partial class GameMemory
         }
     }
 
-    /// <summary>Writes an entire memory range in one call, returning false if it was not all written.</summary>
+    /// <summary>Writes an entire memory range, returning false if it became unwritable.</summary>
     internal static bool TryWriteBytes(nint address, ReadOnlySpan<byte> source)
     {
         fixed (byte* buffer = source)

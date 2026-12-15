@@ -5,6 +5,12 @@ namespace Nightclash.Shared.ModFlags;
 /// </summary>
 public static class GameFlags
 {
+    public static class Matchmaking
+    {
+        // The mod sets this flag to request a blinking message. The Roundtable event clears it.
+        public const uint Searching = 10007200;
+    }
+
     /// <summary>
     /// Flags that we use for Arena mode, it's the Nightlord Arena so I'm pretty sure it's re-usable.
     /// </summary>
@@ -119,9 +125,20 @@ public static class GameFlags
         public const uint FirstOccupiedSlot = 10007820; // mod -> dialogue: slot N holds a saved loadout ("Saved", not "Empty")
         public const uint MenuReady = 10007830;         // mod -> dialogue: Save and Load are shown only while this is ON
         public const uint RequestSucceeded = 10007831;  // mod -> dialogue: the last request worked
+        public const uint EditHasChanges = 10007833;
         public const uint RequestFailed = 10007832;     // mod -> dialogue: the last request failed
-        public const uint RefreshRequested = 10007834;  // dialogue -> mod: publish the occupied flags again (the mod turns it OFF)
+        public const uint ReviewSideMenu = 10007834;
         public const uint CustomSideMenu = 10007835;     // dialogue -> mod: use the Nightclash title for this side menu
+        public const uint LibrarySideMenu = 10007836;
+        public const uint NameRequestActive = 10007837;
+        public const uint RequestCancelled = 10007838;
+        public const uint FirstEquippedSlot = 10007880;
+        public const uint FirstReviewRequest = 10007890;
+        public const uint FirstCreateRequest = 10007840;
+        public const uint FirstRenameRequest = 10007850;
+        public const uint FirstDeleteRequest = 10007860;
+        public const uint FirstDetailTitle = 10007870;
+
     }
 
     /// <summary>
@@ -129,22 +146,23 @@ public static class GameFlags
     /// </summary>
     public static class CustomMatch
     {
-        public const uint OpenRequested = 10007840; // dialogue -> mod: open the custom match menus (the mod turns it OFF)
-        public const uint MenuOpen = 10007841;      // mod -> dialogue: ON while one of those menus is open; the table waits
+        // 10007950 on: the loadout menus use 10007800..10007899.
+        public const uint OpenRequested = 10007950; // dialogue -> mod: open the custom match menus (the mod turns it OFF)
+        public const uint MenuOpen = 10007951;      // mod -> dialogue: ON while one of those menus is open; the table waits
 
         // A started match waits for its players to be ready: the table's menu starts with Ready. Mod -> dialogue:
-        public const uint MatchWaiting = 10007842;
-        public const uint IsReady = 10007843; // this player is
-        public const uint IsOwner = 10007844; // this player owns the room
+        public const uint MatchWaiting = 10007952;
+        public const uint IsReady = 10007953; // this player is
+        public const uint IsOwner = 10007954; // this player owns the room
 
         // Dialogue -> mod, the row pressed (the mod turns it OFF once it is done):
-        public const uint ReadyPressed = 10007845;
-        public const uint ForcePressed = 10007846;
-        public const uint LeavePressed = 10007847;
+        public const uint ReadyPressed = 10007955;
+        public const uint ForcePressed = 10007956;
+        public const uint LeavePressed = 10007957;
 
         // Mod -> dialogue: this player is in a room. Open room takes Commence's place at the table: with the room's party held, the
         // game's own Commence would start a party expedition outside the room.
-        public const uint InRoom = 10007848;
+        public const uint InRoom = 10007958;
     }
 }
 

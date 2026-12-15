@@ -714,7 +714,8 @@ returns handle 0 for a missing entry. These new call combinations have not been 
 
 Update 2026-11-13: presets are now character-independent per the user's revised request. Runtime no longer reads/publishes hero
 metadata or requests a character change. ESD slot summaries use Saved/Empty and contain no GetChrHero or character-menu call.
-Flags 10007833 and 10007840..10007999 are reserved legacy space. Existing file version 1 presets accept and discard their old
+Flags 10007833 and 10007840..10007999 are reserved legacy space (Rust build). In the C# mod, since 2026-12-14, 10007800..10007899
+are the loadout menus' flags and 10007950..10007958 the custom match table's (`Nightclash.Shared/ModFlags.cs`). Existing file version 1 presets accept and discard their old
 hero field; newly written presets contain equipment only. Loading keeps the current Nightfarer selected.
 
 ## 30. Render size and the 16:9 letterbox (UW-1, 2026-11-25, exe 1.3.3.0)

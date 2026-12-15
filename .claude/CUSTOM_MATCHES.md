@@ -110,14 +110,14 @@ player walks around and reopens it at the table.
 ### 3a. Roundtable table menu
 
 One more row under Armory: **Custom Matches**, out of a room; it opens 3b. The dialogue sets flag
-10007840 and waits while the mod holds 10007841 (a screen is open), so the table's own button does nothing under our screens.
+10007950 and waits while the mod holds 10007951 (a screen is open), so the table's own button does nothing under our screens.
 The room screen also opens by itself when the player gets into a room, by invite too.
 
-In a room the first row is **Open room** (the room screen at once), in Commence's place, and Custom Matches is gone (flag 10007848, mod -> dialogue). Commence is gone because the room's party is held between matches, and with a
+In a room the first row is **Open room** (the room screen at once), in Commence's place, and Custom Matches is gone (flag 10007958, mod -> dialogue). Commence is gone because the room's party is held between matches, and with a
 party the game's own Commence never reaches our check, so it started a plain party expedition outside the room `[VERIFIED: two instances
 2026-12-14, 22:32]`. Matches start from the room; to search the queue, leave the room first.
 
-While a started match waits for its players the same menu changes (flag 10007842; pressed rows reach the mod as flags 10007845..10007847):
+While a started match waits for its players the same menu changes (flag 10007952; pressed rows reach the mod as flags 10007955..10007957):
 
 | Row | Who |
 |---|---|

@@ -86,6 +86,8 @@ public static class Instructions
     /// </summary>
     public static EMEVD.Instruction ShowBanner(int textEffectId) => Make(2007, 19, textEffectId);
 
+    public static EMEVD.Instruction ShowBlinkingMessage(int messageId) => Make(2007, 4, messageId);
+
     /// <summary>
     /// Turns this game's camera: x = pitch, y = the heading in the player's yaw degrees (m18 18002600 uses it after its short warp).
     /// </summary>
