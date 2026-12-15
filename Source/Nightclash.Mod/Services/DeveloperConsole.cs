@@ -92,6 +92,7 @@ internal static partial class DeveloperConsole
             Close();
             ScreenTest.OpenAfterConsole();
         });
+        RoomCommands.Register(commands, Print);
         commands.Register("logs", "Print recent Nightclash log messages", _ =>
         {
             foreach (string line in Log.Recent())

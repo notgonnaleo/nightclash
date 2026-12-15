@@ -437,3 +437,24 @@ Replaces "Respawn far is back" (2026-12-10).
 - For now the mod only has to be functional, with high quality. The proof-of-concept / MVP phase is over.
 - For our own screens his preference is the game's own UI parts, over an overlay. What we know about them: `re/GFX_UI.md` §10. ImGui
   stays the fallback (2026-12-01).
+
+## 2026-12-14 — Custom matches: rules of the room (Leonardo)
+- Opened from a new "Custom Matches" row at the Roundtable table, under Armory. Public rooms (in the list, anyone enters) and private
+  rooms (not in the list, by invite only). No password and no room code; replaces the code of the Rust launcher.
+- Invites go through Steam's own window, not a friends list of ours. A friend without the mod open has to open it themselves.
+- The room stays open after a match. The owner leaving closes it. Arena 1v1 first; the other modes come later in the same room.
+- The room is our own Steam lobby; the game's lobby exists only during a match (approved the same day). Full rules and design: CUSTOM_MATCHES.md.
+- After the first two-player test, same day: no Ready in the room; after Start the first row of the table is Ready. The owner can force the start
+  (10 s countdown) or cancel it. The normal queue stays with no Ready.
+- **The owner of a custom match decides mode and size, nothing is fixed by the mode** (Arena 1x3 is valid). Recommended sizes are only where a
+  room starts; minimum and maximum belong to the normal queue.
+- Same day: a room takes 2 to 6 players in Arena, Battle Royale Solo, Duo and Trio; the owner changes mode, teams and size with the room open.
+  The rules between teammates come with it: no damage, revives, last team standing; in the Arena a beaten player watches a teammate (as decided 2026-11-24).
+- After the three-player test, same day: Force start loads at once (no 10 s countdown), and any number of matches run in one room without anybody
+  leaving it. A player whose game closed, or who quit to the main menu, is out of the room.
+- Same day, after "Team disbanded" showed between matches: the game's party stays from one match of a room to the next, instead of being made
+  again for each match (Leonardo: "clearly the cleanest solution").
+- 2026-12-14 (Leonardo, confirmed after the test): a room and the queue never mix. In a room the table has no Commence; to search, leave the room.
+  The room is not turned into a queue party: once Duo/Trio exists, "search together from the room" can be its own feature.
+- Same day (Leonardo): in a room the table's first row is "Open room", in place of Commence; out of a room the game's order stays, with Custom
+  Matches under Armory.

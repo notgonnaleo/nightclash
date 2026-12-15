@@ -1,3 +1,4 @@
+using Nightclash.Shared.ModFlags;
 using Nightclash.Tools.GameData;
 using Nightclash.Tools.Params;
 using SoulsFormats;
@@ -7,21 +8,22 @@ namespace Nightclash.Tools.Events;
 
 /// <summary>
 /// Battle Royale nights: no night boss, no minions, no Day 3, no vanilla "everyone down = expedition failed" (re/PROJECT_SCOPE.md,
-/// Battle Royale §1). Each vanilla event below runs another body only on the Battle Royale card (CardBody); every other
+/// Battle Royale §1). Each vanilla event below runs another body only in a Battle Royale match (CardBody); every other
 /// expedition keeps the vanilla events. The event list is the one the old build used (archive/research/M5-no-boss-nights.md).
 /// </summary>
 public static class BattleRoyaleEvents
 {
     const int Card = ExpeditionCards.BattleRoyaleRow;
+    const uint Match = GameFlags.MatchMode.DirectBattleRoyale;
 
-    static CardBody EndOnCard() => new(Card, [End()]);
+    static CardBody EndOnCard() => new(Card, Match, [End()]);
 
     /// <summary>
     /// Disables the minion group named by the event's parameter (source byte X0 or X12) and its AI, then ends,
     /// so the boss map's fight flag is never set and its boss never enabled.
     /// </summary>
     static CardBody DisableGroupOnCard(int sourceByte) =>
-        new(Card, [DisableCharacter(0), DisableCharacterAi(0), End()], [(0, sourceByte), (1, sourceByte)]);
+        new(Card, Match, [DisableCharacter(0), DisableCharacterAi(0), End()], [(0, sourceByte), (1, sourceByte)]);
 
     /// <summary>
     /// For the common.emevd patch (ArenaEvents holds the one patch of that file).

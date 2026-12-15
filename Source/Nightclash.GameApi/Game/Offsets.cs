@@ -34,6 +34,7 @@ internal static class Offsets
         public const int WorldPlayAreaManager = 0x3C13158; // the expedition's day clock and the circle; null outside an expedition (MEMORY_MAP §16)
         public const int MapItemManager = 0x3C10B68; // "MapItemMan": items lying on the ground (MEMORY_MAP §22, §24)
         public const int ScriptEnvironment = 0x3C1D3D8; // the object behind the action scripts' env(id) calls (MEMORY_MAP §14)
+        public const int TitleSteps = 0x39AFD40; // the main menu's step table, entries of {function, name} (MEMORY_MAP §34)
 
     }
 
@@ -111,6 +112,10 @@ internal static class Offsets
     /// </summary>
     public static class GameFunctions
     {
+        // The main menu's steps 2, 3 and 7, all (step, time): MainMenuService (MEMORY_MAP §34).
+        public const int TitleBeginLogo = 0xC49710;
+        public const int TitleBeginTitle = 0xC49A50;
+        public const int TitleGameStepWait = 0xC4A230; // every frame while a character is loaded
         public const int ReviveHitAfterPause = 0x66DFFC; // in the revive-hit function, right after the hit's pause store (exe+0x66DFF4); ReviveGuardService's detour goes on here for a cancelled hit (MEMORY_MAP §6)
         public const int ReviveBarStore = 0x66DFC4; // movss [rdi+0x714], xmm1 in the revive-hit function (rdi victim, rsi hitter) (MEMORY_MAP §6)
         public const int ReviveCheck = 0x675159; // cmp byte [rbx+0x732], 0 in the per-frame downed update: a set flag starts the get-up (MEMORY_MAP §6)

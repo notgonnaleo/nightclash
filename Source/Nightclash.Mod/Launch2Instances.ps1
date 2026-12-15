@@ -1,5 +1,5 @@
-﻿# Two games on this PC, both with the mod (Launch2Instances.bat runs this). Leo's PC only: it uses the instance folders
-# Z:\nro-instances\i1 and i2 that nro made earlier (a copy of the game each, with an emulated Steam account: gbe_fork).
+﻿# Two games on this PC (-Count: up to four), all with the mod (Launch2Instances.bat runs this). Leo's PC only: it uses the instance
+# folders Z:\nro-instances\i1 to i4 that nro made earlier (a copy of the game each, with an emulated Steam account: gbe_fork).
 #
 # What it does, the same way nro did it (crates\nro\src\emu.rs, session.rs):
 #   1. Builds the DLL, then four-instances.ps1 -Prepare (closes Steam, game windowed 960x540, all LOW).
@@ -7,7 +7,7 @@
 #      the game with me3, waits until the game has loaded that dll. Without this, Seamless Co-op looks for the real Steam,
 #      which is closed, and the game crashes in nrsc.dll (0xc0000409, 2026-12-07).
 #   3. Once our mod is up in that game, closes two named objects inside it that would kill the next game (below).
-#   4. Puts the registry key back, waits for you to close both games, then four-instances.ps1 -Restore.
+#   4. Puts the registry key back, waits for you to close every game, then four-instances.ps1 -Restore.
 # Keep this window open while you play: its process id is the "Steam pid" the games were given.
 #
 # The two named objects (.claude/orchestrator/MULTI-INSTANCE.md §12 and §15):
@@ -15,6 +15,7 @@
 #   - Local\DEARXAN_SCHEDULED_AFTER_ARXAN: made by me3's host (crate dearxan); it holds a pointer into the FIRST game's memory and the
 #     second game's me3 uses it: access violation in ntdll at startup (the crash seen 2026-12-07).
 # Closing the first game's handles removes the names; the first game keeps working (dearxan keeps its mapped view).
+param([ValidateRange(2, 4)][int]$Count = 2)
 $ErrorActionPreference = 'Stop'
 
 $instances = 'Z:\nro-instances'
@@ -163,7 +164,7 @@ if ($LASTEXITCODE -ne 0) { throw 'four-instances.ps1 -Prepare failed' }
 $saved = Get-ItemProperty $steamKey -Name pid, SteamClientDll64
 
 try {
-    foreach ($n in 1, 2) {
+    foreach ($n in 1..$Count) {
         $game = "$instances\i$n\game"
         $exe = "$game\nightreign.exe"
         $emulator = "$game\steamclient64.dll"
@@ -197,7 +198,7 @@ try {
         while (-not $modUp -and (Get-Date) -lt $deadline) {
             Start-Sleep -Milliseconds 500
             $modUp = [bool](Get-ChildItem "$PSScriptRoot\bin\Release\net10.0\win-x64\publish\nightclash-*.log" -ErrorAction SilentlyContinue |
-                Where-Object { $_.LastWriteTime -gt $launchedAt } |
+                Where-Object { $_.CreationTime -gt $launchedAt } |
                 Select-String -Pattern 'game found' -SimpleMatch -List)
         }
         if (-not $modUp) { throw "instance $n started but the mod never logged 'game found' within 90 s" }
@@ -228,6 +229,6 @@ finally {
 }
 
 Write-Host ''
-Write-Host 'Both games are up. When you are done, CLOSE BOTH GAMES, then press Enter here to put your graphics settings back.'
+Write-Host "All $Count games are up. When you are done, CLOSE EVERY GAME, then press Enter here to put your graphics settings back."
 Read-Host | Out-Null
 & powershell -NoProfile -ExecutionPolicy Bypass -File "$repo\scripts\four-instances.ps1" -Restore

@@ -56,9 +56,17 @@ public static class ArenaEvents
 
                 // Immortal (whole match) and invincible (between rounds) while the mod holds the flag ON.
                 WhileFlagOn(ModEventIds.Arena.ImmortalEvent, GameFlags.Arena.ImmortalFlag,
-                    SetCharacterImmortality(LocalPlayerEntity, on: true), SetCharacterImmortality(LocalPlayerEntity, on: false)),
+                    on: [SetCharacterImmortality(LocalPlayerEntity, on: true)], off: [SetCharacterImmortality(LocalPlayerEntity, on: false)]),
                 WhileFlagOn(ModEventIds.Arena.InvincibleEvent, GameFlags.Arena.InvincibleFlag,
-                    SetCharacterInvincibility(LocalPlayerEntity, on: true), SetCharacterInvincibility(LocalPlayerEntity, on: false)),
+                    on: [SetCharacterInvincibility(LocalPlayerEntity, on: true)], off: [SetCharacterInvincibility(LocalPlayerEntity, on: false)]),
+
+                // A player out of the round who watches a teammate: frozen, out of everyone's way and not drawn.
+                WhenFlagOn(ModEventIds.Arena.FreezeEvent, GameFlags.Arena.FreezeFlag, FadeScreen(0.0f, 0.0f, freezePlayer: true)),
+                WhileFlagOnOnly(ModEventIds.Arena.GhostEvent, GameFlags.Arena.GhostFlag,
+                    on: [SetCharacterCollision(LocalPlayerEntity, on: false), SetCharacterGravity(LocalPlayerEntity, on: false)],
+                    off: [SetCharacterCollision(LocalPlayerEntity, on: true), SetCharacterGravity(LocalPlayerEntity, on: true)]),
+                WhileFlagOnOnly(ModEventIds.Arena.HideEvent, GameFlags.Arena.HideFlag,
+                    on: [SetCharacterEnabled(LocalPlayerEntity, on: false)], off: [SetCharacterEnabled(LocalPlayerEntity, on: true)]),
 
                 // The match ending of this game: frozen, the banner, then the return to the Roundtable.
                 MatchEnding(ModEventIds.Arena.WinEvent, GameFlags.Arena.WinFlag, VictoryBanner, ExpeditionWonFlag),
@@ -69,8 +77,9 @@ public static class ArenaEvents
                 NewEvent(ModEventIds.MatchMode.CardEvent,
                 [
                     NetworkSyncOff(),
-                    // Direct Arena has no selected expedition card. Battle Royale uses the card checks below.
+                    // A match that departed without a card: the mod says which mode it is.
                     GotoIfFlagOn(0, GameFlags.Arena.DirectMatchFlag),
+                    GotoIfFlagOn(1, GameFlags.MatchMode.DirectBattleRoyale),
                     GotoIfExpeditionCard(0, ExpeditionCards.ArenaRow),
                     GotoIfExpeditionCard(1, ExpeditionCards.BattleRoyaleRow),
                     GotoIfExpeditionCard(2, ExpeditionCards.FreeForAllRow),
@@ -144,16 +153,35 @@ public static class ArenaEvents
     /// The mod can turn the flag OFF at any moment, so every pass that finds it OFF runs `off` before it waits. An event that
     /// restarts into the wait first can miss the change, and the player then keeps the state for the rest of the match.
     /// </summary>
-    static EMEVD.Event WhileFlagOn(long eventId, uint flag, EMEVD.Instruction on, EMEVD.Instruction off) =>
+    static EMEVD.Event WhileFlagOn(long eventId, uint flag, EMEVD.Instruction[] on, EMEVD.Instruction[] off) =>
         NewEvent(eventId,
+        [
             NetworkSyncOff(),
             GotoIfFlagOn(0, flag),
-            off,
+            .. off,
             WaitForFlagOn(flag),
             Label(0),
-            on,
+            .. on,
             Wait(0.5f),
-            Restart());
+            Restart(),
+        ]);
+
+    /// <summary>
+    /// As WhileFlagOn, but `off` runs only after `on` did. WhileFlagOn also runs it once at every load, in every expedition; for the
+    /// body itself (drawn, collision, gravity) that could undo what the game does with the player at its start.
+    /// </summary>
+    static EMEVD.Event WhileFlagOnOnly(long eventId, uint flag, EMEVD.Instruction[] on, EMEVD.Instruction[] off) =>
+        NewEvent(eventId,
+        [
+            NetworkSyncOff(),
+            WaitForFlagOn(flag),
+            .. on,
+            Wait(0.5f),
+            GotoIfFlagOn(0, flag),
+            .. off,
+            Label(0),
+            Restart(),
+        ]);
 
     /// <summary>
     /// An event of this game only: waits for `flag`, freezes the player with the screen clear, shows the banner, and after

@@ -34,6 +34,13 @@ public static class PvpModule
             if (player.SteamId == 0)
                 continue; // just joined, not fully loaded yet: try again next tick
 
+            if (MatchTeams.IsTeammate(player))
+            {
+                if (player.Team != TeamType.Coop)
+                    player.SetTeam(TeamType.Coop); // the Roundtable team carried by a direct Arena warp
+                continue;
+            }
+
             player.SetTeam(TeamType.Indiscriminate);
             Log.Info($"pvp: slot {player.Slot} (steam {player.SteamId}) is now a rival");
         }

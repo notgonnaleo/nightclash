@@ -48,6 +48,7 @@ internal static class ScreenTest
     static void Open()
     {
         room = new Screen(ScreenLayouts.Room, "CUSTOM MATCH") { Ready, Team, Hero, Name, new Button("Open a menu and come back", OpenMenu), Close };
+        Modules.CustomRoomMenu.ShowBoxes(room, ScreenLayouts.RoomTwoTeams);
         Write(room);
         room.Open();
     }

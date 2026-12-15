@@ -5,14 +5,14 @@ namespace Nightclash.Mod.Modules;
 
 /// <summary>
 /// Battle Royale fights between players. Each game acts on
-/// its own player. Solo free-for-all for now: every other player is a rival (Duo / Trio teams come with the Battle Royale queue).
+/// its own player. Who is a rival and who a teammate: MatchTeams. Teammates revive each other as in the normal game.
 /// - Who hit me: the local player's last attacker (a handle, only valid on the victim's own game, MEMORY_MAP §7) is checked
 ///   whenever the HP falls; a rival's handle stamps a rival hit (the loot rule asks when the player dies). The game never clears
 ///   that field, so it is cleared here once read: the tide, a fall or poison later is not the rival's hit.
 /// - Downed (§3), the Rust build's three layers: a rival's hit never fills the revive bar (ReviveGuardService, breakpoint) and
 ///   takes RivalHitSeconds off the bleed-out with the hit's pause cleared; a hit the breakpoint missed is undone the same way
 ///   from the next tick (PollDowned); a get-up after a rival's revive is put down again at once (RedownAfterRivalRevive).
-/// - Kill runes stay with the killer (RuneShareService).
+/// - Kill runes stay with the killer, or with the killer's team (RuneShareService).
 /// - No Site of Grace in a fight: the game's flag 7525 ("all graces disabled") is ON while the local player is
 ///   in a fight with a rival: a rival hit them, or a rival close by lost HP (probably the local player's hit), within the last
 ///   GraceCombatSeconds; it ends early when no living rival is within ReleaseRange for ReleaseHoldSeconds.
@@ -77,15 +77,16 @@ public static class BattleRoyaleCombatModule
             lastHp = local!.HealthPoints;
         }
 
-        List<Player> rivals = players.Where(p => !p.IsLocalPlayer).ToList();
+        List<Player> rivals = players.Where(MatchTeams.IsRival).ToList();
+        bool hasTeammate = players.Any(MatchTeams.IsTeammate);
         List<ulong> rivalHandles = rivals.Select(p => p.Handle).ToList();
-        RuneShareService.Update(true, local!.Handle, rivalHandles, localHasTeammate: false);
-        ReviveGuardService.Update(local, rivalHandles, localHasTeammate: false, downed: local.CombatState == 1);
+        RuneShareService.Update(true, local!.Handle, rivalHandles, hasTeammate);
+        ReviveGuardService.Update(local, rivalHandles, hasTeammate, downed: local.CombatState == 1);
 
         TrackHits(local, rivalHandles);
         UpdateDowned(local);
         PollDowned(local, rivalHandles);
-        RedownAfterRivalRevive(local, rivalHandles, localHasTeammate: false);
+        RedownAfterRivalRevive(local, rivalHandles, hasTeammate);
         UpdateGraceLock(local, rivals);
     }
 

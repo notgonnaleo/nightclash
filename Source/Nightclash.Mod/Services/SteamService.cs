@@ -48,9 +48,11 @@ public static unsafe partial class SteamService
     const int LobbyEnterSize = 24;
     const int LobbyMatchListId = 510; // u32 count @0
     const int LobbyCreatedId = 513; // i32 result @0 (1 = OK), u64 lobby @8
+    const int GameJoinRequestedId = 337; // GameRichPresenceJoinRequested_t: u64 friend @0, char[256] connect text @8
+    const int GameJoinRequestedSize = 264;
     const int ResultOk = 1;
 
-    static nint matchmaking, utils;
+    static nint matchmaking, utils, friends;
 
     /// <summary>
     /// Lobby ids the local game entered (any lobby: ours, the game's), oldest first. Filled on the game thread by Steam.
@@ -58,7 +60,13 @@ public static unsafe partial class SteamService
     public static readonly ConcurrentQueue<ulong> EnteredLobbies = new();
 
     /// <summary>
-    /// Finds the Steam interfaces and listens for LobbyEnter_t. False when Steam is not there.
+    /// The connect texts of the game invites the player accepted in Steam while the game runs (OpenInviteWindow, InviteToGame),
+    /// oldest first. Filled on the game thread by Steam.
+    /// </summary>
+    public static readonly ConcurrentQueue<string> AcceptedInvites = new();
+
+    /// <summary>
+    /// Finds the Steam interfaces and starts the listeners. False when Steam is not there.
     /// </summary>
     public static bool Init()
     {
@@ -66,16 +74,24 @@ public static unsafe partial class SteamService
             return true;
         matchmaking = SteamAPI_SteamMatchmaking_v009();
         utils = SteamAPI_SteamUtils_v010();
-        if (matchmaking == 0 || utils == 0)
+        friends = SteamAPI_SteamFriends_v017();
+        if (matchmaking == 0 || utils == 0 || friends == 0)
         {
             matchmaking = 0;
             return false;
         }
-        RegisterLobbyEnterCallback();
+        RegisterCallback(LobbyEnterId, "LobbyEnter_t", &OnLobbyEnter, &LobbyEnterSizeBytes);
+        RegisterCallback(GameJoinRequestedId, "GameRichPresenceJoinRequested_t", &OnGameJoinRequested, &GameJoinRequestedSizeBytes);
         return true;
     }
 
     public static uint AppId => SteamAPI_ISteamUtils_GetAppID(utils);
+
+    /// <summary>
+    /// Steam's clock in seconds, the same for every player.
+    /// </summary>
+    public static uint ServerTime => SteamAPI_ISteamUtils_GetServerRealTime(utils);
+
     public static bool OverlayEnabled => SteamAPI_ISteamUtils_IsOverlayEnabled(utils) != 0;
 
     /// <summary>
@@ -96,6 +112,10 @@ public static unsafe partial class SteamService
 
     public static ulong CreateLobby(int type, int maxMembers) => SteamAPI_ISteamMatchmaking_CreateLobby(matchmaking, type, maxMembers);
     public static ulong JoinLobby(ulong lobby) => SteamAPI_ISteamMatchmaking_JoinLobby(matchmaking, lobby);
+    /// <summary>
+    /// How many players Steam lets into a lobby of ours. Who is inside stays.
+    /// </summary>
+    public static bool SetMemberLimit(ulong lobby, int players) => SteamAPI_ISteamMatchmaking_SetLobbyMemberLimit(matchmaking, lobby, players) != 0;
     public static void LeaveLobby(ulong lobby) => SteamAPI_ISteamMatchmaking_LeaveLobby(matchmaking, lobby);
     public static ulong GetLobbyByIndex(int index) => SteamAPI_ISteamMatchmaking_GetLobbyByIndex(matchmaking, index);
     public static ulong GetOwner(ulong lobby) => SteamAPI_ISteamMatchmaking_GetLobbyOwner(matchmaking, lobby);
@@ -110,6 +130,29 @@ public static unsafe partial class SteamService
 
     public static bool SetJoinable(ulong lobby, bool joinable) => SteamAPI_ISteamMatchmaking_SetLobbyJoinable(matchmaking, lobby, (byte)(joinable ? 1 : 0)) != 0;
     public static bool Invite(ulong lobby, ulong user) => SteamAPI_ISteamMatchmaking_InviteUserToLobby(matchmaking, lobby, user) != 0;
+
+    /// <summary>
+    /// Opens Steam's own window to invite friends to this game. A friend who accepts gets `connectText` (AcceptedInvites), not a
+    /// lobby: with a lobby invite the game itself would try to enter the lobby.
+    /// </summary>
+    public static void OpenInviteWindow(string connectText) => SteamAPI_ISteamFriends_ActivateGameOverlayInviteDialogConnectString(friends, connectText);
+
+    /// <summary>
+    /// The same invite to one friend, with no window. False when Steam did not send it (not a friend, text too long).
+    /// </summary>
+    public static bool InviteToGame(ulong friend, string connectText) => SteamAPI_ISteamFriends_InviteUserToGame(friends, friend, connectText) != 0;
+
+    /// <summary>
+    /// A player's Steam name, "" while Steam does not know it yet (it is asked for). Steam knows the friends and the members of our lobbies.
+    /// </summary>
+    public static string GetName(ulong user)
+    {
+        string name = Marshal.PtrToStringUTF8(SteamAPI_ISteamFriends_GetFriendPersonaName(friends, user)) ?? "";
+        if (name is not ("" or "[unknown]"))
+            return name;
+        SteamAPI_ISteamFriends_RequestUserInformation(friends, user, 1);
+        return "";
+    }
 
     /// <summary>
     /// A lobby data value, "" when the key is not set (or the lobby is not known to this game).
@@ -167,29 +210,27 @@ public static unsafe partial class SteamService
         return SteamAPI_ISteamUtils_GetAPICallResult(utils, call, buffer, size, callbackId, &failed) != 0 && failed == 0;
     }
 
-    // The LobbyEnter_t listener: a hand-built CCallbackBase (steam_api_common.h): vtable pointer, u8 flags, i32 callback id.
+    // A listener: a hand-built CCallbackBase (steam_api_common.h): vtable pointer, u8 flags, i32 callback id.
     // Virtuals in declaration order: Run(void*), Run(void*, bool, SteamAPICall_t), GetCallbackSizeBytes(). Both Run slots hold the
     // same function, which reads only `this` and the struct pointer, so the order of the two overloads does not matter.
-    static nint callbackObject;
-
-    static void RegisterLobbyEnterCallback()
+    // It lives as long as the game: its memory is never freed.
+    static void RegisterCallback(int callbackId, string name, delegate* unmanaged<nint, nint, void> run, delegate* unmanaged<nint, int> size)
     {
         nint* vtable = (nint*)NativeMemory.AllocZeroed(3, (nuint)sizeof(nint));
-        vtable[0] = (nint)(delegate* unmanaged<nint, nint, void>)&OnLobbyEnter;
-        vtable[1] = (nint)(delegate* unmanaged<nint, nint, void>)&OnLobbyEnter;
-        vtable[2] = (nint)(delegate* unmanaged<nint, int>)&LobbyEnterSizeBytes;
+        vtable[0] = (nint)run;
+        vtable[1] = (nint)run;
+        vtable[2] = (nint)size;
 
-        byte* callback = (byte*)NativeMemory.AllocZeroed(32);
+        nint callback = (nint)NativeMemory.AllocZeroed(32);
         *(nint*)callback = (nint)vtable;
-        *(int*)(callback + 12) = LobbyEnterId;
-        callbackObject = (nint)callback;
+        *(int*)(callback + 12) = callbackId;
 
         // On the game thread, where Steam's callbacks are pumped.
         GameThreadService.Enqueue(() =>
         {
-            SteamAPI_RegisterCallback(callbackObject, LobbyEnterId);
-            bool registered = (*(byte*)(callbackObject + 8) & 1) != 0; // k_ECallbackFlagsRegistered
-            Log.Info($"[STEAM] LobbyEnter_t listener {(registered ? "registered" : "NOT registered")}");
+            SteamAPI_RegisterCallback(callback, callbackId);
+            bool registered = (*(byte*)(callback + 8) & 1) != 0; // k_ECallbackFlagsRegistered
+            Log.Info($"[STEAM] {name} listener {(registered ? "registered" : "NOT registered")}");
         });
     }
 
@@ -206,10 +247,27 @@ public static unsafe partial class SteamService
     [UnmanagedCallersOnly]
     static int LobbyEnterSizeBytes(nint self) => LobbyEnterSize;
 
+    /// <summary>
+    /// GAME THREAD, inside Steam's callback pump: copy the connect text and return. Never throws.
+    /// </summary>
+    [UnmanagedCallersOnly]
+    static void OnGameJoinRequested(nint self, nint data)
+    {
+        if (data == 0)
+            return;
+        ReadOnlySpan<byte> text = new((byte*)data + 8, GameJoinRequestedSize - 8);
+        int end = text.IndexOf((byte)0);
+        AcceptedInvites.Enqueue(System.Text.Encoding.UTF8.GetString(end < 0 ? text : text[..end]));
+    }
+
+    [UnmanagedCallersOnly]
+    static int GameJoinRequestedSizeBytes(nint self) => GameJoinRequestedSize;
+
     const string Dll = "steam_api64";
 
     [LibraryImport(Dll)] private static partial nint SteamAPI_SteamMatchmaking_v009();
     [LibraryImport(Dll)] private static partial nint SteamAPI_SteamUtils_v010();
+    [LibraryImport(Dll)] private static partial nint SteamAPI_SteamFriends_v017();
     [LibraryImport(Dll)] private static partial void SteamAPI_RegisterCallback(nint callback, int callbackId);
     [LibraryImport(Dll, StringMarshalling = StringMarshalling.Utf8)] private static partial void SteamAPI_ISteamMatchmaking_AddRequestLobbyListStringFilter(nint self, string key, string value, int comparison);
     [LibraryImport(Dll)] private static partial void SteamAPI_ISteamMatchmaking_AddRequestLobbyListFilterSlotsAvailable(nint self, int slots);
@@ -220,6 +278,7 @@ public static unsafe partial class SteamService
     [LibraryImport(Dll)] private static partial ulong SteamAPI_ISteamMatchmaking_CreateLobby(nint self, int type, int maxMembers);
     [LibraryImport(Dll)] private static partial ulong SteamAPI_ISteamMatchmaking_JoinLobby(nint self, ulong lobby);
     [LibraryImport(Dll)] private static partial void SteamAPI_ISteamMatchmaking_LeaveLobby(nint self, ulong lobby);
+    [LibraryImport(Dll)] private static partial byte SteamAPI_ISteamMatchmaking_SetLobbyMemberLimit(nint self, ulong lobby, int players);
     [LibraryImport(Dll)] private static partial ulong SteamAPI_ISteamMatchmaking_GetLobbyOwner(nint self, ulong lobby);
     [LibraryImport(Dll)] private static partial int SteamAPI_ISteamMatchmaking_GetNumLobbyMembers(nint self, ulong lobby);
     [LibraryImport(Dll)] private static partial ulong SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex(nint self, ulong lobby, int index);
@@ -229,8 +288,13 @@ public static unsafe partial class SteamService
     [LibraryImport(Dll, StringMarshalling = StringMarshalling.Utf8)] private static partial nint SteamAPI_ISteamMatchmaking_GetLobbyMemberData(nint self, ulong lobby, ulong member, string key);
     [LibraryImport(Dll)] private static partial byte SteamAPI_ISteamMatchmaking_SetLobbyJoinable(nint self, ulong lobby, byte joinable);
     [LibraryImport(Dll)] private static partial byte SteamAPI_ISteamMatchmaking_InviteUserToLobby(nint self, ulong lobby, ulong user);
+    [LibraryImport(Dll, StringMarshalling = StringMarshalling.Utf8)] private static partial void SteamAPI_ISteamFriends_ActivateGameOverlayInviteDialogConnectString(nint self, string connectText);
+    [LibraryImport(Dll, StringMarshalling = StringMarshalling.Utf8)] private static partial byte SteamAPI_ISteamFriends_InviteUserToGame(nint self, ulong friend, string connectText);
+    [LibraryImport(Dll)] private static partial nint SteamAPI_ISteamFriends_GetFriendPersonaName(nint self, ulong user);
+    [LibraryImport(Dll)] private static partial byte SteamAPI_ISteamFriends_RequestUserInformation(nint self, ulong user, byte nameOnly);
     [LibraryImport(Dll)] private static partial byte SteamAPI_ISteamUtils_IsAPICallCompleted(nint self, ulong call, byte* failed);
     [LibraryImport(Dll)] private static partial byte SteamAPI_ISteamUtils_GetAPICallResult(nint self, ulong call, void* callback, int size, int callbackId, byte* failed);
     [LibraryImport(Dll)] private static partial uint SteamAPI_ISteamUtils_GetAppID(nint self);
+    [LibraryImport(Dll)] private static partial uint SteamAPI_ISteamUtils_GetServerRealTime(nint self);
     [LibraryImport(Dll)] private static partial byte SteamAPI_ISteamUtils_IsOverlayEnabled(nint self);
 }

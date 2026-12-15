@@ -14,6 +14,8 @@ public static class MatchModeModule
     /// </summary>
     public static MatchMode Current { get; private set; } = MatchMode.None;
 
+    static bool fragmentToastOff;
+
     public static void Update(Session session)
     {
         List<Player> players = session.Players;
@@ -21,9 +23,17 @@ public static class MatchModeModule
         if (!players.Any(p => p.IsLocalPlayer))
             return;
 
-        // Direct Arena has no expedition card, so its queue supplies the mode.
-        // Normal expeditions, including Battle Royale, get their mode from the card event.
+        // A match of ours may depart without a card, so the matchmaking says its mode.
+        // An expedition the player started alone gets it from the card event.
         MatchMode mode = MatchmakingModule.MatchedMode != MatchMode.None ? MatchmakingModule.MatchedMode : ReadMode();
+
+        // Off from a match of ours until the player is in an expedition of the game's own: the toast comes back at the Roundtable.
+        if (mode != MatchMode.None)
+            fragmentToastOff = true;
+        else if (session.Local is { IsPlayerAtRoundtable: false })
+            fragmentToastOff = false;
+        GameToastsService.SetMemoryFragmentToast(off: fragmentToastOff);
+
         if (mode == Current)
             return;
 

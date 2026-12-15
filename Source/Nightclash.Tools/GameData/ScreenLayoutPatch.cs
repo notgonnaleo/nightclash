@@ -49,7 +49,10 @@ internal static class ScreenLayoutPatch
         ushort character = FirstFreeCharacter, depth = FirstFreeDepth;
         foreach (BoxShape box in layout.Boxes)
         {
-            WriteTag(definitions, DefineShape3, Rectangle(character, box.Width, box.Height, box.Color));
+            // Only a clip or a text has a name the game can find, so a box is a clip too: the mod can hide it.
+            ushort shape = character++;
+            WriteTag(definitions, DefineShape3, Rectangle(shape, box.Width, box.Height, box.Color));
+            WriteTag(definitions, DefineSprite, ClipAround(character, shape));
             WriteTag(placements, PlaceObject2, Placement(character++, depth++, box.Name, box.X, box.Y));
         }
         foreach (PictureShape picture in layout.Pictures)

@@ -62,6 +62,21 @@ public static class Instructions
     public static EMEVD.Instruction SetCharacterImmortality(int entity, bool on) => Make(2004, 12, entity, on ? On : Off);
 
     /// <summary>
+    /// OFF: the character is not drawn and stops sending its position to the other games ("Change Character Enable State").
+    /// </summary>
+    public static EMEVD.Instruction SetCharacterEnabled(int entity, bool on) => Make(2004, 5, entity, on ? On : Off);
+
+    /// <summary>
+    /// OFF: the character goes through everything ("Change Character Collision State").
+    /// </summary>
+    public static EMEVD.Instruction SetCharacterCollision(int entity, bool on) => Make(2004, 39, entity, on ? On : Off);
+
+    /// <summary>
+    /// OFF: the character stays at the height it is at ("Set Character Gravity").
+    /// </summary>
+    public static EMEVD.Instruction SetCharacterGravity(int entity, bool on) => Make(2004, 10, entity, on ? On : Off);
+
+    /// <summary>
     /// While ON, hits do no damage at all ("Set Character Invincibility").
     /// </summary>
     public static EMEVD.Instruction SetCharacterInvincibility(int entity, bool on) => Make(2004, 15, entity, on ? On : Off);

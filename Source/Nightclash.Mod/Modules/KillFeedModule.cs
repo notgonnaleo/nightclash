@@ -14,7 +14,7 @@ namespace Nightclash.Mod.Modules;
 /// Events: Downed = a rival's hit put the player in the downed state; Killed = the player died with a rival's hit in the last
 /// KillWindowSeconds (the rival who hit last is the killer). A death to a mob or a fall shows nothing. Before the deathmatch
 /// a killed player respawns and plays on, so every kill gets a line; during the deathmatch a kill is final, so a player
-/// killed then gets no more lines (Leonardo 2026-12-11). Arena: each round lost to a hit is a kill (ReportArenaKill).
+/// killed then gets no more lines (Leonardo 2026-12-11). Arena: each player a hit takes out of a round is a kill (ReportArenaKill).
 /// Not yet: the tide's kill, the K/D scoreboard.
 /// </summary>
 public static class KillFeedModule
@@ -34,7 +34,7 @@ public static class KillFeedModule
     const double KillWindowSeconds = 30;
     const double NameEverySeconds = 1;
     const string NoName = "A player";
-    /// <summary>The local player's name and every other one, as battle royales colour them (the toast takes the game's markup).</summary>
+    /// <summary>The names of the local player's team and all the others, as battle royales colour them (the toast takes the game's markup).</summary>
     const string ColorMine = "#7FC8FF";
     const string ColorRival = "#FF6A5A";
 
@@ -51,6 +51,7 @@ public static class KillFeedModule
     static string lastLine = "";
     static readonly Dictionary<ushort, string> names = [];
     static readonly HashSet<ushort> outOfMatch = [];
+    static readonly HashSet<ushort> teammates = [];
 
     public static void Update(Session session)
     {
@@ -69,6 +70,7 @@ public static class KillFeedModule
         me = ShortId(local!.SessionId);
 
         ReadNames(players);
+        teammates.UnionWith(players.Where(MatchTeams.IsTeammate).Select(player => ShortId(player.SessionId)));
         if (battleRoyale)
         {
             // In the Arena nobody goes down or dies (the round ends at 1 HP): ArenaRoundModule reports the round's loss.
@@ -121,10 +123,11 @@ public static class KillFeedModule
     }
 
     /// <summary>
-    /// Arena: the local player lost a round to the rival's hit (their HP stopped at 1): "rival killed local" on both games.
+    /// Arena: a rival's hit took the local player out of the round (their HP stopped at 1): "rival killed local" on every game.
+    /// `killer` is null when it is not known which rival it was.
     /// </summary>
-    public static void ReportArenaKill(LocalPlayer local, Player rival) =>
-        Report(new KillEvent(Kind.Killed, ShortId(local.SessionId), ShortId(rival.SessionId)));
+    public static void ReportArenaKill(LocalPlayer local, Player? killer) =>
+        Report(new KillEvent(Kind.Killed, ShortId(local.SessionId), killer is null ? null : ShortId(killer.SessionId)));
 
     /// <summary>
     /// The feed id of the rival who hit the local player last, if they are still loaded.
@@ -172,7 +175,7 @@ public static class KillFeedModule
     static string Who(ushort id)
     {
         string name = names.GetValueOrDefault(id, NoName);
-        string color = id == me ? ColorMine : ColorRival;
+        string color = id == me || teammates.Contains(id) ? ColorMine : ColorRival;
         return $"<font color='{color}'>{name}</font>";
     }
 
@@ -224,6 +227,7 @@ public static class KillFeedModule
         defeatReported = false;
         names.Clear();
         outOfMatch.Clear();
+        teammates.Clear();
     }
 
     /// <summary>

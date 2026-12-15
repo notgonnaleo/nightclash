@@ -27,6 +27,7 @@ column says when a doc is worth its tokens.
 | [BOTS.md](BOTS.md) | AI bots that fill a match: design, plan, open questions (friends + bots) | Anything about bots |
 | [SCOREBOARD.md](SCOREBOARD.md) | K/D scoreboard: counting rules, own numbers in a match, end-of-match summary, UI options, plan | Anything about kills / deaths counts or the end summary |
 | [MATCHMAKING.md](MATCHMAKING.md) | How Steam matchmaking works today: flow, lobby keys, logs, failures | Matchmaking work |
+| [CUSTOM_MATCHES.md](CUSTOM_MATCHES.md) | Custom match rooms: rules, screens, lobby data, failure cases, test | Anything about rooms, invites, the room list |
 | [TESTING.md](TESTING.md) | Test environment, cases, regression set, Friend Session runbooks (§6) | Planning or judging a test |
 | [testing-log/](testing-log/) | Results log, one entry per run, newest file last (append-only) | Looking up what a past run showed |
 | [orchestrator/GUIDE.md](orchestrator/GUIDE.md) | **How to use `nro`**: setup, commands, examples, scenarios, two instances | Testing with `nro` |
