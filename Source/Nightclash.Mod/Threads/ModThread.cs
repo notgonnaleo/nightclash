@@ -1,11 +1,7 @@
 using System.Diagnostics;
-using Nightclash.Mod.Game;
-using Nightclash.Mod.Models;
 using Nightclash.Mod.Modules;
 using Nightclash.Mod.Network;
-using Nightclash.Mod.Repositories;
 using Nightclash.Mod.Services;
-using Nightclash.Shared.ModFlags;
 
 namespace Nightclash.Mod.Threads;
 
@@ -35,33 +31,48 @@ public static class ModThread
         // FYI: We use say last because every iteration means we took a "snapshot" of the player's game info last tick.
         while (true)
         {
-            List<Player> players = [];
+            Session session = Session.Empty;
             try
             {
                 // Arms the game-thread breakpoint while a job waits, removes it once the queue is empty.
                 GameThreadService.UpdateThreadExecutionBreakpoints();
 
-                // TEMPORARY: proves PlayerRepository reads the right values.
-                players = PlayerRepository.GetPlayers(gameExe.Base, localSteamId);
+                if (MainMenuService.TakeArrival())
+                {
+                    Log.Info("[MAIN-MENU] the player is at the main menu");
+                    MatchmakingModule.OnMainMenu();
+                    CustomRoomModule.OnMainMenu();
+                }
 
-                // Messages between the mods first, so every module sees this tick's arrivals.
-                MessageBus.Update(players);
-                PvpModule.Update(gameExe.Base, players);
-                MatchModeModule.Update(gameExe.Base, players);
-                ArenaLoadoutModule.Update(gameExe.Base, players);
-                ArenaModule.Update(gameExe.Base, players);
-                ArenaRoundModule.Update(gameExe.Base, players);
-                BattleRoyaleModule.Update(gameExe.Base, players);
-                BattleRoyaleDifficultyModule.Update(gameExe.Base, players);
-                BattleRoyaleCombatModule.Update(gameExe.Base, players);
-                BattleRoyaleLootModule.Update(gameExe.Base, players);
-                KillFeedModule.Update(gameExe.Base, players);
-                BattleRoyaleEndModule.Update(gameExe.Base, players);
-                BattleRoyaleSpectateModule.Update(gameExe.Base, players);
-                BattleRoyaleRespawnModule.Update(gameExe.Base, players);
-                RivalHudModule.Update(gameExe.Base, players);
-                MatchmakingModule.Update(gameExe.Base, players);
-                ToastService.Update(gameExe.Base);
+                // The game as it is this tick: the players, which one is ours, and our role in the online session.
+                session = SessionRepository.GetCurrent(localSteamId);
+                List<Player> players = session.Players;
+
+                // Who the other players are, for the network thread (it sends and receives the messages between the mods).
+                MessageBus.SetPlayers(players);
+                // Where the island is in this expedition's frame (the Battle Royale respawn uses it).
+                IslandMapService.Update(session.Local);
+                PvpModule.Update(session);
+                MatchModeModule.Update(session);
+                ArenaLoadoutModule.Update(session);
+                ArenaModule.Update(session);
+                ArenaRoundModule.Update(session);
+                BattleRoyaleModule.Update(session);
+                BattleRoyaleDifficultyModule.Update(session);
+                BattleRoyaleCombatModule.Update(session);
+                BattleRoyaleLootModule.Update(session);
+                KillFeedModule.Update(session);
+                BattleRoyaleEndModule.Update(session);
+                BattleRoyaleSpectateModule.Update(session);
+                BattleRoyaleRespawnModule.Update(session);
+                RivalHudModule.Update(session);
+                CustomRoomModule.Update(session);
+                MatchmakingModule.Update(session);
+                ToastService.Update();
+                MenuService.Update();
+                CustomRoomMenu.Update(session);
+                MenuTest.Update();
+                ScreenTest.Update();
 
                 string summary = players.Count == 0
                     ? "players: none"
@@ -86,7 +97,7 @@ public static class ModThread
                 }
 
                 // Last: a broken loadouts.json throws here every tick and must not stop the steps above.
-                LoadoutModule.Update(gameExe.Base, players);
+                LoadoutModule.Update(session);
             }
             catch (Exception e)
             {
@@ -113,7 +124,7 @@ public static class ModThread
                 {
                     try
                     {
-                        DeveloperConsole.Update(gameExe, players);
+                        DeveloperConsole.Update(gameExe, session);
                     }
                     catch (Exception e)
                     {
@@ -138,7 +149,7 @@ public static class ModThread
         // Start the logging by file write that we use at the logs folder. 
         try
         {
-            Log.Init(Native.DllDirectory());
+            Log.InitNextToDll();
         }
         catch (Exception ex)
         {
@@ -161,20 +172,20 @@ public static class ModThread
             return null;
         }
 
-        if (game.FileVersion != Offsets.GameVersion)
+        if (!game.IsSupported)
         {
-            string modVersionMessage = $"game version {game.FileVersion ?? "Unknown"} is not supported (needs {Offsets.GameVersion}), the mod stays off";
+            string modVersionMessage = $"game version {game.FileVersion ?? "Unknown"} is not supported (needs {GameModule.SupportedVersion}), the mod stays off";
             Log.Error(modVersionMessage);
             return null;
             // Probably close the game + Pop-up, the launcher should avoid this but we want to double-check.
         }
 
         // At this point it means that the game started properly.
-        Log.Info($"game found: base=0x{game.Base:X} version={game.FileVersion}");
+        Log.Info($"game found: {game}");
 
         try
         {
-            RoundtableMenuTitleService.Init(game.Base);
+            RoundtableMenuTitleService.Init();
         }
         catch (Exception error)
         {
@@ -184,13 +195,60 @@ public static class ModThread
         // Without it, loads never reach the game thread: they time out and the dialogue shows the failure. The rest still works.
         try
         {
-            GameThreadService.Init(game.Base);
+            GameThreadService.Init();
         }
         catch (Exception e)
         {
             Log.Error($"game-thread service off, loadouts cannot load: {e.Message}");
         }
 
+        try
+        {
+            ToastService.Init();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[TOAST] toasts off (killfeed, matchmaking, arena messages): {e.Message}");
+        }
+
+        try
+        {
+            MenuService.Init();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[MENU] the mod's own menus stay off: {e.Message}");
+        }
+
+        try
+        {
+            ScreenService.Init();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[SCREEN] the mod's own screens stay off: {e.Message}");
+        }
+
+        try
+        {
+            RespawnWaitService.Init();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[RESPAWN] the game's respawn waits stay: {e.Message}");
+        }
+
+        try
+        {
+            MainMenuService.Init();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[MAIN-MENU] quitting to the main menu does not leave a room or a match: {e.Message}");
+        }
+
+        NetworkThread.Start();
+
         return game;
-    } 
+    }
 }

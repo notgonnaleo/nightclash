@@ -1,9 +1,5 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
-using Nightclash.Mod.Game;
-using Nightclash.Mod.Models;
 using Nightclash.Mod.Repositories;
-using Nightclash.Mod.Services;
 using Nightclash.Shared;
 using Nightclash.Shared.ModFlags;
 
@@ -21,7 +17,7 @@ public static class LoadoutModule
     static readonly TimeSpan LoadTimeout = TimeSpan.FromSeconds(12);
 
     static SavedEquipment?[]? slots; // read from the file once, then kept in step with it
-    static nint roundtableWorld; // the WorldChrMan we published the menu in, 0 = not in the Roundtable
+    static long roundtableWorld; // the Session.WorldId we published the menu in, 0 = not in the Roundtable
     static bool menuPublished;
     static PendingLoad? pendingLoad;
     static PendingName? pendingName;
@@ -59,23 +55,23 @@ public static class LoadoutModule
         public readonly long QueuedAt = Stopwatch.GetTimestamp();
     }
 
-    public static void Update(nint exeBase, List<Player> players)
+    public static void Update(Session session)
     {
-        Player? local = players.FirstOrDefault(p => p.IsLocalPlayer);
+        LocalPlayer? local = session.Local;
         if (local is null || !local.IsPlayerAtRoundtable)
         {
-            LeaveRoundtable(exeBase);
+            LeaveRoundtable();
             return;
         }
 
         // A new Roundtable (after an expedition or a reload): requests left from the last visit are stale.
-        nint world = GameMemory.Read<nint>(exeBase + Offsets.Executable.WorldChrManSlot);
+        long world = session.WorldId;
         if (world != roundtableWorld)
         {
             CancelPending();
-            ClearRequests(exeBase);
+            ClearRequests();
             for (uint flag = GameFlags.Loadout.MenuReady; flag <= GameFlags.Loadout.RequestCancelled; flag++)
-                EventFlagRepository.Set(exeBase, flag, false);
+                EventFlagRepository.Set(flag, false);
 
             roundtableWorld = world;
             equippedSlot = -1;
@@ -91,22 +87,22 @@ public static class LoadoutModule
             }
             catch
             {
-                EventFlagRepository.Set(exeBase, GameFlags.Loadout.MenuReady, false); // a broken file hides Save and Load
+                EventFlagRepository.Set(GameFlags.Loadout.MenuReady, false); // a broken file hides Save and Load
                 throw;
             }
         }
 
-        CheckEquipped(exeBase, local, slots);
-        PublishMenu(exeBase, slots);
-        AnswerFinishedLoad(exeBase);
-        AnswerFinishedName(exeBase, local);
-        HandleOneRequest(exeBase, local, world, slots!);
+        CheckEquipped(local, slots);
+        PublishMenu(slots);
+        AnswerFinishedLoad();
+        AnswerFinishedName(local);
+        HandleOneRequest(local, world, slots!);
     }
 
     /// <summary>
     /// Publishes the current labels and occupancy before the dialogue can open the library.
     /// </summary>
-    static void PublishMenu(nint exeBase, SavedEquipment?[] slots)
+    static void PublishMenu(SavedEquipment?[] slots)
     {
         if (menuPublished)
             return;
@@ -115,47 +111,29 @@ public static class LoadoutModule
         for (int slot = 0; slot < SlotCount; slot++)
         {
             string name = slots[slot] is { } saved ? saved.Name?.Trim() ?? LoadoutMenuText.DefaultName : LoadoutMenuText.EmptyName;
-            PublishSlotName(exeBase, slot, name, slot == equippedSlot);
-            EventFlagRepository.Set(exeBase, GameFlags.Loadout.FirstEquippedSlot + (uint)slot, slot == equippedSlot);
+            PublishSlotName(slot, name, slot == equippedSlot);
+            EventFlagRepository.Set(GameFlags.Loadout.FirstEquippedSlot + (uint)slot, slot == equippedSlot);
 
-            EventFlagRepository.Set(exeBase, GameFlags.Loadout.FirstOccupiedSlot + (uint)slot, slots[slot] is not null);
+            EventFlagRepository.Set(GameFlags.Loadout.FirstOccupiedSlot + (uint)slot, slots[slot] is not null);
         }
 
         RoundtableMenuTitleService.PublishLoadouts(slots, equippedSlot);
-        EventFlagRepository.Set(exeBase, GameFlags.Loadout.MenuReady, true);
+        EventFlagRepository.Set(GameFlags.Loadout.MenuReady, true);
         menuPublished = true;
         Log.Info($"[LOADOUT] menu published in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1} ms");
     }
 
-    static void PublishSlotName(nint exeBase, int slot, string name, bool equipped)
+    static void PublishSlotName(int slot, string name, bool equipped)
     {
-        var (table, offsetSlot) = TextRepository.FindOffsetSlot(
-            exeBase, TalkTextCategory, LoadoutMenuText.FirstSavedSlotId + slot);
-        if (offsetSlot == 0)
-            return;
-
-        long offset = GameMemory.Read<long>(offsetSlot);
-        if (offset <= 0)
-            return;
-
-        nint text = table + (nint)offset;
-        Span<char> current = stackalloc char[LoadoutMenuText.SavedLabelLength + 1];
-        if (!GameMemory.TryReadBytes(text, MemoryMarshal.AsBytes(current)) || current[^1] != '\0')
-            return;
-
-        // Verify the current FMG buffer before touching it. Leave identical labels alone.
-        if (!current[..^1].StartsWith(LoadoutMenuText.SlotPrefix(slot + 1), StringComparison.Ordinal))
-            return;
-
-        string label = LoadoutMenuText.SavedLabel(slot + 1, name, equipped);
-        if (!current[..^1].SequenceEqual(label))
-            GameMemory.TryWriteBytes(text, MemoryMarshal.AsBytes(label.AsSpan()));
+        // Only a label of this slot reserved by the current game-data build; identical labels are left alone.
+        TextRepository.TryRewrite(TalkTextCategory, LoadoutMenuText.FirstSavedSlotId + slot,
+            prefix: LoadoutMenuText.SlotPrefix(slot + 1), replacement: LoadoutMenuText.SavedLabel(slot + 1, name, equipped));
     }
 
     /// <summary>
     /// Answers the dialogue once the game thread finished the load, or cancels it when it waited too long.
     /// </summary>
-    static void AnswerFinishedLoad(nint exeBase)
+    static void AnswerFinishedLoad()
     {
         if (pendingLoad is null)
             return;
@@ -177,34 +155,34 @@ public static class LoadoutModule
 
         if (status == LoadSucceeded)
         {
-            SetEquipped(exeBase, pendingLoad.Slot);
+            SetEquipped(pendingLoad.Slot);
             ToastService.Show("Loadout equipped.");
         }
-        EventFlagRepository.Set(exeBase, status == LoadSucceeded ? GameFlags.Loadout.RequestSucceeded : GameFlags.Loadout.RequestFailed, true);
+        EventFlagRepository.Set(status == LoadSucceeded ? GameFlags.Loadout.RequestSucceeded : GameFlags.Loadout.RequestFailed, true);
         pendingLoad = null;
     }
 
-    static void CheckEquipped(nint exeBase, Player local, SavedEquipment?[] currentSlots)
+    static void CheckEquipped(LocalPlayer local, SavedEquipment?[] currentSlots)
     {
         if (equippedSlot < 0 || pendingLoad is not null || Environment.TickCount64 < nextEquipmentCheck)
             return;
 
         nextEquipmentCheck = Environment.TickCount64 + 400;
-        if (currentSlots[equippedSlot] is not { } saved || !Capture(exeBase, local).SameAs(saved))
-            SetEquipped(exeBase, -1);
+        if (currentSlots[equippedSlot] is not { } saved || !Capture(local).SameAs(saved))
+            SetEquipped(-1);
     }
 
-    static void SetEquipped(nint exeBase, int slot)
+    static void SetEquipped(int slot)
     {
         if (equippedSlot == slot)
             return;
 
         equippedSlot = slot;
         menuPublished = false;
-        PublishMenu(exeBase, slots!);
+        PublishMenu(slots!);
     }
 
-    static void HandleOneRequest(nint exeBase, Player local, nint world, SavedEquipment?[] slots)
+    static void HandleOneRequest(LocalPlayer local, long world, SavedEquipment?[] slots)
     {
         if (pendingLoad is not null || pendingName is not null)
             return;
@@ -214,10 +192,10 @@ public static class LoadoutModule
             for (int slot = 0; slot < SlotCount; slot++)
             {
                 uint flag = firstFlag + (uint)slot;
-                if (!EventFlagRepository.IsOn(exeBase, flag))
+                if (!EventFlagRepository.IsOn(flag))
                     continue;
 
-                EventFlagRepository.Set(exeBase, flag, false);
+                EventFlagRepository.Set(flag, false);
                 try
                 {
                     SavedEquipment? existing = slots[slot];
@@ -228,46 +206,46 @@ public static class LoadoutModule
                     {
                         case Operation.Create:
                         case Operation.Rename:
-                            OpenNameDialog(exeBase, slot, action, existing);
+                            OpenNameDialog(slot, action, existing);
                             break;
                         case Operation.Equip:
-                            QueueLoad(exeBase, local, world, slot, slots);
+                            QueueLoad(local, world, slot, slots);
                             break;
                         case Operation.Update:
-                            SaveSlot(exeBase, slot, Capture(exeBase, local) with { Name = existing!.Name }, "Changes saved.", equipped: true);
+                            SaveSlot(slot, Capture(local) with { Name = existing!.Name }, "Changes saved.", equipped: true);
                             break;
                         case Operation.Delete:
-                            SaveSlot(exeBase, slot, null, "Loadout deleted.");
+                            SaveSlot(slot, null, "Loadout deleted.");
                             break;
                         case Operation.Review:
-                            ReviewEdits(exeBase, local, existing!);
+                            ReviewEdits(local, existing!);
                             break;
                     }
                 }
                 catch (Exception error)
                 {
-                    FailRequest(exeBase, slot, action, error);
+                    FailRequest(slot, action, error);
                 }
                 return;
             }
         }
     }
 
-    static void OpenNameDialog(nint exeBase, int slot, Operation action, SavedEquipment? existing)
+    static void OpenNameDialog(int slot, Operation action, SavedEquipment? existing)
     {
-        if (!EventFlagRepository.IsOn(exeBase, GameFlags.Loadout.NameRequestActive))
+        if (!EventFlagRepository.IsOn(GameFlags.Loadout.NameRequestActive))
             return;
 
         string? initialName = action == Operation.Rename ? existing?.Name ?? LoadoutMenuText.DefaultName : null;
-        pendingName = new PendingName(slot, action, new LoadoutNameDialog(exeBase, initialName));
+        pendingName = new PendingName(slot, action, new LoadoutNameDialog(initialName));
     }
 
-    static void AnswerFinishedName(nint exeBase, Player local)
+    static void AnswerFinishedName(LocalPlayer local)
     {
         if (pendingName is not { } request)
             return;
 
-        if (!EventFlagRepository.IsOn(exeBase, GameFlags.Loadout.NameRequestActive))
+        if (!EventFlagRepository.IsOn(GameFlags.Loadout.NameRequestActive))
         {
             request.Dialog.Cancel();
             pendingName = null;
@@ -283,36 +261,35 @@ public static class LoadoutModule
             string? name = request.Dialog.Result.GetAwaiter().GetResult();
             if (name is null)
             {
-                EventFlagRepository.Set(exeBase, GameFlags.Loadout.RequestCancelled, true);
+                EventFlagRepository.Set(GameFlags.Loadout.RequestCancelled, true);
                 return;
             }
 
             bool create = request.Action == Operation.Create;
             SavedEquipment equipment = create
-                ? Capture(exeBase, local)
+                ? Capture(local)
                 : slots![request.Slot] ?? throw new InvalidOperationException("The loadout has been removed.");
-            SaveSlot(exeBase, request.Slot, equipment with { Name = name },
+            SaveSlot(request.Slot, equipment with { Name = name },
                 create ? "Loadout created." : "Loadout renamed.", equipped: create);
         }
         catch (Exception error)
         {
-            FailRequest(exeBase, request.Slot, request.Action, error);
+            FailRequest(request.Slot, request.Action, error);
         }
     }
 
-    static SavedEquipment Capture(nint exeBase, Player local) =>
-        EquipmentService.Capture(exeBase, PlayerRepository.GetGameData(exeBase, local));
+    static SavedEquipment Capture(LocalPlayer local) => local.GetData().CaptureEquipment();
 
-    static void ReviewEdits(nint exeBase, Player local, SavedEquipment saved)
+    static void ReviewEdits(LocalPlayer local, SavedEquipment saved)
     {
-        SavedEquipment draft = Capture(exeBase, local);
+        SavedEquipment draft = Capture(local);
         bool changed = !draft.SameAs(saved);
         RoundtableMenuTitleService.PublishReview(saved, draft);
-        EventFlagRepository.Set(exeBase, GameFlags.Loadout.EditHasChanges, changed);
-        EventFlagRepository.Set(exeBase, GameFlags.Loadout.RequestSucceeded, true);
+        EventFlagRepository.Set(GameFlags.Loadout.EditHasChanges, changed);
+        EventFlagRepository.Set(GameFlags.Loadout.RequestSucceeded, true);
     }
 
-    static void SaveSlot(nint exeBase, int slot, SavedEquipment? equipment, string message, bool equipped = false)
+    static void SaveSlot(int slot, SavedEquipment? equipment, string message, bool equipped = false)
     {
         var updated = (SavedEquipment?[])slots!.Clone();
         updated[slot] = equipment;
@@ -327,45 +304,44 @@ public static class LoadoutModule
         else if (equipment is null && equippedSlot == slot)
             equippedSlot = -1;
         menuPublished = false;
-        PublishMenu(exeBase, updated);
-        EventFlagRepository.Set(exeBase, GameFlags.Loadout.RequestSucceeded, true);
+        PublishMenu(updated);
+        EventFlagRepository.Set(GameFlags.Loadout.RequestSucceeded, true);
         ToastService.Show(message);
     }
 
-    static void FailRequest(nint exeBase, int slot, Operation action, Exception error)
+    static void FailRequest(int slot, Operation action, Exception error)
     {
         Log.Error($"[LOADOUT] slot {slot + 1} {action} failed: {error}");
-        EventFlagRepository.Set(exeBase, GameFlags.Loadout.RequestFailed, true);
+        EventFlagRepository.Set(GameFlags.Loadout.RequestFailed, true);
     }
 
-    static void QueueLoad(nint exeBase, Player local, nint world, int slot, SavedEquipment?[] slots)
+    static void QueueLoad(LocalPlayer local, long world, int slot, SavedEquipment?[] slots)
     {
         SavedEquipment equipment = slots[slot] ?? throw new InvalidOperationException("the slot is empty");
 
-        if (Capture(exeBase, local).SameAs(equipment))
+        if (Capture(local).SameAs(equipment))
         {
-            SetEquipped(exeBase, slot);
-            EventFlagRepository.Set(exeBase, GameFlags.Loadout.RequestSucceeded, true);
+            SetEquipped(slot);
+            EventFlagRepository.Set(GameFlags.Loadout.RequestSucceeded, true);
             return;
         }
 
         // A file saved on another game build may name a weapon this build does not have.
         foreach (SavedWeapon weapon in equipment.Weapons)
-            if (!ParamRepository.HasRow(exeBase, Offsets.ParamRepository.EquipParamWeapon, weapon.ItemId) &&
-                !ParamRepository.HasRow(exeBase, Offsets.ParamRepository.EquipParamCustomWeapon, weapon.ItemId))
+            if (!ParamRepository.WeaponExists(weapon.ItemId))
                 throw new InvalidOperationException($"weapon {weapon.ItemId} does not exist in this game build");
 
-        nint gameData = PlayerRepository.GetGameData(exeBase, local);
+        LocalPlayerData data = local.GetData();
         var request = new PendingLoad(slot);
         pendingLoad = request;
-        GameThreadService.Enqueue(() => ApplyLoad(exeBase, request, world, local.Address, gameData, equipment));
+        GameThreadService.Enqueue(() => ApplyLoad(request, world, local, data, equipment));
         Log.Info($"[LOADOUT] load slot {slot + 1} queued for the game thread");
     }
 
     /// <summary>
     /// GAME THREAD. Replaces the equipment; if the result does not match the save, puts the old equipment back.
     /// </summary>
-    static void ApplyLoad(nint exeBase, PendingLoad request, nint world, nint playerAddress, nint gameData, SavedEquipment requested)
+    static void ApplyLoad(PendingLoad request, long world, LocalPlayer queuedFor, LocalPlayerData data, SavedEquipment requested)
     {
         if (Interlocked.CompareExchange(ref request.Status, LoadRunning, LoadQueued) != LoadQueued)
             return; // cancelled before the game thread got to it
@@ -373,22 +349,22 @@ public static class LoadoutModule
         try
         {
             // The job can run a while after it was queued: it must still be the same player in the same Roundtable.
-            Player? local = PlayerRepository.GetPlayers(exeBase, 0).FirstOrDefault(p => p.IsLocalPlayer);
-            if (local is null || !local.IsPlayerAtRoundtable || local.Address != playerAddress ||
-                GameMemory.Read<nint>(exeBase + Offsets.Executable.WorldChrManSlot) != world ||
-                PlayerRepository.GetGameData(exeBase, local) != gameData)
+            Session session = SessionRepository.GetCurrent();
+            LocalPlayer? local = session.Local;
+            if (local is null || !local.IsPlayerAtRoundtable || !local.IsSame(queuedFor) ||
+                session.WorldId != world || !local.GetData().IsSame(data))
                 throw new InvalidOperationException("the player left the Roundtable");
 
-            SavedEquipment previous = EquipmentService.Capture(exeBase, gameData);
+            SavedEquipment previous = data.CaptureEquipment();
             try
             {
-                EquipmentService.Apply(exeBase, gameData, requested);
-                if (!EquipmentService.Capture(exeBase, gameData).SameAs(requested))
+                data.ApplyEquipment(requested);
+                if (!data.CaptureEquipment().SameAs(requested))
                     throw new InvalidOperationException("the equipment after the load differs from the save");
             }
             catch
             {
-                try { EquipmentService.Apply(exeBase, gameData, previous); }
+                try { data.ApplyEquipment(previous); }
                 catch (Exception rollback) { Log.Error($"[LOADOUT] rollback failed: {rollback}"); }
                 throw;
             }
@@ -406,7 +382,7 @@ public static class LoadoutModule
     /// <summary>
     /// Out of the Roundtable: drop a load that has not started and hide the menu.
     /// </summary>
-    static void LeaveRoundtable(nint exeBase)
+    static void LeaveRoundtable()
     {
         CancelPending();
 
@@ -418,8 +394,8 @@ public static class LoadoutModule
         menuPublished = false;
         try
         {
-            EventFlagRepository.Set(exeBase, GameFlags.Loadout.MenuReady, false);
-            ClearRequests(exeBase);
+            EventFlagRepository.Set(GameFlags.Loadout.MenuReady, false);
+            ClearRequests();
         }
         catch (InvalidOperationException)
         {
@@ -436,10 +412,10 @@ public static class LoadoutModule
         pendingLoad = null;
     }
 
-    static void ClearRequests(nint exeBase)
+    static void ClearRequests()
     {
         foreach (var (_, firstFlag) in Requests)
             for (uint slot = 0; slot < SlotCount; slot++)
-                EventFlagRepository.Set(exeBase, firstFlag + slot, false);
+                EventFlagRepository.Set(firstFlag + slot, false);
     }
 }

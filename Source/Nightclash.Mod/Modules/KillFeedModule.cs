@@ -1,16 +1,12 @@
 using System.Diagnostics;
-using System.Text;
-using Nightclash.Mod.Game;
 using Nightclash.Mod.Models;
 using Nightclash.Mod.Network;
-using Nightclash.Mod.Repositories;
-using Nightclash.Mod.Services;
 
 namespace Nightclash.Mod.Modules;
 
 /// <summary>
 /// The killfeed (Battle Royale and Arena): "Leo downed Sam", "Leo killed Sam" on every player's screen as the game's own toasts, with the
-/// names the players gave their characters (PlayerGameData+0x9C, which every game holds for every player it loaded).
+/// names the players gave their characters (PlayerData.Name, which every game holds for every player it loaded).
 ///
 /// Only the victim's game knows who hit it (the last attacker is valid there only, MEMORY_MAP §7), so that game reports: it
 /// publishes the event on the MessageBus (topic KillFeed) and shows it itself; every other game shows what arrives.
@@ -18,7 +14,7 @@ namespace Nightclash.Mod.Modules;
 /// Events: Downed = a rival's hit put the player in the downed state; Killed = the player died with a rival's hit in the last
 /// KillWindowSeconds (the rival who hit last is the killer). A death to a mob or a fall shows nothing. Before the deathmatch
 /// a killed player respawns and plays on, so every kill gets a line; during the deathmatch a kill is final, so a player
-/// killed then gets no more lines (Leonardo 2026-12-11). Arena: each round lost to a hit is a kill (ReportArenaKill).
+/// killed then gets no more lines (Leonardo 2026-12-11). Arena: each player a hit takes out of a round is a kill (ReportArenaKill).
 /// Not yet: the tide's kill, the K/D scoreboard.
 /// </summary>
 public static class KillFeedModule
@@ -37,9 +33,8 @@ public static class KillFeedModule
     /// <summary>A death with a rival's hit this recent is a kill (the same window as the gear drop).</summary>
     const double KillWindowSeconds = 30;
     const double NameEverySeconds = 1;
-    const int NameUnits = 16;
     const string NoName = "A player";
-    /// <summary>The local player's name and every other one, as battle royales colour them (the toast takes the game's markup).</summary>
+    /// <summary>The names of the local player's team and all the others, as battle royales colour them (the toast takes the game's markup).</summary>
     const string ColorMine = "#7FC8FF";
     const string ColorRival = "#FF6A5A";
 
@@ -56,10 +51,12 @@ public static class KillFeedModule
     static string lastLine = "";
     static readonly Dictionary<ushort, string> names = [];
     static readonly HashSet<ushort> outOfMatch = [];
+    static readonly HashSet<ushort> teammates = [];
 
-    public static void Update(nint exeBase, List<Player> players)
+    public static void Update(Session session)
     {
-        Player? local = players.Find(p => p.IsLocalPlayer);
+        List<Player> players = session.Players;
+        LocalPlayer? local = session.Local;
         bool battleRoyale = MatchModeModule.Current == MatchMode.BattleRoyale;
         bool inMatch = (battleRoyale || MatchModeModule.Current == MatchMode.Arena) && local is { IsPlayerAtRoundtable: false };
         if (!inMatch)
@@ -72,7 +69,8 @@ public static class KillFeedModule
         active = true;
         me = ShortId(local!.SessionId);
 
-        ReadNames(exeBase, players);
+        ReadNames(players);
+        teammates.UnionWith(players.Where(MatchTeams.IsTeammate).Select(player => ShortId(player.SessionId)));
         if (battleRoyale)
         {
             // In the Arena nobody goes down or dies (the round ends at 1 HP): ArenaRoundModule reports the round's loss.
@@ -86,7 +84,7 @@ public static class KillFeedModule
     /// <summary>
     /// The local player went down: a rival's hit in the last DownWindowSeconds is reported once per down.
     /// </summary>
-    static void WatchDown(Player local, List<Player> players)
+    static void WatchDown(LocalPlayer local, List<Player> players)
     {
         if (local.CombatState != 1)
         {
@@ -106,7 +104,7 @@ public static class KillFeedModule
     /// The local player died: with a rival's hit in the last KillWindowSeconds it is a kill, reported once per death (once in
     /// the deathmatch: the held-dead body can read alive for a moment and die again).
     /// </summary>
-    static void WatchDeath(Player local, List<Player> players)
+    static void WatchDeath(LocalPlayer local, List<Player> players)
     {
         if (!local.IsDead || BattleRoyaleCombatModule.RedowningLocal)
         {
@@ -125,10 +123,11 @@ public static class KillFeedModule
     }
 
     /// <summary>
-    /// Arena: the local player lost a round to the rival's hit (their HP stopped at 1): "rival killed local" on both games.
+    /// Arena: a rival's hit took the local player out of the round (their HP stopped at 1): "rival killed local" on every game.
+    /// `killer` is null when it is not known which rival it was.
     /// </summary>
-    public static void ReportArenaKill(Player local, Player rival) =>
-        Report(new KillEvent(Kind.Killed, ShortId(local.SessionId), ShortId(rival.SessionId)));
+    public static void ReportArenaKill(LocalPlayer local, Player? killer) =>
+        Report(new KillEvent(Kind.Killed, ShortId(local.SessionId), killer is null ? null : ShortId(killer.SessionId)));
 
     /// <summary>
     /// The feed id of the rival who hit the local player last, if they are still loaded.
@@ -146,8 +145,8 @@ public static class KillFeedModule
     static void Report(KillEvent kill)
     {
         (uint key, uint value) = Encode(kill, sequence++);
-        bool sent = MessageBus.Publish(MessageBus.Topics.KillFeed, key, value);
-        Log.Info($"[KILLFEED] reporting {kill.Kind}: victim 0x{kill.Victim:X4}, killer {(kill.Killer is { } k ? $"0x{k:X4}" : "unknown")}{(sent ? "" : " (not sent: no other player reached)")}");
+        bool queued = MessageBus.Publish(MessageBus.Topics.KillFeed, key, value);
+        Log.Info($"[KILLFEED] reporting {kill.Kind}: victim 0x{kill.Victim:X4}, killer {(kill.Killer is { } k ? $"0x{k:X4}" : "unknown")}{(queued ? "" : " (not sent: the network queue is full)")}");
         Show(kill);
     }
 
@@ -176,7 +175,7 @@ public static class KillFeedModule
     static string Who(ushort id)
     {
         string name = names.GetValueOrDefault(id, NoName);
-        string color = id == me ? ColorMine : ColorRival;
+        string color = id == me || teammates.Contains(id) ? ColorMine : ColorRival;
         return $"<font color='{color}'>{name}</font>";
     }
 
@@ -184,7 +183,7 @@ public static class KillFeedModule
     /// Every NameEverySeconds: the names of the loaded players (a player who just loaded in gets one). A name stays once read,
     /// so a player whose character is gone keeps it.
     /// </summary>
-    static void ReadNames(nint exeBase, List<Player> players)
+    static void ReadNames(List<Player> players)
     {
         if (Stopwatch.GetElapsedTime(lastNames).TotalSeconds < NameEverySeconds)
             return;
@@ -193,17 +192,8 @@ public static class KillFeedModule
         {
             try
             {
-                nint gameData = PlayerRepository.GetGameData(exeBase, player);
-                var text = new StringBuilder(NameUnits);
-                for (int unit = 0; unit < NameUnits; unit++)
-                {
-                    char c = (char)GameMemory.Read<ushort>(gameData + Offsets.PlayerGameData.Name + unit * 2);
-                    if (c == '\0')
-                        break;
-                    // The toast reads the game's markup: a name never adds any.
-                    text.Append(c is '<' or '>' or '&' || char.IsControl(c) ? ' ' : c);
-                }
-                string name = text.ToString().Trim();
+                // The toast reads the game's markup: a name never adds any.
+                string name = new string([.. player.GetData().Name.Select(c => c is '<' or '>' or '&' || char.IsControl(c) ? ' ' : c)]).Trim();
                 if (name.Length > 0)
                     names[ShortId(player.SessionId)] = name;
             }
@@ -237,6 +227,7 @@ public static class KillFeedModule
         defeatReported = false;
         names.Clear();
         outOfMatch.Clear();
+        teammates.Clear();
     }
 
     /// <summary>

@@ -395,7 +395,7 @@ new or investigation work on a separate path, so it never blocks the main one.
 - A respawned player takes no damage from standing up until they are on the hawk (InvincibleFlag).
 - Commence on the Battle Royale card searches through the same Steam queue as the Arena (its own queue, 2 players for now) and
   departs on the Battle Royale card; "Invite Members" with a party still takes the game's own party path.
-- Respawn far is back (it was dropped with RW-7 earlier today): while no circle is closing, a respawn under 300 m from
+- (Replaced on 2026-12-12, see "Respawn at the game's own point".) Respawn far is back (it was dropped with RW-7 earlier today): while no circle is closing, a respawn under 300 m from
   another player starts the hawk above the recorded ground place farthest from every other player, as the Rust build did.
 - The Arena trace diagnostics (`arena-trace.enabled`) stay off: its breakpoints took the slots the revive block needs, and
   making the Battle Royale work comes first (Leonardo: remove the experimental Arena work if it is in the way).
@@ -416,3 +416,45 @@ skipped) and the arena transfer memory dumps (`ArenaTransferDiagnostics`, consol
 Why: the fast departure lost the client's session on two instances; the Arena card's full departure
 works. What they found is kept in `re/MEMORY_MAP.md` §12 ("Departure screens, skippable") and §25 (protocol 5 / 7 / 8, map re-entry).
 Card row 6 is hidden again like every other vanilla row.
+
+## 2026-12-12 — Respawn at the game's own point; no rescue at sea (Leonardo)
+Replaces "Respawn far is back" (2026-12-10).
+- A respawn starts above the game's own point, near the player's runes, however close the rival is. The hawk and its height are
+  enough to pick a better place; going back to the rival is the player's choice.
+- The mod must never carry a respawned player off the island. A player who steers off it dies: no rescue, no fence.
+- With a circle up the hawk faces the point the circle closes to, not the island's middle (nor the centre of the moment, which
+  moves there while it closes). When it closes to under 300 m, or there is no land past that point, it drops the player so that
+  they land there, at the earliest 1 s after the screen is back. A player who respawns already inside that last circle is let go
+  as soon as the screen is back, with the game's "Disembark" (ALT, a plain fall) instead of the "Descend" glide (Leonardo). The
+  player can still steer or drop anywhere. Why: the game only picks a respawn point inside the circle; in a simulation on the island's grid a ride towards the
+  island's middle ended outside for 10 % (radius 528 m) to 100 % (120 m) of the players who do not steer.
+- The screen is black from the start of the respawn until the hawk carries the player: they never see the respawn, only their
+  flight, to choose where to drop. No exception for places where the game holds the player for long: the mod cuts the game's two
+  respawn waits (MEMORY_MAP §17) instead. With no hawk the player stays on the ground, invincible for 3 s.
+
+## 2026-12-13 — End goal: player-made servers and mods; now: functional, high quality (Leonardo)
+- The final goal is the feeling of the Source engine: players create their own servers and install more mods.
+- For now the mod only has to be functional, with high quality. The proof-of-concept / MVP phase is over.
+- For our own screens his preference is the game's own UI parts, over an overlay. What we know about them: `re/GFX_UI.md` §10. ImGui
+  stays the fallback (2026-12-01).
+
+## 2026-12-14 — Custom matches: rules of the room (Leonardo)
+- Opened from a new "Custom Matches" row at the Roundtable table, under Armory. Public rooms (in the list, anyone enters) and private
+  rooms (not in the list, by invite only). No password and no room code; replaces the code of the Rust launcher.
+- Invites go through Steam's own window, not a friends list of ours. A friend without the mod open has to open it themselves.
+- The room stays open after a match. The owner leaving closes it. Arena 1v1 first; the other modes come later in the same room.
+- The room is our own Steam lobby; the game's lobby exists only during a match (approved the same day). Full rules and design: CUSTOM_MATCHES.md.
+- After the first two-player test, same day: no Ready in the room; after Start the first row of the table is Ready. The owner can force the start
+  (10 s countdown) or cancel it. The normal queue stays with no Ready.
+- **The owner of a custom match decides mode and size, nothing is fixed by the mode** (Arena 1x3 is valid). Recommended sizes are only where a
+  room starts; minimum and maximum belong to the normal queue.
+- Same day: a room takes 2 to 6 players in Arena, Battle Royale Solo, Duo and Trio; the owner changes mode, teams and size with the room open.
+  The rules between teammates come with it: no damage, revives, last team standing; in the Arena a beaten player watches a teammate (as decided 2026-11-24).
+- After the three-player test, same day: Force start loads at once (no 10 s countdown), and any number of matches run in one room without anybody
+  leaving it. A player whose game closed, or who quit to the main menu, is out of the room.
+- Same day, after "Team disbanded" showed between matches: the game's party stays from one match of a room to the next, instead of being made
+  again for each match (Leonardo: "clearly the cleanest solution").
+- 2026-12-14 (Leonardo, confirmed after the test): a room and the queue never mix. In a room the table has no Commence; to search, leave the room.
+  The room is not turned into a queue party: once Duo/Trio exists, "search together from the room" can be its own feature.
+- Same day (Leonardo): in a room the table's first row is "Open room", in place of Commence; out of a room the game's order stays, with Custom
+  Matches under Armory.

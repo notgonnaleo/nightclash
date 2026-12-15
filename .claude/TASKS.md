@@ -212,46 +212,6 @@ Out of scope: real Steam lobbies, real lag, shipping an emulator.
 text addresses they found are in `re/MEMORY_MAP.md` §13; the flow is in `MATCHMAKING.md` §3. Left over as polish (not cards yet): the
 live count inside the searching box (UI-1 C3), and messages that never show because the next state arrives first (TESTING §3, FS-UI2 entry).
 
-### MENU-0 — Spike: can we add our own menu options to the game? (Leonardo, 2026-12-01)
-Owner: OPUS (RE), Leonardo looks at screenshots | Status: ready | Depends on: — | Phase: M8 | Issue: [notgonnaleo/nightclash#41](https://github.com/notgonnaleo/nightclash/issues/41)
-Goal: find out which way we can build **our own** menu screens and buttons, so the player flow (mode, Solo / Duo / Trio, private room,
-invite friends) can be reworked to be clean and obvious instead of hiding inside the stock expedition menu. The result is a verdict
-and one working "hello" per route that works, **not** the rework itself.
-Why now: today every option of ours borrows a stock control (Commence, Number of Players, card rows) through hardware breakpoints
-(MEMORY_MAP §13, `game/menuflow.rs`). That does not scale: x86 has only 4 debug registers (`crate::hwbp` slots), the card list shows only rows 0..16,
-18, 100, and players have to be told "Private room in the launcher, invite through Steam, only the leader presses Commence".
-Context: [re/GFX_UI.md](re/GFX_UI.md) (§1 verdict, §4 workflow, §5 the live-value problem, §9 leads), DECISIONS 2026-12-01 "ImGui
-is allowed for players when it is the right tool", `D:\Repos\RogueRing` (MIT; `docs/ARQUITECTURA.md`, `dll/harness/src/overlay.rs`, `dll/ui/`).
-Routes:
-- **A. Native: our button in a GFx menu calls our DLL.** The look is solved (GFX_UI §4: JPEXS round-trips byte-identical, an added
-  element shows). What is missing is behaviour: a button press must reach our code, and our code must write into the movie. Lead
-  (GFX_UI §9): the exe holds Scaleform's `FSCommandHandler` and `ExternalInterface` classes, so an AS3 `fscommand("nrpvp", "…")` in a
-  button of ours may reach a C++ handler we can hook.
-- **B. Our own screen drawn over the game, styled with the game's art (RogueRing's way).** hudhook (DX12) + imgui with the game's font
-  and menu textures; RogueRing replaces every menu of an ELDEN RING run this way and has CPU previews of each screen (no game needed to
-  iterate). We had hudhook in the dev build until R5, so it runs next to SC and me3. Allowed for players (DECISIONS 2026-12-01), but
-  native (A) comes first; B is the route for what A cannot do, and the spike shows how it looks and handles input.
-- **C. Keep borrowing stock controls** (today). Known limits above; no work in this spike.
-Steps (stop at each budget and report):
-1. **A1, static (≤ 1 Opus session, no game):** who builds a `FSCommandHandler` subclass and where it is set on a movie (RTTI → vtable →
-   xrefs); same for `ExternalInterface`. `ffdec-cli -export script` all 328 `menu\*.gfx` and grep for `fscommand` / `ExternalInterface`
-   (does the game itself use either?). Result into GFX_UI §9 with tags.
-2. **A2, lab (≤ 1 Opus session):** if A1 found a handler: add one button to `05_000_title.gfx` (our build already patches it, §8) whose
-   press sends `fscommand("nrpvp", "hello")`; the dev DLL hooks the handler and logs `menu0: fscommand hello`. Then the other way:
-   the DLL sets a text in that same movie (this is GFX-1 on a menu instead of the HUD). If A1 found nothing: try registering our own
-   handler on the movie, same budget.
-3. **B, mock (≤ ½ day, Sonnet, dev feature only):** one "Play" screen (mode, Solo / Duo / Trio, private code, invite) drawn with hudhook
-   + imgui in the game's font and menu art, opened by a console command; controller, mouse and keyboard work and the game ignores input
-   while it is open. Borrow from RogueRing with credit (MIT); never ship the game's extracted art in git (build step, as GFX_UI §8).
-4. Verdict table into GFX_UI §9: route, works?, cost of one more screen, risks (patch updates, SC, input, crashes). Recommendation.
-Deliverables: GFX_UI §9 filled; `scenarios/menu0-fscommand-lab.toml` (A2) and/or a dev console command for B; screenshots in
-`testing-log/`; `tools/gfx/` patch script for the button (pinned source hash, as `title_background.py`).
-Acceptance: A2: the lab scenario on one PC shows `menu0: fscommand hello` after the button press, plus a screenshot with the text the
-DLL wrote. B: screenshot of the mock in game, with controller, mouse and keyboard checked, and Leonardo says whether it looks
-good enough. Spike done = verdict in GFX_UI §9 + testing-log entry; the rework itself gets its own design card after Leonardo picks a route.
-Out of scope: the rework of the player flow, any player-build change, editing `nrsc.dll` or the game's archives.
-Result: (filled in per step)
-
 ### MODE-SCOPE — Mod rules only in the Battle Royale expedition (Leonardo, 2026-11-02, not urgent)
 Owner: OPUS (design) | Status: idea, not scheduled
 The normal expeditions started from the other cards are vanilla in every checked way, except that the hawk crossing at the start (and maybe other rules: free Day 1, PvP team writes, HUD filter) also runs in them although it is meant for Battle Royale. Decide which
@@ -485,7 +445,6 @@ Test routes: **1 PC** = automated scenario (`nro`, one game), **2 inst** = two r
 
 | # | Item | Card | State (2026-11-01) | Still to test |
 |---|---|---|---|---|
-| F1 | Respawn far from all players | RW-7 | Built, unit-tested | Two instances: where each one starts and respawns after a mob death (2 inst), then FS |
 | F2 | Runes shared only inside the own team (solo: himself) | RW-8 | **Built, `mi-rw8-runes` PASS 3/3 (2026-10-28, PR #25)** | Duo / Trio teammate case, a client-side kill, FS photo of both rune counters |
 | F3 | No remote location (map, compass), name tags only on the target | RW-9 | **Built and seen with 2 inst**: map, compass, party bar, name tag, edge arrow, placed map pins with their 3D marker and green beam hidden for rivals (`mi-pin-beam`), pin toast off in every match (UI-5) | Duo/Trio teammates; FS photo |
 | F4 | Enemy difficulty by team size (Solo / Duo / Trio values) | RW-10 | **Accepted: Leonardo found enemy strength balanced (2026-11-01).** Table rewritten on one PC (2 copies, 168 rows) | none beyond FS |

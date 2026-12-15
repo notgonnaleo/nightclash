@@ -13,9 +13,10 @@ public static class ModEventIds
     public static class Arena
     {
         public const int WarpEvent = 99100900; // waits for WarpFlag, then warps (aka teleports) this game's player into the arena
-        // public const int EmptyArenaEvent = 99100901;  // LEGACY: kept Heolstor and his group disabled in m18 (id free to reuse)
+        // The game runs the events from the highest id to the lowest, and the last fade to run is the one on screen. Fade-in has the
+        // lower id so that it wins over the black screen when both flags are ON in the same frame (MEMORY_MAP §27).
+        public const int FadeInEvent = 99100901;      // FadeInFlag: back in 1 s, player free
         public const int BlackScreenEvent = 99100902; // BlackScreenFlag: black at once, player frozen
-        public const int FadeInEvent = 99100903;      // FadeInFlag: back in 1 s, player free
         public const int CameraSpawnAEvent = 99100904; // CameraSpawnAFlag: look from spawn A to spawn B
         public const int CameraSpawnBEvent = 99100905; // CameraSpawnBFlag: look from spawn B to spawn A
         public const int HealEvent = 99100906;        // HealFlag: HP / FP / flasks refilled as at a Site of Grace
@@ -25,6 +26,9 @@ public static class ModEventIds
         public const int LoseEvent = 99100910;        // LoseFlag: frozen, failure banner, then the expedition ends as a loss
         public const int InvincibleEvent = 99100911;  // InvincibleFlag: the player takes no damage while the flag is ON
         public const int ReturnToRoundtableEvent = 99100912;
+        public const int FreezeEvent = 99100913;      // FreezeFlag: the player frozen, the screen clear. Higher id than both fades: they win
+        public const int GhostEvent = 99100914;       // GhostFlag: no collision and no gravity while the flag is ON
+        public const int HideEvent = 99100915;        // HideFlag: the player's character disabled while the flag is ON
 
         // The Arena map: the Raider's Tourney arena m13_20_00_00 (MEMORY_MAP §31).
         public const uint TourneyStartPoint = 13202100; // the remembrance's start point, given to our warp (it lands at the map's player part, (0, 0, -24))

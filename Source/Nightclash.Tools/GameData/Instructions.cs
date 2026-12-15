@@ -62,6 +62,21 @@ public static class Instructions
     public static EMEVD.Instruction SetCharacterImmortality(int entity, bool on) => Make(2004, 12, entity, on ? On : Off);
 
     /// <summary>
+    /// OFF: the character is not drawn and stops sending its position to the other games ("Change Character Enable State").
+    /// </summary>
+    public static EMEVD.Instruction SetCharacterEnabled(int entity, bool on) => Make(2004, 5, entity, on ? On : Off);
+
+    /// <summary>
+    /// OFF: the character goes through everything ("Change Character Collision State").
+    /// </summary>
+    public static EMEVD.Instruction SetCharacterCollision(int entity, bool on) => Make(2004, 39, entity, on ? On : Off);
+
+    /// <summary>
+    /// OFF: the character stays at the height it is at ("Set Character Gravity").
+    /// </summary>
+    public static EMEVD.Instruction SetCharacterGravity(int entity, bool on) => Make(2004, 10, entity, on ? On : Off);
+
+    /// <summary>
     /// While ON, hits do no damage at all ("Set Character Invincibility").
     /// </summary>
     public static EMEVD.Instruction SetCharacterInvincibility(int entity, bool on) => Make(2004, 15, entity, on ? On : Off);
@@ -72,11 +87,6 @@ public static class Instructions
     public static EMEVD.Instruction ShowBanner(int textEffectId) => Make(2007, 19, textEffectId);
 
     public static EMEVD.Instruction ShowBlinkingMessage(int messageId) => Make(2007, 4, messageId);
-
-    /// <summary>
-    /// Restarts the event when the flag is ON, else goes on to the next line ("End If Event Flag", end type 1 = restart).
-    /// </summary>
-    public static EMEVD.Instruction RestartIfFlagOn(uint flag) => Make(1003, 2, (byte)1, On, (byte)0, flag);
 
     /// <summary>
     /// Turns this game's camera: x = pitch, y = the heading in the player's yaw degrees (m18 18002600 uses it after its short warp).

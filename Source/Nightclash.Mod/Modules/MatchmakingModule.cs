@@ -1,8 +1,6 @@
 using System.Runtime.InteropServices;
 using Nightclash.Mod.Models;
-using Nightclash.Mod.Repositories;
 using Nightclash.Mod.Services;
-using Nightclash.Shared;
 using Nightclash.Shared.ModFlags;
 
 namespace Nightclash.Mod.Modules;
@@ -17,7 +15,8 @@ namespace Nightclash.Mod.Modules;
 /// 3. Matched: the host's game makes its own multiplayer lobby (the one Invite Members makes, taken over by Seamless Co-op) and
 ///    publishes its id on the queue lobby (sc_lobby); the opponent's game joins it through a steam://joinlobby link (and, if that
 ///    did not bring it in after InviteAfterMs, a Steam invite from the host).
-/// 4. Both games confirm the expected opponent is connected at the Roundtable. The host commits the start through the
+/// 4. A custom match room's players now say at the table that they are ready; the queue's are ready from the start.
+///    Both games confirm the expected opponent is connected at the Roundtable. The host commits the start through the
 ///    queue lobby, then each game readies its player through the game's own expedition departure (character select included).
 ///    After the expedition loads, ArenaModule warps the party to the arena. This is the start of commit e19afb3, which worked
 ///    on two instances and on real Steam; the game keeps the multiplayer session through it.
@@ -26,7 +25,10 @@ namespace Nightclash.Mod.Modules;
 /// The Battle Royale card has its own queue (Leonardo 2026-12-10): the same steps, the departure on the Battle Royale card's row and
 /// no warp (the card's events and the BR modules run the match). A Battle Royale queue match is Need players for now.
 /// The Arena warp and its recovery belong only to Arena.
-/// Toasts show status changes, and a blinking Roundtable message repeats while searching.
+/// A custom match room (CustomRoomModule) starts its match here too, of any size and with its teams, from step 3 on: its lobby takes the queue lobby's place
+/// and stays open after the match.
+/// The status is shown in toasts, and a blinking Roundtable message repeats while searching; the Commence dialog says what a
+/// press did (CommenceService).
 /// </summary>
 public static partial class MatchmakingModule
 {
@@ -36,7 +38,7 @@ public static partial class MatchmakingModule
     const string KeyTag = "nrpvp", KeyProto = "proto", KeyMode = "mode", KeyNeed = "need";
     const string KeyHost = "host", KeyRoster = "roster", KeyState = "state", KeyGameLobby = "sc_lobby";
     const string KeyArenaReady = "arena_ready", KeyArenaStart = "arena_start";
-    const string Proto = "cs6", Go = "go";
+    const string Proto = "cs7", Go = "go", Here = "here", Cancel = "cancel";
     static string QueueMode => queue switch
     {
         Queue.BattleRoyale => "battleroyale",
@@ -63,6 +65,15 @@ public static partial class MatchmakingModule
     // a steam:// link goes to the real Steam, which starts the game a second time (seen 2026-12-09). There the host invites at once.
     static readonly bool EmulatedSteam = Directory.Exists(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? "", "steam_settings"));
     const long GiveUpAfterMs = 120000;
+    const long PartyGoneMs = 3000; // a player out of the game's lobby this long after all were in it = the match fell apart
+    const long SettleMs = 2000; // everybody loaded at the Roundtable this long = they met
+    const long TellWhoIsMissingMs = 10000;
+
+    // A game can miss a player who stands right there: its connection to them is stuck, and only a new party brings it back (seen
+    // 2026-12-14, the second match in a row of three players). Everybody in the party's lobby and somebody still unseen this long =
+    // the owner of the room makes a new party.
+    const long RemakePartyAfterMs = 25000;
+    const long PartyPauseMs = 3000; // from leaving a party to making the next one: every game notices that the old one is gone
 
     const long DepartureTimeoutMs = 120000;
     const long ReadyRetryMs = 5000;
@@ -78,15 +89,39 @@ public static partial class MatchmakingModule
     internal static (ulong Queue, ulong Game) DebugLobbies => (queueLobby, gameLobby);
 
     /// <summary>
-    /// The queue supplies the mode for the arena match.
+    /// The mode of the match this game departed for, None outside of one.
     /// </summary>
-    public static MatchMode MatchedMode => (step is Step.Departing or Step.InMatch) && queue != Queue.BattleRoyale ? MatchMode.Arena : MatchMode.None;
+    public static MatchMode MatchedMode =>
+        step is not (Step.Departing or Step.InMatch) ? MatchMode.None
+        : queue == Queue.BattleRoyale ? MatchMode.BattleRoyale
+        : MatchMode.Arena;
+
+    /// <summary>
+    /// The teams of the match this game is in, null when there are none. Fixed from the start to the Roundtable, also when the room
+    /// closes meanwhile.
+    /// </summary>
+    internal static RoomTeams? Teams => InMatch ? teams : null;
+
+    /// <summary>
+    /// Neither searching nor in a match: a custom match room can open.
+    /// </summary>
+    internal static bool IsIdle => step is Step.Off or Step.Idle;
+
+    /// <summary>
+    /// From the match found until the players are back at the Roundtable.
+    /// </summary>
+    internal static bool InMatch => step is Step.Matched or Step.Departing or Step.InMatch;
 
     static bool unavailable; // Steam's matchmaking is not there: Commence stays vanilla for this run
     static ulong ownId;
     static Queue queue; // the card this search came from
     static long nextReadyAt;
     static int readyAttempts;
+
+    // The match comes from a custom match room: queueLobby is the room's lobby, which this module never leaves. A room starts many
+    // matches in the same lobby, so every value of a start begins with startTag: one left from an earlier match does not count.
+    static bool fromRoom;
+    static string startTag = "";
 
     // Searching
     static ulong queueLobby;
@@ -100,17 +135,29 @@ public static partial class MatchmakingModule
     static long clearSearchMessageAt;
 
     // Matched
-    static ulong host, opponent;
+    static ulong host;
+    static ulong[] rivals = []; // the match's other players
+    static RoomTeams? teams; // who plays with whom, null = everyone alone (a queue's match)
     static long matchedAtMs;
     static ulong gameLobby; // the host's game lobby (Seamless Co-op's)
     static long gameLobbyKnownAtMs;
     static int lobbyJobTries;
     static long lastLobbyJobMs;
-    static bool linkOpened, guestReady;
+    static bool linkOpened;
     static bool gameLobbyPublished, inviteSent;
     static int inviteAttempts;
     static long lastInviteAtMs;
     static string? lastJoinSnapshot;
+    static bool allWereInLobby; // everybody was seen in the game's lobby during this match
+    static long partyGoneSinceMs; // since when one of them is gone (0 = all there)
+    static long togetherSinceMs; // since when everybody is loaded at the host's Roundtable (0 = not yet)
+    static bool ownReady, gatheredTold, missingTold;
+    static string sharedReady = ""; // what this game last told the others
+    static readonly HashSet<ulong> othersReady = [];
+    static bool forced; // the owner does not wait for the players to be ready
+    static long meetingSinceMs; // when the players were called together
+    static long apartSinceMs; // since when all are in the party's lobby and somebody is still unseen (0 = not so)
+    static long partyLeftAtMs; // when this game last left a party
     static long warpRequestedAtMs; // when the departure started
 
     // What the game's lobby and session looked like last tick (logged on a change: a held lobby sends Commence down the party path).
@@ -119,10 +166,10 @@ public static partial class MatchmakingModule
     // The lobbies this game entered (newest last), from Steam's LobbyEnter_t.
     static readonly List<ulong> enteredLobbies = [];
 
-    public static void Update(nint exeBase, List<Player> players)
+    public static void Update(Session session)
     {
-        Player? local = players.FirstOrDefault(p => p.IsLocalPlayer);
-        
+        LocalPlayer? local = session.Local;
+
         if (unavailable)
             return;
 
@@ -143,17 +190,18 @@ public static partial class MatchmakingModule
 
         if (local is not null)
         {
-            CommenceService.Update(exeBase);
-            LogLobbyState(exeBase);
+            CommenceService.Update();
+            LogLobbyState(session);
+            TellGameEvents();
         }
 
         switch (CommenceService.TakeRequest())
         {
             case CommenceService.Request.StartSearch:
-                StartSearch(exeBase, local, Queue.Arena);
+                StartSearch(local, Queue.Arena);
                 break;
             case CommenceService.Request.StartBattleRoyaleSearch:
-                StartSearch(exeBase, local, Queue.BattleRoyale);
+                StartSearch(local, Queue.BattleRoyale);
                 break;
             case CommenceService.Request.StopSearch:
                 StopSearch("Commence pressed again");
@@ -174,10 +222,10 @@ public static partial class MatchmakingModule
                 Search(now);
                 break;
             case Step.Matched:
-                Match(exeBase, local, players, now);
+                Match(session, now);
                 break;
             case Step.Departing:
-                UpdateDeparture(exeBase, local, players, now);
+                UpdateDeparture(session, now);
                 break;
             case Step.InMatch:
                 // The character type reads 0 during a map load too (map id FFFFFFFF), so wait for the m10 map id.
@@ -186,36 +234,38 @@ public static partial class MatchmakingModule
                     LeaveQueueLobby();
                     step = Step.Idle;
                     Log.Info("[MATCHMAKING] back at the Roundtable: the match is over, the queue is idle");
-                    LeaveGameLobby(exeBase, "back from a matchmade match (the opponent is not a party member)");
+                    // A room's party ends once its other players are back too (CustomRoomModule).
+                    if (!fromRoom || host != ownId)
+                        LeaveGameLobby("back from a matchmade match (the opponent is not a party member)");
                 }
                 break;
         }
 
-        UpdateSearchMessage(exeBase, now, step == Step.Searching && local is { IsPlayerAtRoundtable: true });
+        UpdateSearchMessage(now, step == Step.Searching && local is { IsPlayerAtRoundtable: true });
 
         CommenceService.CurrentPhase = step switch
         {
             Step.Searching => CommenceService.Phase.Searching,
             Step.Matched or Step.Departing or Step.InMatch => CommenceService.Phase.Matched,
-            _ => CommenceService.Phase.Idle,
+            _ => CustomRoomModule.IsBusy ? CommenceService.Phase.InRoom : CommenceService.Phase.Idle,
         };
     }
 
-    static void UpdateSearchMessage(nint exeBase, long now, bool show)
+    static void UpdateSearchMessage(long now, bool show)
     {
         try
         {
             if (clearSearchMessageAt != 0 && (!show || now >= clearSearchMessageAt))
             {
                 // The event normally clears the request. Expire any request the game did not pick up.
-                EventFlagRepository.Set(exeBase, GameFlags.Matchmaking.Searching, false);
+                EventFlagRepository.Set(GameFlags.Matchmaking.Searching, false);
                 clearSearchMessageAt = 0;
             }
 
             if (show && now >= nextSearchMessageAt)
             {
                 nextSearchMessageAt = now + SearchMessageEveryMs;
-                EventFlagRepository.Set(exeBase, GameFlags.Matchmaking.Searching, true);
+                EventFlagRepository.Set(GameFlags.Matchmaking.Searching, true);
                 clearSearchMessageAt = now + SearchMessagePickupMs;
             }
         }
@@ -223,6 +273,38 @@ public static partial class MatchmakingModule
         {
             // Flag storage can be unavailable during map transitions. Retry pending cleanup on the next tick.
         }
+    }
+
+    /// <summary>
+    /// The player quit to the main menu: the search or the match ends here, and this game leaves both lobbies.
+    /// </summary>
+    internal static void OnMainMenu()
+    {
+        if (IsIdle)
+            return;
+        Log.Info($"[MATCHMAKING] the player quit to the main menu ({step})");
+        bool inMatch = InMatch;
+        LeaveQueueLobby();
+        pendingCall = 0;
+        pendingKind = Call.None;
+        step = Step.Idle;
+        if (inMatch)
+            LeaveGameLobby("the player quit to the main menu");
+
+        // The game's own session is Seamless Co-op's to leave: the log says whether it did.
+        ulong[] stillIn = [.. enteredLobbies.Where(lobby => SteamService.GetMembers(lobby).Contains(ownId))];
+        Log.Info($"[MATCHMAKING] Steam lobbies this game is still in: [{string.Join(", ", stillIn)}]");
+    }
+
+    /// <summary>
+    /// The game's own events (no night boss, no Day 3) follow this flag: the expedition of a custom match comes from no card.
+    /// It is saved with the character, so one left ON is turned OFF here too.
+    /// </summary>
+    static void TellGameEvents()
+    {
+        bool battleRoyale = MatchedMode == MatchMode.BattleRoyale;
+        if (EventFlagRepository.IsOn(GameFlags.MatchMode.DirectBattleRoyale) != battleRoyale)
+            EventFlagRepository.Set(GameFlags.MatchMode.DirectBattleRoyale, battleRoyale);
     }
 
     static bool Start()
@@ -239,23 +321,22 @@ public static partial class MatchmakingModule
         return true;
     }
 
-    static void StartSearch(nint exeBase, Player? local, Queue from)
+    static void StartSearch(LocalPlayer? local, Queue from)
     {
-        if (step != Step.Idle)
+        if (step != Step.Idle || CustomRoomModule.IsBusy)
             return;
         if (local is null || !local.IsPlayerAtRoundtable)
         {
             ToastService.Show("Search only from the Roundtable");
             return;
         }
-        // Never online without Seamless Co-op: the game's own servers (and their anti-cheat) are never used with mods.
-        if (GetModuleHandleW("nrsc.dll") == 0)
+        if (!SeamlessIsLoaded)
         {
             Log.Error("[MATCHMAKING] Seamless Co-op (nrsc.dll) is not loaded: no search");
             ToastService.Show("Matchmaking needs Seamless Co-op");
             return;
         }
-        (bool held, int members) = GameLobbyRepository.Read(exeBase);
+        (bool held, int members) = GameLobbyRepository.Read();
         if (held && members > 1)
         {
             ToastService.Show("Leave your Seamless Co-op party to search");
@@ -263,9 +344,12 @@ public static partial class MatchmakingModule
             return;
         }
         if (held)
-            LeaveGameLobby(exeBase, "a lobby left over from an earlier match, alone in it");
+            LeaveGameLobby("a lobby left over from an earlier match, alone in it");
 
         queue = from;
+        fromRoom = false;
+        teams = null;
+        startTag = "";
         searchStartedAtMs = Environment.TickCount64;
         step = Step.Searching;
         lastSearchMs = 0;
@@ -273,6 +357,67 @@ public static partial class MatchmakingModule
         nextSearchMessageAt = 0;
         Log.Info($"[MATCHMAKING] searching ({QueueMode})");
         ToastService.Show(queue == Queue.BattleRoyale ? "Battle Royale: searching for players..." : "Searching for an opponent...");
+    }
+
+    /// <summary>
+    /// Never online without Seamless Co-op: the game's own servers (and their anti-cheat) are never used with mods.
+    /// </summary>
+    internal static bool SeamlessIsLoaded => GetModuleHandleW("nrsc.dll") != 0;
+
+    /// <summary>
+    /// The custom match room `room` starts a match of `mode`. Every game of the room calls it with the same `tag`, new for each start.
+    /// </summary>
+    internal static void StartFromRoom(ulong room, ulong hostId, RoomTeams matchTeams, MatchMode mode, string tag)
+    {
+        if (!IsIdle)
+        {
+            Log.Error($"[MATCHMAKING] the room cannot start a match now (step {step})");
+            return;
+        }
+        queue = mode == MatchMode.BattleRoyale ? Queue.BattleRoyale : Queue.Arena;
+        fromRoom = true;
+        startTag = tag;
+        teams = RoomTeams.Parse(matchTeams.ToString()); // a copy: the room goes on changing its own after the match
+        queueLobby = room;
+        // The party of the room's last match goes on, unless somebody in it is not in this one: leaving a party shows everybody
+        // in it "Team disbanded".
+        ulong kept = hostId == ownId ? KeptParty(room, [.. matchTeams.Players]) : 0;
+        // A lobby of the game left from before would be taken for this match's.
+        enteredLobbies.Clear();
+        if (kept == 0 && GameLobbyRepository.Read().Held)
+            LeaveGameLobby("left over from before this room's match");
+        EnterMatched(hostId, [.. matchTeams.Players], Environment.TickCount64);
+        if (kept != 0)
+        {
+            gameLobby = kept;
+            gameLobbyKnownAtMs = Environment.TickCount64;
+            Log.Info($"[MATCHMAKING] host: the party of the last match goes on (lobby {kept})");
+        }
+    }
+
+    /// <summary>
+    /// The party lobby this game holds as its owner, when everybody in it plays this match too; 0 otherwise.
+    /// </summary>
+    static ulong KeptParty(ulong room, ulong[] players)
+    {
+        (bool held, int members) = GameLobbyRepository.Read();
+        if (!held)
+            return 0;
+        // The newest lobby this game entered (the game may move the party at the departure), else the last match's party itself.
+        foreach (ulong lobby in Enumerable.Reverse(enteredLobbies).Append(gameLobby).Distinct())
+        {
+            if (lobby == 0 || lobby == room || SteamService.GetData(lobby, SeamlessLobbyKey) == "" || SteamService.GetOwner(lobby) != ownId)
+                continue;
+            List<ulong> inside = SteamService.GetMembers(lobby);
+            if (!inside.Contains(ownId) || inside.Count != members)
+                continue;
+            if (inside.All(players.Contains))
+                return lobby;
+            Log.Info($"[MATCHMAKING] host: the last party ({string.Join(", ", inside)}) has a player who is not in this match: a new party");
+            return 0;
+        }
+        Log.Info("[MATCHMAKING] host: a party is held but its Steam lobby is not known: a new party");
+        return 0;
     }
 
     static void StopSearch(string why)
@@ -284,10 +429,24 @@ public static partial class MatchmakingModule
         Log.Info($"[MATCHMAKING] search stopped: {why}");
     }
 
+    /// <summary>
+    /// The player accepted an invite to a custom match room: the room comes before the search.
+    /// </summary>
+    internal static void StopForRoom()
+    {
+        if (step == Step.Searching)
+            StopSearch("invited to a custom match room");
+    }
+
     static void LeaveQueueLobby()
     {
         if (queueLobby == 0)
             return;
+        if (fromRoom)
+        {
+            queueLobby = 0; // the room stays open
+            return;
+        }
         SteamService.LeaveLobby(queueLobby);
         Log.Info($"[MATCHMAKING] left the queue lobby {queueLobby}");
         queueLobby = 0;
@@ -437,22 +596,39 @@ public static partial class MatchmakingModule
     {
         step = Step.Matched;
         host = hostId;
-        opponent = members.FirstOrDefault(id => id != ownId);
-        matchedAtMs = now;
+        rivals = [.. members.Where(id => id != ownId)];
+        matchedAtMs = meetingSinceMs = now;
+        gatheredTold = missingTold = forced = false;
+        ForgetParty();
+        ownReady = !fromRoom;
+        sharedReady = "";
+        othersReady.Clear();
+        Log.Info($"[MATCHMAKING] MATCH READY: {QueueName}, host {host} ({(host == ownId ? "this game" : "another")}), others {string.Join(", ", rivals)}");
+        ToastService.Show(fromRoom ? "Meeting at the owner's Roundtable..."
+            : queue == Queue.BattleRoyale ? "Players found! Starting the match..." : "Opponent found! Starting the match...");
+    }
+
+    /// <summary>
+    /// The players have no party yet, or have to meet in a new one.
+    /// </summary>
+    static void ForgetParty()
+    {
         gameLobby = 0;
         gameLobbyKnownAtMs = 0;
         lobbyJobTries = 0;
         lastLobbyJobMs = 0;
-        linkOpened = guestReady = gameLobbyPublished = inviteSent = false;
+        linkOpened = gameLobbyPublished = inviteSent = false;
         inviteAttempts = 0;
         lastInviteAtMs = 0;
         lastJoinSnapshot = null;
-        Log.Info($"[MATCHMAKING] MATCH READY: host {host} ({(host == ownId ? "this game" : "the opponent")}), opponent {opponent}");
-        ToastService.Show(queue == Queue.BattleRoyale ? "Players found! Starting the match..." : "Opponent found! Starting the match...");
+        allWereInLobby = false;
+        partyGoneSinceMs = togetherSinceMs = apartSinceMs = 0;
     }
 
-    static void Match(nint exeBase, Player? local, List<Player> players, long now)
+    static void Match(Session session, long now)
     {
+        List<Player> players = session.Players;
+        LocalPlayer? local = session.Local;
         bool isHost = host == ownId;
         if (isHost)
         {
@@ -463,17 +639,18 @@ public static partial class MatchmakingModule
                 {
                     gameLobbyKnownAtMs = now;
                 }
-                else if (lobbyJobTries < LobbyJobTries && now - lastLobbyJobMs >= LobbyJobEveryMs && !GameLobbyRepository.Read(exeBase).Held)
+                else if (lobbyJobTries < LobbyJobTries && now - lastLobbyJobMs >= LobbyJobEveryMs &&
+                         now - partyLeftAtMs >= PartyPauseMs && !GameLobbyRepository.Read().Held)
                 {
                     lobbyJobTries++;
                     lastLobbyJobMs = now;
                     Log.Info($"[MATCHMAKING] host: asking the game for its lobby (try {lobbyJobTries})");
-                    StartGameLobby(exeBase);
+                    StartGameLobby();
                 }
             }
 
             if (gameLobby != 0 && !gameLobbyPublished && queueLobby != 0 &&
-                SteamService.SetData(queueLobby, KeyGameLobby, gameLobby.ToString()))
+                SteamService.SetData(queueLobby, KeyGameLobby, startTag + gameLobby))
             {
                 gameLobbyPublished = true;
                 Log.Info($"[MATCHMAKING] host: the game's lobby is {gameLobby}, published for the opponent");
@@ -481,7 +658,13 @@ public static partial class MatchmakingModule
         }
         else
         {
-            if (gameLobby == 0 && queueLobby != 0 && ulong.TryParse(SteamService.GetData(queueLobby, KeyGameLobby), out ulong published) && published != 0)
+            ulong.TryParse(Tagged(SteamService.GetData(queueLobby, KeyGameLobby)), out ulong published);
+            if (gameLobby != 0 && published != gameLobby)
+            {
+                Log.Info($"[MATCHMAKING] the host gave up its game's lobby {gameLobby}: waiting for the next one");
+                ForgetParty();
+            }
+            if (gameLobby == 0 && published != 0)
             {
                 gameLobby = published;
                 Log.Info($"[MATCHMAKING] the host published its game's lobby {gameLobby}");
@@ -489,72 +672,241 @@ public static partial class MatchmakingModule
             if (gameLobby != 0 && !linkOpened)
             {
                 linkOpened = true;
-                OpenJoinLink(gameLobby, host);
+                if (SteamService.GetMembers(gameLobby).Contains(ownId))
+                    Log.Info("[MATCHMAKING] already in the host's party from the last match");
+                else
+                    OpenJoinLink(gameLobby, host);
             }
         }
 
-        SessionRole role = SessionRepository.GetRole(exeBase);
         List<ulong> members = gameLobby == 0 ? [] : SteamService.GetMembers(gameLobby);
-        bool opponentLoaded = players.Any(p => !p.IsLocalPlayer && p.SteamId == opponent);
-        bool inSession = role == (isHost ? SessionRole.Host : SessionRole.Client);
-        bool present = queueLobby != 0 && local is { IsPlayerAtRoundtable: true } &&
-                       inSession &&
-                       opponentLoaded && members.Count == Need &&
-                       members.Contains(ownId) && members.Contains(opponent);
+        bool othersLoaded = rivals.All(rival => players.Any(p => !p.IsLocalPlayer && p.SteamId == rival));
+        bool allInLobby = members.Contains(ownId) && rivals.All(members.Contains);
+        // Never the session role here: the game makes the session only once everybody is marked ready, so waiting for it left the
+        // mark to the players' own Commence (logs up to 2026-12-14: 3 to 116 s lost). The host's game must count everybody too: a
+        // mark before that starts the host alone (2026-12-09).
+        bool together = queueLobby != 0 && local is { IsPlayerAtRoundtable: true } && othersLoaded && allInLobby &&
+                        members.Count == rivals.Length + 1 && (!isHost || GameLobbyRepository.Read().Members > rivals.Length);
 
         if (gameLobby != 0)
         {
-            string snapshot = $"lobby={gameLobby} steamMembers=[{string.Join(", ", members)}] role={role} opponentLoaded={opponentLoaded}";
+            string snapshot = $"lobby={gameLobby} steamMembers=[{string.Join(", ", members)}] role={session.Role} othersLoaded={othersLoaded} together={together}";
             if (snapshot != lastJoinSnapshot)
             {
                 lastJoinSnapshot = snapshot;
-                Log.Info($"[MATCHMAKING] waiting for Roundtable session: {snapshot}");
+                Log.Info($"[MATCHMAKING] meeting at the Roundtable: {snapshot}");
             }
         }
 
         // Steam can report LobbyEnter before Nightreign loads the party. A Steam member may still need an invite.
-        if (isHost && gameLobbyPublished && !(inSession && opponentLoaded) && !inviteSent && inviteAttempts < MaxInviteAttempts &&
+        if (isHost && gameLobbyPublished && !(othersLoaded && allInLobby) && !inviteSent && inviteAttempts < MaxInviteAttempts &&
             (EmulatedSteam || now - gameLobbyKnownAtMs >= InviteAfterMs) && now - lastInviteAtMs >= InviteRetryMs)
         {
             lastInviteAtMs = now;
             inviteAttempts++;
-            inviteSent = SteamService.Invite(gameLobby, opponent);
-            Log.Info($"[MATCHMAKING] host: fallback Steam invite {(inviteSent ? "sent" : "failed")} (try {inviteAttempts}, opponent in Steam lobby: {members.Contains(opponent)}, session role: {role})");
+            inviteSent = true;
+            foreach (ulong rival in rivals.Where(rival => !members.Contains(rival) || players.All(p => p.SteamId != rival)))
+            {
+                bool sent = SteamService.Invite(gameLobby, rival);
+                inviteSent &= sent;
+                Log.Info($"[MATCHMAKING] host: fallback Steam invite to {rival} {(sent ? "sent" : "failed")} (try {inviteAttempts}, in Steam lobby: {members.Contains(rival)})");
+            }
         }
 
-        if (!isHost && queueLobby != 0 && guestReady != present)
+        if (!together)
+            togetherSinceMs = 0;
+        else if (togetherSinceMs == 0)
+            togetherSinceMs = now;
+        bool allHere = AllHere(now);
+        if (allHere)
         {
-            SteamService.SetMemberData(queueLobby, KeyArenaReady, present ? Go : "");
-            guestReady = present;
+            matchedAtMs = now; // the limit below is for meeting, not for getting ready
+            if (fromRoom && !gatheredTold)
+            {
+                gatheredTold = true;
+                if (!ownReady)
+                    ToastService.Show("Everyone is here: press Ready at the table");
+            }
+        }
+        else if (fromRoom && !missingTold && now - meetingSinceMs >= TellWhoIsMissingMs)
+        {
+            missingTold = true;
+            ToastService.Show($"Waiting for {WhoIsMissing()} to arrive");
         }
 
-        // Both clients must see the party before the host signals the start. The game's own party-ready state then
-        // coordinates the departure.
-        bool start = isHost
-            ? present && SteamService.GetMemberData(queueLobby, opponent, KeyArenaReady) == Go &&
-              SteamService.SetData(queueLobby, KeyArenaStart, Go)
-            : queueLobby != 0 && SteamService.GetData(queueLobby, KeyArenaStart) == Go;
-        if (start && present)
+        if (allHere || !allInLobby)
+            apartSinceMs = 0;
+        else if (apartSinceMs == 0)
+            apartSinceMs = now;
+        else if (isHost && fromRoom && now - apartSinceMs >= RemakePartyAfterMs)
         {
-            warpRequestedAtMs = now;
-            Log.Info($"[ARENA-TRANSFER] queue={queueLobby} gameLobby={gameLobby} local={ownId} host={host} opponent={opponent}");
-            step = Step.Departing;
-            nextReadyAt = now;
-            readyAttempts = 0;
-            ToastService.Show($"Starting {QueueName}");
+            Log.Info($"[MATCHMAKING] everybody is in the game's lobby but {WhoIsMissing()} did not say \"here\": a new party");
+            ToastService.Show($"{WhoIsMissing()} could not connect: trying again");
+            SteamService.SetData(queueLobby, KeyGameLobby, startTag + "0");
+            LeaveGameLobby("a player could not connect");
+            enteredLobbies.Clear();
+            ForgetParty();
+            return;
+        }
+
+        ShareReady(now);
+        if (StartSignal(isHost, now) is { } signal)
+        {
+            if (signal == Cancel)
+            {
+                MissMatch("the owner cancelled the match", "The owner cancelled the match");
+                return;
+            }
+            if (together)
+            {
+                warpRequestedAtMs = now;
+                Log.Info($"[ARENA-TRANSFER] queue={queueLobby} gameLobby={gameLobby} local={ownId} host={host} others={string.Join(",", rivals)}");
+                step = Step.Departing;
+                nextReadyAt = now;
+                readyAttempts = 0;
+                ToastService.Show($"Starting {QueueName}");
+                return;
+            }
+        }
+
+        // A disband or a leave: once all were in the game's lobby, one of them gone for PartyGoneMs ends the match at once instead
+        // of waiting for GiveUpAfterMs (meanwhile Commence would only say "Match found"). Gone from the queue lobby (the room)
+        // counts from the start: a guest's game cannot leave the host's lobby by itself.
+        if (allInLobby)
+            allWereInLobby = true;
+        List<ulong> queued = fromRoom ? CustomRoomModule.PresentMembers() : SteamService.GetMembers(queueLobby);
+        if ((allInLobby || !allWereInLobby) && rivals.All(queued.Contains))
+            partyGoneSinceMs = 0;
+        else if (partyGoneSinceMs == 0)
+            partyGoneSinceMs = now;
+        else if (now - partyGoneSinceMs >= PartyGoneMs)
+        {
+            MissMatch($"the party broke up (game lobby members [{string.Join(", ", members)}], queue lobby members [{string.Join(", ", queued)}])");
             return;
         }
 
         if (now - matchedAtMs >= GiveUpAfterMs)
-            MissMatch(exeBase, "both players did not connect at the Roundtable");
+            MissMatch("the players did not meet at the Roundtable");
     }
+
+    // ---- Ready ----
+    // Each game tells the others how far it is (KeyArenaReady, its own member data): Here once it sees everybody at the Roundtable,
+    // Go once its player is ready too. The queue's players are ready from the start; a room's say so at the table (CustomRoomMenu).
+    // The host starts when all are at Go, or at Here after a forced start.
+
+    /// <summary>
+    /// A custom match is waiting at the Roundtable for its players to meet and be ready.
+    /// </summary>
+    internal static bool WaitsForReady => step == Step.Matched && fromRoom;
+
+    internal static bool IsReady => ownReady;
+
+    /// <summary>
+    /// This game sees everybody. The others may not yet: AllHere.
+    /// </summary>
+    static bool Gathered(long now) => togetherSinceMs != 0 && now - togetherSinceMs >= SettleMs;
+
+    static bool SaidHere(ulong player) => ReadyOf(player) is Here or Go;
+
+    static bool AllHere(long now) => Gathered(now) && rivals.All(SaidHere);
+
+    static string WhoIsMissing()
+    {
+        string[] names = [.. rivals.Where(rival => !SaidHere(rival)).Select(CustomRoomModule.NameOf)];
+        return names.Length == 0 ? "everyone" : string.Join(", ", names);
+    }
+
+    internal static string? ToggleReady()
+    {
+        if (!WaitsForReady)
+            return NothingToGetReadyFor;
+        ownReady = !ownReady;
+        Log.Info($"[MATCHMAKING] this player is {(ownReady ? "ready" : "not ready")}");
+        ToastService.Show(!ownReady ? "You are not ready"
+            : AllHere(Environment.TickCount64) ? $"You are ready ({othersReady.Count + 1}/{rivals.Length + 1})"
+            : $"You are ready: waiting for {WhoIsMissing()} to arrive");
+        return null;
+    }
+
+    static string NothingToGetReadyFor => InMatch ? "The match is starting" : "No match is waiting for you";
+
+    /// <summary>
+    /// Owner: the match starts at once, whoever is not ready; with a player still on the way, as soon as they are here.
+    /// </summary>
+    internal static string? ForceStart()
+    {
+        if (!WaitsForReady)
+            return NothingToGetReadyFor;
+        if (host != ownId)
+            return "Only the owner of the room can do that";
+        forced = true;
+        Log.Info("[MATCHMAKING] forced start");
+        return AllHere(Environment.TickCount64) ? null : $"The match starts as soon as {WhoIsMissing()} can join";
+    }
+
+    /// <summary>
+    /// The owner calls the match off for everyone; for a guest it ends here, and the host's game sees the guest leave the room.
+    /// </summary>
+    internal static string? CancelStart()
+    {
+        if (!WaitsForReady)
+            return NothingToGetReadyFor;
+        if (host == ownId)
+            SteamService.SetData(queueLobby, KeyArenaStart, startTag + Cancel);
+        MissMatch("cancelled by this player", host == ownId ? "You cancelled the match" : "You left the match");
+        return null;
+    }
+
+    static void ShareReady(long now)
+    {
+        string state = !Gathered(now) ? "" : ownReady ? Go : Here;
+        if (queueLobby != 0 && state != sharedReady)
+        {
+            SteamService.SetMemberData(queueLobby, KeyArenaReady, state == "" ? "" : startTag + state);
+            sharedReady = state;
+        }
+
+        if (!fromRoom)
+            return;
+        foreach (ulong rival in rivals)
+        {
+            if (ReadyOf(rival) != Go)
+                othersReady.Remove(rival);
+            else if (othersReady.Add(rival))
+                ToastService.Show($"{CustomRoomModule.NameOf(rival)} is ready ({othersReady.Count + (sharedReady == Go ? 1 : 0)}/{rivals.Length + 1})");
+        }
+    }
+
+    static string ReadyOf(ulong player) => Tagged(SteamService.GetMemberData(queueLobby, player, KeyArenaReady));
+
+    /// <summary>
+    /// What the host decided: Go, Cancel, or null for nothing yet. The host decides here, with every game at the Roundtable; the
+    /// game's own party-ready state then coordinates the departure.
+    /// </summary>
+    static string? StartSignal(bool isHost, long now)
+    {
+        if (queueLobby == 0)
+            return null;
+        if (!isHost)
+            return Tagged(SteamService.GetData(queueLobby, KeyArenaStart)) is (Go or Cancel) and var signal ? signal : null;
+
+        return AllHere(now) && (forced || (ownReady && rivals.All(rival => ReadyOf(rival) == Go))) &&
+               SteamService.SetData(queueLobby, KeyArenaStart, startTag + Go) ? Go : null;
+    }
+
+    /// <summary>
+    /// A value of this start without its tag, "" when it is from another one.
+    /// </summary>
+    static string Tagged(string value) => value.StartsWith(startTag, StringComparison.Ordinal) ? value[startTag.Length..] : "";
 
     // Both clients ready their own player through the native party flow. ArenaModule warps the party only after the
     // expedition load: the game's own departure, character select included (commit e19afb3).
-    static void UpdateDeparture(nint exeBase, Player? local, List<Player> players, long now)
+    static void UpdateDeparture(Session session, long now)
     {
+        List<Player> players = session.Players;
+        LocalPlayer? local = session.Local;
         string name = QueueName;
-        bool loaded = local is { IsPlayerAtRoundtable: false, Team: TeamType.Coop } && SessionRepository.GetRole(exeBase) != SessionRole.None;
+        bool loaded = local is { IsPlayerAtRoundtable: false, Team: TeamType.Coop } && session.Role != SessionRole.None;
         if (loaded)
         {
             step = Step.InMatch;
@@ -566,34 +918,30 @@ public static partial class MatchmakingModule
         // Arena: character select can take a while, so only give up while still at the Roundtable.
         if (now - warpRequestedAtMs >= DepartureTimeoutMs && local is { IsPlayerAtRoundtable: true })
         {
-            MissMatch(exeBase, $"{name} expedition did not start");
+            MissMatch($"{name} expedition did not start");
             return;
         }
 
         if (readyAttempts >= ReadyAttempts || now < nextReadyAt || local is not { IsPlayerAtRoundtable: true } ||
-            !players.Any(p => !p.IsLocalPlayer && p.SteamId == opponent))
+            !rivals.All(rival => players.Any(p => p.SteamId == rival)))
             return;
 
         nextReadyAt = now + ReadyRetryMs;
         readyAttempts++;
         bool isHost = ownId == host;
-        ulong expectedOpponent = opponent;
+        ulong[] expected = rivals;
         int cardRow = QueueCardRow;
         GameThreadService.Enqueue(() =>
         {
             try
             {
-                if (SessionRepository.GetRole(exeBase) != (isHost ? SessionRole.Host : SessionRole.Client))
-                    return;
-
-                List<Player> current = PlayerRepository.GetPlayers(exeBase, 0);
-                if (!current.Any(p => p.IsLocalPlayer && p.IsPlayerAtRoundtable) ||
-                    !current.Any(p => !p.IsLocalPlayer && p.SteamId == expectedOpponent))
+                Session current = SessionRepository.GetCurrent();
+                if (current.Local is not { IsPlayerAtRoundtable: true } ||
+                    !expected.All(player => current.Players.Any(p => p.SteamId == player)))
                     return;
 
                 // Both Arena paths depart on the Arena card's row (e19afb3 and 400ad0e did): its expedition gets the Arena rules.
-                // Battle Royale departs on its own card: the card event turns the Battle Royale mode on in every game.
-                GameLobbyRepository.MarkReady(exeBase, isHost, cardRow);
+                GameLobbyRepository.MarkReady(isHost, cardRow);
                 Log.Info($"[MATCHMAKING] {name} native ready sent");
             }
             catch (Exception error)
@@ -603,23 +951,23 @@ public static partial class MatchmakingModule
         });
     }
 
-    static void MissMatch(nint exeBase, string reason)
+    static void MissMatch(string reason, string? news = null)
     {
         Log.Info($"[MATCHMAKING] match missed: {reason}");
         LeaveQueueLobby();
-        LeaveGameLobby(exeBase, reason);
+        LeaveGameLobby(reason);
         step = Step.Idle;
-        ToastService.Show("Match missed: press Commence to search again");
+        ToastService.Show(news ?? (fromRoom ? "The match did not start" : "Match missed: press Commence to search again"));
     }
 
     /// <summary>
     /// Logs the game's lobby and session when they change. With a lobby held the Commence button takes the party path,
     /// which our Commence breakpoint never sees.
     /// </summary>
-    static void LogLobbyState(nint exeBase)
+    static void LogLobbyState(Session session)
     {
-        (bool held, int members) = GameLobbyRepository.Read(exeBase);
-        string state = $"game lobby {(held ? $"held, {members} member(s)" : "not held")}, session role {SessionRepository.GetRole(exeBase)}";
+        (bool held, int members) = GameLobbyRepository.Read();
+        string state = $"game lobby {(held ? $"held, {members} member(s)" : "not held")}, session role {session.Role}";
         if (state == lastLobbyState)
             return;
         lastLobbyState = state;
@@ -628,11 +976,11 @@ public static partial class MatchmakingModule
 
     // The game's lobby and start functions run on the game thread (they allocate): each one is queued for the next frame.
 
-    static void StartGameLobby(nint exeBase) => GameThreadService.Enqueue(() =>
+    static void StartGameLobby() => GameThreadService.Enqueue(() =>
     {
         try
         {
-            if (GameLobbyRepository.StartLobbyJob(exeBase, out byte state))
+            if (GameLobbyRepository.StartLobbyJob(out byte state))
                 Log.Info($"[MATCHMAKING] the game's lobby job started from state {state}");
             else
                 Log.Info($"[MATCHMAKING] the game is busy with its lobby (state {state}): no second lobby");
@@ -643,18 +991,23 @@ public static partial class MatchmakingModule
         }
     });
 
-    static void LeaveGameLobby(nint exeBase, string why) => GameThreadService.Enqueue(() =>
+    internal static void LeaveGameLobby(string why)
     {
-        try
+        if (GameLobbyRepository.Read().Held)
+            partyLeftAtMs = Environment.TickCount64;
+        GameThreadService.Enqueue(() =>
         {
-            if (GameLobbyRepository.Leave(exeBase))
-                Log.Info($"[MATCHMAKING] left the game's lobby: {why}");
-        }
-        catch (Exception error)
-        {
-            Log.Error($"[MATCHMAKING] game lobby not left: {error.Message}");
-        }
-    });
+            try
+            {
+                if (GameLobbyRepository.Leave())
+                    Log.Info($"[MATCHMAKING] left the game's lobby: {why}");
+            }
+            catch (Exception error)
+            {
+                Log.Error($"[MATCHMAKING] game lobby not left: {error.Message}");
+            }
+        });
+    }
 
     /// <summary>
     /// The newest lobby this game entered that is Seamless Co-op's, owned by this player and with this player in it.

@@ -1,4 +1,4 @@
-﻿namespace Nightclash.Shared.ModFlags;
+namespace Nightclash.Shared.ModFlags;
 
 /// <summary>
 /// All game flags (10007xxx), both the Tool and Mod project uses it to identify triggers. 
@@ -71,6 +71,15 @@ public static class GameFlags
 
         /// <summary>Returns the local player to the Roundtable after a direct match.</summary>
         public const uint ReturnToRoundtableFlag = 10007512;
+
+        /// <summary>
+        /// A player out of a round who watches a teammate (ArenaSpectateModule). Freeze: the mod turns it ON, the player cannot move until
+        /// the next FadeInFlag (the event turns it OFF). Ghost and Hide: while the mod holds them ON the player has no collision and no
+        /// gravity, and is not drawn on this game (for the others they stay where they were).
+        /// </summary>
+        public const uint FreezeFlag = 10007513;
+        public const uint GhostFlag = 10007514;
+        public const uint HideFlag = 10007515;
     }
 
     /// <summary>
@@ -82,6 +91,12 @@ public static class GameFlags
         public const uint Arena = 10007600;
         public const uint BattleRoyale = 10007601;
         public const uint FreeForAll = 10007602;
+
+        /// <summary>
+        /// The mod holds it ON from the departure of a Battle Royale match until the Roundtable. It counts as the Battle Royale
+        /// card: a custom match departs without anyone choosing a card, and the expedition then comes from none of ours.
+        /// </summary>
+        public const uint DirectBattleRoyale = 10007603;
     }
 
     /// <summary>
@@ -124,6 +139,30 @@ public static class GameFlags
         public const uint FirstDeleteRequest = 10007860;
         public const uint FirstDetailTitle = 10007870;
 
+    }
+
+    /// <summary>
+    /// "Custom Matches" of the Roundtable table's menu: the dialogue asks, the mod opens its own menus.
+    /// </summary>
+    public static class CustomMatch
+    {
+        // 10007950 on: the loadout menus use 10007800..10007899.
+        public const uint OpenRequested = 10007950; // dialogue -> mod: open the custom match menus (the mod turns it OFF)
+        public const uint MenuOpen = 10007951;      // mod -> dialogue: ON while one of those menus is open; the table waits
+
+        // A started match waits for its players to be ready: the table's menu starts with Ready. Mod -> dialogue:
+        public const uint MatchWaiting = 10007952;
+        public const uint IsReady = 10007953; // this player is
+        public const uint IsOwner = 10007954; // this player owns the room
+
+        // Dialogue -> mod, the row pressed (the mod turns it OFF once it is done):
+        public const uint ReadyPressed = 10007955;
+        public const uint ForcePressed = 10007956;
+        public const uint LeavePressed = 10007957;
+
+        // Mod -> dialogue: this player is in a room. Open room takes Commence's place at the table: with the room's party held, the
+        // game's own Commence would start a party expedition outside the room.
+        public const uint InRoom = 10007958;
     }
 }
 

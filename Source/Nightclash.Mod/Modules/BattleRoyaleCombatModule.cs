@@ -1,20 +1,18 @@
 using System.Diagnostics;
-using Nightclash.Mod.Game;
 using Nightclash.Mod.Models;
-using Nightclash.Mod.Repositories;
-using Nightclash.Mod.Services;
 
 namespace Nightclash.Mod.Modules;
 
 /// <summary>
 /// Battle Royale fights between players. Each game acts on
-/// its own player. Solo free-for-all for now: every other player is a rival (Duo / Trio teams come with the Battle Royale queue).
+/// its own player. Who is a rival and who a teammate: MatchTeams. Teammates revive each other as in the normal game.
 /// - Who hit me: the local player's last attacker (a handle, only valid on the victim's own game, MEMORY_MAP §7) is checked
-///   whenever the HP falls; a rival's handle stamps a rival hit (the loot rule asks when the player dies).
+///   whenever the HP falls; a rival's handle stamps a rival hit (the loot rule asks when the player dies). The game never clears
+///   that field, so it is cleared here once read: the tide, a fall or poison later is not the rival's hit.
 /// - Downed (§3), the Rust build's three layers: a rival's hit never fills the revive bar (ReviveGuardService, breakpoint) and
 ///   takes RivalHitSeconds off the bleed-out with the hit's pause cleared; a hit the breakpoint missed is undone the same way
 ///   from the next tick (PollDowned); a get-up after a rival's revive is put down again at once (RedownAfterRivalRevive).
-/// - Kill runes stay with the killer (RuneShareService).
+/// - Kill runes stay with the killer, or with the killer's team (RuneShareService).
 /// - No Site of Grace in a fight: the game's flag 7525 ("all graces disabled") is ON while the local player is
 ///   in a fight with a rival: a rival hit them, or a rival close by lost HP (probably the local player's hit), within the last
 ///   GraceCombatSeconds; it ends early when no living rival is within ReleaseRange for ReleaseHoldSeconds.
@@ -30,9 +28,16 @@ public static class BattleRoyaleCombatModule
     const float EngageRange = 30f, ReleaseRange = 100f;
     const double ReleaseHoldSeconds = 1.5;
 
+    /// <summary>
+    /// The HP of a hit can reach us a tick after its attacker. A blocked hit never takes HP: its attacker is dropped after this.
+    /// </summary>
+    const double HitSettleSeconds = 0.2;
+
     static bool active;
     static uint lastHp;
     static long? lastRivalHit;
+    static ulong pendingAttacker; // the rival whose hit was just read, until its HP loss shows
+    static long pendingSince;
     static int guardHitsSeen;
     static int clearPauseTicks;
     static float downBarBefore = float.NaN;
@@ -54,15 +59,16 @@ public static class BattleRoyaleCombatModule
     /// </summary>
     public static ulong LastRivalAttacker { get; private set; }
 
-    public static void Update(nint exeBase, List<Player> players)
+    public static void Update(Session session)
     {
-        Player? local = players.Find(p => p.IsLocalPlayer);
+        List<Player> players = session.Players;
+        LocalPlayer? local = session.Local;
         bool inMatch = MatchModeModule.Current == MatchMode.BattleRoyale && local is { IsPlayerAtRoundtable: false };
         if (!inMatch)
         {
             if (active)
-                Reset(exeBase);
-            RuneShareService.Update(exeBase, false, 0, [], false);
+                Reset();
+            RuneShareService.Update(false, 0, [], false);
             return;
         }
         if (!active)
@@ -71,25 +77,35 @@ public static class BattleRoyaleCombatModule
             lastHp = local!.HealthPoints;
         }
 
-        List<Player> rivals = players.Where(p => !p.IsLocalPlayer).ToList();
+        List<Player> rivals = players.Where(MatchTeams.IsRival).ToList();
+        bool hasTeammate = players.Any(MatchTeams.IsTeammate);
         List<ulong> rivalHandles = rivals.Select(p => p.Handle).ToList();
-        RuneShareService.Update(exeBase, true, local!.Handle, rivalHandles, localHasTeammate: false);
-        ReviveGuardService.Update(exeBase, local.Address, rivalHandles, localHasTeammate: false, downed: local.CombatState == 1);
+        RuneShareService.Update(true, local!.Handle, rivalHandles, hasTeammate);
+        ReviveGuardService.Update(local, rivalHandles, hasTeammate, downed: local.CombatState == 1);
 
         TrackHits(local, rivalHandles);
         UpdateDowned(local);
         PollDowned(local, rivalHandles);
-        RedownAfterRivalRevive(local, rivalHandles, localHasTeammate: false);
-        UpdateGraceLock(exeBase, local, rivals);
+        RedownAfterRivalRevive(local, rivalHandles, hasTeammate);
+        UpdateGraceLock(local, rivals);
     }
 
-    static void TrackHits(Player local, List<ulong> rivalHandles)
+    static void TrackHits(LocalPlayer local, List<ulong> rivalHandles)
     {
-        if (local.HealthPoints < lastHp)
+        // While downed the HP stays at 0 and the downed rules below still need the attacker.
+        bool lostHp = local.HealthPoints < lastHp;
+        ulong attacker = local.LastAttacker;
+        if ((lostHp || local.CombatState != 1) && rivalHandles.Contains(attacker))
         {
-            ulong attacker = GameMemory.Read<ulong>(local.Address + Offsets.Character.LastAttacker);
-            if (rivalHandles.Contains(attacker))
-                StampRivalHit(attacker);
+            pendingAttacker = attacker;
+            pendingSince = Stopwatch.GetTimestamp();
+            local.ForgetLastAttacker();
+        }
+
+        if (lostHp && pendingAttacker != 0 && Stopwatch.GetElapsedTime(pendingSince).TotalSeconds <= HitSettleSeconds)
+        {
+            StampRivalHit(pendingAttacker);
+            pendingAttacker = 0;
         }
         lastHp = local.HealthPoints;
     }
@@ -106,7 +122,7 @@ public static class BattleRoyaleCombatModule
     /// <summary>
     /// Each rival hit the guard cancelled while the local player is downed costs RivalHitSeconds of the bleed-out.
     /// </summary>
-    static void UpdateDowned(Player local)
+    static void UpdateDowned(LocalPlayer local)
     {
         int hits = ReviveGuardService.RivalHits;
         int newHits = hits - guardHitsSeen;
@@ -117,7 +133,7 @@ public static class BattleRoyaleCombatModule
             if (clearPauseTicks > 0 && local.CombatState == 1)
             {
                 clearPauseTicks--;
-                GameMemory.Write(local.Address + Offsets.Character.BleedOutPause, 0f);
+                local.Downed.BleedOutPause = 0;
             }
             return;
         }
@@ -127,13 +143,14 @@ public static class BattleRoyaleCombatModule
         if (local.CombatState != 1)
             return;
 
-        float clock = GameMemory.Read<float>(local.Address + Offsets.Character.BleedOutClock);
+        DownedState downed = local.Downed;
+        float clock = downed.BleedOutClock;
         if (!float.IsFinite(clock) || clock is < 0 or > 60)
             return;
 
         float shorter = Math.Max(ClockFloor, clock - RivalHitSeconds * newHits);
-        GameMemory.Write(local.Address + Offsets.Character.BleedOutClock, shorter);
-        GameMemory.Write(local.Address + Offsets.Character.BleedOutPause, 0f);
+        downed.BleedOutClock = shorter;
+        downed.BleedOutPause = 0;
         Log.Info($"[BR] downed: {newHits} rival hit(s), no revive progress, bleed-out {clock:F1} -> {shorter:F1} s");
     }
 
@@ -143,7 +160,7 @@ public static class BattleRoyaleCombatModule
     /// back, the bleed-out loses RivalHitSeconds and the hit's pause is cleared, so a rival's hits finish the player instead of
     /// reviving them (and never freeze the bleed-out). Hits by anyone else are left alone. One line per hit.
     /// </summary>
-    static void PollDowned(Player local, List<ulong> rivalHandles)
+    static void PollDowned(LocalPlayer local, List<ulong> rivalHandles)
     {
         if (local.CombatState != 1)
         {
@@ -151,7 +168,8 @@ public static class BattleRoyaleCombatModule
             return;
         }
 
-        float bar = GameMemory.Read<float>(local.Address + Offsets.Character.ReviveBar);
+        DownedState downed = local.Downed;
+        float bar = downed.ReviveBar;
         if (!float.IsFinite(bar))
             return;
         if (float.IsNaN(downBarBefore) || downBarBefore - bar <= BarHitEpsilon || !rivalHandles.Contains(AttackerOf(local)))
@@ -160,7 +178,7 @@ public static class BattleRoyaleCombatModule
             return;
         }
 
-        float clock = GameMemory.Read<float>(local.Address + Offsets.Character.BleedOutClock);
+        float clock = downed.BleedOutClock;
         if (downBarBefore is < 0 or > 1000 || !float.IsFinite(clock) || clock is < 0 or > 60)
         {
             downBarBefore = bar;
@@ -169,9 +187,9 @@ public static class BattleRoyaleCombatModule
 
         // Keep downBarBefore: several rival hits never add up on the bar.
         float shorter = Math.Max(ClockFloor, clock - RivalHitSeconds);
-        GameMemory.Write(local.Address + Offsets.Character.ReviveBar, downBarBefore);
-        GameMemory.Write(local.Address + Offsets.Character.BleedOutClock, shorter);
-        GameMemory.Write(local.Address + Offsets.Character.BleedOutPause, 0f);
+        downed.ReviveBar = downBarBefore;
+        downed.BleedOutClock = shorter;
+        downed.BleedOutPause = 0;
         clearPauseTicks = 4;
         StampRivalHit(AttackerOf(local));
         Log.Info($"[BR] downed: a rival's hit got past the breakpoint: revive bar {bar:F0} -> {downBarBefore:F0} put back, bleed-out {clock:F1} -> {shorter:F1} s");
@@ -180,10 +198,10 @@ public static class BattleRoyaleCombatModule
     /// <summary>
     /// The Rust build's re-down (rule v1, T-035/T-040): if the local player still gets up after a rival's revive (one hit emptied
     /// the bar between two ticks), HP is written to 0 the moment they stand: downed again at once, never revived by a rival.
-    /// Without a teammate nobody may revive, so every get-up counts; with teammates the reviver (+0x728, else the attacker)
+    /// Without a teammate nobody may revive, so every get-up counts; with teammates the reviver (else the attacker)
     /// decides. The write is retried for RedownRetryMs; RedowningLocal keeps the death watchers off meanwhile.
     /// </summary>
-    static void RedownAfterRivalRevive(Player local, List<ulong> rivalHandles, bool localHasTeammate)
+    static void RedownAfterRivalRevive(LocalPlayer local, List<ulong> rivalHandles, bool localHasTeammate)
     {
         byte state = local.CombatState;
         long now = Environment.TickCount64;
@@ -191,7 +209,7 @@ public static class BattleRoyaleCombatModule
         {
             if (lastCombatState == 0)
                 revivedByRival = false;
-            ulong reviver = GameMemory.Read<ulong>(local.Address + Offsets.Character.Reviver);
+            ulong reviver = local.Downed.Reviver;
             ulong who = reviver is not (0 or ulong.MaxValue) ? reviver : AttackerOf(local);
             if (!localHasTeammate || rivalHandles.Contains(who))
                 revivedByRival = true;
@@ -214,7 +232,7 @@ public static class BattleRoyaleCombatModule
         }
         if (local.HealthPoints > 0 && local.HealthPoints <= local.MaxHealthPoints)
         {
-            PlayerRepository.SetLocalHp(local, 0);
+            local.SetHealthPoints(0);
             Log.Info("[BR] downed: HP set to 0 after the rival's revive");
         }
     }
@@ -226,14 +244,14 @@ public static class BattleRoyaleCombatModule
     public static bool RedowningLocal => redownUntilMs != 0;
 
     /// <summary>
-    /// The local player's attacker: the last one (+0x1A0), else the one whose hit took the HP to 0 (+0x198).
+    /// The local player's attacker: the last one, else the one whose hit took the HP to 0.
     /// </summary>
-    static ulong AttackerOf(Player local)
+    static ulong AttackerOf(LocalPlayer local)
     {
-        ulong last = GameMemory.Read<ulong>(local.Address + Offsets.Character.LastAttacker);
-        return last is not (0 or ulong.MaxValue) ? last : GameMemory.Read<ulong>(local.Address + Offsets.Character.DowningAttacker);
+        ulong last = local.LastAttacker;
+        return last is not (0 or ulong.MaxValue) ? last : local.DowningAttacker;
     }
-    static void UpdateGraceLock(nint exeBase, Player local, List<Player> rivals)
+    static void UpdateGraceLock(LocalPlayer local, List<Player> rivals)
     {
         long now = Stopwatch.GetTimestamp();
 
@@ -261,20 +279,21 @@ public static class BattleRoyaleCombatModule
         if (locked != graceLocked)
         {
             graceLocked = locked;
-            EventFlagRepository.Set(exeBase, GraceOffFlag, locked);
+            EventFlagRepository.Set(GraceOffFlag, locked);
             Log.Info($"[BR] Sites of Grace {(locked ? "locked: in a fight with a rival" : "free again")}");
         }
     }
 
-    static void Reset(nint exeBase)
+    static void Reset()
     {
         if (graceLocked)
-            EventFlagRepository.Set(exeBase, GraceOffFlag, false);
+            EventFlagRepository.Set(GraceOffFlag, false);
         ReviveGuardService.Clear();
         active = false;
         graceLocked = false;
         lastRivalHit = null;
         LastRivalAttacker = 0;
+        pendingAttacker = 0;
         lastFightSign = null;
         noRivalNearSince = null;
         rivalHp.Clear();
