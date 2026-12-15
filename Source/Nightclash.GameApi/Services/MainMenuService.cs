@@ -28,9 +28,9 @@ public static unsafe class MainMenuService
         if (hooked)
             return;
 
-        beginLogo = Known(BeginLogo, Offsets.GameFunctions.TitleBeginLogo);
-        beginTitle = Known(BeginTitle, Offsets.GameFunctions.TitleBeginTitle);
-        gameStepWait = Known(GameStepWait, Offsets.GameFunctions.TitleGameStepWait);
+        beginLogo = Current(BeginLogo, "BeginLogo");
+        beginTitle = Current(BeginTitle, "BeginTitle");
+        gameStepWait = Current(GameStepWait, "GameStepWait");
         GameMemory.Write(Entry(BeginLogo), (nint)(delegate* unmanaged<nint, nint, void>)&OnBeginLogo);
         GameMemory.Write(Entry(BeginTitle), (nint)(delegate* unmanaged<nint, nint, void>)&OnBeginTitle);
         GameMemory.Write(Entry(GameStepWait), (nint)(delegate* unmanaged<nint, nint, void>)&OnGameStepWait);
@@ -54,13 +54,31 @@ public static unsafe class MainMenuService
 
     static nint Entry(int step) => GameMemory.ExeBase + Offsets.Executable.TitleSteps + step * 2 * sizeof(nint);
 
-    static delegate* unmanaged<nint, nint, void> Known(int step, int function)
+    /// <summary>
+    /// What the entry points at now, checked by the step's name beside it. Not by the function: another mod of the game can have put
+    /// its own there already (entry 2 did not hold the game's function in the game on 2026-12-14), and ours then runs theirs.
+    /// </summary>
+    static delegate* unmanaged<nint, nint, void> Current(int step, string name)
     {
-        nint original = GameMemory.ExeBase + function;
-        if (GameMemory.Read<nint>(Entry(step)) != original)
-            throw new InvalidOperationException($"step {step} of the main menu's table does not match game 1.03.3");
-        return (delegate* unmanaged<nint, nint, void>)original;
+        nint text = GameMemory.Read<nint>(Entry(step) + sizeof(nint));
+        string expected = $"TitleStep::STEP_{name}";
+        char[] read = new char[expected.Length];
+        for (int i = 0; i < read.Length; i++)
+            read[i] = (char)GameMemory.Read<ushort>(text + i * 2);
+        nint function = GameMemory.Read<nint>(Entry(step));
+        if (new string(read) != expected || function == 0)
+            throw new InvalidOperationException($"step {step} of the main menu's table is not {name} (game 1.03.3)");
+        if (function != GameMemory.ExeBase + Known(step))
+            Log.Info($"[MAIN-MENU] step {name} already points outside the game's own function: ours runs that one");
+        return (delegate* unmanaged<nint, nint, void>)function;
     }
+
+    static int Known(int step) => step switch
+    {
+        BeginLogo => Offsets.GameFunctions.TitleBeginLogo,
+        BeginTitle => Offsets.GameFunctions.TitleBeginTitle,
+        _ => Offsets.GameFunctions.TitleGameStepWait,
+    };
 
     /// <summary>
     /// GAME THREAD, as the three below. The game leaves the step of the loaded character only when that whole game has ended.

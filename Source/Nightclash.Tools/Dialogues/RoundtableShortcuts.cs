@@ -15,6 +15,7 @@ internal static class RoundtableShortcuts
     const int ForceStart = 99101107;
     const int CancelMatch = 99101108;
     const int LeaveRoom = 99101109;
+    const int OpenRoom = 99101110;
 
     public static readonly TextFilePatch Texts = new()
     {
@@ -31,6 +32,7 @@ internal static class RoundtableShortcuts
             [ForceStart] = "Force start",
             [CancelMatch] = "Cancel match",
             [LeaveRoom] = "Leave room",
+            [OpenRoom] = "Open room",
         },
     };
 
@@ -51,7 +53,7 @@ internal static class RoundtableShortcuts
         // A story-triggered expedition request still opens the matching menu directly. While a menu of the mod is open the table
         // does nothing: its confirm button is the table's own button too.
         // While a custom match waits for its players the menu starts with Ready, so two presses at the table are enough, and the
-        // rows that start something else are gone.
+        // rows that start something else are gone. In a room Open room takes Commence's place: matches start from the room.
         return LoadoutDialogue.ClearTitleOnClose(source.Replace(stockCall, "call = t600001000_x900(flag1)")) + "\n" + $$"""
             def t600001000_x900(flag1=_):
                 if GetEventFlag({{Flags.MenuOpen}}):
@@ -69,11 +71,12 @@ internal static class RoundtableShortcuts
                     AddTalkListDataAltIf(GetEventFlag({{Flags.MatchWaiting}}) and not GetEventFlag({{Flags.IsReady}}), 1, {{Ready}}, -1, 1, False)
                     AddTalkListDataAltIf(GetEventFlag({{Flags.MatchWaiting}}) and GetEventFlag({{Flags.IsReady}}), 1, {{CancelReady}}, -1, 1, False)
                     AddTalkListDataAltIf(GetEventFlag({{Flags.MatchWaiting}}) and GetEventFlag({{Flags.IsOwner}}), 2, {{ForceStart}}, -1, 2, False)
-                    AddTalkListDataAltIf(not GetEventFlag({{Flags.MatchWaiting}}), 3, {{Expedition}}, -1, 3, False)
+                    AddTalkListDataAltIf(not GetEventFlag({{Flags.MatchWaiting}}) and not GetEventFlag({{Flags.InRoom}}), 3, {{Expedition}}, -1, 3, False)
+                    AddTalkListDataAltIf(not GetEventFlag({{Flags.MatchWaiting}}) and GetEventFlag({{Flags.InRoom}}), 7, {{OpenRoom}}, -1, 7, False)
                     AddTalkListDataAlt(4, {{Character}}, -1, 4, False)
                     AddTalkListDataAlt(5, {{Relics}}, -1, 5, False)
                     AddTalkListDataAlt(6, {{Armory}}, -1, 6, False)
-                    AddTalkListDataAltIf(not GetEventFlag({{Flags.MatchWaiting}}), 7, {{CustomMatches}}, -1, 7, False)
+                    AddTalkListDataAltIf(not GetEventFlag({{Flags.MatchWaiting}}) and not GetEventFlag({{Flags.InRoom}}), 7, {{CustomMatches}}, -1, 7, False)
                     AddTalkListDataAltIf(GetEventFlag({{Flags.MatchWaiting}}) and GetEventFlag({{Flags.IsOwner}}), 8, {{CancelMatch}}, -1, 8, False)
                     AddTalkListDataAltIf(GetEventFlag({{Flags.MatchWaiting}}) and not GetEventFlag({{Flags.IsOwner}}), 8, {{LeaveRoom}}, -1, 8, False)
                     {{LoadoutDialogue.MarkCustomSideMenu}}

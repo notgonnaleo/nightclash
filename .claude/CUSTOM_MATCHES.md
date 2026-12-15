@@ -60,7 +60,7 @@ Two lobbies, as the queue has today:
 | | Room lobby | Match lobby |
 |---|---|---|
 | Made by | Our mod | The game, adopted by Seamless Co-op |
-| Lives | From Create until the owner leaves | One match: made at Start, left by the owner once everybody is back at the Roundtable |
+| Lives | From Create until the owner leaves | Made at the first Start; kept for the next matches of the room while everybody in it plays them too |
 | Holds | Teams, mode, who is in; who is ready after Start | The game's own session |
 
 Why not keep everybody in the game's lobby, as first proposed:
@@ -72,8 +72,10 @@ Why not keep everybody in the game's lobby, as first proposed:
   `[VERIFIED: "game lobby not held, session role Client" in every guest log]`. Leaving and removing a player would need new research.
 - The room no longer depends on Seamless Co-op, which we will replace (NETWORKING.md).
 
-So the room is never remade; only the game's party is, once per match. Keeping that party from one match to the next is not known to be
-impossible: it was never tried in this mod. It would also keep the players together in the owner's Roundtable between matches.
+The room is never remade. The game's party stays from one match to the next (Leonardo, 2026-12-14): back from a match the players still see each
+other at the owner's Roundtable `[VERIFIED: owner's log 21:48:40, "players: 2" until the party was left]`, and leaving a party shows everybody in it
+"Team disbanded". A new party is made only when somebody in the old one is not in the next match (left the room, closed the game), or when a
+game stays stuck (§5.4). The owner closing the room leaves the party.
 
 This keeps the rule "a match is never joined through a lobby our mod made": only the room is ours, the match is the game's.
 
@@ -107,9 +109,13 @@ player walks around and reopens it at the table.
 
 ### 3a. Roundtable table menu
 
-One more row under Armory: **Custom Matches**. In a room it opens the room screen at once; otherwise 3b. The dialogue sets flag
+One more row under Armory: **Custom Matches**, out of a room; it opens 3b. The dialogue sets flag
 10007840 and waits while the mod holds 10007841 (a screen is open), so the table's own button does nothing under our screens.
 The room screen also opens by itself when the player gets into a room, by invite too.
+
+In a room the first row is **Open room** (the room screen at once), in Commence's place, and Custom Matches is gone (flag 10007848, mod -> dialogue). Commence is gone because the room's party is held between matches, and with a
+party the game's own Commence never reaches our check, so it started a plain party expedition outside the room `[VERIFIED: two instances
+2026-12-14, 22:32]`. Matches start from the room; to search the queue, leave the room first.
 
 While a started match waits for its players the same menu changes (flag 10007842; pressed rows reach the mod as flags 10007845..10007847):
 
@@ -215,8 +221,9 @@ Steam lets **only the owner** write lobby data, and each member write only their
    for 25 s, that game's connection is stuck (seen 2026-12-14): the owner's game leaves the party, waits 3 s and makes a new one.
 5. **Match.** The room lobby stays held in the background. `[HYPOTHESIS: nothing in the match touches it; today the queue lobby is left when
    the expedition loads]`
-6. **Back at the Roundtable.** Every game stays in the room. The owner's leaves the match lobby only 2 s after the last player is back: leaving while
-   a game still loaded the Roundtable is the likely reason that game could not see the owner in the next match `[HYPOTHESIS]`. The owner's mod counts one round more and writes
+6. **Back at the Roundtable.** Every game stays in the room and in the party. The next Start goes on in that party: the owner's game publishes it
+   again, and a game already in it opens no join link. The game departs again from the same party `[VERIFIED: two instances 2026-12-14, three
+   matches in a row, no "Team disbanded"]`. The owner's mod counts one round more and writes
    `state=waiting`, opens the lobby again (and the list, if public), and the room screen can be opened.
 
 In the Arena the team picks the spawn: Team A takes spawn A, Team B spawn B. In the queue the host is always A.

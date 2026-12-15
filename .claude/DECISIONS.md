@@ -452,3 +452,9 @@ Replaces "Respawn far is back" (2026-12-10).
   The rules between teammates come with it: no damage, revives, last team standing; in the Arena a beaten player watches a teammate (as decided 2026-11-24).
 - After the three-player test, same day: Force start loads at once (no 10 s countdown), and any number of matches run in one room without anybody
   leaving it. A player whose game closed, or who quit to the main menu, is out of the room.
+- Same day, after "Team disbanded" showed between matches: the game's party stays from one match of a room to the next, instead of being made
+  again for each match (Leonardo: "clearly the cleanest solution").
+- 2026-12-14 (Leonardo, confirmed after the test): a room and the queue never mix. In a room the table has no Commence; to search, leave the room.
+  The room is not turned into a queue party: once Duo/Trio exists, "search together from the room" can be its own feature.
+- Same day (Leonardo): in a room the table's first row is "Open room", in place of Commence; out of a room the game's order stays, with Custom
+  Matches under Armory.

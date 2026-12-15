@@ -347,11 +347,45 @@ public static partial class MatchmakingModule
         startTag = tag;
         teams = RoomTeams.Parse(matchTeams.ToString()); // a copy: the room goes on changing its own after the match
         queueLobby = room;
+        // The party of the room's last match goes on, unless somebody in it is not in this one: leaving a party shows everybody
+        // in it "Team disbanded".
+        ulong kept = hostId == ownId ? KeptParty(room, [.. matchTeams.Players]) : 0;
         // A lobby of the game left from before would be taken for this match's.
         enteredLobbies.Clear();
-        if (GameLobbyRepository.Read().Held)
+        if (kept == 0 && GameLobbyRepository.Read().Held)
             LeaveGameLobby("left over from before this room's match");
         EnterMatched(hostId, [.. matchTeams.Players], Environment.TickCount64);
+        if (kept != 0)
+        {
+            gameLobby = kept;
+            gameLobbyKnownAtMs = Environment.TickCount64;
+            Log.Info($"[MATCHMAKING] host: the party of the last match goes on (lobby {kept})");
+        }
+    }
+
+    /// <summary>
+    /// The party lobby this game holds as its owner, when everybody in it plays this match too; 0 otherwise.
+    /// </summary>
+    static ulong KeptParty(ulong room, ulong[] players)
+    {
+        (bool held, int members) = GameLobbyRepository.Read();
+        if (!held)
+            return 0;
+        // The newest lobby this game entered (the game may move the party at the departure), else the last match's party itself.
+        foreach (ulong lobby in Enumerable.Reverse(enteredLobbies).Append(gameLobby).Distinct())
+        {
+            if (lobby == 0 || lobby == room || SteamService.GetData(lobby, SeamlessLobbyKey) == "" || SteamService.GetOwner(lobby) != ownId)
+                continue;
+            List<ulong> inside = SteamService.GetMembers(lobby);
+            if (!inside.Contains(ownId) || inside.Count != members)
+                continue;
+            if (inside.All(players.Contains))
+                return lobby;
+            Log.Info($"[MATCHMAKING] host: the last party ({string.Join(", ", inside)}) has a player who is not in this match: a new party");
+            return 0;
+        }
+        Log.Info("[MATCHMAKING] host: a party is held but its Steam lobby is not known: a new party");
+        return 0;
     }
 
     static void StopSearch(string why)
@@ -606,7 +640,10 @@ public static partial class MatchmakingModule
             if (gameLobby != 0 && !linkOpened)
             {
                 linkOpened = true;
-                OpenJoinLink(gameLobby, host);
+                if (SteamService.GetMembers(gameLobby).Contains(ownId))
+                    Log.Info("[MATCHMAKING] already in the host's party from the last match");
+                else
+                    OpenJoinLink(gameLobby, host);
             }
         }
 

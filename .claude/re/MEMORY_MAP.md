@@ -790,6 +790,15 @@ testing-log/2026-12-13-mod-menu.md]`. `ctrl` = `[CSMenuMan+0xA0]`
 
 **Did not fire in its first game test** (2026-12-14, two quits to the main menu by the look of the logs, no arrival seen; testing-log, fifth part): that
 hook, on entry 3 only, is not proven, cause UNKNOWN. Since then entries 2 and 7 are hooked too (BeginLogo `exe+0xC49710`, GameStepWait): the
-player quit when 2 or 3 runs after 7, and the log says each change of step (`[MAIN-MENU]`). Not run in the game yet.
+player quit when 2 or 3 runs after 7, and the log says each change of step (`[MAIN-MENU]`).
+**In the game, entry 2 does not hold the game's BeginLogo** `[VERIFIED: "[MAIN-MENU] ... step 2 ... does not match" in the three games of 2026-12-14 20:16 and 21:12, Seamless Co-op and our mod loaded]`: something else (UNKNOWN which, Seamless Co-op or me3 `[HYPOTHESIS]`) put its own function there. If that function goes on to the main menu without the table's entry 3, it explains why the first hook never fired `[HYPOTHESIS]`. The hook now checks the step's name beside the entry and runs whatever the entry held. Not run in the game yet.
 
 Used by `MainMenuService`. Without it the two look alike: no player loaded. Normal loads take up to 21 s (130 loads in the logs up to 2026-12-14).
+
+## 35. Game messages after a match (2026-12-14, regulation of game 1.03.3)
+
+| What | Where | Evidence |
+|---|---|---|
+| "Memory fragment found" toast | UserDispLogParam row 12200, text CL_MenuText 337970 (first field). A negative text skips the toast | `[VERIFIED: regulation.bin read with SoulsFormats]`; the skip as for rows 6120 / 6130 `[VERIFIED: RivalHudService]`; for this row not run in the game yet |
+| "Team disbanded" | MessageBoxParamDialog row 506050 (the param holds only the text id), CL_Dialogues 506050. A message box, not a toast | `[VERIFIED: regulation.bin and CL_Dialogues]`; what the game does with a negative text there is UNKNOWN |
+

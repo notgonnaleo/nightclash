@@ -105,3 +105,44 @@ reading of MEMORY_MAP §34 does not explain it; it was never seen to fire in a g
 **Changed after this run (not run in the game yet,** DLL sha256 `d44469ac644b8ffd`**):** the party ends only when everyone is back, and is made again when a
 game stays stuck; signs of life in the room; Force start with no countdown; the main menu is followed through three of its steps. Simulation: 345
 checks for the room, 58 for the Arena, all OK. The test is CUSTOM_MATCHES §10c.
+
+## Sixth part, three players (20:54 and 21:23): FAIL, stopped (Leonardo's PC at its limit)
+
+DLL sha256 `d44469ac644b8ffd`, three instances. Logs: publish folder, `5ec2f4b6`, `2c4025a4`, `b8ef2035` (20:16) and `bc5e0a48`, `4fc9b51e`, `e96b664f` (21:12).
+
+| What | Evidence | Result |
+|---|---|---|
+| Room of three, meeting, Force start at once | "forced start" then "Starting Arena" 0.2 s later in the owner's game, both times | PASS |
+| Arena warp | in all three games, both times: "warp flag 10007500 ON", then "gave up: no arrival or spawn within 60 s"; event 99100900 never took the flag. The players stayed in a normal expedition | **FAIL**, cause UNKNOWN. The Arena code and the game data did not change since the 19:08 run where it worked |
+| Main menu hook | every game: "step 2 of the main menu's table does not match game 1.03.3": nothing hooked (MEMORY_MAP §34). Fixed after the run, not run again | **FAIL** |
+
+## Seventh part, two players (21:45 to 21:55): PASS
+
+DLL sha256 `90547f83bd62ed0e`, two instances. Logs: publish folder, `657bc7c5` (nro2, owner), `aee633c7` (nro1).
+
+| What | Evidence | Result |
+|---|---|---|
+| Main menu steps hooked | "step BeginLogo already points outside the game's own function: ours runs that one", "the main menu's steps are seen" in both | PASS |
+| Arena from the room, warp and rounds | warp taken 21:47:38 in both, 2-0 | PASS |
+| Arena, then Battle Royale, then Arena in the same room, nobody left it | rounds 1, 2, 3 at 21:46:56, 21:49:08, 21:53:57; the owner left the old party 2 to 4 s after both were back | PASS |
+| Force start at once | "forced start" then "Starting ..." within 0.5 s, three times | PASS |
+| Quitting to the main menu in a match | 21:54:48.85 "the player is at the main menu" (owner), room closed; the guest left 0.9 s later with "The owner left: the room is closed" | PASS |
+
+Seen by Leonardo, fixed after the run (not run again): "Memory fragment found" after the Arena (UserDispLogParam 12200 now off after a match of ours),
+and a stale "Your room is still open" right before "You quit the game" (owner's log, 21:54:48.856). "Team disbanded" shows too (MessageBoxParamDialog
+506050, a message box, not a toast): `[HYPOTHESIS]` the owner leaving the old party once everybody is back; open.
+
+**Changed after the seventh part (not run in the game yet,** DLL sha256 `71116d82d70edc4b`**):** the room's party stays between matches (CUSTOM_MATCHES §2,
+§5.6). Simulation: 347 checks for the room (five matches in a row, no party left), 58 for the Arena, all OK.
+
+### 2026-12-14 — eighth part: the party kept between matches (Leonardo, two instances, DLL `71116d82d70edc4b`). Logs: owner nro2 `497541c3`, guest nro1 `c909a565`: **PASS**
+
+- Arena (Force start), then Arena again in the same room: the owner's log says "the party of the last match goes on (lobby …663456)" at 22:29:38,
+  the guest's "already in the host's party from the last match"; both loaded and fought. No "Team disbanded" (Leonardo).
+- Commence with the room open (22:32:15): the owner's game took the plain party path, the mod's check never ran, and a normal expedition with the
+  Arena card started outside the room. The room closed 35 s later ("You left the Roundtable, and the room"), the owner left the party in the
+  match, and the match went on to its end. Changed after this run: no Commence at the table in a room (CUSTOM_MATCHES §3a), DLL `fb767adc16c97de3`,
+  simulation 348 room checks and 58 Arena checks, all OK; Commence gone in a room, back out of it (Leonardo, in the game: PASS).
+- Quit to the main menu by both: `[MAIN-MENU] the player is at the main menu` in both logs.
+- Changed after this run: in a room "Open room" takes Commence's place and the lower Custom Matches row is gone; the toasts say "Open room, at the
+  table". DLL `ea5266d074ff3921`, simulation 348 room checks, all OK; Open room in a room, the old rows out of it (Leonardo, in the game: PASS).

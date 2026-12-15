@@ -141,6 +141,10 @@ public static class GameFlags
         public const uint ReadyPressed = 10007845;
         public const uint ForcePressed = 10007846;
         public const uint LeavePressed = 10007847;
+
+        // Mod -> dialogue: this player is in a room. Open room takes Commence's place at the table: with the room's party held, the
+        // game's own Commence would start a party expedition outside the room.
+        public const uint InRoom = 10007848;
     }
 }
 

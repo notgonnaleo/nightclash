@@ -241,7 +241,7 @@ public static class CustomRoomMenu
         if (CustomRoomModule.Current is null || toldRoomStays)
             return;
         toldRoomStays = true;
-        ToastService.Show("You are still in the room: Custom Matches brings you back");
+        ToastService.Show("You are still in the room: Open room, at the table");
     }
 
     static void Write(Screen screen, CustomRoom room)
@@ -392,6 +392,7 @@ public static class CustomRoomMenu
         SetFlag(GameFlags.CustomMatch.MatchWaiting, MatchmakingModule.WaitsForReady);
         SetFlag(GameFlags.CustomMatch.IsReady, MatchmakingModule.WaitsForReady && MatchmakingModule.IsReady);
         SetFlag(GameFlags.CustomMatch.IsOwner, MatchmakingModule.WaitsForReady && CustomRoomModule.IsOwner);
+        SetFlag(GameFlags.CustomMatch.InRoom, CustomRoomModule.IsBusy);
     }
 
     static void SetFlag(uint flag, bool on)

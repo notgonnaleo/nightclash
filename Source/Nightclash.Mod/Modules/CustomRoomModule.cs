@@ -42,7 +42,6 @@ public static class CustomRoomModule
     // Steam's list of members is no proof that a game still runs (its emulator keeps a closed one for minutes, as the owner too).
     const long AliveEveryMs = 5000;
     const long GoneMs = 20000; // no sign of life this long = that game is gone
-    const long BackMs = 2000; // everyone back this long = the last one's Roundtable is loaded
 
     enum Step { Idle, Creating, Entering, InRoom }
 
@@ -71,8 +70,7 @@ public static class CustomRoomModule
     static bool sizeChosen; // the owner picked the room's size: another mode keeps it
     static int round;
     static int steamLimit; // the lobby's member limit as last told to Steam
-    static bool partyHeld; // the last match's party is still there: somebody has not come back from it yet
-    static long backSinceMs; // since when everyone is (0 = not yet)
+    static bool partyHeld; // this owner's game holds the party of the room's last match: it stays for the next one
     static readonly HashSet<ulong> accepted = [], removed = [], denied = [];
     static readonly HashSet<string> invites = []; // every invite a player of this room gave out
     static readonly Dictionary<ulong, long> seenAtMs = []; // since when a player not accepted yet is in the lobby
@@ -416,7 +414,8 @@ public static class CustomRoomModule
         if (!MatchmakingModule.SeamlessIsLoaded)
             return "Custom matches need Seamless Co-op";
         (bool held, int members) = GameLobbyRepository.Read();
-        return held && members > 1 ? "Leave your Seamless Co-op party first" : null;
+        // The party of this room's last match is no other party: the next match goes on in it.
+        return held && members > 1 && !(partyHeld && IsOwner) ? "Leave your Seamless Co-op party first" : null;
     }
 
     /// <summary>
@@ -661,17 +660,6 @@ public static class CustomRoomModule
         TellChanges(Current, room);
         Current = room;
 
-        // Only now: leaving the party while a game still loads the Roundtable left that game unable to see the owner in the next one.
-        if (!partyHeld || room.Away.Count > 0)
-            backSinceMs = 0;
-        else if (backSinceMs == 0)
-            backSinceMs = now;
-        else if (now - backSinceMs >= BackMs)
-        {
-            partyHeld = false;
-            MatchmakingModule.LeaveGameLobby("everyone is back from the room's match");
-        }
-
         if (host != ownId)
             FollowStart(SteamService.GetData(lobby, KeyState));
     }
@@ -711,7 +699,7 @@ public static class CustomRoomModule
         playing = false;
         lostSinceMs = awaySinceMs = 0;
         SteamService.SetMemberData(lobby, KeyPlaying, "");
-        partyHeld = host == ownId && wentAway;
+        partyHeld |= host == ownId && wentAway;
         Log.Info($"[ROOM] match of round {playedRound} is over for this game ({(wentAway ? "played" : "it did not start")})");
         if (host == ownId && SteamService.GetOwner(lobby) == ownId)
         {
@@ -719,8 +707,8 @@ public static class CustomRoomModule
             SteamService.SetData(lobby, KeyState, Waiting);
             SteamService.SetJoinable(lobby, true);
         }
-        if (wentAway && !OwnerIsGone)
-            Tell("Your room is still open: Custom Matches, at the table");
+        if (wentAway && !OwnerIsGone && !atMainMenu)
+            Tell("Your room is still open: Open room, at the table");
     }
 
     /// <summary>
