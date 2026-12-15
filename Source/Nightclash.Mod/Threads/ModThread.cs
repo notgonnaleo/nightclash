@@ -183,6 +183,16 @@ public static class ModThread
         // At this point it means that the game started properly.
         Log.Info($"game found: {game}");
 
+        // First: the game applies its display settings early, and only then does the fix take effect without a settings change.
+        try
+        {
+            Log.Info(UltrawideService.Set(on: true));
+        }
+        catch (Exception error)
+        {
+            Log.Error($"[ULTRAWIDE] could not patch the 16:9 check, the black bars stay: {error.Message}");
+        }
+
         try
         {
             RoundtableMenuTitleService.Init();

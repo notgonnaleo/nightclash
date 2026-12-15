@@ -16,6 +16,21 @@ internal static unsafe partial class CallSitePatcher
     static int usedTrampolines;
 
     /// <summary>
+    /// Writes `code` over the game's code at `site` (at most 8 bytes, one store each). The caller checks what is there first.
+    /// </summary>
+    public static void WriteCode(nint site, ReadOnlySpan<byte> code)
+    {
+        if (code.Length is 0 or > 8)
+            throw new ArgumentException("1 to 8 bytes", nameof(code));
+        if (!VirtualProtect(site, (nuint)code.Length, PageExecuteReadWrite, out uint oldProtection))
+            throw new InvalidOperationException($"VirtualProtect failed, error {Marshal.GetLastPInvokeError()}");
+        for (int index = 0; index < code.Length; index++)
+            *(byte*)(site + index) = code[index];
+        VirtualProtect(site, (nuint)code.Length, oldProtection, out _);
+        FlushInstructionCache(GetCurrentProcess(), site, (nuint)code.Length);
+    }
+
+    /// <summary>
     /// Makes the call at `site` go to `hook` instead of `callee`. Nothing is changed when the site does not hold a call to
     /// `callee` (another game version, or another mod patched it): that throws.
     /// </summary>
