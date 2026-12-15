@@ -458,3 +458,8 @@ Replaces "Respawn far is back" (2026-12-10).
   The room is not turned into a queue party: once Duo/Trio exists, "search together from the room" can be its own feature.
 - Same day (Leonardo): in a room the table's first row is "Open room", in place of Commence; out of a room the game's order stays, with Custom
   Matches under Armory.
+- 2026-12-15 (Leonardo): the multi-instance setup becomes an official developer tool, **Nightclash Lab** (`nclab`, C# console,
+  `Source/Nightclash.Lab`, owner doc LAB.md), so Samuel can test the same way. Its Steam emulator (gbe_fork `steamclient64.dll`,
+  release-2025_11_27, LGPL-3.0, unmodified) is **committed** in `Source/Nightclash.Lab/gbe_fork/` ("it will not change"; plug and play), replacing
+  the 2026-10-26 rule "emulator binaries are never committed" (orchestrator/MULTI-INSTANCE.md §3.2). Never in the player zip. The
+  license text in that folder is Leonardo's to add later.

@@ -480,3 +480,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Nightclash Lab: this PC's paths (nclab setup writes it)
+Nightclash.Lab/lab.local.json

@@ -21,6 +21,15 @@
             "problemMatcher": "$msCompile"
         },
 
+        // Builds Nightclash Lab (used by the "Nightclash Lab (nclab)" launch profile).
+        {
+            "label": "Nightclash.Lab: Build",
+            "type": "process",
+            "command": "dotnet",
+            "args": ["build", "${workspaceFolder}/Source/Nightclash.Lab"],
+            "problemMatcher": "$msCompile"
+        },
+
         // 2. Build the game-data package dist/csharp-gamedata (loadout dialogue and messages, Arena event scripts).
         {
             "label": "Nightclash.Mod: Prepare Game Data",

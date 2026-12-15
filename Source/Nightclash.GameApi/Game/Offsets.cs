@@ -171,6 +171,8 @@ internal static class Offsets
         public const int SyncMarkerBeam = 0xEDBBD0; // (context, u32 index, marker record): the marker's beam of light
         public const int CommenceChecks = 0x9EEBFB; // first instruction after the prologue of the Commence checks (mov rcx, [rip+..], 7 bytes; CommenceService's detour); r14 = the expedition menu
         public const int CommenceNotice = 0x9EEC1D; // the Commence checks' own branch that shows an OK dialog with CL_Dialogues text 506040 and returns
+        public const int CommencePartyChecks = 0x9ED0AB; // the same instruction in Commence's party path (menu state 2, exe+0x9ED090); rsi = the expedition menu
+        public const int CommencePartyNotice = 0x9ED0CD; // the party path's own branch to the same 506040 dialog
         public const int StartLobbyJob = 0xDFD0C0; // (GameLobby*) -> u8: makes the game's multiplayer lobby, as Invite Members does, with no window
         public const int LeaveLobby = 0xDFD940; // (GameLobby*, u8 reason): leaves the game's lobby (the game's callers pass 0)
         public const int SetTargets = 0x8DEE80; // (unused, target list object, u8 0): keeps the leader's own chosen cards

@@ -515,6 +515,7 @@ public static partial class MatchmakingModule
         if (now - lastPartyCheckMs < 1000)
             return;
         lastPartyCheckMs = now;
+        CommenceService.PartyMember = false;
         (bool held, int members) = GameLobbyRepository.Read();
         if (!held || members < 2)
             return;
@@ -522,6 +523,7 @@ public static partial class MatchmakingModule
         ulong leader = lobby == 0 ? 0 : SteamService.GetOwner(lobby);
         if (leader == 0 || leader == ownId)
             return;
+        CommenceService.PartyMember = true;
 
         partyLobby = lobby;
         partyLeader = leader;

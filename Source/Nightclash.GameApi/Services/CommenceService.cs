@@ -9,7 +9,9 @@ namespace Nightclash.GameApi.Services;
 /// Commence starts the search, Commence again stops it, and once a match is found it only says the match starts by itself.
 /// Any other card is left to the game.
 /// How: a code detour (CallSitePatcher.Detour) on the first instruction after the prologue of the Commence checks
-/// (mov rcx, [rip+..], 7 bytes), where r14 is the menu. The detour saves the volatile registers and calls OnCommence(menu).
+/// (mov rcx, [rip+..], 7 bytes), where r14 is the menu. Commence has a second path for a player in the game's lobby (a party:
+/// menu state 2, exe+0x9ED090) that never reaches those checks; it starts with the same instruction and the same dialog branch,
+/// so it gets the same detour, with the menu in rsi. Without it a party's Commence on our card ran the game's own expedition. The detour saves the volatile registers and calls OnCommence(menu).
 /// For ours it records the request and the game goes to the checks' own branch that shows an OK dialog with text 506040
 /// ("not fully installed", never shown on an installed game) and returns; that text's offset slot is pointed at our own line
 /// just before, so the dialog says what happened. Otherwise the replaced instruction runs (with its absolute address) and the
@@ -32,6 +34,8 @@ public static unsafe class CommenceService
     // First bytes at the breakpoint and at the dialog branch on game 1.03.3.
     static readonly byte[] CommenceChecksBytes = [0x48, 0x8B, 0x0D, 0xA6, 0xFC, 0xA3, 0x03];
     static readonly byte[] CommenceNoticeBytes = [0x48, 0x8D, 0x45, 0x50, 0x48, 0x89, 0x45, 0x58, 0xBA, 0xB8, 0xB8, 0x07, 0x00];
+    static readonly byte[] PartyChecksBytes = [0x48, 0x8B, 0x0D, 0xF6, 0x17, 0xA4, 0x03];
+    static readonly byte[] PartyNoticeBytes = [0x48, 0x8D, 0x45, 0x77, 0x48, 0x89, 0x45, 0x7F, 0xBA, 0xB8, 0xB8, 0x07, 0x00];
 
     /// <summary>
     /// The detour (stack 16-aligned at the site: 5 pushes + sub 0x110 after the call). Saves rax, rcx, rdx, r8-r11 and
@@ -48,7 +52,7 @@ public static unsafe class CommenceService
         0xF3, 0x0F, 0x7F, 0x5C, 0x24, 0x50,                               // movdqu [rsp+0x50], xmm3
         0xF3, 0x0F, 0x7F, 0x64, 0x24, 0x60,                               // movdqu [rsp+0x60], xmm4
         0xF3, 0x0F, 0x7F, 0x6C, 0x24, 0x70,                               // movdqu [rsp+0x70], xmm5
-        0x4C, 0x89, 0xF1,                                                 // mov rcx, r14
+        0x4C, 0x89, 0xF1,                                                 // mov rcx, r14 (the party path: mov rcx, rsi)
         0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0,                               // mov rax, OnCommence
         0xFF, 0xD0,                                                       // call rax
         0xF3, 0x0F, 0x6F, 0x44, 0x24, 0x20,                               // movdqu xmm0, [rsp+0x20]
@@ -67,7 +71,7 @@ public static unsafe class CommenceService
         0xFF, 0x25, 0x00, 0x00, 0x00, 0x00, 0, 0, 0, 0, 0, 0, 0, 0,       // notice: jmp [notice branch]
         0, 0, 0, 0, 0, 0, 0, 0,                                           // the data block's address (unused)
     ];
-    const int CodeHook = 59, CodeGlobal = 129, CodeBack = 146, CodeNotice = 160, CodeData = 168;
+    const int CodeMenuRegister = 54, CodeHook = 59, CodeGlobal = 129, CodeBack = 146, CodeNotice = 160, CodeData = 168;
     const int ReplacedLength = 7;
 
     /// <summary>
@@ -77,11 +81,16 @@ public static unsafe class CommenceService
     public const int BattleRoyaleCardRow = Nightclash.Shared.ModFlags.GameFlags.ExpeditionCards.BattleRoyaleRow;
 
     static nint checksAddress, noticeAddress, dialoguesTable, noticeSlot;
-    static nint stoppedText, matchedText, inRoomText;
+    static nint stoppedText, matchedText, inRoomText, partyMemberText;
     // The searching texts, by team size - 1 (Solo, Duo, Trio).
     static nint[] arenaSearchingTexts = [], battleRoyaleSearchingTexts = [];
 
     public static volatile Phase CurrentPhase = Phase.Idle;
+
+    /// <summary>
+    /// This game is in a party whose host is someone else (MatchmakingModule writes it): its Commence starts no search.
+    /// </summary>
+    public static volatile bool PartyMember;
     static int pendingRequest;
 
     /// <summary>
@@ -160,22 +169,15 @@ public static unsafe class CommenceService
             stoppedText = Marshal.StringToHGlobalUni("Stopped searching.");
             matchedText = Marshal.StringToHGlobalUni("Match found.\nThe match starts by itself.");
             inRoomText = Marshal.StringToHGlobalUni("You are in a custom match room.\nLeave it to search for a match.");
+            partyMemberText = Marshal.StringToHGlobalUni("Your party's host searches for the whole party.\nYou follow it when it presses Commence.");
 
             dialoguesTable = table;
             noticeSlot = slot;
             noticeAddress = GameMemory.ExeBase + Offsets.GameFunctions.CommenceNotice;
             nint site = GameMemory.ExeBase + Offsets.GameFunctions.CommenceChecks;
-
-            // The replaced instruction is mov rcx, [rip + disp32]: its absolute address goes into the detour.
-            nint global = site + ReplacedLength + GameMemory.Read<int>(site + 3);
-            byte[] code = (byte[])DetourCode.Clone();
-            BitConverter.TryWriteBytes(code.AsSpan(CodeHook), (long)(nint)(delegate* unmanaged<nint, int>)&OnCommence);
-            BitConverter.TryWriteBytes(code.AsSpan(CodeGlobal), (long)global);
-            BitConverter.TryWriteBytes(code.AsSpan(CodeBack), (long)(site + ReplacedLength));
-            BitConverter.TryWriteBytes(code.AsSpan(CodeNotice), (long)noticeAddress);
             try
             {
-                CallSitePatcher.Detour(site, CommenceChecksBytes, code, sizeof(long), CodeData);
+                CallSitePatcher.Detour(site, CommenceChecksBytes, DetourFor(site, noticeAddress, 0x4C), sizeof(long), CodeData);
             }
             catch (Exception error) when (error is InvalidOperationException or ArgumentException)
             {
@@ -185,12 +187,54 @@ public static unsafe class CommenceService
             }
             checksAddress = site;
             Log.Info($"[MATCHMAKING] Commence on the Arena and Battle Royale cards is ours (detour at exe+0x{Offsets.GameFunctions.CommenceChecks:X})");
+            InstallPartyPath();
             return true;
         }
         catch (InvalidOperationException)
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// The party path (a player in the game's lobby). A failure here leaves the solo path working: a party's Commence on our card
+    /// is then the game's own expedition, as before.
+    /// </summary>
+    static void InstallPartyPath()
+    {
+        nint site = GameMemory.ExeBase + Offsets.GameFunctions.CommencePartyChecks;
+        nint notice = GameMemory.ExeBase + Offsets.GameFunctions.CommencePartyNotice;
+        try
+        {
+            if (!Matches(site, PartyChecksBytes) || !Matches(notice, PartyNoticeBytes) ||
+                site + ReplacedLength + GameMemory.Read<int>(site + 3) != checksAddress + ReplacedLength + GameMemory.Read<int>(checksAddress + 3))
+            {
+                Log.Error("[MATCHMAKING] Commence's party path does not match game 1.03.3: a party's Commence stays vanilla");
+                return;
+            }
+            CallSitePatcher.Detour(site, PartyChecksBytes, DetourFor(site, notice, 0x48), sizeof(long), CodeData);
+            Log.Info($"[MATCHMAKING] Commence in a party is ours too (detour at exe+0x{Offsets.GameFunctions.CommencePartyChecks:X})");
+        }
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException)
+        {
+            Log.Error($"[MATCHMAKING] cannot install the party Commence detour: {error.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The detour's code for one site. menuRex: 0x4C = mov rcx, r14; 0x48 = mov rcx, rsi (both 89 F1).
+    /// </summary>
+    static byte[] DetourFor(nint site, nint notice, byte menuRex)
+    {
+        // The replaced instruction is mov rcx, [rip + disp32]: its absolute address goes into the detour.
+        nint global = site + ReplacedLength + GameMemory.Read<int>(site + 3);
+        byte[] code = (byte[])DetourCode.Clone();
+        code[CodeMenuRegister] = menuRex;
+        BitConverter.TryWriteBytes(code.AsSpan(CodeHook), (long)(nint)(delegate* unmanaged<nint, int>)&OnCommence);
+        BitConverter.TryWriteBytes(code.AsSpan(CodeGlobal), (long)global);
+        BitConverter.TryWriteBytes(code.AsSpan(CodeBack), (long)(site + ReplacedLength));
+        BitConverter.TryWriteBytes(code.AsSpan(CodeNotice), (long)notice);
+        return code;
     }
 
     /// <summary>
@@ -210,6 +254,9 @@ public static unsafe class CommenceService
             nint text;
             switch (CurrentPhase)
             {
+                case Phase.Idle when PartyMember:
+                    text = partyMemberText;
+                    break;
                 case Phase.Idle:
                     Request request = card == BattleRoyaleCardRow ? Request.StartBattleRoyaleSearch : Request.StartSearch;
                     int teamSize = ReadTeamSize(menu);

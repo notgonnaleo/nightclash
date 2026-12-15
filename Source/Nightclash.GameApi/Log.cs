@@ -16,7 +16,7 @@ public static class Log
     /// <summary>Starts a fresh log in <paramref name="directory"/>. Lines written before this are dropped.</summary>
     public static void Init(string directory)
     {
-        _path = Path.Combine(directory,$"nightclash-{Guid.NewGuid()}.log");
+        _path = Path.Combine(directory, $"nightclash-{LabInstanceTag()}{Guid.NewGuid()}.log");
         try
         {
             File.WriteAllText(_path, ""); // a fresh log every time the game starts
@@ -24,6 +24,27 @@ public static class Log
         catch
         {
             // the file may be locked; Write keeps appending to it
+        }
+    }
+
+    /// <summary>
+    /// "i2-" in a Nightclash Lab instance (nclab writes nightclash-lab.txt, "&lt;n&gt; &lt;steam id&gt;", next to the instance's exe), "" otherwise:
+    /// each instance's log is then named after it.
+    /// </summary>
+    static string LabInstanceTag()
+    {
+        try
+        {
+            string? exeDir = Path.GetDirectoryName(Environment.ProcessPath);
+            string marker = Path.Combine(exeDir ?? "", "nightclash-lab.txt");
+            if (exeDir is null || !File.Exists(marker))
+                return "";
+            string first = File.ReadAllText(marker).Split(' ', '\n')[0].Trim();
+            return int.TryParse(first, out int n) && n is >= 1 and <= 9 ? $"i{n}-" : "";
+        }
+        catch
+        {
+            return ""; // never let the log's name stop the mod
         }
     }
 
