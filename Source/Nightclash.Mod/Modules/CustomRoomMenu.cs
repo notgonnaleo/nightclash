@@ -256,6 +256,9 @@ public static class CustomRoomMenu
             $"{Short(room.OwnerName)}'s room   {room.Mode.Name}   {access}   {room.Players.Count}/{room.Size} players\n{room.Mode.Goal}\n{status}";
     }
 
+    static string PlayerName(RoomPlayer player) =>
+        player.IsOwner ? $"* {Short(player.Name)}" : Short(player.Name);
+
     static void WriteTeams(Screen screen, CustomRoom room)
     {
         string[] boxes = room.Mode.TeamCount == 2 ? ScreenLayouts.RoomTwoTeams : ScreenLayouts.RoomThreeTeams;
@@ -266,7 +269,7 @@ public static class CustomRoomMenu
             RoomPlayer[] players = [.. room.Players.Where(player => player.Team == team)];
             screen.Label($"{boxes[team]}Title").Text = $"{CustomRoomModule.TeamName(team).ToUpperInvariant()}   {players.Length}/{players.Length + open[team]}";
             screen.Label($"{boxes[team]}Players").Text = string.Join('\n',
-                players.Select(player => player.IsOwner ? $"{Short(player.Name)}\nOwner" : Short(player.Name)).Concat(Enumerable.Repeat("Open", open[team])));
+                players.Select(PlayerName).Concat(Enumerable.Repeat("Open", open[team])));
         }
     }
 
@@ -275,7 +278,7 @@ public static class CustomRoomMenu
         ShowBoxes(screen, ScreenLayouts.RoomNoTeams);
         screen.Label("EveryoneTitle").Text = $"PLAYERS   {room.Players.Count}/{room.Size}";
         screen.Label("EveryonePlayers").Text = string.Join('\n',
-            room.Players.Select(player => player.IsOwner ? $"{Short(player.Name)}   Owner" : Short(player.Name))
+            room.Players.Select(PlayerName)
                 .Concat(Enumerable.Repeat("Open", Math.Max(0, room.Size - room.Players.Count))));
     }
 
