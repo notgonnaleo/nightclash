@@ -58,6 +58,8 @@ public static class BattleRoyaleEndModule
 
         LocalPlayer? local = session.Local;
         bool inMatch = MatchModeModule.Current == MatchMode.BattleRoyale && local is { IsPlayerAtRoundtable: false };
+        if (inMatch && !IsDecided)
+            BotModule.Update(session);
         if (!inMatch || !BattleRoyaleModule.IsDeathmatch)
         {
             if (active)
@@ -82,14 +84,18 @@ public static class BattleRoyaleEndModule
 
         UpdateLocalDeath(local!);
 
-        if (result is not null)
+        if (result is not null || !BotModule.CanDecide)
+        {
+            decideSince = null;
             return;
+        }
 
         ulong ownSide = MatchTeams.SideOf(local!);
         HashSet<ulong> standing = [.. seen.Values.Where(s => !IsOut(s)).Select(s => s.Side)];
         if (!defeated)
             standing.Add(ownSide);
-        bool decided = standing.Count == 0 || (standing.Count == 1 && (seen.Count > 0 || defeated));
+        standing.UnionWith(BotModule.StandingTeams);
+        bool decided = standing.Count == 0 || (standing.Count == 1 && (seen.Count > 0 || defeated || BotModule.HasBots));
         if (!decided)
         {
             decideSince = null;

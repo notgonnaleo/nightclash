@@ -83,7 +83,7 @@ public static class HawkRoutePatch
 
         string output = Path.Combine(outputDir, FileName);
         Directory.CreateDirectory(Path.GetDirectoryName(output)!);
-        File.WriteAllBytes(output, DCX.Compress(raw, compression).ToArray());
+        ExpeditionBotPatch.Write(unpackedDir, output, DCX.Compress(raw, compression).ToArray());
         Console.WriteLine($"{FileName}: {routes.Count} start routes now fly the crossing line");
     }
 

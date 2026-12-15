@@ -100,6 +100,10 @@ internal static partial class DeveloperConsole
             ScreenTest.OpenAfterConsole();
         });
         RoomCommands.Register(commands, Print);
+        commands.Register("slots", "Show native player slots, session membership and game data", _ =>
+            Print(PlayerSlots.Describe(session) ?? "Player slots are loading."));
+        commands.Register("players", "List players and bots with teleport IDs, HP and positions", _ => ListParticipants());
+        commands.Register("tp", "Teleport to a player or bot from players, e.g. tp p1 or tp b2", TeleportToParticipant);
         commands.Register("logs", "Print recent Nightclash log messages", _ =>
         {
             foreach (string line in Log.Recent())
@@ -203,25 +207,17 @@ internal static partial class DeveloperConsole
             Close();
 
         commands.Execute();
+        UpdateParticipantList();
         if (panel != 0 && dirty)
         {
-            bool following = SendMessage(output, 0x00CE, 0, 0).ToInt64() + visibleLines >= lastLineCount;
-            nint firstLine = SendMessage(output, 0x00CE, 0, 0); // EM_GETFIRSTVISIBLELINE
-            SetWindowText(output, string.Join("\r\n", scrollback));
-            lastLineCount = SendMessage(output, 0x00BA, 0, 0).ToInt64(); // EM_GETLINECOUNT
-            if (following)
-            {
-                SendMessage(output, 0x00B1, -1, -1); // EM_SETSEL
-                SendMessage(output, 0x00B7, 0, 0);   // EM_SCROLLCARET
-            }
-            else
-                SendMessage(output, 0x00B6, 0, firstLine); // EM_LINESCROLL
+            string text = string.Join("\r\n", scrollback);
+            SetWindowText(output, text);
+            SendMessage(output, 0x00B1, text.Length, text.Length); // EM_SETSEL at the end
+            SendMessage(output, 0x00B7, 0, 0); // EM_SCROLLCARET
+            SendMessage(output, 0x0115, 7, 0); // WM_VSCROLL, SB_BOTTOM even when input owns focus
             dirty = false;
         }
     }
-
-    static int visibleLines;
-    static long lastLineCount;
 
     static bool HandleKey(Message message)
     {
@@ -376,7 +372,6 @@ internal static partial class DeveloperConsole
         SendMessage(input, 0x00D3, 3, 8 | (8 << 16)); // EM_SETMARGINS
         SendMessage(output, 0x00D3, 3, 8 | (8 << 16));
         Layout(panel);
-        lastLineCount = 0;
         historyIndex = history.Count;
         draft = "";
         dirty = true;
@@ -420,7 +415,6 @@ internal static partial class DeveloperConsole
         MoveWindow(output, Padding, HeaderHeight, width, Math.Max(1, outputHeight), 1);
         MoveWindow(prompt, Padding, inputTop, 18, InputHeight, 1);
         MoveWindow(input, Padding + 18, inputTop, Math.Max(1, width - 18), InputHeight, 1);
-        visibleLines = Math.Max(1, outputHeight / 18);
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]

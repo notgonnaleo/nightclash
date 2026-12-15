@@ -70,6 +70,15 @@ public static class KillFeedModule
         me = ShortId(local!.SessionId);
 
         ReadNames(players);
+        if (BotModule.HasBots && MatchmakingModule.Teams is { } teams)
+        {
+            foreach (ulong id in teams.Bots)
+            {
+                names[BotFeedId(id)] = RoomBot.Name(id);
+                if (teams.TeamOf(id) == MatchTeams.Own?.Team)
+                    teammates.Add(BotFeedId(id));
+            }
+        }
         teammates.UnionWith(players.Where(MatchTeams.IsTeammate).Select(player => ShortId(player.SessionId)));
         if (battleRoyale)
         {
@@ -127,7 +136,32 @@ public static class KillFeedModule
     /// `killer` is null when it is not known which rival it was.
     /// </summary>
     public static void ReportArenaKill(LocalPlayer local, Player? killer) =>
-        Report(new KillEvent(Kind.Killed, ShortId(local.SessionId), killer is null ? null : ShortId(killer.SessionId)));
+        Report(new KillEvent(Kind.Killed, ShortId(local.SessionId),
+            BotKiller(local.LastAttacker) ?? (killer is null ? null : ShortId(killer.SessionId))));
+
+    static ushort BotFeedId(ulong id) => (ushort)(0xFFF0 + id);
+
+    static ushort? BotKiller(ulong handle)
+    {
+        if (!BotModule.HasBots || handle is 0 or ulong.MaxValue)
+            return null;
+        foreach (var bot in ArenaBotModule.Roster)
+            if (bot.Actor.Handle == handle)
+                return BotFeedId((ulong)bot.Slot + 1);
+        foreach (var bot in BotModule.Roster)
+            if (bot.Actor?.Handle == handle)
+                return BotFeedId(bot.Id);
+        return null;
+    }
+
+    internal static void ReportBotDeath(ulong victim, ulong attacker, IEnumerable<Player> players)
+    {
+        if (!CustomRoomModule.IsOwner)
+            return;
+        Player? killer = players.FirstOrDefault(p => p.Handle == attacker);
+        Report(new KillEvent(Kind.Killed, BotFeedId(victim),
+            killer == null ? BotKiller(attacker) : ShortId(killer.SessionId)));
+    }
 
     /// <summary>
     /// The feed id of the rival who hit the local player last, if they are still loaded.
@@ -136,7 +170,7 @@ public static class KillFeedModule
     {
         ulong attacker = BattleRoyaleCombatModule.LastRivalAttacker;
         Player? killer = attacker == 0 ? null : players.Find(p => !p.IsLocalPlayer && p.Handle == attacker);
-        return killer is null ? null : ShortId(killer.SessionId);
+        return killer is null ? BotKiller(attacker) : ShortId(killer.SessionId);
     }
 
     /// <summary>

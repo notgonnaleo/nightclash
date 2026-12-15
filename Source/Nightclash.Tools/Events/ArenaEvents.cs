@@ -24,6 +24,21 @@ public static class ArenaEvents
     // Roundtable destination used by m10 event 100009304.
     const uint RoundtableArrivalEntity = 10002970;
 
+    static IEnumerable<EMEVD.Event> BotEvents(int slot)
+    {
+        int entity = GameFlags.Arena.BotEntity(slot);
+        uint present = GameFlags.Arena.BotPresent(slot), fighting = GameFlags.Arena.BotFighting(slot);
+        yield return NewEvent(132009900 + slot, NetworkSyncOff(),
+            SetFlag(present, false), SetFlag(fighting, false),
+            DisableCharacterAi(entity), DisableCharacter(entity), WaitForFlagOn(present),
+            SetCharacterImmortality(entity, true), SetCharacterEnabled(entity, true),
+            WaitForFlagOff(present), Restart());
+        yield return NewEvent(132009910 + slot, NetworkSyncOff(),
+            SetCharacterInvincibility(entity, true), WaitForFlagOn(fighting),
+            SetCharacterInvincibility(entity, false), EnableCharacterAi(entity), WaitForFlagOff(fighting),
+            DisableCharacterAi(entity), Restart());
+    }
+
     public static readonly EventFilePatch[] Patches =
     [
         // Event to teleport (aka Warp) into the Arena map (the Raider's Tourney arena, m13_20_00_00) when the mod turns WarpFlag ON.
@@ -120,12 +135,13 @@ public static class ArenaEvents
         new()
         {
             FileName = "m13_20_00_00.emevd.dcx",
+            NewEvents = [.. Enumerable.Range(0, GameFlags.Arena.BotSlots).SelectMany(BotEvents)],
             OriginalSha256 = "87196053644856B0FD8C65CA5BCAB4C46EA1C466FDE1A86BEE161EBDF824C334",
             NewBodies =
             {
                 [ModEventIds.Arena.TourneyOpponentsEvent] =
                 [
-                    .. ModEventIds.Arena.TourneyOpponents.SelectMany(id => new[] { DisableCharacter(id), DisableCharacterAi(id) }),
+                    .. ModEventIds.Arena.TourneyOpponents.Where(id => id != GameFlags.Arena.BotEntity(0)).SelectMany(id => new[] { DisableCharacter(id), DisableCharacterAi(id) }),
                     End(),
                 ],
                 [ModEventIds.Arena.TourneyResultEvent] = [End()],

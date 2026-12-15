@@ -381,12 +381,12 @@ public static partial class MatchmakingModule
         queueLobby = room;
         // The party of the room's last match goes on, unless somebody in it is not in this one: leaving a party shows everybody
         // in it "Team disbanded".
-        ulong kept = hostId == ownId ? KeptParty(room, [.. matchTeams.Players]) : 0;
+        ulong kept = hostId == ownId ? KeptParty(room, [.. matchTeams.Humans]) : 0;
         // A lobby of the game left from before would be taken for this match's.
         enteredLobbies.Clear();
         if (kept == 0 && GameLobbyRepository.Read().Held)
             LeaveGameLobby("left over from before this room's match");
-        EnterMatched(hostId, [.. matchTeams.Players], Environment.TickCount64);
+        EnterMatched(hostId, [.. matchTeams.Humans], Environment.TickCount64);
         if (kept != 0)
         {
             gameLobby = kept;
@@ -906,7 +906,8 @@ public static partial class MatchmakingModule
         List<Player> players = session.Players;
         LocalPlayer? local = session.Local;
         string name = QueueName;
-        bool loaded = local is { IsPlayerAtRoundtable: false, Team: TeamType.Coop } && session.Role != SessionRole.None;
+        bool loaded = local is { IsPlayerAtRoundtable: false, Team: TeamType.Coop } &&
+                      (session.Role != SessionRole.None || (fromRoom && rivals.Length == 0 && BotModule.HasBots));
         if (loaded)
         {
             step = Step.InMatch;

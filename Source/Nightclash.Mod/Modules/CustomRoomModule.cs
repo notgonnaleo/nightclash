@@ -23,7 +23,7 @@ public static class CustomRoomModule
     const string KeyTag = "nrpvp", KeyProto = "proto", KeyAccess = "access", KeyMode = "mode", KeyState = "state";
     const string KeyHost = "host", KeyName = "name", KeyTeams = "teams", KeyRemoved = "removed", KeyDenied = "denied", KeySize = "size";
     const string KeyAlive = "alive"; // the owner's sign of life, Steam's clock in seconds; the others write theirs as member data
-    const string Tag = "room", Proto = "room5", Public = "public", Private = "private", Waiting = "waiting";
+    const string Tag = "room", Proto = "room8", Public = "public", Private = "private", Waiting = "waiting";
     const string FullNews = "This room is full";
     const string StartState = "start:"; // a state: "start:<round>:<teams>", one value so that a game never sees half of a start
 
@@ -273,6 +273,25 @@ public static class CustomRoomModule
         return null;
     }
 
+    internal static bool FillWithBots { get; private set; }
+
+    internal static string? ToggleBots()
+    {
+        if (WhyNot(ownerOnly: true) is { } reason)
+            return reason;
+        FillWithBots = !FillWithBots;
+        SeatPlayers(accepted);
+        return SaveRoster();
+    }
+
+    static string? SaveRoster()
+    {
+        UpdateSteamLimit(Size());
+        Write(KeyTeams, teams.ToString());
+        Current = ReadRoom();
+        return null;
+    }
+
     static void SetSize(int size)
     {
         SteamService.SetData(lobby, KeySize, size.ToString());
@@ -323,7 +342,9 @@ public static class CustomRoomModule
             return reason;
         if (!Mode().HasTeams)
             return $"{Mode().Name} has no teams: everyone plays alone";
-        return teams.Move(player, team, Places(), swap: true) ? null : "That player cannot go there";
+        if (!teams.Move(player, team, Places(), swap: true))
+            return "That player cannot go there";
+        return SaveRoster();
     }
 
     /// <summary>
@@ -510,7 +531,7 @@ public static class CustomRoomModule
     static bool IsFullWithoutUs()
     {
         RoomTeams seated = RoomTeams.Parse(SteamService.GetData(lobby, KeyTeams));
-        return !seated.Has(ownId) && seated.Players.Count() >= Size();
+        return !seated.Has(ownId) && seated.Humans.Count() >= Size();
     }
 
     static void EnterRoom(ulong maker)
@@ -522,6 +543,7 @@ public static class CustomRoomModule
         aliveReadAtMs = Environment.TickCount64;
         signsOfLife.Clear();
         teams = new RoomTeams();
+        FillWithBots = false;
         round = 1;
         playedRound = 0;
         playing = sizeChosen = partyHeld = false;
@@ -538,6 +560,7 @@ public static class CustomRoomModule
 
     static void Exit(string news)
     {
+        BotModule.Reset();
         SteamService.LeaveLobby(lobby);
         Log.Info($"[ROOM] left room {lobby}");
         if (partyHeld)
@@ -681,6 +704,7 @@ public static class CustomRoomModule
 
     static void BeginMatch(int started, RoomTeams matchTeams)
     {
+        BotModule.Begin(lobby, started, matchTeams);
         playedRound = started;
         playing = true;
         wentAway = false;
@@ -696,6 +720,7 @@ public static class CustomRoomModule
     /// </summary>
     static void EndMatch()
     {
+        BotModule.Reset();
         playing = false;
         lostSinceMs = awaySinceMs = 0;
         SteamService.SetMemberData(lobby, KeyPlaying, "");
@@ -773,7 +798,14 @@ public static class CustomRoomModule
             SteamService.SetData(lobby, key, value);
     }
 
-    static void SeatPlayers(IReadOnlyCollection<ulong> players) => teams.Update(players, Mode().TeamCount, Places());
+    static void SeatPlayers(IReadOnlyCollection<ulong> players)
+    {
+        RoomMode mode = Mode();
+        int size = Size();
+        int count = FillWithBots ? Math.Max(0, size - players.Count) : 0;
+        // Keep the same bot ids between ticks. A human joining takes a bot's seat.
+        teams.Update([.. players, .. Enumerable.Range(1, count).Select(i => (ulong)i)], mode.TeamCount, mode.PlacesIn(size));
+    }
 
     static RoomMode Mode() => RoomMode.Find(SteamService.GetData(lobby, KeyMode)) ?? RoomMode.Arena;
 
@@ -791,7 +823,7 @@ public static class CustomRoomModule
     {
         RoomTeams seated = RoomTeams.Parse(SteamService.GetData(lobby, KeyTeams));
         List<RoomPlayer> players = [.. seated.Players.Select(id => new RoomPlayer(id, NameOf(id), seated.TeamOf(id) ?? 0, id == host))];
-        string[] away = [.. players.Where(player => SteamService.GetMemberData(lobby, player.SteamId, KeyPlaying) != "").Select(player => player.Name)];
+        string[] away = [.. players.Where(player => !RoomBot.IsBot(player.SteamId) && SteamService.GetMemberData(lobby, player.SteamId, KeyPlaying) != "").Select(player => player.Name)];
         return new CustomRoom(lobby, host, NameOf(host), SteamService.GetData(lobby, KeyAccess) == Private, Mode(), Size(), seated, players, away);
     }
 
@@ -829,7 +861,7 @@ public static class CustomRoomModule
             ulong room = SteamService.GetLobbyByIndex(index);
             if (room == 0 || room == lobby || IsAbandoned(room) || RoomMode.Find(SteamService.GetData(room, KeyMode)) is not { } mode)
                 continue;
-            int players = RoomTeams.Parse(SteamService.GetData(room, KeyTeams)).Players.Count();
+            int players = RoomTeams.Parse(SteamService.GetData(room, KeyTeams)).Humans.Count();
             if (players < SizeOf(room, mode))
                 found.Add(new RoomListing(room, CleanName(SteamService.GetData(room, KeyName)), mode, players, SizeOf(room, mode)));
         }
@@ -899,7 +931,7 @@ public static class CustomRoomModule
 
     internal static string TeamName(int team) => $"Team {(char)('A' + team)}";
 
-    internal static string NameOf(ulong player) => CleanName(SteamService.GetName(player));
+    internal static string NameOf(ulong player) => RoomBot.IsBot(player) ? RoomBot.Name(player) : CleanName(SteamService.GetName(player));
 
     /// <summary>
     /// The game's texts read markup: a name never adds any.

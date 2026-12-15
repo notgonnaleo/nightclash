@@ -35,6 +35,9 @@ public static class Instructions
 
     public static EMEVD.Instruction DisableCharacter(int entity) => Make(2004, 5, entity, Off);
 
+    public static EMEVD.Instruction EnableCharacterAi(int entity) => Make(2004, 1, entity, On);
+    public static EMEVD.Instruction WaitForFlagOff(uint flag) => Make(3, 0, MainGroup, Off, (byte)0, flag);
+
     public static EMEVD.Instruction DisableCharacterAi(int entity) => Make(2004, 1, entity, Off);
 
     public static EMEVD.Instruction Wait(float seconds) => Make(1001, 0, seconds);

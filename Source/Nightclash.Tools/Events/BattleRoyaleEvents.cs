@@ -13,6 +13,22 @@ namespace Nightclash.Tools.Events;
 /// </summary>
 public static class BattleRoyaleEvents
 {
+    static IEnumerable<EMEVD.Event> BotEvents(int slot)
+    {
+        int entity = GameFlags.ExpeditionBots.Entity(slot);
+        uint present = GameFlags.ExpeditionBots.Present(slot), fighting = GameFlags.ExpeditionBots.Fighting(slot);
+        yield return NewEvent(99100710 + slot, NetworkSyncOff(),
+            DisableCharacterAi(entity), DisableCharacter(entity), SetCharacterGravity(entity, false),
+            WaitForFlagOn(present),
+            SetCharacterImmortality(entity, true), SetCharacterEnabled(entity, true),
+            WaitForFlagOff(present), Restart());
+        yield return NewEvent(99100720 + slot, NetworkSyncOff(),
+            SetCharacterInvincibility(entity, true), SetCharacterGravity(entity, false), WaitForFlagOn(fighting),
+            SetCharacterGravity(entity, true),
+            SetCharacterInvincibility(entity, false), EnableCharacterAi(entity),
+            WaitForFlagOff(fighting), DisableCharacterAi(entity), Restart());
+    }
+
     const int Card = ExpeditionCards.BattleRoyaleRow;
     const uint Match = GameFlags.MatchMode.DirectBattleRoyale;
 
@@ -36,6 +52,12 @@ public static class BattleRoyaleEvents
 
     public static readonly EventFilePatch[] Patches =
     [
+        new()
+        {
+            FileName = "m60_00_00_99.emevd.dcx",
+            OriginalSha256 = "9CE644C7A1839502630B5A48F78179D5E9F0FB8806CBA62D2A7EBCCF8CE34BD8",
+            NewEvents = [.. Enumerable.Range(0, GameFlags.ExpeditionBots.Count).SelectMany(BotEvents)],
+        },
         new()
         {
             FileName = "common_func.emevd.dcx",

@@ -26,7 +26,7 @@ public static class MatchTeams
     /// <summary>
     /// How many players the match began with, null when no list of them says it.
     /// </summary>
-    public static int? PlayerCount => MatchmakingModule.Teams?.Players.Count();
+    public static int? PlayerCount => MatchmakingModule.Teams?.Humans.Count();
 
     public static bool IsTeammate(Player player) =>
         !player.IsLocalPlayer && Own is { } own && MatchmakingModule.Teams?.TeamOf(player.SteamId) == own.Team;

@@ -9,6 +9,9 @@ public sealed class RoomTeams
     readonly List<List<ulong>> teams = [];
 
     public IEnumerable<ulong> Players => teams.SelectMany(team => team);
+    internal IEnumerable<ulong> Humans => Players.Where(id => !RoomBot.IsBot(id));
+    internal IEnumerable<ulong> Bots => Players.Where(RoomBot.IsBot);
+
     public bool Has(ulong player) => TeamOf(player) is not null;
     public bool HasPlace(int team, int places) => Team(team).Count < places;
     public IReadOnlyList<ulong> Team(int team) => team < teams.Count ? teams[team] : [];

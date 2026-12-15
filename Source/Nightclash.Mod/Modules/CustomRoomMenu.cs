@@ -41,6 +41,7 @@ public static class CustomRoomMenu
     static readonly Button Size = Action("", CustomRoomModule.NextSize);
     static readonly Button Team = Action("", CustomRoomModule.ChangeTeam);
     static readonly Button Invite = Action("Invite friends", () => CustomRoomModule.Invite());
+    static readonly Button Bots = Action("", CustomRoomModule.ToggleBots);
     static readonly Button Access = Action("", () => CustomRoomModule.SetPrivate(CustomRoomModule.Current?.IsPrivate != true));
 
     static long busyAtMs; // the last time a screen was open or on its way
@@ -226,7 +227,7 @@ public static class CustomRoomMenu
         notice = "";
         var screen = new Screen(ScreenLayouts.Room, "CUSTOM MATCH");
         Button[] rows = CustomRoomModule.IsOwner
-            ? [Start, Match, Split, Size, Team, Invite, Access, new Button("Players", OpenPlayers), new Button("Close room", AskToClose)]
+            ? [Start, Match, Split, Size, Team, Invite, Access, new Button("Players", OpenPlayers), Bots, new Button("Close room", AskToClose)]
             : [Team, Invite, new Button("Leave room", Leave)];
         foreach (Button row in rows)
             screen.Add(row);
@@ -241,6 +242,7 @@ public static class CustomRoomMenu
         Split.Text = $"Teams: {room.Mode.Split}";
         Size.Text = $"Room size: {room.Size}";
         Team.Text = room.Mode.HasTeams ? "Change team" : "Change team: no teams";
+        Bots.Text = CustomRoomModule.FillWithBots ? "Fill with bots: On" : "Fill with bots: Off";
         Access.Text = room.IsPrivate ? "Room: private" : "Room: public";
 
         if (room.Mode.HasTeams)
@@ -304,7 +306,7 @@ public static class CustomRoomMenu
 
     static void OpenPlayers()
     {
-        RoomPlayer[] others = [.. (CustomRoomModule.Current?.Players ?? []).Where(player => !player.IsOwner)];
+        RoomPlayer[] others = [.. (CustomRoomModule.Current?.Players ?? []).Where(player => !player.IsOwner && !RoomBot.IsBot(player.SteamId))];
         bool hasTeams = CustomRoomModule.Current is { Mode.HasTeams: true };
         var menu = new Menu(others.Length == 0 ? "NOBODY ELSE IS HERE" : "PLAYERS") { Cancelled = OpenRoom };
         foreach (RoomPlayer player in others)

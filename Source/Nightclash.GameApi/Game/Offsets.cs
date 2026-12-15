@@ -103,6 +103,11 @@ internal static class Offsets
     /// </summary>
     public static class SessionManager
     {
+        public const int MembersBegin = 0x78;
+        public const int MembersEnd = 0x80;
+        public const int MemberStride = 0xF0;
+        public const int MemberSteamId = 0x10;
+        public const int HostSteamId = 0xA0;
         public const int Role = 0x0C; // int: 3 = host, 6 = client, 0 = no session (a host migration flips it on the new host)
     }
 
@@ -532,6 +537,9 @@ internal static class Offsets
     /// </summary>
     public static class CharacterSession
     {
+        public const int DebugTable = 0x2CA49C8;
+        public const int NetworkTable = 0x2CA4A10;
+        public const int NullTable = 0x2CA4A60;
         public const int SteamId = 0x08;
     }
 

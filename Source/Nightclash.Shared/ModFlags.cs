@@ -5,6 +5,17 @@ namespace Nightclash.Shared.ModFlags;
 /// </summary>
 public static class GameFlags
 {
+    public static class ExpeditionBots
+    {
+        public const int Count = 5;
+        public const uint Map = 0x3C000063; // m60_00_00_99, persistent expedition layer
+        public static int Entity(int slot) => 60009800 + slot;
+        public static int Think(int slot) => 600030000 + 100 * slot;
+        public static int Npc(int slot) => Think(slot) + 10;
+        public static uint Present(int slot) => 10007310u + (uint)slot;
+        public static uint Fighting(int slot) => 10007320u + (uint)slot;
+    }
+
     public static class Matchmaking
     {
         // The mod sets this flag to request a blinking message. The Roundtable event clears it.
@@ -80,6 +91,11 @@ public static class GameFlags
         public const uint FreezeFlag = 10007513;
         public const uint GhostFlag = 10007514;
         public const uint HideFlag = 10007515;
+
+        public const int BotSlots = 5;
+        public static int BotEntity(int slot) => slot == 0 ? 13200802 : 13200810 + slot;
+        public static uint BotPresent(int slot) => 10007520u + (uint)slot;
+        public static uint BotFighting(int slot) => 10007530u + (uint)slot;
     }
 
     /// <summary>

@@ -146,6 +146,7 @@ public static class ArenaRoundModule
 
         if (local.IsPlayerAtRoundtable || MatchModeModule.Current != MatchMode.Arena)
         {
+            ArenaBotModule.Reset();
             if (step != Step.Off)
                 Stop();
             // Never leave the player immortal or invincible outside a match (the flags are saved with the game, so also after a quit).
@@ -180,7 +181,13 @@ public static class ArenaRoundModule
                     readySinceMs = now;
                 if (MatchmakingModule.MatchedMode == MatchMode.Arena)
                 {
-                    if (rivals.Count == 0 || rivals.Any(rival => rival.Team != TeamType.Indiscriminate))
+                    if (!ArenaBotModule.Prepare(local, now))
+                    {
+                        if (now - readySinceMs >= WaitForEveryoneMs)
+                            CancelBotMatch();
+                        return;
+                    }
+                    if ((rivals.Count == 0 && !ArenaBotModule.HasRival) || rivals.Any(rival => rival.Team != TeamType.Indiscriminate))
                         return;
                     int here = 1 + rivals.Count + team.Count, expected = MatchTeams.PlayerCount ?? 2;
                     if (here < expected)
@@ -200,7 +207,7 @@ public static class ArenaRoundModule
                 break;
 
             case Step.Fighting:
-                Watch(rivals, team, now);
+                Watch(rivals, team, players, now);
                 Fight(local, rivals, now);
                 if (localOut)
                     Spectate(local, team);
@@ -217,6 +224,8 @@ public static class ArenaRoundModule
                 if (now - roundOverAtMs >= ReturnToSpawnAfterMs)
                 {
                     ArenaSpectateModule.Stop();
+                    if (localWins < RoundsToWin && rivalWins < RoundsToWin)
+                        ArenaBotModule.ReturnToSpawn();
                     ArenaModule.ReturnToSpawn(local);
                     ResetUltimate();
                     step = Step.ReturningToSpawn;
@@ -259,9 +268,33 @@ public static class ArenaRoundModule
     /// <summary>
     /// Takes note of the other players: a short gap in what this game sees is no leave.
     /// </summary>
-    static void Watch(List<Player> rivals, List<Player> team, long now)
+    static void Watch(List<Player> rivals, List<Player> team, List<Player> players, long now)
     {
-        rivalsCame |= rivals.Count > 0;
+        rivalsCame |= rivals.Count > 0 || ArenaBotModule.HasRival;
+        foreach (var bot in ArenaBotModule.Roster)
+        {
+            ulong key = ulong.MaxValue - (ulong)bot.Slot;
+            if (!fighters.TryGetValue(key, out Fighter? entry))
+                fighters[key] = entry = new Fighter { IsTeammate = bot.Ally, LastSeenMs = now };
+            if (entry.IsOut)
+            {
+                entry.LastSeenMs = now;
+                continue;
+            }
+            if (bot.Actor.Refresh() is not { } actor)
+                continue;
+            bot.Actor = actor;
+            entry.LastSeenMs = now;
+            entry.Health = (float)actor.Hp / bot.FullHp;
+            entry.IsUp = actor.Hp > BeatenHp;
+            if (everyoneSeenUp && !entry.IsUp)
+            {
+                bot.Out = entry.IsOut = true;
+                KillFeedModule.ReportBotDeath((ulong)bot.Slot + 1, actor.LastAttacker, players);
+                bot.SetFighting(false);
+                EventFlagRepository.Set(GameFlags.Arena.BotPresent(bot.Slot), false);
+            }
+        }
         foreach (Player player in (Player[])[.. rivals, .. team])
         {
             if (!fighters.TryGetValue(player.SessionId, out Fighter? fighter))
@@ -315,6 +348,11 @@ public static class ArenaRoundModule
 
         if (!everyoneSeenUp)
         {
+            if (ArenaBotModule.Roster.Count > 0 && now - fightSinceMs > WaitForEveryoneMs)
+            {
+                CancelBotMatch();
+                return;
+            }
             // After a reset the others' HP reaches this game a moment later: wait until everyone is really up.
             if (local.HealthPoints > BeatenHp && fighters.Values.All(fighter => fighter.IsUp))
             {
@@ -382,9 +420,17 @@ public static class ArenaRoundModule
 
         // Drain this game's own player, never below 1 HP: the 1 HP rule then takes them out.
         long elapsed = now - lastDrainMs;
-        if (localOut || elapsed < DrainEveryMs)
+        if (elapsed < DrainEveryMs)
             return;
         lastDrainMs = now;
+        if (CustomRoomModule.IsOwner)
+            foreach (var bot in ArenaBotModule.Roster.Where(b => !b.Out))
+            {
+                int drain = Math.Max(1, (int)Math.Round(bot.FullHp * OvertimeDrainPerSecond * elapsed / 1000.0));
+                bot.Actor.RestoreHealth(Math.Max(1, bot.Actor.Hp - drain));
+            }
+        if (localOut)
+            return;
         uint take = (uint)Math.Max(1, Math.Round(local.MaxHealthPoints * OvertimeDrainPerSecond * elapsed / 1000.0));
         uint drained = local.HealthPoints > take + BeatenHp ? local.HealthPoints - take : BeatenHp;
         local.SetHealthPoints(drained);
@@ -409,8 +455,22 @@ public static class ArenaRoundModule
         StopRound(now);
     }
 
+    static void CancelBotMatch()
+    {
+        Log.Error("[ARENA] could not prepare Arena bots, returning to the Roundtable");
+        ToastService.Show("Arena bots did not load. Check the game data.");
+        ArenaBotModule.Reset();
+        EventFlagRepository.Set(GameFlags.Arena.ReturnToRoundtableFlag, true);
+        step = Step.MatchOver;
+    }
+
     static void StartRound(long now)
     {
+        if (!ArenaBotModule.StartRound())
+        {
+            CancelBotMatch();
+            return;
+        }
         everyoneSeenUp = localOut = false;
         teamOutSinceMs = 0;
         foreach (Fighter fighter in fighters.Values)
@@ -440,6 +500,7 @@ public static class ArenaRoundModule
 
     static void StopRound(long now)
     {
+        ArenaBotModule.StopRound();
         ProtectPlayer(now);
         clockAtRoundEnd = ClockSeconds(now);
         roundOverAtMs = now;
