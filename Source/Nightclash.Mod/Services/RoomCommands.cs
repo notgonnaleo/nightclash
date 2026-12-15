@@ -77,8 +77,8 @@ internal static class RoomCommands
         commands.Register("room_start", "Owner: start the match", _ => Answer(CustomRoomModule.Start(), "Starting the match..."));
         commands.Register("room_ready", "After the start, at the Roundtable: ready / not ready", _ =>
             Answer(MatchmakingModule.ToggleReady(), MatchmakingModule.IsReady ? "You are ready." : "You are not ready."));
-        commands.Register("room_force", "Owner, after the start: start in 10 s, whoever is not ready", _ =>
-            Answer(MatchmakingModule.ForceStart(), "Counting down..."));
+        commands.Register("room_force", "Owner, after the start: start now, whoever is not ready", _ =>
+            Answer(MatchmakingModule.ForceStart(), "Starting."));
         commands.Register("room_cancel", "After the start, before the match loads: the owner cancels it, a guest leaves the room", _ =>
             Answer(CustomRoomModule.LeaveMatch(), "Cancelled."));
         commands.Register("room_leave", "Leave the room (the owner leaving closes it)", _ => Answer(CustomRoomModule.Leave(), "Out of the room."));

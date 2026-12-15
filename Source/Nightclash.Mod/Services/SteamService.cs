@@ -86,6 +86,12 @@ public static unsafe partial class SteamService
     }
 
     public static uint AppId => SteamAPI_ISteamUtils_GetAppID(utils);
+
+    /// <summary>
+    /// Steam's clock in seconds, the same for every player.
+    /// </summary>
+    public static uint ServerTime => SteamAPI_ISteamUtils_GetServerRealTime(utils);
+
     public static bool OverlayEnabled => SteamAPI_ISteamUtils_IsOverlayEnabled(utils) != 0;
 
     /// <summary>
@@ -289,5 +295,6 @@ public static unsafe partial class SteamService
     [LibraryImport(Dll)] private static partial byte SteamAPI_ISteamUtils_IsAPICallCompleted(nint self, ulong call, byte* failed);
     [LibraryImport(Dll)] private static partial byte SteamAPI_ISteamUtils_GetAPICallResult(nint self, ulong call, void* callback, int size, int callbackId, byte* failed);
     [LibraryImport(Dll)] private static partial uint SteamAPI_ISteamUtils_GetAppID(nint self);
+    [LibraryImport(Dll)] private static partial uint SteamAPI_ISteamUtils_GetServerRealTime(nint self);
     [LibraryImport(Dll)] private static partial byte SteamAPI_ISteamUtils_IsOverlayEnabled(nint self);
 }

@@ -22,12 +22,14 @@ public static class CustomRoomModule
     // Lobby data. `proto` changes whenever this format changes, so different builds never meet.
     const string KeyTag = "nrpvp", KeyProto = "proto", KeyAccess = "access", KeyMode = "mode", KeyState = "state";
     const string KeyHost = "host", KeyName = "name", KeyTeams = "teams", KeyRemoved = "removed", KeyDenied = "denied", KeySize = "size";
-    const string Tag = "room", Proto = "room4", Public = "public", Private = "private", Waiting = "waiting";
+    const string KeyAlive = "alive"; // the owner's sign of life, Steam's clock in seconds; the others write theirs as member data
+    const string Tag = "room", Proto = "room5", Public = "public", Private = "private", Waiting = "waiting";
     const string FullNews = "This room is full";
     const string StartState = "start:"; // a state: "start:<round>:<teams>", one value so that a game never sees half of a start
 
     // Member data. `token`: the invite this player came with. `invite`: the one this player invites others with.
-    const string KeyToken = "token", KeyInvite = "invite", KeyTeam = "team";
+    // `playing`: not empty from the start of a match until this player is back from it.
+    const string KeyToken = "token", KeyInvite = "invite", KeyTeam = "team", KeyPlaying = "playing";
 
     const string InvitePrefix = "nightclash_room=";
 
@@ -35,6 +37,12 @@ public static class CustomRoomModule
     const long DataTimeoutMs = 5000; // a lobby or a player whose data never came
     const long LostMs = 3000; // out of the lobby's member list this long = the connection to it is gone
     const long AwayMs = 5000; // loaded somewhere else this long = the player left the Roundtable (the map id flickers in a load)
+
+
+    // Steam's list of members is no proof that a game still runs (its emulator keeps a closed one for minutes, as the owner too).
+    const long AliveEveryMs = 5000;
+    const long GoneMs = 20000; // no sign of life this long = that game is gone
+    const long BackMs = 2000; // everyone back this long = the last one's Roundtable is loaded
 
     enum Step { Idle, Creating, Entering, InRoom }
 
@@ -55,10 +63,16 @@ public static class CustomRoomModule
     static bool playing; // from the start of a match until this game is back, or the match did not start
     static bool wentAway; // the match took the player out of the Roundtable
 
+    static long aliveSentAtMs, aliveReadAtMs;
+    static readonly Dictionary<ulong, (string Value, long AtMs)> signsOfLife = []; // the last one of each other player, and when it changed
+
     // Owner only.
     static RoomTeams teams = new();
     static bool sizeChosen; // the owner picked the room's size: another mode keeps it
     static int round;
+    static int steamLimit; // the lobby's member limit as last told to Steam
+    static bool partyHeld; // the last match's party is still there: somebody has not come back from it yet
+    static long backSinceMs; // since when everyone is (0 = not yet)
     static readonly HashSet<ulong> accepted = [], removed = [], denied = [];
     static readonly HashSet<string> invites = []; // every invite a player of this room gave out
     static readonly Dictionary<ulong, long> seenAtMs = []; // since when a player not accepted yet is in the lobby
@@ -130,6 +144,7 @@ public static class CustomRoomModule
                 UpdateEntering(now);
                 break;
             case Step.InRoom:
+                ShareSignsOfLife(now);
                 UpdateRoom(now);
                 break;
         }
@@ -238,7 +253,7 @@ public static class CustomRoomModule
     {
         SteamService.SetData(lobby, KeyMode, mode.Id);
         if (!sizeChosen)
-            SetSize(Math.Max(mode.Recommended, SteamService.GetMemberCount(lobby)));
+            SetSize(Math.Max(mode.Recommended, PresentMembers().Count));
         // At once, not on the next tick: a start never goes out with the teams of the mode before.
         SeatPlayers(accepted);
         return null;
@@ -251,7 +266,7 @@ public static class CustomRoomModule
     {
         if (WhyNot(ownerOnly: true) is { } reason)
             return reason;
-        int least = Math.Max(RoomMode.MinPlayers, SteamService.GetMemberCount(lobby));
+        int least = Math.Max(RoomMode.MinPlayers, PresentMembers().Count);
         if (least >= RoomMode.MaxPlayers)
             return "The room is full: everyone here needs a place";
         sizeChosen = true;
@@ -263,7 +278,17 @@ public static class CustomRoomModule
     static void SetSize(int size)
     {
         SteamService.SetData(lobby, KeySize, size.ToString());
-        SteamService.SetMemberLimit(lobby, size);
+        UpdateSteamLimit(size);
+    }
+
+    /// <summary>
+    /// A closed game Steam still counts as a member takes nobody's place.
+    /// </summary>
+    static void UpdateSteamLimit(int size)
+    {
+        int limit = size + SteamService.GetMembers(lobby).Count(member => !IsRunning(member));
+        if (limit != steamLimit && SteamService.SetMemberLimit(lobby, limit))
+            steamLimit = limit;
     }
 
     /// <summary>
@@ -425,6 +450,7 @@ public static class CustomRoomModule
         SteamService.SetData(lobby, KeySize, RoomMode.Arena.Recommended.ToString());
         SteamService.SetData(lobby, KeyHost, ownId.ToString());
         SteamService.SetData(lobby, KeyName, SteamService.GetName(ownId));
+        SteamService.SetData(lobby, KeyAlive, SteamService.ServerTime.ToString());
         SteamService.SetData(lobby, KeyState, Waiting);
         EnterRoom(ownId);
         Log.Info($"[ROOM] room {lobby} created");
@@ -458,7 +484,7 @@ public static class CustomRoomModule
         string? refused =
             SteamService.GetData(lobby, KeyTag) != Tag ? "This room no longer exists"
             : proto != Proto || RoomMode.Find(SteamService.GetData(lobby, KeyMode)) is null ? "This room uses a different Nightclash version"
-            : SteamService.GetOwner(lobby) != maker ? "This room is closed"
+            : SteamService.GetOwner(lobby) != maker || IsAbandoned(lobby) ? "This room is closed"
             : RoomTeams.ParseIds(SteamService.GetData(lobby, KeyRemoved)).Contains(ownId) ? "The owner removed you from this room"
             : SteamService.GetData(lobby, KeyState) != Waiting ? "This room is already in a match"
             : SteamService.GetData(lobby, KeyAccess) == Private && token == "" ? "This room is private: you need an invite"
@@ -472,6 +498,7 @@ public static class CustomRoomModule
 
         SteamService.SetMemberData(lobby, KeyToken, token);
         SteamService.SetMemberData(lobby, KeyProto, Proto);
+        SteamService.SetMemberData(lobby, KeyPlaying, ""); // Steam may still have it from a game that closed in a match
         EnterRoom(maker);
         Log.Info($"[ROOM] in room {lobby}, made by {maker}");
         Tell($"You entered {NameOf(maker)}'s room");
@@ -492,11 +519,14 @@ public static class CustomRoomModule
         step = Step.InRoom;
         host = maker;
         ownInvite = "";
-        lostSinceMs = awaySinceMs = 0;
+        lostSinceMs = awaySinceMs = aliveSentAtMs = 0;
+        aliveReadAtMs = Environment.TickCount64;
+        signsOfLife.Clear();
         teams = new RoomTeams();
         round = 1;
         playedRound = 0;
-        playing = sizeChosen = false;
+        playing = sizeChosen = partyHeld = false;
+        steamLimit = 0;
         accepted.Clear();
         removed.Clear();
         denied.Clear();
@@ -511,12 +541,63 @@ public static class CustomRoomModule
     {
         SteamService.LeaveLobby(lobby);
         Log.Info($"[ROOM] left room {lobby}");
+        if (partyHeld)
+            MatchmakingModule.LeaveGameLobby("the room is closed");
+        partyHeld = false;
         lobby = 0;
         Current = null;
         playing = false;
         step = Step.Idle;
         Tell(news);
     }
+
+    // ---- Whose game still runs ----
+
+    /// <summary>
+    /// Also during a match: this game says that it runs, and looks when each other one last did.
+    /// </summary>
+    static void ShareSignsOfLife(long now)
+    {
+        if (now - aliveSentAtMs >= AliveEveryMs)
+        {
+            aliveSentAtMs = now;
+            string time = SteamService.ServerTime.ToString();
+            if (host == ownId)
+                SteamService.SetData(lobby, KeyAlive, time);
+            else
+                SteamService.SetMemberData(lobby, KeyAlive, time);
+        }
+
+        // This game stood still itself (a long load, the PC asleep): what it missed meanwhile says nothing about the others.
+        bool stoodStill = now - aliveReadAtMs >= AliveEveryMs;
+        aliveReadAtMs = now;
+
+        List<ulong> members = SteamService.GetMembers(lobby);
+        foreach (ulong gone in signsOfLife.Keys.Where(player => !members.Contains(player)).ToArray())
+            signsOfLife.Remove(gone);
+        foreach (ulong member in members.Where(member => member != ownId))
+        {
+            string value = member == host ? SteamService.GetData(lobby, KeyAlive) : SteamService.GetMemberData(lobby, member, KeyAlive);
+            if (!signsOfLife.TryGetValue(member, out (string Value, long AtMs) last) || last.Value != value || stoodStill)
+                signsOfLife[member] = (value, now);
+        }
+    }
+
+    static bool IsRunning(ulong player) =>
+        !signsOfLife.TryGetValue(player, out (string Value, long AtMs) last) || Environment.TickCount64 - last.AtMs < GoneMs;
+
+    /// <summary>
+    /// The room's members whose game still runs.
+    /// </summary>
+    internal static List<ulong> PresentMembers() => [.. SteamService.GetMembers(lobby).Where(IsRunning)];
+
+    static bool OwnerIsGone => SteamService.GetOwner(lobby) is not 0 and var owner && (owner != host || !IsRunning(host));
+
+    /// <summary>
+    /// For a room this game is not in: its owner's last sign of life is old.
+    /// </summary>
+    static bool IsAbandoned(ulong room) =>
+        long.TryParse(SteamService.GetData(room, KeyAlive), out long time) && SteamService.ServerTime - time >= GoneMs / 1000;
 
     // ---- In the room ----
 
@@ -552,14 +633,14 @@ public static class CustomRoomModule
         }
 
         // Steam hands the lobby to another member when its owner goes: for us that closes the room.
-        if (SteamService.GetOwner(lobby) is not 0 and var owner && owner != host)
+        if (OwnerIsGone)
         {
             Exit("The owner left: the room is closed");
             return;
         }
 
         if (host == ownId)
-            Judge(members, now);
+            Judge(PresentMembers(), now);
         else if (RoomTeams.ParseIds(SteamService.GetData(lobby, KeyRemoved)).Contains(ownId))
         {
             Exit("The owner removed you from the room");
@@ -579,6 +660,17 @@ public static class CustomRoomModule
         CustomRoom room = ReadRoom();
         TellChanges(Current, room);
         Current = room;
+
+        // Only now: leaving the party while a game still loads the Roundtable left that game unable to see the owner in the next one.
+        if (!partyHeld || room.Away.Count > 0)
+            backSinceMs = 0;
+        else if (backSinceMs == 0)
+            backSinceMs = now;
+        else if (now - backSinceMs >= BackMs)
+        {
+            partyHeld = false;
+            MatchmakingModule.LeaveGameLobby("everyone is back from the room's match");
+        }
 
         if (host != ownId)
             FollowStart(SteamService.GetData(lobby, KeyState));
@@ -604,6 +696,7 @@ public static class CustomRoomModule
         playedRound = started;
         playing = true;
         wentAway = false;
+        SteamService.SetMemberData(lobby, KeyPlaying, "1");
         RoomMode mode = Mode();
         Log.Info($"[ROOM] match of round {started} starts: {mode.Name}, teams {matchTeams}");
         MatchmakingModule.StartFromRoom(lobby, host, matchTeams, mode.Match, $"{started}:");
@@ -617,6 +710,8 @@ public static class CustomRoomModule
     {
         playing = false;
         lostSinceMs = awaySinceMs = 0;
+        SteamService.SetMemberData(lobby, KeyPlaying, "");
+        partyHeld = host == ownId && wentAway;
         Log.Info($"[ROOM] match of round {playedRound} is over for this game ({(wentAway ? "played" : "it did not start")})");
         if (host == ownId && SteamService.GetOwner(lobby) == ownId)
         {
@@ -624,7 +719,7 @@ public static class CustomRoomModule
             SteamService.SetData(lobby, KeyState, Waiting);
             SteamService.SetJoinable(lobby, true);
         }
-        if (wentAway && SteamService.GetOwner(lobby) == host)
+        if (wentAway && !OwnerIsGone)
             Tell("Your room is still open: Custom Matches, at the table");
     }
 
@@ -677,6 +772,7 @@ public static class CustomRoomModule
                 teams.Move(player, team, Places(), swap: false);
         }
 
+        UpdateSteamLimit(Size());
         Write(KeyTeams, teams.ToString());
         Write(KeyRemoved, string.Join(',', removed));
         Write(KeyDenied, string.Join(',', denied));
@@ -707,7 +803,8 @@ public static class CustomRoomModule
     {
         RoomTeams seated = RoomTeams.Parse(SteamService.GetData(lobby, KeyTeams));
         List<RoomPlayer> players = [.. seated.Players.Select(id => new RoomPlayer(id, NameOf(id), seated.TeamOf(id) ?? 0, id == host))];
-        return new CustomRoom(lobby, host, NameOf(host), SteamService.GetData(lobby, KeyAccess) == Private, Mode(), Size(), seated, players);
+        string[] away = [.. players.Where(player => SteamService.GetMemberData(lobby, player.SteamId, KeyPlaying) != "").Select(player => player.Name)];
+        return new CustomRoom(lobby, host, NameOf(host), SteamService.GetData(lobby, KeyAccess) == Private, Mode(), Size(), seated, players, away);
     }
 
     /// <summary>
@@ -742,9 +839,11 @@ public static class CustomRoomModule
         for (int index = 0; index < (count ?? 0); index++)
         {
             ulong room = SteamService.GetLobbyByIndex(index);
-            if (room != 0 && room != lobby && RoomMode.Find(SteamService.GetData(room, KeyMode)) is { } mode &&
-                SteamService.GetMemberCount(room) < SizeOf(room, mode))
-                found.Add(new RoomListing(room, CleanName(SteamService.GetData(room, KeyName)), mode, SteamService.GetMemberCount(room), SizeOf(room, mode)));
+            if (room == 0 || room == lobby || IsAbandoned(room) || RoomMode.Find(SteamService.GetData(room, KeyMode)) is not { } mode)
+                continue;
+            int players = RoomTeams.Parse(SteamService.GetData(room, KeyTeams)).Players.Count();
+            if (players < SizeOf(room, mode))
+                found.Add(new RoomListing(room, CleanName(SteamService.GetData(room, KeyName)), mode, players, SizeOf(room, mode)));
         }
         Rooms = found;
         Log.Info($"[ROOM] search: {(count is null or < 0 ? "Steam did not answer" : $"{found.Count} room(s)")}");

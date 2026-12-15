@@ -450,3 +450,5 @@ Replaces "Respawn far is back" (2026-12-10).
   room starts; minimum and maximum belong to the normal queue.
 - Same day: a room takes 2 to 6 players in Arena, Battle Royale Solo, Duo and Trio; the owner changes mode, teams and size with the room open.
   The rules between teammates come with it: no damage, revives, last team standing; in the Arena a beaten player watches a teammate (as decided 2026-11-24).
+- After the three-player test, same day: Force start loads at once (no 10 s countdown), and any number of matches run in one room without anybody
+  leaving it. A player whose game closed, or who quit to the main menu, is out of the room.

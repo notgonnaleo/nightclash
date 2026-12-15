@@ -14,8 +14,9 @@ Goal: set up a closed match with friends, or enter an open room, without leaving
 - Each player picks their own team; the owner can move anyone.
 - Only the owner starts. Nobody gets ready in the room: after Start everyone meets at the owner's Roundtable, and the table's first row is
   **Ready** (two presses at the table). Everyone ready = the match loads. There is no time limit for getting ready.
-- The owner can **Force start**: a 10 s countdown everyone sees, then the match loads whoever is not ready. And **Cancel match**; a guest
-  can leave the room.
+- The owner can **Force start**: the match loads at once, whoever is not ready, with no countdown (Leonardo, 2026-12-14). With somebody still on
+  the way it says who, and leaves as soon as they are in. And **Cancel match**; a guest can leave the room.
+- Any number of matches in a row in the same room: nobody ever has to leave it and enter again (Leonardo, 2026-12-14).
 - **The owner decides the mode and the size.** A mode's usual size is only where the room starts, never a limit: Arena 1x3 is a valid
   match (Leonardo: "nothing fixed, the idea is CUSTOM"). Minimum and maximum belong to the normal queue only.
 - The normal queue has no Ready: nothing to press after Commence.
@@ -59,7 +60,7 @@ Two lobbies, as the queue has today:
 | | Room lobby | Match lobby |
 |---|---|---|
 | Made by | Our mod | The game, adopted by Seamless Co-op |
-| Lives | From Create until the owner leaves | One match: made at Start, left back at the Roundtable |
+| Lives | From Create until the owner leaves | One match: made at Start, left by the owner once everybody is back at the Roundtable |
 | Holds | Teams, mode, who is in; who is ready after Start | The game's own session |
 
 Why not keep everybody in the game's lobby, as first proposed:
@@ -70,6 +71,9 @@ Why not keep everybody in the game's lobby, as first proposed:
 - **No known way for a guest to leave it.** The game's leave function acts on a lobby object that reads "not held" on the guest
   `[VERIFIED: "game lobby not held, session role Client" in every guest log]`. Leaving and removing a player would need new research.
 - The room no longer depends on Seamless Co-op, which we will replace (NETWORKING.md).
+
+So the room is never remade; only the game's party is, once per match. Keeping that party from one match to the next is not known to be
+impossible: it was never tried in this mod. It would also keep the players together in the owner's Roundtable between matches.
 
 This keeps the rule "a match is never joined through a lobby our mod made": only the room is ours, the match is the game's.
 
@@ -157,8 +161,8 @@ how many are in, what wins, and what is missing ("Waiting for a rival", "Everyon
 Names are the players' Steam names, with the characters the game cannot show cleaned. Hero portraits are drawn in the layout but need
 the player's hero number, whose place in memory is UNKNOWN in the C# mod: the first version goes without them if it is not cheap to find.
 
-Toasts, so the player can stay out of the screen: joined, left, removed, "you can start" (owner only), the mode changed, who is ready (1/2), forced
-start countdown, cancelled, room closed.
+Toasts, so the player can stay out of the screen: joined, left, removed, "you can start" (owner only), the mode changed, who is ready (1/2), who
+is still missing, cancelled, room closed.
 
 ## 4. What is stored in the room lobby
 
@@ -177,7 +181,8 @@ Steam lets **only the owner** write lobby data, and each member write only their
 | `teams` | `<id>,<id>;<id>` (team A; team B; ...; in Solo one player each) |
 | `removed` | Ids the owner took out: they cannot come back |
 | `denied` | Ids inside without a valid invite (private room): their game leaves; a good invite lets them in later |
-| `sc_lobby`, `arena_start`, `arena_force` | The queue's own keys (`arena_start`: `go` / `cancel`). In a room each value starts with `<round>:`, so one left from an earlier match does not count |
+| `alive` | The owner's sign of life: Steam's clock, every 5 s |
+| `sc_lobby`, `arena_start` | The queue's own keys (`arena_start`: `go` / `cancel`). In a room each value starts with `<round>:`, so one left from an earlier match does not count |
 
 | Member key (each player writes) | Value |
 |---|---|
@@ -185,26 +190,33 @@ Steam lets **only the owner** write lobby data, and each member write only their
 | `token` | The invite key they came with, empty when from the list |
 | `invite` | The key they invite others with |
 | `team` | The team they ask for, with the time so that each request is new |
+| `alive` | Sign of life: Steam's clock, every 5 s, also during a match |
+| `playing` | `1` from the start of a match until this player is back from it |
 | `arena_ready` | The queue's own key, with the round too: `here` = this game sees everybody at the Roundtable, `go` = and its player is ready |
 
 - **Teams:** a player asks, the owner's mod grants it if there is a place and writes `teams`. One writer, so two players can never take the
   last place. Screens always show `teams`, not the request.
 - **Ready belongs to one start:** its value begins with the round, so nobody is ready for the next match by accident.
-- Member limit = the room's size (`SetLobbyMemberLimit`), so Steam itself refuses one player too many. Not trusted alone (the emulated Steam
+- **Who is in the room** = the members whose game still runs. Steam's list alone keeps a closed game (the emulator for minutes, as the owner too; real
+  Steam UNKNOWN), so a game with no new sign of life for 20 s is gone: a guest loses the place, the owner closes the room for everyone. A room
+  whose owner's last sign is 20 s old is not listed and cannot be entered. The longest stall of a running game in the logs is 8.7 s.
+- Member limit = the room's size plus the closed games Steam still counts (`SetLobbyMemberLimit`), so Steam itself refuses one player too many. Not trusted alone (the emulated Steam
   lets them in, 2026-12-14): the owner's mod gives no more places than the size, and a mod that finds every place taken leaves.
 
 ## 5. From Create to the next match
 
 1. **Create.** Refused with the reason when: not at the Roundtable, searching in the queue, in a room, in a Seamless Co-op party.
 2. **Waiting.** The owner's mod keeps `teams` right as people come and go. New players go to the team with fewer people.
-3. **Start.** Checks: at least two teams have somebody. Then `state=start:...`, the lobby closes to newcomers, and all mod screens close.
+3. **Start.** Checks: at least two teams have somebody, and everyone is back from the last match ("Waiting for Samuel to come back from the match"). Then `state=start:...`, the lobby closes to newcomers, and all mod screens close.
 4. **Meeting and ready.** As the queue after "match found" (MATCHMAKING.md): the owner's game makes the match lobby, guests open its join link,
    all meet at the owner's Roundtable. 2 s after a game sees everybody it says `here`; once its player pressed Ready, `go`. All at `go` (or
-   `here`, 10 s after Force start): the owner's game writes `arena_start`, each game marks itself ready in the game's party, the
-   expedition loads.
+   `here`, after Force start): the owner's game writes `arena_start`, each game marks itself ready in the game's party, the
+   expedition loads. "Everyone is here" is said only when every game said `here`. When all are in the match lobby and somebody has not said it
+   for 25 s, that game's connection is stuck (seen 2026-12-14): the owner's game leaves the party, waits 3 s and makes a new one.
 5. **Match.** The room lobby stays held in the background. `[HYPOTHESIS: nothing in the match touches it; today the queue lobby is left when
    the expedition loads]`
-6. **Back at the Roundtable.** Every game leaves the match lobby, as today, and stays in the room. The owner's mod counts one round more and writes
+6. **Back at the Roundtable.** Every game stays in the room. The owner's leaves the match lobby only 2 s after the last player is back: leaving while
+   a game still loaded the Roundtable is the likely reason that game could not see the owner in the next match `[HYPOTHESIS]`. The owner's mod counts one round more and writes
    `state=waiting`, opens the lobby again (and the list, if public), and the room screen can be opened.
 
 In the Arena the team picks the spawn: Team A takes spawn A, Team B spawn B. In the queue the host is always A.
@@ -213,10 +225,12 @@ In the Arena the team picks the spawn: Team A takes spawn A, Team B spawn B. In 
 
 | Case | What happens |
 |---|---|
-| A guest leaves or their game closes, while waiting | Their place frees up, toast, the owner cannot start |
+| A guest leaves, while waiting | Their place frees up, toast |
+| A guest's game closes, at any time | The same within 20 s. Reopened, they can enter again |
 | Same, during the departure | The start is cancelled (the queue's 3 s rule), everyone leaves the match lobby, the room is back to waiting: "The match did not start" |
 | Same, during the match | The match's own rules decide; the room goes on without them |
-| The owner leaves, or their game crashes | Steam gives the lobby to another member; every mod sees owner ≠ `host` and leaves: "The owner left: the room is closed". In a match, the match goes on and this is said back at the Roundtable |
+| The owner leaves, or their game closes | Every mod sees another Steam owner than `host`, or no sign of life of the owner for 20 s, and leaves: "The owner left: the room is closed". In a match, the match goes on and this is said back at the Roundtable |
+| Somebody is in the match lobby but their game does not see everybody | A new party after 25 s, up to 120 s in all (§5.4) |
 | The players do not meet in 120 s, or the match does not load in 120 s | Back to waiting: "The match did not start", the owner can start again |
 | Somebody takes long to be ready | No limit: the owner forces the start or cancels |
 | The owner cancels | "The owner cancelled the match"; everyone stays in the room |
@@ -275,13 +289,15 @@ Leonardo played in a 2v2 on four instances on 2026-11-25. Samuel works on Duo / 
 - Whether Seamless Co-op leaves its own Steam lobbies when a player quits to the main menu in a match: the log line "Steam lobbies this game is still in".
 - Which Nightlord and map variation an expedition without a card gets: it loads `[VERIFIED: same test]`, the rest is UNKNOWN.
 - What a forced start does to a player with the equipment menu open: the test of §10.
-- A match with three players or more was never started by the C# mod: the test of §10b.
+- A match with three players or more: **yes** `[VERIFIED: three instances 2026-12-14, Arena 2x1 and Battle Royale Solo]`. The next match in the same room
+  hung, and a closed game stayed in the room (testing-log 2026-12-14, fifth part): both changed since, not seen in the game yet (§10c).
+- Whether the main menu is noticed now (MEMORY_MAP §34): the log lines `[MAIN-MENU]`.
 - What lies 120 m beside the Arena, where a beaten player is put before they are hidden (the same distance worked in the old arena map).
 - The hero number in player data, for the portraits of the room screen.
 
 ## 10. Test (two PCs, real Steam, Leonardo L + Samuel S)
 
-The first version passed on 2026-12-14 (testing-log). Before this one: 272 checks with simulated games, where the session exists only once
+The first version passed on 2026-12-14 (testing-log). Before this one: 345 checks with simulated games, where the session exists only once
 everybody is ready, as in the real logs: the code before this change never starts there, this one does.
 
 Both need the same DLL **and** the same game data (the table's rows are in it). No console.
@@ -298,7 +314,7 @@ Only Steam's own invite window and the join link stay for real Steam.
 | 3 | L | Start match | Both meet at L's Roundtable: "Everyone is here: press Ready at the table" |
 | 4 | S | Table: the first row is Ready, press it | L sees "Samuel is ready (1/2)"; L's own row still says Ready. **Main question 2** |
 | 5 | L | Table, Ready | The match loads |
-| 6 | Both | After the match, same room: L starts again. S opens Armory, Change equipment and stays in it; L presses Force start | Both see the 10 s countdown, then the match loads. **Main question 3** |
+| 6 | Both | After the match, same room: L starts again. S opens Armory, Change equipment and stays in it; L presses Force start | The match loads at once, with no countdown. **Main question 3** |
 | 7 | L | After the match: start again, then Cancel match | Both are told; S is back at the own Roundtable; the room is still open |
 | 8 | L | Mode: Battle Royale, start, both Ready | A Battle Royale loads |
 
@@ -315,5 +331,16 @@ Only Steam's own invite window and the join link stay for real Steam.
 | 5 | Take the other one out | Round over in all four; everyone back, free and visible in the next round |
 | 6 | Same room: one player changes team (1x3), play a round | Ends only when the three are out |
 | 7 | Same room: Battle Royale, Duo, start | Two teams of two, or 2 / 1 / 1 as the screen showed; teammate revives; last team wins |
+
+### 10c. Many matches in one room, closed games (three games, Leonardo)
+
+| # | Do | Expect |
+|---|---|---|
+| 1 | Game 1 makes a public room of 3; 2 and 3 enter. Arena, all Ready, play it to the end | Back in the room |
+| 2 | Same room: Battle Royale Solo, start, then Force start | Loads at once |
+| 3 | End it, same room: Arena again | Loads. Nobody left the room in between. **Main question** |
+| 4 | Game 3: quit to the main menu | Out of the room at once for the others |
+| 5 | Game 3 loads again and enters the room; then close the window of game 3 | Out of the room within 20 s |
+| 6 | Close the window of game 1 (the owner) | Game 2 is out within 20 s, "The owner left: the room is closed"; the room is not in the list |
 
 Every game's log is needed (`nightclash-*.log`, newest, next to the DLL).

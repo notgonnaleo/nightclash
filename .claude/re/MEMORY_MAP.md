@@ -788,4 +788,8 @@ testing-log/2026-12-13-mod-menu.md]`. `ctrl` = `[CSMenuMan+0xA0]`
 | The table is read on every call | `exe+0xC48E41`: `call [table + step * 16]`, so a changed entry is enough for a hook | `[VERIFIED: static]` |
 | When a game ends | GameStepWait (`exe+0xC4A230`) waits until the whole in-game step is done, cleans up and goes to step 2, then the main menu. Roundtable and expedition changes happen inside the in-game step | `[VERIFIED: static]` for the first part, `[HYPOTHESIS]` for the second until a log shows no arrival during a match |
 
+**Did not fire in its first game test** (2026-12-14, two quits to the main menu by the look of the logs, no arrival seen; testing-log, fifth part): that
+hook, on entry 3 only, is not proven, cause UNKNOWN. Since then entries 2 and 7 are hooked too (BeginLogo `exe+0xC49710`, GameStepWait): the
+player quit when 2 or 3 runs after 7, and the log says each change of step (`[MAIN-MENU]`). Not run in the game yet.
+
 Used by `MainMenuService`. Without it the two look alike: no player loaded. Normal loads take up to 21 s (130 loads in the logs up to 2026-12-14).

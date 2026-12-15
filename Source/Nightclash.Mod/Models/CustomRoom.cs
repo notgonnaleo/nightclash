@@ -68,8 +68,10 @@ public sealed record RoomPlayer(ulong SteamId, string Name, int Team, bool IsOwn
 /// </summary>
 /// <param name="Size">The most players it takes, the owner's choice.</param>
 /// <param name="Teams">Who is in which team: only who the owner's game gave a place, a player who just entered is not here yet.</param>
+/// <param name="Away">The names of the players who are not back from the last match.</param>
 public sealed record CustomRoom(
-    ulong Lobby, ulong Owner, string OwnerName, bool IsPrivate, RoomMode Mode, int Size, RoomTeams Teams, IReadOnlyList<RoomPlayer> Players)
+    ulong Lobby, ulong Owner, string OwnerName, bool IsPrivate, RoomMode Mode, int Size, RoomTeams Teams, IReadOnlyList<RoomPlayer> Players,
+    IReadOnlyList<string> Away)
 {
     /// <summary>
     /// What the match still needs before the owner can start it, null when everything is there.
@@ -77,6 +79,7 @@ public sealed record CustomRoom(
     public string? Missing() =>
         Players.Count < RoomMode.MinPlayers ? "Waiting for a rival"
         : Players.DistinctBy(player => player.Team).Count() < 2 ? "Everyone is in the same team"
+        : Away.Count > 0 ? $"Waiting for {string.Join(", ", Away)} to come back from the match"
         : null;
 }
 

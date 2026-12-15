@@ -39,6 +39,7 @@ public static class ModThread
 
                 if (MainMenuService.TakeArrival())
                 {
+                    Log.Info("[MAIN-MENU] the player is at the main menu");
                     MatchmakingModule.OnMainMenu();
                     CustomRoomModule.OnMainMenu();
                 }

@@ -72,3 +72,36 @@ Also seen:
   seems to ignore the member limit and the "free places" filter; real Steam refuses the entry `[HYPOTHESIS for our call, not run there]`. Leonardo saw it too and wants an error for that player: **fixed the same
   day**, "This room is full", and a full room is not in the list. Simulated with a Steam that ignores the limit (272 checks in all), not run in the game.
 - 11 to 12 s after the cancelled start both guests still entered the owner's abandoned game lobby (late invites). The next start worked anyway.
+
+## Fifth part, three players, matches played (19:04 to 19:22): PARTIAL
+
+Leonardo alone, three instances, emulated Steam, DLL of 18:33 (sha256 `8b7447e62766c211`), game 1.3.3.0. He says the matches themselves were fine. Logs
+copied to `.claude/experiments/2026-12-14-custom-3p/`: `1a139f1a` (nro1), `4d4d90b4` (nro2, the owner), `51537dbb` (nro3).
+
+| What | Evidence | Result |
+|---|---|---|
+| A full room is not in the list | nro1 searches at 19:04:42 and 19:04:45: 0 rooms; size 3 chosen 19:04:50: 1 room | PASS |
+| "This room is full" for who tries anyway | not tried | NOT SEEN |
+| Arena 2 against 1 loads for three | departure 19:07:12, loaded 19:08:02 to 19:08:05 | PASS |
+| Three rounds, same score in the three games, 2-1 for the player alone | 19:09:31, 19:10:25, 19:11:07 | PASS |
+| A beaten player watches the teammate, then is back for the next round | nro2 rounds 1 and 3, nro1 round 2 | PASS |
+| The next match in the same room | Battle Royale Solo 19:12:00: never started, see below | **FAIL** |
+| Battle Royale with three from the room | 19:14:13, loaded 19:15:12; downs, kills, drops, respawns in the three games | PASS, not played to the deathmatch |
+| The owner's game closes: the room closes for the others | closed 19:19:55; at 19:21:10 and 19:21:33 the guests still open the room, with the owner in it | **FAIL** |
+| Quitting to the main menu leaves the room | nro1 and nro3 had no player for 57 s and 21 s (no other load in the last 40 logs passes 15 s, but for the two known quits), then "Your room is still open". The mod logged no arrival at the main menu | **FAIL** |
+| Duo, teammate revive | not played | NOT SEEN |
+
+**The match that never started.** At 19:12:02 nro2 and nro3 had all three players loaded; nro1 had only nro3, and never the owner, for 93 s. A game
+says "here" only when it sees everybody, so nro1 never did, and neither Force start nor everybody's Ready could pass. nro1 leaving the room made
+the owner's game drop its party; the next start made a new one and all three met in 2 s (19:14:01). Why nro1's game missed the owner:
+`[HYPOTHESIS]` the owner's game ended the old party (19:11:33.44) while nro1 was still loading the Roundtable (there at 19:11:33.55), so that game
+kept a dead connection. nro3 was back 3 s before and had no problem; with two players a second match always worked.
+Meanwhile the screens misled: the owner read "already about to start", nro1 counted 3/3 ready.
+
+**The room that stayed.** The emulated Steam keeps a closed game in the lobby, as owner too, for at least 110 s; what real Steam does there is
+UNKNOWN. The mod believes Steam's list and has no sign of life of its own. The main menu: UNKNOWN why `MainMenuService` did not fire, the static
+reading of MEMORY_MAP §34 does not explain it; it was never seen to fire in a game.
+
+**Changed after this run (not run in the game yet,** DLL sha256 `d44469ac644b8ffd`**):** the party ends only when everyone is back, and is made again when a
+game stays stuck; signs of life in the room; Force start with no countdown; the main menu is followed through three of its steps. Simulation: 345
+checks for the room, 58 for the Arena, all OK. The test is CUSTOM_MATCHES §10c.
