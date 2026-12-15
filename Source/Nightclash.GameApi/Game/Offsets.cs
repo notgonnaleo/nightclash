@@ -116,6 +116,7 @@ internal static class Offsets
         public const int TitleBeginLogo = 0xC49710;
         public const int TitleBeginTitle = 0xC49A50;
         public const int TitleGameStepWait = 0xC4A230; // every frame while a character is loaded
+        public const int LetterboxCheck = 0x1B8B286; // the je (74 66) "aspect denominator is 0 -> full window size": UltrawideService (MEMORY_MAP §30)
         public const int ReviveHitAfterPause = 0x66DFFC; // in the revive-hit function, right after the hit's pause store (exe+0x66DFF4); ReviveGuardService's detour goes on here for a cancelled hit (MEMORY_MAP §6)
         public const int ReviveBarStore = 0x66DFC4; // movss [rdi+0x714], xmm1 in the revive-hit function (rdi victim, rsi hitter) (MEMORY_MAP §6)
         public const int ReviveCheck = 0x675159; // cmp byte [rbx+0x732], 0 in the per-frame downed update: a set flag starts the get-up (MEMORY_MAP §6)

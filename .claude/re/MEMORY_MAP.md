@@ -729,7 +729,8 @@ the render size. With `rbx` the display object, `r12 + [rbx+0x138] * 0x38` index
 - If either number of the pair is 0 (`je` at `+0x1B8B279` and `+0x1B8B286`), the render size is the window size: `[rbx+0x110]` = width,
   `[rbx+0x114]` = height.
 - Otherwise it compares `height*num` with `width*den` and shrinks one side to keep the ratio: the black bars.
-- **UW-1 patch:** `exe+0x1B8B286` `74 66` → `EB 66`, so the full-size branch is always taken (`game/ultrawide.rs`). Same byte as the
+- **UW-1 patch:** `exe+0x1B8B286` `74 66` → `EB 66`, so the full-size branch is always taken (`game/ultrawide.rs`; in the C# mod
+  `UltrawideService`, on at startup, console `ultrawide on|off`). Same byte as the
   community "nightreign-ultrawidefix" (fork of techiew's MIT UltrawideFix; its AOB `85 C0 74 73 46 8B 84 21 B4 04 00 00 45 85 C0 74`
   still matches once, at `+0x1B8B277`).
 - The apply function is `exe+0x1B8CA40` (called from `+0x1B84331`); it returns at once unless the byte `[this+0x1028]` ("settings

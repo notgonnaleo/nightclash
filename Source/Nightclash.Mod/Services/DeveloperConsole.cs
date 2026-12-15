@@ -70,6 +70,13 @@ internal static partial class DeveloperConsole
             Print(local is null ? "Local player unavailable." : $"{FormatPosition(local)}\n{IslandMapService.Describe(local)}");
         });
         commands.Register("net", "Print the messages between the mods: own Steam id, players heard, counters", _ => Print(MessageBus.Describe()));
+        commands.Register("ultrawide", "Print the ultrawide fix (no 16:9 black bars), or set it: ultrawide on | off", args =>
+            Print(args.FirstOrDefault() switch
+            {
+                "on" => UltrawideService.Set(on: true),
+                "off" => UltrawideService.Set(on: false),
+                _ => UltrawideService.Describe(),
+            }));
         commands.Register("killfeed", "Print the killfeed: lines shown, the last one, the names read", _ => Print(KillFeedModule.Describe()));
         commands.Register("net_test", "Send a test message to every other player: net_test <number>", args =>
         {
