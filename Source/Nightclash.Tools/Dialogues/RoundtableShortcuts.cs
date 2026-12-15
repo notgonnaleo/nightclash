@@ -105,7 +105,6 @@ internal static class RoundtableShortcuts
                         assert t600001000_x951()
                     elif GetTalkListEntryResult() == 7:
                         assert t600001000_x952()
-                        return 0
                     else:
                         return 0
 

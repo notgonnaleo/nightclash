@@ -34,7 +34,6 @@ public static class CustomRoomMenu
 
     static string notice = ""; // why the last press did nothing, shown for a moment
     static long noticeAtMs;
-    static bool toldRoomStays;
 
     static readonly Button Start = Action("Start match", CustomRoomModule.Start);
     static readonly Button Match = Action("", CustomRoomModule.NextMatch);
@@ -203,7 +202,7 @@ public static class CustomRoomMenu
 
         if (!wasInRoom)
         {
-            toldRoomStays = fromList = false;
+            fromList = false;
             OpenRoom();
         }
         wasInRoom = wasBusy = true;
@@ -225,7 +224,7 @@ public static class CustomRoomMenu
         }
 
         notice = "";
-        var screen = new Screen(ScreenLayouts.Room, "CUSTOM MATCH") { Cancelled = LeftTheScreen };
+        var screen = new Screen(ScreenLayouts.Room, "CUSTOM MATCH");
         Button[] rows = CustomRoomModule.IsOwner
             ? [Start, Match, Split, Size, Team, Invite, Access, new Button("Players", OpenPlayers), new Button("Close room", AskToClose)]
             : [Team, Invite, new Button("Leave room", Leave)];
@@ -234,14 +233,6 @@ public static class CustomRoomMenu
         Write(screen, room);
         Show(screen);
         roomScreen = screen;
-    }
-
-    static void LeftTheScreen()
-    {
-        if (CustomRoomModule.Current is null || toldRoomStays)
-            return;
-        toldRoomStays = true;
-        ToastService.Show("You are still in the room: Open room, at the table");
     }
 
     static void Write(Screen screen, CustomRoom room)
