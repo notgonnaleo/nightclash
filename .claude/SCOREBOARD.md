@@ -5,6 +5,9 @@ every game gets the numbers, the UI options and their cost, the plan (TASKS "Sco
 The killfeed it builds on is owned by [re/TOAST_KILLFEED.md](re/TOAST_KILLFEED.md); bots by [BOTS.md](BOTS.md); match rules by
 `features/br_match/` and [re/PROJECT_SCOPE.md](re/PROJECT_SCOPE.md). Tags: `[VERIFIED: how]`, `[SOURCE]`, `[HYPOTHESIS]`, `UNKNOWN`.
 
+**Current design (C# port, 2026-12-16): §10**, the scoreboard in the pause menu's Status page. §1–§9 are the Rust-era design and
+history; the in-match options of §5 and the blinking message of §1 are superseded by §10. The counting rules of §3 still hold.
+
 ## 1. What Leonardo asked (2026-11-07)
 
 1. **During a match: own numbers only.** A player sees their own kills and deaths, updated as they happen, and nobody else's.
@@ -181,3 +184,50 @@ Kept short; the run details are in `testing-log/2026-10-20_on.md`.
   winner first, `n rounds won`, `(you)`, `(left)` when the rival left before the match was decided; a bot rival reads "Bot" (the
   game replaces a bot killed in a round under a new name). Each game uses its own round count (the same one its WIN / LOSE banner
   uses). Unit-tested; not yet seen in game.
+
+## 10. C# design: the scoreboard in the Status page (Leonardo approved, 2026-12-16)
+
+**What the player sees.** Esc / pad Start opens the pause menu; its Status page (layout `02_070_status`) shows, in place of the game's
+player card, one row per participant: hero portrait, name, kills, deaths, and under the name "You", "Eliminated" or "Left the match".
+A header names the mode and how many still stand ("Free-for-all · 3 of 6 standing"). Own row in the game's light card frame with a blue
+bar, rivals with a red bar, eliminated rows dimmed with a grey portrait; sorted by kills. The right panel keeps the player's own stats
+only. Mockup: [re/mockups/scoreboard-status.html](re/mockups/scoreboard-status.html) (over a real screenshot; the portraits there are
+placeholders and the font is Palatino, the game's own font in the real thing).
+
+**Why this page** (discussion 2026-12-16): the pad has no free button (§5, DECISIONS 2026-11-07) and the game reads only a press of
+Start / View, not a hold, so a "hold to show" key would open the menu or the map anyway. Start already opens this page on pad and
+keyboard, also while defeated (PROJECT_SCOPE "Defeat and spectating"). The page has to change anyway: today it shows rivals' level and
+equipment. Battle royales (Apex, Fortnite, PUBG, Warzone) keep the full table off the HUD and in a menu / at the end, the same shape.
+
+**What is known for building it** (re/GFX_UI.md §10–11, UI_CATALOG `02_070_status`):
+- The page's player list is `ItemList/ItemList/Item_r_c` x **3** rows, each with `PlayerName/Value_1`, `Level/Value_1` + `Text_0`,
+  `PlatformId`, `HeroIcon/Value_1/IconImage`, `BackFrame`, `Cursor` `[VERIFIED: UI_CATALOG, generated from the layout file]`.
+  **A match has up to 6 participants: the layout needs 3 more rows** (a layout patch, as `ScreenLayoutPatch` does for our screens).
+- The mod can find a part by name, write any text into it and show / hide it (`exe+0x792FA0`, `exe+0x792C70`, `exe+0x777770`), and set
+  a hero portrait (`exe+0x794E30`, textures 41000..41070) `[VERIFIED: static; text and icons proven in our own screens in game 2026-12-13]`.
+  Writing into **the game's own** Status window from its update is `[HYPOTHESIS]`: the first thing to prove.
+- UNKNOWN: which window class drives `02_070_status` and how it fills the rows (which players, from where); whether its cursor / right
+  panel follow the rows we add; where to hide rivals' level and equipment.
+
+**Open (decide while building):** a Downs column in Duo / Trio only (a downed player can be revived there); Arena shows rounds won and
+lost instead of kills and deaths (as SB-ARENA did); whether the end-of-match summary reuses this page instead of the paged dialog of §9;
+the blinking message on menu open goes away once this page works.
+
+**Built (C#, 2026-12-16; works in game: Arena 1v1, two lab instances, Leonardo's screenshot: kills / deaths per row, "You", level hidden, the numbers change while the page is open).** RE `[VERIFIED: static, Ghidra, exe 1.3.3.0]`: the page is `CS::MultiPlayerStatusDialog`
+(constructor `exe+0xA975E0`); its list is one `CS::PlayerStatusViewItem` per party member (`exe+0xA98D30`, from the party member info,
+so as many rows as the game has members), each 0x28 bytes with the character handle at `+0x08`. Each row is a "row view" (0x528 bytes,
+bound to the row's parts in `exe+0x8FD3B0`: one menu component per part, the part at component `+0x08`; Level at `+0x358`, PlatformId
+at `+0x240`); `exe+0x8FD5E0(item, row view)`, called from `exe+0xA99E9F`, fills it (name, platform id, level, portrait).
+**`exe+0x8FDA20` (PlayerStatusViewItem's slot `exe+0x2C49B18`) is not used by this page** `[VERIFIED: in game 2026-12-16, a hook there
+changed nothing]`. `exe+0xA9ABE0` fills the right panel from the selected item through `FindCharacterByHandle` at `exe+0xA9AD55`;
+`exe+0xA94430` the equipment list (`exe+0xA94515`). The game data override of `02_070_status.gfx` loads `[VERIFIED: me3 log 2026-12-16]`.
+- `Nightclash.Tools StatusScoreboardPatch`: `menu/02_070_status.gfx` = the game's file with 5 empty text fields in the row's Level clip
+  (65; `Nightclash.Shared.StatusScoreboardLayout`: kills, deaths, their labels, a note under the name).
+- `StatusScoreboardService` (GameApi): the call at `exe+0xA99E9F` goes to its hook (lets the game fill the row, then writes kills /
+  deaths / note through the Level part, hides the level, "Lv." and platform id); the two lookups answer with the local player when the
+  row is a rival.
+- `ScoreboardModule` (Mod): counts every event the killfeed accepts (a kill to the killer, a death to the victim; a death with no rival hit
+  is a new `Died` event on the bus, no feed line) and publishes the rows each tick in a match. Console `score`.
+- Not yet: 6 rows (the layout has 3: what the game does with a 4th member is UNKNOWN), sorting by kills, the compact rows of the mockup,
+  a header with the mode, dimming eliminated rows, Arena's rounds. Not checked yet: that a rival's row shows the local player's equipment
+  and right panel, Battle Royale, real Steam.

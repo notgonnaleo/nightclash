@@ -1,0 +1,68 @@
+using Nightclash.Mod.Models;
+
+namespace Nightclash.Mod.Modules;
+
+/// <summary>
+/// The K/D scoreboard (Battle Royale, Arena, Free-for-All; SCOREBOARD.md). Counts what the killfeed accepts, so the feed and the
+/// board never disagree, and shows it in the pause menu's Status page (StatusScoreboardService). Every game receives every
+/// event, so every game counts the whole table by itself.
+/// - Kill: the rival named in a "killed" event (Arena: who took the player out of a round). Downs count nothing.
+/// - Death: any death of the player: a rival's kill, a mob, a fall, the tide (SCOREBOARD §3; Arena: each round lost to a rival).
+/// The table starts empty in each match.
+/// </summary>
+public static class ScoreboardModule
+{
+    /// <summary>Who is who: the upper half of the session player id, as on the killfeed (equal on every game).</summary>
+    static readonly Dictionary<ushort, (int Kills, int Deaths)> scores = [];
+    static bool active;
+
+    /// <summary>
+    /// A death the killfeed accepted (once per death), with the rival who did it when there is one.
+    /// </summary>
+    public static void CountDeath(ushort victim, ushort? killer)
+    {
+        scores[victim] = scores.GetValueOrDefault(victim) with { Deaths = scores.GetValueOrDefault(victim).Deaths + 1 };
+        if (killer is { } id && id != victim)
+            scores[id] = scores.GetValueOrDefault(id) with { Kills = scores.GetValueOrDefault(id).Kills + 1 };
+    }
+
+    public static void Update(Session session)
+    {
+        LocalPlayer? local = session.Local;
+        bool inMatch = (MatchModeModule.Current == MatchMode.BattleRoyale || MatchModeModule.Current.IsArena())
+            && local is { IsPlayerAtRoundtable: false };
+        if (!inMatch)
+        {
+            if (active)
+            {
+                Log.Info($"[SCOREBOARD] match over: {Describe()}");
+                scores.Clear();
+            }
+            active = false;
+            StatusScoreboardService.Publish(false, 0, []);
+            return;
+        }
+        active = true;
+
+        StatusScoreRow[] rows = [.. session.Players.Select(player =>
+        {
+            ushort id = ShortId(player.SessionId);
+            (int kills, int deaths) = scores.GetValueOrDefault(id);
+            string note = player.IsLocalPlayer ? "You"
+                : MatchTeams.IsTeammate(player) ? "Teammate"
+                : KillFeedModule.IsOut(id) ? "Eliminated"
+                : "";
+            return new StatusScoreRow(player.Handle, kills, deaths, note, IsRival: !player.IsLocalPlayer && !MatchTeams.IsTeammate(player));
+        })];
+        StatusScoreboardService.Publish(true, local!.Handle, rows);
+    }
+
+    static ushort ShortId(ulong sessionId) => (ushort)(sessionId >> 32);
+
+    /// <summary>
+    /// Console `score`: the table, then what the Status page has.
+    /// </summary>
+    public static string Describe() =>
+        $"score ({(active ? "in a match" : "no match")}): " +
+        (scores.Count == 0 ? "nothing yet" : string.Join(", ", scores.Select(s => $"0x{s.Key:X4} {s.Value.Kills} kill(s) {s.Value.Deaths} death(s)")));
+}

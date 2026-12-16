@@ -465,3 +465,8 @@ Replaces "Respawn far is back" (2026-12-10).
   release-2025_11_27, LGPL-3.0, unmodified) is **committed** in `Source/Nightclash.Lab/gbe_fork/` ("it will not change"; plug and play), replacing
   the 2026-10-26 rule "emulator binaries are never committed" (orchestrator/MULTI-INSTANCE.md §3.2). Never in the player zip. The
   license text in that folder is Leonardo's to add later.
+- 2026-12-16 (Leonardo): **the K/D scoreboard lives in the pause menu's Status page** (`02_070_status`, opened with Esc / pad Start),
+  in place of its player card: one row per participant (portrait, name, kills, deaths, "You" / "Eliminated" / "Left the match"),
+  own row framed, eliminated rows dimmed; no new tab and no new button (no free pad button; Start also opens while defeated). The
+  same page stops showing rivals' level and equipment. Approved mockup: `re/mockups/scoreboard-status.html`. Replaces the 2026-11-07
+  choice of the blinking centre message on menu open (SCOREBOARD §10).

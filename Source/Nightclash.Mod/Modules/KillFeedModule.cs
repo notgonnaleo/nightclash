@@ -15,7 +15,8 @@ namespace Nightclash.Mod.Modules;
 /// KillWindowSeconds (the rival who hit last is the killer). A death to a mob or a fall shows nothing. Before the deathmatch
 /// a killed player respawns and plays on, so every kill gets a line; during the deathmatch a kill is final, so a player
 /// killed then gets no more lines (Leonardo 2026-12-11). Arena: each player a hit takes out of a round is a kill (ReportArenaKill).
-/// Not yet: the tide's kill, the K/D scoreboard.
+/// Died = any other death (a mob, a fall, the tide): no line, only the K/D scoreboard counts it (ScoreboardModule counts every
+/// event shown here). Not yet: the tide's kill.
 /// </summary>
 public static class KillFeedModule
 {
@@ -117,7 +118,11 @@ public static class KillFeedModule
             return;
         deathJudged = true;
         if (BattleRoyaleCombatModule.SecondsSinceRivalHit is not { } seconds || seconds > KillWindowSeconds)
-            return; // a mob, a fall or the tide: no line
+        {
+            // A mob, a fall or the tide: no line, but the scoreboard counts the death on every game.
+            Report(new KillEvent(Kind.Died, ShortId(local.SessionId), null));
+            return;
+        }
         defeatReported = BattleRoyaleModule.IsDeathmatch;
         Report(new KillEvent(Kind.Killed, ShortId(local.SessionId), KillerId(players)));
     }
@@ -152,8 +157,12 @@ public static class KillFeedModule
 
     static void Show(KillEvent kill)
     {
-        if (kill.Kind == Kind.Died || outOfMatch.Contains(kill.Victim))
+        if (outOfMatch.Contains(kill.Victim))
             return;
+        if (kill.Kind != Kind.Downed)
+            ScoreboardModule.CountDeath(kill.Victim, kill.Kind == Kind.Killed ? kill.Killer : null);
+        if (kill.Kind == Kind.Died)
+            return; // no line on the feed
         if (BattleRoyaleModule.IsDeathmatch && kill.Kind is Kind.Killed or Kind.Tide)
             outOfMatch.Add(kill.Victim);
 
@@ -205,6 +214,11 @@ public static class KillFeedModule
     }
 
     static ushort ShortId(ulong sessionId) => (ushort)(sessionId >> 32);
+
+    /// <summary>
+    /// Out of the match for good (killed during the deathmatch).
+    /// </summary>
+    public static bool IsOut(ushort id) => outOfMatch.Contains(id);
 
     /// <summary>
     /// The message of an event: key = victim (16 bits) | sequence (14 bits) | kind (2 bits), value = killer (0 = unknown).

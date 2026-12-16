@@ -312,6 +312,24 @@ internal static class Offsets
     }
 
     /// <summary>
+    /// The pause menu's Status page (CS::MultiPlayerStatusDialog, layout 02_070_status): one CS::PlayerStatusViewItem per party
+    /// member (built in exe+0xA98D30 from the party member info), drawn into a row, and the detail panel of the selected one.
+    /// Each row is a "row view" (0x528 bytes, bound to the row's parts in exe+0x8FD3B0): one menu component per part, each holding
+    /// the part at +0x08. Game 1.03.3, Ghidra 2026-12-16 (SCOREBOARD §10).
+    /// </summary>
+    public static class StatusPage
+    {
+        public const int RowFillCall = 0xA99E9F; // RowFill, in the per-row update exe+0xA99E20: fills one row view from its item
+        public const int RowFill = 0x8FD5E0; // (item*, row view*) -> item: name, platform id, level, portrait, colour bar
+        public const int ItemHandle = 0x08; // u64: the player's character handle, or -1 (low 32 bits) for a member not loaded
+        public const int RowPlatformId = 0x240; // row view: the PlatformId component (a CSMenuLabelComponent)
+        public const int RowLevel = 0x358; // row view: the Level component; our fields sit in the Level clip
+        public const int ComponentPart = 0x08; // menu component: the part it is bound to (a SceneObjProxy)
+        public const int DetailFindCharacter = 0xA9AD55; // FindCharacterByHandle, in exe+0xA9ABE0: whose stats, armaments and effects the right panel shows (the selected row's)
+        public const int EquipListFindCharacter = 0xA94515; // FindCharacterByHandle, in exe+0xA94430: whose equipment the list under the rows shows
+    }
+
+    /// <summary>
     /// Other calls (E8 rel32) pointed at our hook. The function each site calls is in GameFunctions.
     /// </summary>
     public static class CallSites

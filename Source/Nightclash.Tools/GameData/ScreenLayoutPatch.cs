@@ -24,7 +24,7 @@ internal static class ScreenLayoutPatch
 
     const uint PictureColor = 0xFF333333; // under the icon, never seen: a picture without an icon is hidden
 
-    const int ShowFrame = 1, PlaceObject2 = 26, DefineShape3 = 32, DefineEditText = 37, DefineSprite = 39;
+    internal const int ShowFrame = 1, PlaceObject2 = 26, DefineShape3 = 32, DefineEditText = 37, DefineSprite = 39;
 
     public static void Apply(string unpackedDir, string targetPath)
     {
@@ -192,7 +192,7 @@ internal static class ScreenLayoutPatch
         bits.Signed(length, size);
     }
 
-    static byte[] TextField(ushort character, TextShape text)
+    internal static byte[] TextField(ushort character, TextShape text)
     {
         using var body = new MemoryStream();
         Write16(body, character);
@@ -209,7 +209,7 @@ internal static class ScreenLayoutPatch
         return body.ToArray();
     }
 
-    static byte[] Placement(ushort character, ushort depth, string? name, int x, int y,
+    internal static byte[] Placement(ushort character, ushort depth, string? name, int x, int y,
         BoxShape? background = null, ushort clipDepth = 0, bool flipY = false)
     {
         using var body = new MemoryStream();
@@ -255,7 +255,7 @@ internal static class ScreenLayoutPatch
         return bits.ToArray();
     }
 
-    static void WriteTag(Stream output, int type, byte[] body)
+    internal static void WriteTag(Stream output, int type, byte[] body)
     {
         Write16(output, (ushort)(type << 6 | 63));
         Span<byte> length = stackalloc byte[4];

@@ -62,6 +62,7 @@ public static class ModThread
                 BattleRoyaleCombatModule.Update(session);
                 BattleRoyaleLootModule.Update(session);
                 KillFeedModule.Update(session);
+                ScoreboardModule.Update(session);
                 BattleRoyaleEndModule.Update(session);
                 BattleRoyaleSpectateModule.Update(session);
                 BattleRoyaleRespawnModule.Update(session);
@@ -210,6 +211,15 @@ public static class ModThread
         catch (Exception e)
         {
             Log.Error($"game-thread service off, loadouts cannot load: {e.Message}");
+        }
+
+        try
+        {
+            StatusScoreboardService.Install();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[SCOREBOARD] the pause menu's Status page shows no K/D: {e.Message}");
         }
 
         try

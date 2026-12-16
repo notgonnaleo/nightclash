@@ -77,6 +77,8 @@ internal static partial class DeveloperConsole
                 "off" => UltrawideService.Set(on: false),
                 _ => UltrawideService.Describe(),
             }));
+        commands.Register("score", "Print the K/D scoreboard: the count, then what the pause menu's Status page shows", _ =>
+            Print($"{ScoreboardModule.Describe()}\n{StatusScoreboardService.Describe()}"));
         commands.Register("killfeed", "Print the killfeed: lines shown, the last one, the names read", _ => Print(KillFeedModule.Describe()));
         commands.Register("net_test", "Send a test message to every other player: net_test <number>", args =>
         {
