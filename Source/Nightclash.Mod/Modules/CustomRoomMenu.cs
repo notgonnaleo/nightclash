@@ -255,7 +255,7 @@ public static class CustomRoomMenu
             status = notice;
         string access = room.IsPrivate ? "Private" : "Public";
         screen.Label("Info").Text =
-            $"{Short(room.OwnerName)}'s room   {room.Mode.Name}   {access}   {room.Players.Count}/{room.Size} players\n{room.Mode.Goal}\n{status}";
+            $"{Short(room.OwnerName)}'s room   {room.Mode.Name}   {access}   {room.Teams.Humans.Count()}/{room.Size} players\n{room.Mode.Goal}\n{status}";
     }
 
     static string PlayerName(RoomPlayer player) =>
@@ -269,7 +269,7 @@ public static class CustomRoomMenu
         for (int team = 0; team < boxes.Length; team++)
         {
             RoomPlayer[] players = [.. room.Players.Where(player => player.Team == team)];
-            screen.Label($"{boxes[team]}Title").Text = $"{CustomRoomModule.TeamName(team).ToUpperInvariant()}   {players.Length}/{players.Length + open[team]}";
+            screen.Label($"{boxes[team]}Title").Text = $"{CustomRoomModule.TeamName(team).ToUpperInvariant()}   {players.Count(p => !RoomBot.IsBot(p.SteamId))}/{players.Length + open[team]}";
             screen.Label($"{boxes[team]}Players").Text = string.Join('\n',
                 players.Select(PlayerName).Concat(Enumerable.Repeat("Open", open[team])));
         }
@@ -278,7 +278,7 @@ public static class CustomRoomMenu
     static void WriteEveryone(Screen screen, CustomRoom room)
     {
         ShowBoxes(screen, ScreenLayouts.RoomNoTeams);
-        screen.Label("EveryoneTitle").Text = $"PLAYERS   {room.Players.Count}/{room.Size}";
+        screen.Label("EveryoneTitle").Text = $"PLAYERS   {room.Teams.Humans.Count()}/{room.Size}";
         screen.Label("EveryonePlayers").Text = string.Join('\n',
             room.Players.Select(PlayerName)
                 .Concat(Enumerable.Repeat("Open", Math.Max(0, room.Size - room.Players.Count))));
@@ -328,7 +328,7 @@ public static class CustomRoomMenu
 
     static void AskToClose()
     {
-        if (CustomRoomModule.Current is not { Players.Count: > 1 })
+        if (CustomRoomModule.Current?.Teams.Humans.Skip(1).Any() != true)
         {
             Leave();
             return;

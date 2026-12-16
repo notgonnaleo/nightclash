@@ -48,9 +48,6 @@ public sealed class EventFilePatch
 
         if (NewEvents.Count > 0)
         {
-            // Limveld's global layer ships with a completely empty event file.
-            if (emevd.Events.Count == 0)
-                emevd.Events.Add(Instructions.NewEvent(0));
             EMEVD.Event start = emevd.Events.Find(e => e.ID == 0)
                 ?? throw new InvalidDataException($"{FileName}: has no event 0 to start our events");
             foreach (EMEVD.Event ours in NewEvents)

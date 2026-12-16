@@ -100,10 +100,10 @@ public static class ArenaModule
     /// <summary>
     /// This player's own spot: the team's spawn, moved sideways for everyone but the first.
     /// </summary>
-    static Vector3 SpawnPosition => SpawnAt(spawnIndex, spawnPlace);
+    internal static (Vector3 Position, float Yaw) Spawn(int team, int place) =>
+        (Spawns[team].Position + new Vector3(Sideways(place) * TeammateGapMeters, 0f, 0f), Spawns[team].Yaw);
 
-    internal static Vector3 SpawnAt(int team, int place) =>
-        Spawns[team].Position + new Vector3(Sideways(place) * TeammateGapMeters, 0f, 0f);
+    static Vector3 SpawnPosition => Spawn(spawnIndex, spawnPlace).Position;
 
     internal static Vector3 Bench => new(spawnIndex == 0 ? BenchMeters : -BenchMeters, BenchHeight, SpawnPosition.Z + spawnPlace * TeammateGapMeters);
 

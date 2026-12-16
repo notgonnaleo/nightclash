@@ -31,7 +31,7 @@ public static class PvpModule
             if (player.Team != TeamType.Coop && !(directArena && player.Team == TeamType.RoundtablePlayer))
                 continue; // already a Rival, or something we do not understand: leave it alone
 
-            if (player.SteamId == 0)
+            if (MatchTeams.Participant(player) == 0)
                 continue; // just joined, not fully loaded yet: try again next tick
 
             if (MatchTeams.IsTeammate(player))
@@ -42,7 +42,7 @@ public static class PvpModule
             }
 
             player.SetTeam(TeamType.Indiscriminate);
-            Log.Info($"pvp: slot {player.Slot} (steam {player.SteamId}) is now a rival");
+            Log.Info($"pvp: slot {player.Slot} (participant {MatchTeams.Participant(player)}) is now a rival");
         }
     }
 }

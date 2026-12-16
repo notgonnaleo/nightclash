@@ -103,7 +103,7 @@ internal static partial class DeveloperConsole
         commands.Register("slots", "Show native player slots, session membership and game data", _ =>
             Print(PlayerSlots.Describe(session) ?? "Player slots are loading."));
         commands.Register("players", "List players and bots with teleport IDs, HP and positions", _ => ListParticipants());
-        commands.Register("tp", "Teleport to a player or bot from players, e.g. tp p1 or tp b2", TeleportToParticipant);
+        commands.Register("tp", "Teleport to a loaded player from players, e.g. tp p1 or tp b1", TeleportToParticipant);
         commands.Register("logs", "Print recent Nightclash log messages", _ =>
         {
             foreach (string line in Log.Recent())
@@ -207,7 +207,6 @@ internal static partial class DeveloperConsole
             Close();
 
         commands.Execute();
-        UpdateParticipantList();
         if (panel != 0 && dirty)
         {
             string text = string.Join("\r\n", scrollback);

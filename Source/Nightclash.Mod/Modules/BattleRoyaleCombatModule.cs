@@ -34,6 +34,7 @@ public static class BattleRoyaleCombatModule
     const double HitSettleSeconds = 0.2;
 
     static bool active;
+    internal static bool Fighting => active;
     static uint lastHp;
     static long? lastRivalHit;
     static ulong pendingAttacker; // the rival whose hit was just read, until its HP loss shows
@@ -79,7 +80,7 @@ public static class BattleRoyaleCombatModule
 
         List<Player> rivals = players.Where(MatchTeams.IsRival).ToList();
         bool hasTeammate = players.Any(MatchTeams.IsTeammate);
-        List<ulong> rivalHandles = [.. rivals.Select(p => p.Handle), .. BotModule.Rivals.Select(b => b.Handle)];
+        List<ulong> rivalHandles = rivals.Select(p => p.Handle).ToList();
         RuneShareService.Update(true, local!.Handle, rivalHandles, hasTeammate);
         ReviveGuardService.Update(local, rivalHandles, hasTeammate, downed: local.CombatState == 1);
 
@@ -264,15 +265,7 @@ public static class BattleRoyaleCombatModule
             rivalHp[rival.SessionId] = rival.HealthPoints;
         }
 
-        foreach (Invader rival in BotModule.Rivals)
-        {
-            if (rivalHp.TryGetValue(rival.Handle, out uint before) && rival.Hp < before &&
-                System.Numerics.Vector3.Distance(rival.Position, local.Position) <= EngageRange)
-                lastFightSign = now;
-            rivalHp[rival.Handle] = (uint)Math.Max(0, rival.Hp);
-        }
-        bool rivalNear = BotModule.Rivals.Any(b => System.Numerics.Vector3.Distance(b.Position, local.Position) <= ReleaseRange) ||
-            rivals.Any(r => r.HealthPoints > 0 && System.Numerics.Vector3.Distance(r.Position, local.Position) <= ReleaseRange);
+        bool rivalNear = rivals.Any(r => r.HealthPoints > 0 && System.Numerics.Vector3.Distance(r.Position, local.Position) <= ReleaseRange);
         if (rivalNear)
             noRivalNearSince = null;
         else

@@ -58,14 +58,15 @@ public static class BattleRoyaleEndModule
 
         LocalPlayer? local = session.Local;
         bool inMatch = MatchModeModule.Current == MatchMode.BattleRoyale && local is { IsPlayerAtRoundtable: false };
-        if (inMatch && !IsDecided)
-            BotModule.Update(session);
         if (!inMatch || !BattleRoyaleModule.IsDeathmatch)
         {
             if (active)
                 Reset();
             return;
         }
+        var sync = MatchmakingModule.BotMatch;
+        if (sync is { Ready: false })
+            return;
         if (!active)
         {
             active = true;
@@ -75,8 +76,11 @@ public static class BattleRoyaleEndModule
         long now = Stopwatch.GetTimestamp();
         foreach (Player player in players.Where(p => !p.IsLocalPlayer))
         {
-            if (!seen.TryGetValue(player.SessionId, out Seen? entry))
-                seen[player.SessionId] = entry = new Seen();
+            ulong identity = sync == null ? player.SessionId : MatchTeams.Participant(player);
+            if (sync != null && MatchmakingModule.Teams?.Has(identity) != true)
+                continue;
+            if (!seen.TryGetValue(identity, out Seen? entry))
+                seen[identity] = entry = new Seen();
             entry.Side = MatchTeams.SideOf(player);
             entry.LastSeen = now;
             entry.DeadSince = player.IsDead ? entry.DeadSince ?? now : null;
@@ -84,18 +88,22 @@ public static class BattleRoyaleEndModule
 
         UpdateLocalDeath(local!);
 
-        if (result is not null || !BotModule.CanDecide)
-        {
-            decideSince = null;
+        if (result is not null)
             return;
-        }
 
         ulong ownSide = MatchTeams.SideOf(local!);
+        if (sync is { Host: false })
+        {
+            if (sync.TryReceive(out int winner, out _))
+                Finish(winner >= 0 && ownSide == (ulong)winner, winner < 0 ? 0 : 1);
+            return;
+        }
+        if (sync != null && seen.Count + 1 < MatchTeams.PlayerCount)
+            return;
         HashSet<ulong> standing = [.. seen.Values.Where(s => !IsOut(s)).Select(s => s.Side)];
         if (!defeated)
             standing.Add(ownSide);
-        standing.UnionWith(BotModule.StandingTeams);
-        bool decided = standing.Count == 0 || (standing.Count == 1 && (seen.Count > 0 || defeated || BotModule.HasBots));
+        bool decided = standing.Count == 0 || (standing.Count == 1 && (seen.Count > 0 || defeated));
         if (!decided)
         {
             decideSince = null;
@@ -106,12 +114,18 @@ public static class BattleRoyaleEndModule
         if (Seconds(decideSince.Value) < DecideSeconds)
             return;
 
-        bool won = standing.Contains(ownSide);
+        if (sync != null && !sync.Publish(standing.Count == 0 ? -1 : (int)standing.Single(), false))
+            return;
+        Finish(standing.Contains(ownSide), standing.Count);
+    }
+
+    static void Finish(bool won, int sidesStanding)
+    {
         result = won ? "won" : "lost";
         if (won && !defeated)
             EventFlagRepository.Set(GameFlags.Arena.ImmortalFlag, true); // the tide must not kill the winner under the banner
         EventFlagRepository.Set(won ? GameFlags.Arena.WinFlag : GameFlags.Arena.LoseFlag, true);
-        Log.Info($"[BR] match decided: this player {result} ({seen.Count + 1} player(s) in the deathmatch, {standing.Count} team(s) standing)");
+        Log.Info($"[BR] match decided: this player {result} ({seen.Count + 1} player(s) in the deathmatch, {sidesStanding} team(s) standing)");
     }
 
     static void UpdateLocalDeath(LocalPlayer local)

@@ -1,0 +1,231 @@
+using Nightclash.Mod.Network;
+using Nightclash.GameApi.Models;
+using Nightclash.Mod.Modules;
+using System.Numerics;
+using Nightclash.Mod.Models;
+
+static void Check(bool condition, string message)
+{
+    if (!condition)
+        throw new InvalidOperationException(message);
+}
+
+int cases = 0;
+foreach (RoomMode mode in new[] { RoomMode.Arena, RoomMode.Solo, RoomMode.Duo, RoomMode.Trio })
+for (int size = RoomMode.MinPlayers; size <= RoomMode.MaxPlayers; size++)
+{
+    RoomTeams teams = new();
+    foreach (int count in Enumerable.Range(1, size).Concat(Enumerable.Range(1, size - 1).Reverse()))
+    {
+        ulong[] humans = [.. Enumerable.Range(100, count).Select(n => (ulong)n)];
+        teams.Seat(humans, mode, size, true);
+        Check(teams.Humans.Order().SequenceEqual(humans), "Lost human");
+        Check(teams.Bots.Order().SequenceEqual(Enumerable.Range(1, size - count).Select(n => (ulong)n)), "Reservation mismatch");
+        int[] counts = [.. Enumerable.Range(0, mode.TeamCount).Select(t => teams.Team(t).Count)];
+        Check(counts.Max() <= mode.PlacesIn(size) && counts.Max() - counts.Min() <= 1, "Team balance");
+        string saved = teams.ToString();
+        teams = RoomTeams.Parse(saved);
+        teams.Seat(humans.Reverse().ToArray(), mode, size, true);
+        Check(saved == teams.ToString(), "Lobby order changed seats");
+        cases++;
+    }
+    teams.Seat([100], mode, size, false);
+    Check(teams.Players.SequenceEqual([100UL]), "Unfilled room retained bots");
+}
+
+RoomTeams duo = RoomTeams.Parse("100,101;1,102;103,104");
+Check(duo.Move(101, 1, 2, false) && duo.TeamOf(102) == 1 && duo.TeamOf(1) == 0, "Guest displaced human");
+Check(!duo.Move(101, 2, 2, false), "Guest moved another human");
+duo.Seat([100,101,102,103,104], RoomMode.Duo, 6, true);
+Check(duo.TeamOf(101) == 1, "Guest choice lost");
+Console.WriteLine($"Passed {cases} room transitions, fill toggles and guest swaps.");
+
+var controller = new BotController(1, 0);
+BotObservation self = new(Vector3.Zero, 200, 200, 1, true, true, null, false);
+VisiblePlayer ally = new(101, 0, Vector3.UnitX, false, false);
+VisiblePlayer rival = new(102, 1, Vector3.UnitZ * 2, false, false);
+var hit = controller.Step(0, self, [ally, rival]);
+Check(hit.Target == rival.Id && hit.Pressed == PlayerButtons.Attack, "Attack");
+Check(controller.Step(16, self, [ally, rival]).Released == PlayerButtons.Attack, "Release");
+Check(controller.Step(100, self, [ally, rival]).Pressed == 0, "Recovery");
+Check(controller.Step(500, self, [rival]).Target == 0, "Stale input");
+Check(controller.Step(516, self, [rival with { Attacking = true }]).Pressed == PlayerButtons.Dodge, "Dodge");
+Check(controller.Step(532, self with { CanAct = false }, []).Released == PlayerButtons.Dodge, "Lost control");
+Check(controller.Step(548, self, [ally with { Downed = true }]).Held == PlayerButtons.Interact, "Revive");
+var escape = controller.Step(564, self with { EscapeZone = true, NextWaypoint = Vector3.UnitX }, [rival]);
+Check(escape.Move == Vector2.UnitX && escape.Target == 0 && escape.Released == PlayerButtons.Interact, "Zone priority");
+Check(controller.Step(580, self with { Health = 25 }, [rival with { Position = Vector3.UnitZ * 9 }]).Pressed == PlayerButtons.Heal, "Heal");
+Console.WriteLine("Passed host command checks.");
+
+RoomTeams roster = RoomTeams.Parse("100,1;101,2");
+BotInputs sender = new(12, 3, 100, 100, roster);
+BotInputs receiver = new(12, 3, 100, 101, roster);
+Check(!sender.Bind(100, 1) && !sender.Bind(3, 1), "Invalid bot");
+Check(sender.Bind(1, 1) && receiver.Bind(1, 1), "First life");
+Check(!receiver.Publish(1, 1, hit, 10), "Guest issued input");
+var attack = hit with { Target = 101 };
+Check(sender.Publish(1, 1, attack, 10), "Host attack");
+Check(sender.Publish(1, 1, attack with { Tick = 1, Held = 0 }, 11), "Host release");
+Check(sender.Publish(1, 1, attack with { Tick = 2, Held = 0, Move = Vector2.UnitX }, 12), "Movement");
+byte[][] packets = [.. sender.Drain(20)];
+Check(packets.Length == 2, "Lost edges or redundant movement");
+Check(!receiver.Receive(101, packets[0], 500) && !receiver.Receive(100, packets[0][..20], 500), "Sender or size");
+Check(receiver.Receive(100, packets[0], 500) && !receiver.Receive(100, packets[0], 501), "Duplicate");
+Check(receiver.Receive(100, packets[1], 502), "Movement packet");
+Check(receiver.TryRead(1, 1, 503, out var first) && first.Pressed == PlayerButtons.Attack, "Guest attack");
+Check(receiver.TryRead(1, 1, 504, out var second) && second.Released == PlayerButtons.Attack &&
+    second.Move == Vector2.UnitX, "Guest release");
+Check(receiver.TryRead(1, 1, 800, out var stop) && stop.Move == default &&
+    !receiver.TryRead(1, 1, 801, out _), "Stopped on silence");
+Check(receiver.Bind(1, 2) && !receiver.Receive(100, packets[0], 900), "Old life");
+BotInputs rematch = new(12, 4, 100, 101, roster);
+Check(rematch.Bind(1, 1) && !rematch.Receive(100, packets[0], 1000), "Old match");
+Check(!sender.Publish(1, 1, attack with { Tick = 3, Move = new(float.NaN, 0) }, 30), "Invalid axes");
+Console.WriteLine("Passed host-to-guest command transport checks.");
+
+var teamsForSession = RoomTeams.Parse("100,1;101");
+using var hostSession = new BotSession(12, 3, 100, 100, teamsForSession);
+using var guestSession = new BotSession(12, 3, 100, 101, teamsForSession);
+PlayerSlot owned = new(2, 73, PlayerSessionKind.Debug, true, false, false, 0, false, false, PlayerInputKind.Network, 42);
+SessionSlots Snapshot(PlayerSlot player) => new(6, [100, 101], [player]);
+foreach (var bad in new[] { owned with { SharedData = true }, owned with { SharedSession = true },
+    owned with { NetworkId = 101 }, owned with { Input = PlayerInputKind.Computer },
+    owned with { IsMember = true }, owned with { LocalSerial = null }, owned with { Input = PlayerInputKind.Gamepad }, owned with { Kind = PlayerSessionKind.Null } })
+    Check(!hostSession.Bind(1, 1, 2, 42, Snapshot(bad)), "Unsafe binding");
+Check(!hostSession.Bind(1, 1, 2, 41, Snapshot(owned)), "Foreign local player");
+Check(!hostSession.Bind(1, 1, 2, 42, new(6, [100, 101], [owned, owned with { Index = 0, SessionId = 74 }])), "Shared serial");
+Check(hostSession.Bind(1, 1, 2, 42, Snapshot(owned)), "Host bind");
+Check(guestSession.Bind(1, 1, 3, 17, Snapshot(owned with { Index = 3, LocalSerial = 17 })), "Peer-local slot");
+Check(hostSession.Participant(2, 73) == 1 && guestSession.Participant(3, 73) == 1 &&
+    hostSession.Participant(2, 74) == 0 && guestSession.Participant(2, 73) == 0, "Local slot reuse");
+Check(hostSession.TryCommand(1, 1, 1000, self, [ally with { Team = 1 }], out var hostHit), "Session command");
+Check(guestSession.Inputs.Receive(100, hostSession.Inputs.Drain(1010).Single(), 2000), "Session packet");
+Check(guestSession.TryCommand(1, 1, 2010, default, [], out var guestHit) &&
+    guestHit == hostHit && guestHit.Pressed == PlayerButtons.Attack, "Command mismatch");
+hostSession.Reconcile(Snapshot(owned with { SessionId = 74 }));
+Check(!hostSession.Ready && !hostSession.Bind(1, 1, 2, 42, Snapshot(owned)), "Stale life");
+Check(hostSession.Bind(1, 2, 2, 42, Snapshot(owned)), "Rebind");
+hostSession.Dispose();
+Check(!hostSession.Ready && !hostSession.TryCommand(1, 2, 1100, self, [], out _), "Disposed session");
+Console.WriteLine("Passed bot session lifecycle checks with synthetic slot snapshots.");
+
+var input = new PlayerInputBuffer();
+input.Submit(hostHit, 100);
+input.Submit(hostHit with { Held = 0 }, 105);
+Check(input.Frame(110).Held == PlayerButtons.Attack && input.Frame(120).Held == 0, "Short button press");
+input.Submit(hostHit with { Held = PlayerButtons.Guard }, 130);
+Check(input.Frame(150).Held == PlayerButtons.Guard && input.Frame(381).Held == 0, "Stuck guard");
+Check(PlayerInputBuffer.Actions(PlayerButtons.Attack | PlayerButtons.Guard | PlayerButtons.Interact |
+    PlayerButtons.Sprint | PlayerButtons.Heal | PlayerButtons.Dodge) == 0x800B5, "Game action IDs");
+Console.WriteLine("Passed action encoding and frame buffer checks.");
+
+Check(PlayerInputBuffer.Direction(new(.25f, -.5f), false) == new Vector4(.25f, 0, -.5f, 0), "Analog travel");
+Check(PlayerInputBuffer.Direction(new(0, -.25f), true) == -Vector4.UnitZ, "World facing");
+Check(PlayerInputBuffer.Direction(new(float.NaN, 1), false) == default, "Invalid movement");
+Check(PlayerInputBuffer.Direction(Vector2.Zero, true) == default, "Neutral aim");
+Check(Math.Abs(PlayerInputBuffer.Direction(Vector2.One, false).Length() - 1) < .0001f, "Diagonal travel");
+Console.WriteLine("Passed movement and facing conversion checks.");
+
+Dictionary<string, string> lobby = [];
+Dictionary<ulong, string> acknowledgements = [];
+bool ownerPresent = true;
+bool writeAllowed = true;
+BotMatchSync Client(int start, ulong id) => new(start, teamsForSession, id == 100,
+    key => lobby.GetValueOrDefault(key, ""),
+    (key, value) =>
+    {
+        Check(id == 100, "Guest wrote a verdict");
+        if (!writeAllowed) return false;
+        lobby[key] = value;
+        return true;
+    },
+    participant => acknowledgements.GetValueOrDefault(participant, ""),
+    value => acknowledgements[id] = value, () => ownerPresent);
+var owner = Client(9, 100);
+var peer = Client(9, 101);
+owner.Poll(0, true, false);
+peer.Poll(0, false, false);
+Check(!owner.Ready && !peer.Ready && !owner.Publish(1, false), "Premature match");
+peer.Poll(200, true, false);
+owner.Poll(400, true, false);
+peer.Poll(600, true, false);
+Check(owner.Ready && peer.Ready && !peer.Publish(0, false), "Round authority");
+writeAllowed = false;
+Check(!owner.Publish(0, false), "Dropped verdict");
+writeAllowed = true;
+Check(!owner.Publish(2, false) && owner.Publish(-1, true) && owner.Publish(1, false), "Host round sequence");
+Check(peer.TryReceive(out int side, out bool timedRound) && side == -1 && timedRound, "Draw verdict");
+Check(peer.TryReceive(out side, out timedRound) && side == 1 && !timedRound &&
+    !peer.TryReceive(out _, out _), "Duplicate or missing round");
+var nextOwner = Client(10, 100);
+var nextPeer = Client(10, 101);
+nextOwner.Poll(0, true, false);
+Check(!nextOwner.Ready, "Stale guest readiness");
+nextPeer.Poll(0, true, false);
+nextOwner.Poll(200, true, false);
+nextPeer.Poll(400, true, false);
+Check(nextPeer.Ready && !nextPeer.TryReceive(out _, out _), "Old verdict leaked");
+nextPeer.Poll(401, false, true);
+Check(acknowledgements[101] == "10:failed", "Failure suppressed by announcement interval");
+nextOwner.Poll(402, true, false);
+Check(nextOwner.Failed && !nextOwner.Ready && nextPeer.Failed, "Roster failure");
+var timeout = Client(11, 100);
+timeout.Poll(0, false, false);
+timeout.Poll(90001, false, false);
+Check(timeout.Failed, "Infinite load");
+ownerPresent = false;
+peer.Poll(2000, true, false);
+Check(peer.Failed && !peer.Ready, "Host migration");
+Console.WriteLine("Passed roster readiness, verdict ordering, rematch and failure checks.");
+
+var soloRoomTeams = RoomTeams.Parse("100;1");
+var soloRoom = new CustomRoom(12, 100, "Host", true, RoomMode.Arena, 2, soloRoomTeams,
+    [new(100, "Host", 0, true), new(1, "Bot 1", 1, false)], []);
+Check(soloRoom.Missing() == null, "One human plus a bot could not start");
+Check((soloRoom with { Away = ["guest"] }).Missing() != null, "Ignored missing human");
+Vector3 anchor = new(823, 97, -340);
+Vector3 shift = new(256, 0, -512);
+for (int count = 1; count <= 5; count++)
+{
+    var landings = IslandBotSpawns.Select(anchor, count, [anchor], p => p.X > 844 ? null : ((short)96, (short)97));
+    if (landings == null) throw new Exception("No landing on valid terrain");
+    var absolute = IslandBotSpawns.Encode(landings.Select(p => p - shift));
+    var restored = IslandBotSpawns.Decode(absolute, count);
+    if (restored == null) throw new Exception("Lost spawns");
+    for (int i = 0; i < count; i++)
+    {
+        Check(Vector3.Distance(landings[i], restored[i] + shift) < .001f, "Wrong map frame");
+        Check(landings[i].X <= 844 && Vector3.Distance(anchor, landings[i]) >= 10, "Unsafe landing");
+        for (int j = 0; j < i; j++)
+            Check(Vector3.Distance(landings[i], landings[j]) >= 10, "Overlapping players");
+    }
+}
+Check(IslandBotSpawns.Select(anchor, 2, [anchor], _ => ((short)60, (short)100)) == null, "Stacked floors");
+Check(IslandBotSpawns.Decode("NaN,1,2", 1) == null && IslandBotSpawns.Decode("1,2,3;1,2,3", 2) == null,
+    "Invalid peer spawn");
+Console.WriteLine("Passed room admission, spawn spacing and map frame checks.");
+
+Check(soloRoomTeams.ValidForStart(RoomMode.Arena, 2, 100), "Valid host with bot");
+Check(!RoomTeams.Parse("100,1;1").ValidForStart(RoomMode.Arena, 3, 100), "Duplicate bot");
+Check(!RoomTeams.Parse("100;5").ValidForStart(RoomMode.Arena, 2, 100), "Invalid bot sequence");
+Check(RoomTeams.Parse("100;101").ValidForStart(RoomMode.Arena, 6, 100), "Human room with free seats");
+Check(!RoomTeams.Parse("100;101").ValidForStart(RoomMode.Arena, 2, 102), "Absent owner");
+
+ownerPresent = true;
+var hostRound = Client(12, 100);
+var peerRound = Client(12, 101);
+peerRound.Poll(0, true, false);
+hostRound.Poll(0, true, false);
+hostRound.Poll(200, true, false);
+peerRound.Poll(200, true, false);
+Check(hostRound.Publish(-1, false), "Round one verdict");
+hostRound.NextLife();
+hostRound.Poll(300, true, false);
+Check(!hostRound.Ready && hostRound.Life == 2, "Stale readiness after reset");
+Check(peerRound.TryReceive(out side, out _) && side == -1, "Late draw");
+peerRound.NextLife();
+peerRound.Poll(400, true, false);
+hostRound.Poll(600, true, false);
+peerRound.Poll(800, true, false);
+Check(hostRound.Ready && peerRound.Ready && peerRound.Life == 2, "Respawn sync");
+Console.WriteLine("Passed Arena round replacement checks.");

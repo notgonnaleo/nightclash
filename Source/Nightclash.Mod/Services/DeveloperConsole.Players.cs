@@ -12,47 +12,16 @@ internal static partial class DeveloperConsole
     {
         foreach (Player player in session.Players)
         {
-            string name = player.IsLocalPlayer ? "You" : player.SteamId == 0 ? "Player" : CustomRoomModule.NameOf(player.SteamId);
+            ulong participant = MatchTeams.Participant(player);
+            bool bot = RoomBot.IsBot(participant);
+            string id = bot ? $"b{participant}" : $"p{player.Slot}";
+            string name = bot ? RoomBot.Name(participant) : player.IsLocalPlayer ? "You" : player.SteamId == 0 ? "Player" : CustomRoomModule.NameOf(player.SteamId);
             bool sameMap = player.MapId == local.MapId || (!local.IsInArena && !local.IsPlayerAtRoundtable && !player.IsInArena && !player.IsPlayerAtRoundtable);
-            yield return new($"p{player.Slot}", name, $"{player.Team} HP {player.HealthPoints}/{player.MaxHealthPoints}",
+            yield return new(id, name, $"{player.Team} HP {player.HealthPoints}/{player.MaxHealthPoints}",
                 sameMap && !player.IsDead && player.MapId != uint.MaxValue ? player.Position : null);
         }
 
-        if (!BotModule.HasBots || MatchmakingModule.Teams is not { } teams)
-            yield break;
-        bool arena = MatchmakingModule.MatchedMode == MatchMode.Arena;
-        foreach (var bot in BotModule.Roster)
-        {
-            var fighter = arena ? ArenaBotModule.Roster.FirstOrDefault(b => b.Slot + 1 == (int)bot.Id) : null;
-            Invader? actor = arena ? fighter?.Actor.Refresh() : bot.Actor?.Refresh(local);
-            bool eliminated = arena ? fighter?.Out == true : bot.State == "Out";
-            if (actor == null && !eliminated && (arena || bot.State == "Loading"))
-                continue;
-            string state = eliminated ? "out" : actor != null ? $"HP {actor.Hp}" : bot.State;
-            string team = CustomRoomModule.TeamName(teams.TeamOf(bot.Id)!.Value);
-            yield return new($"b{bot.Id}", RoomBot.Name(bot.Id), $"{team} {state}",
-                !eliminated && actor is { Hp: > 0 } ? actor.Position : null);
-        }
     }
-
-    static int pendingBots;
-    static long nextRosterCheck;
-
-    static void UpdateParticipantList()
-    {
-        if (panel == 0 || !BotModule.HasBots)
-            pendingBots = 0;
-        if (pendingBots == 0 || Environment.TickCount64 < nextRosterCheck)
-            return;
-        nextRosterCheck = Environment.TickCount64 + 250;
-        if (CountPending() != pendingBots)
-            ListParticipants();
-    }
-
-    static int CountPending() => !BotModule.HasBots ? 0 :
-        MatchmakingModule.MatchedMode == MatchMode.Arena
-            ? BotModule.Roster.Count() - ArenaBotModule.Roster.Count
-            : BotModule.Roster.Count(b => b.State == "Loading");
 
     static void ListParticipants()
     {
@@ -61,15 +30,9 @@ internal static partial class DeveloperConsole
             Print("Local player unavailable.");
             return;
         }
-        pendingBots = CountPending();
-        if (BotModule.HasBots)
-        {
-            int total = BotModule.Roster.Count();
-            string progress = pendingBots == 0 ? "" :
-                MatchmakingModule.MatchedMode == MatchMode.Arena ? "  Loading Arena" :
-                "  Deploying shared bots after landing";
-            Print($"Bots assigned {total - pendingBots}/{total}{progress}");
-        }
+        if (CustomRoomModule.Current is { } room && !MatchmakingModule.InMatch)
+            foreach (ulong id in room.Teams.Bots)
+                Print($"b{id}  {RoomBot.Name(id)}  {CustomRoomModule.TeamName(room.Teams.TeamOf(id)!.Value)}  reserved, no native session");
         foreach (var entry in Participants(local))
         {
             string where = entry.Position is { } p
@@ -83,7 +46,7 @@ internal static partial class DeveloperConsole
     {
         if (args.Length != 1 || session.Local is not { } local || local.IsDead || local.MapId == uint.MaxValue)
         {
-            Print("Usage while alive: tp <ID from players>, e.g. tp b1");
+            Print("Usage while alive: tp <ID from players>, e.g. tp p1");
             return;
         }
         var target = Participants(local).FirstOrDefault(entry => entry.Id.Equals(args[0], StringComparison.OrdinalIgnoreCase));

@@ -61,6 +61,7 @@ public static class MessageBus
     static readonly ConcurrentQueue<MatchMessage> outbox = new();
     static readonly object inboxLock = new();
     static readonly Dictionary<ushort, Queue<ReceivedMessage>> inbox = [];
+    internal static volatile BotInputs? Inputs;
     static volatile ulong[] playerSteamIds = [];
     static volatile string status = "net: not started";
 
@@ -146,6 +147,11 @@ public static class MessageBus
 
         UpdatePeers();
         SendPublished();
+        if (Inputs is { IsHost: true } inputs)
+            foreach (byte[] packet in inputs.Drain(Environment.TickCount64))
+                foreach (ulong peer in peers)
+                    if (inputs.IsPeer(peer))
+                        SendTo(peer, packet);
         SayHello();
         ReceiveAll();
         status = $"net: local {transport.LocalSteamId}, players [{string.Join(", ", peers.Select(p => heard.Contains(p) ? $"{p} (heard)" : $"{p} (silent)"))}]\n" +
@@ -210,6 +216,11 @@ public static class MessageBus
         transport!.Receive(incoming);
         foreach ((ulong from, byte[] data) in incoming)
         {
+            if (Inputs is { } inputs && inputs.Receive(from, data, Environment.TickCount64))
+            {
+                received++;
+                continue;
+            }
             if (!TryDecode(data, out MatchMessage message))
             {
                 undecodable++;

@@ -15,4 +15,4 @@ The mod reads and writes `%LOCALAPPDATA%/NightreignPvP/loadouts.json`. The curre
 
 ## Host-controlled player bots
 
-See the [implementation plan and release criteria](BOTS.md) for Arena and Battle Royale. The current NPC experiments are prototypes.
+See the [implementation plan and release criteria](BOTS.md) for Arena and Battle Royale. The experimental room10 build attempts native bot creation after departure. All peers need the same build. Live retention and combat remain unverified.

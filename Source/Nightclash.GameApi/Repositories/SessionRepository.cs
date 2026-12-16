@@ -8,6 +8,25 @@ namespace Nightclash.GameApi.Repositories;
 /// </summary>
 public static class SessionRepository
 {
+    // PlayerIns selects its own manipulator. Its base constructor records the owning
+    // character. Never infer controllability from a place in the player list alone.
+    static PlayerInputKind ReadInput(nint actor, nint input)
+    {
+        if (input == 0)
+            return PlayerInputKind.Missing;
+        var kind = (GameMemory.Read<nint>(input) - GameMemory.ExeBase) switch
+        {
+            Offsets.Player.Input.PadTable => PlayerInputKind.Gamepad,
+            Offsets.Player.Input.NetworkTable => PlayerInputKind.Network,
+            Offsets.Player.Input.ReplayTable => PlayerInputKind.Replay,
+            Offsets.Player.Input.ComputerTable => PlayerInputKind.Computer,
+            _ => PlayerInputKind.Unknown
+        };
+        if (kind != PlayerInputKind.Unknown && GameMemory.Read<nint>(input + Offsets.Player.Input.Owner) != actor)
+            return PlayerInputKind.WrongOwner;
+        return kind;
+    }
+
     const int HostRole = 3, ClientRole = 6;
 
     /// <summary>
@@ -48,6 +67,7 @@ public static class SessionRepository
             }
 
             List<PlayerSlot> slots = [];
+            List<(nint Actor, nint Connection, nint Data, nint Input)> bindings = [];
             for (int i = 0; i < capacity; i++)
             {
                 nint actor = GameMemory.Read<nint>(entries + i * Offsets.WorldCharacterManager.PlayerListEntrySize);
@@ -68,15 +88,66 @@ public static class SessionRepository
                 ulong key = kind == PlayerSessionKind.Network ?
                     GameMemory.Read<ulong>(connection + Offsets.CharacterSession.SteamId) : 0;
                 bool member = members.Contains(key);
-                slots.Add(new(i, player.SessionId, kind, GameMemory.Read<nint>(actor + Offsets.Player.GameData) != 0,
-                    member, member && key == host));
+                nint data = GameMemory.Read<nint>(actor + Offsets.Player.GameData);
+                nint input = GameMemory.Read<nint>(actor + Offsets.Player.Manipulator);
+                bindings.Add((actor, connection, data, input));
+                int? serial = null;
+                if (kind == PlayerSessionKind.Debug && connection == GameMemory.Read<nint>(actor + Offsets.Player.LocalSession) &&
+                    data != 0 && GameMemory.Read<nint>(data) == GameMemory.ExeBase + Offsets.Player.GameDataTable)
+                {
+                    int instance = GameMemory.Read<int>(actor + Offsets.Player.LocalSessionSerial);
+                    if (instance >= 0)
+                        serial = instance;
+                }
+                slots.Add(new(i, player.SessionId, kind, data != 0, member, member && key == host, key,
+                    false, false, ReadInput(actor, input), serial));
+            }
+
+            if (world != GetWorldId() || entries != GameMemory.Read<nint>(world + Offsets.WorldCharacterManager.PlayerListEntries))
+                return null;
+            for (int i = 0; i < slots.Count; i++)
+            {
+                var (actor, connection, data, input) = bindings[i];
+                PlayerSlot slot = slots[i];
+                if (actor != GameMemory.Read<nint>(entries + slot.Index * Offsets.WorldCharacterManager.PlayerListEntrySize) ||
+                    input != GameMemory.Read<nint>(actor + Offsets.Player.Manipulator) ||
+                    connection != GameMemory.Read<nint>(actor + Offsets.Player.Session) ||
+                    data != GameMemory.Read<nint>(actor + Offsets.Player.GameData) ||
+                    (slot.LocalSerial is { } serial && (serial != GameMemory.Read<int>(actor + Offsets.Player.LocalSessionSerial) ||
+                        connection != GameMemory.Read<nint>(actor + Offsets.Player.LocalSession))) ||
+                    slot.SessionId != GameMemory.Read<ulong>(actor + Offsets.Character.SessionId))
+                    return null;
+                slots[i] = slot with
+                {
+                    SharedData = data != 0 && bindings.Count(b => b.Data == data) > 1,
+                    SharedSession = connection != 0 && bindings.Count(b => b.Connection == connection) > 1
+                };
             }
             if (world != GetWorldId() || slots.Count != session.Players.Count ||
                 manager != GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.SessionManager) ||
                 begin != GameMemory.Read<nint>(manager + Offsets.SessionManager.MembersBegin) ||
                 end != GameMemory.Read<nint>(manager + Offsets.SessionManager.MembersEnd))
                 return null;
-            return new(capacity, members.Count, slots);
+            return new(capacity, [.. members.Order()], slots);
+        }
+        catch (InvalidOperationException) { return null; }
+    }
+
+    public static float? StaminaFraction(Player player)
+    {
+        try
+        {
+            nint modules = GameMemory.Read<nint>(player.Address + Offsets.Character.Modules);
+            if (modules == 0)
+                return null;
+            nint data = GameMemory.Read<nint>(modules + Offsets.CharacterModule.Data);
+            if (data == 0)
+                return null;
+            int maximum = GameMemory.Read<int>(data + Offsets.CharacterDataModule.MaxStamina);
+            int value = GameMemory.Read<int>(data + Offsets.CharacterDataModule.Stamina);
+            if (maximum <= 0 || GameMemory.Read<ulong>(player.Address + Offsets.Character.Handle) != player.Handle)
+                return null;
+            return Math.Clamp((float)value / maximum, 0, 1);
         }
         catch (InvalidOperationException) { return null; }
     }

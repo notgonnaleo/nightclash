@@ -19,6 +19,7 @@ internal static class Offsets
     /// </summary>
     public static class Executable
     {
+        public const int GameDataManager = 0x3C078D0;
         public const int WorldChrManSlot = 0x3C0F0A8;
         public const int PlayerClassTable = 0x2C307F8;
         public const int EventFlagManager = 0x3C115A8;
@@ -117,6 +118,21 @@ internal static class Offsets
     /// </summary>
     public static class GameFunctions
     {
+        public const int ReadMove = 0x3A3100;
+        public const int ReadFacing = 0x3A2E70;
+        public const int BeginActions = 0x3EA190;
+        public const int SetAction = 0x3E9830;
+        public const int FinishActions = 0x3E9A30;
+        public const int BuildPlayerDescriptor = 0x3E4830;
+        public const int CreatePlayer = 0x518280;
+        public const int SetPlayerIndex = 0x3D5FE0;
+        public const int DestroyPlayer = 0x51B2B0;
+        public const int AllocatePlayerData = 0x1FE590;
+        public const int ReleasePlayerData = 0x200980;
+        public const int ResolveCharacter = 0xE88090;
+        public const int InitializeCharacter = 0x202670;
+        public const int InitializeAppearance = 0x202640;
+        public const int ReleaseCharacterRow = 0xE87C70;
         // The main menu's steps 2, 3 and 7, all (step, time): MainMenuService (MEMORY_MAP §34).
         public const int TitleBeginLogo = 0xC49710;
         public const int TitleBeginTitle = 0xC49A50;
@@ -317,6 +333,8 @@ internal static class Offsets
     /// </summary>
     public static class CallSites
     {
+        public const int ControllerMove = 0x3A18F3;
+        public const int ControllerFacing = 0x3A1907;
         public const int FrameUpdate = 0x637EEE; // GameFunctions.FrameUpdate(rcx manager, rdx), its only direct call: GameThreadService's per-frame hook (game 1.03.3, static read 2026-12-11)
         public const int OpenListLayout = 0x7F06DA; // GameFunctions.OpenLayout, where every list window is opened: ScreenService gives it our layout (GFX_UI §11)
         public const int ListWindowUpdate = 0x973729; // GameFunctions.UpdateListWindow, in the update of the dialogues' side menu (CSEventListDialog): ScreenService (GFX_UI §11)
@@ -511,7 +529,23 @@ internal static class Offsets
     /// </summary>
     public static class Player
     {
+        internal static class Input
+        {
+            public const int Owner = 0xA8;
+            public const int PadTable = 0x2C0A9C0;
+            public const int NetworkTable = 0x2C0A380;
+            public const int ReplayTable = 0x2C0ABF8;
+            public const int ComputerTable = 0x2C09558;
+        }
+
+        public const int Manipulator = 0x5A8; // PlayerIns setup stores its selected controller here
+
+        // Embedded PlayerSessionHolder starts at +0x5B8. Its owned local
+        // session and active session coincide only while that local session is selected.
+        public const int LocalSession = 0x5C0;
         public const int Session = 0x5D0;
+        public const int LocalSessionSerial = 0x5D8;
+        public const int GameDataTable = 0x2BE6E28;
         public const int GameData = 0x5A0; // PlayerGameData
         public const int MapLocation = 0x5F0; // the object that holds the map id and the tile-local position (CharacterMapLocation; MEMORY_MAP §32)
         public const int CombatState = 0x710; // u8: 0 normal, 1 downed (HP 0, waiting for a revive), 2 getting up after a revive (MEMORY_MAP §6)
@@ -549,6 +583,9 @@ internal static class Offsets
     /// </summary>
     public static class CharacterModule
     {
+        public const int ActionRequests = 0x80;
+        public const int ActionTable = 0x2C0C808;
+        public const int Owner = 8;
         public const int Data = 0x00; // Not really used at all but it exists so we have it here to remember it makes part of the list.
         public const int Physics = 0x68;
         public const int Gauges = 0x148; // the ultimate art and skill charge
@@ -570,6 +607,8 @@ internal static class Offsets
     {
         public const int Hp = 0x140;
         public const int MaxHp = 0x144;
+        public const int Stamina = 0x15C;
+        public const int MaxStamina = 0x160;
     }
 
     /// <summary>

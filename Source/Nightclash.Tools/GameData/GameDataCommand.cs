@@ -50,7 +50,6 @@ public static class GameDataCommand
             },
             () => MenuArtworkPatch.Apply(repoRoot, unpackedDir, targetPath),
             () => ScreenLayoutPatch.Apply(unpackedDir, targetPath),
-            () => ArenaBotPatch.Apply(unpackedDir, targetPath),
             () => HawkRoutePatch.Apply(unpackedDir, targetPath));
         // RoundtableArmoryPatch.Apply(unpackedDir, targetPath); Removed for now because we added it to round table
 

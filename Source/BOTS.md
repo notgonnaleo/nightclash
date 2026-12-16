@@ -4,6 +4,34 @@
 
 **First milestone** — Two humans and one bot in Arena. The host makes the bot walk, turn, dodge and attack using a scripted sequence. Both humans can hit it. Both see the same knockout and the bot returns for round two. Nobody has to launch a third copy. This proves more than five AI characters fighting on the host alone.
 
+## Current implementation
+
+Room protocol `room10` checks native layout and game-thread support before admission. Use the same build on every client. The single fill toggle requests one independently initialized player per empty seat. Human arrivals take priority. The host chooses Battle Royale spawn coordinates using the island grid. Arena positions follow team and place. If any client reports a failed allocation or a lost player, the match ends.
+
+**Experimental.** A successful layout check only verifies selected call sites. Live creation, retention by Seamless Co-op, input timing, damage agreement and round resets remain unverified. The previous NPC builds are retired. Native calls may crash the game.
+
+Use `slots` during an ordinary custom match to inspect native membership. Compare the two logs by room and start number, then by network ID. The local player's debug session can be unbound. The shared data and session flags indicate aliases among the currently loaded players. Distinct data alone does not prove independent control. The logs sample at 200 ms intervals and can miss shorter transitions.
+
+## Local player construction findings
+
+On 1.3.3.0 the remote join descriptor builder at `0x3E4830` takes **PlayerGameData** as its second argument. Earlier notes called it a session. The player constructor at `0x666837` stores descriptor field `+0x28` as player data. The network key is an independent field at `+0x30`. The controller selector at `0x672410` dispatches on field `+0x24`. Type 3 constructs a NetworkManipulator. At `0x666B4E`, a zero key with type 1 or 3 takes the local session path. The holder at `+0x5B8` then owns a PlayerDebugSession and receives a local serial. This explains why binding previously required an impossible extra Steam member. The serial is machine-local and must never go on the wire as a participant ID.
+
+The descriptor builder at `0x3E4A00` allocates a fresh PlayerGameData. Its observed callers include replay creation. That does not establish character/loadout initialization, transfer of ownership, or destruction for a normal player. Verify those and the lifetime of the resulting player before calling the builder in a live game. A successful local constructor alone would not address Seamless removing non-members from its list.
+
+The C# binding accepts a matching created serial, distinct player data and session, and an independently owned network manipulator. The host and guest tests use different serials. The internal GameApi LocalMatchPlayer.Create routine returns a serial from the newly constructed player. MatchPlayerGroup creates one actor per game frame and checks for retention before binding the group. This runs only once a bot match is admitted. The native constructor and cleanup have been checked statically only.
+
+TemporaryPlayerData follows the character initialization path at 0x3E524F. GameDataMan allocates a separate 0x8A0-byte PlayerGameData from a 40-entry pool and assigns ID 10000 plus pool index. The two initialization calls consume a CharaInit row. Release at 0x200980 removes the matching data by pointer. PlayerIns destruction calls it at 0x6674B1, so a successful constructor takes ownership immediately. No replay object or human save is needed for this allocation. Validate the resulting stats, inventory, model loading, lifetime and controller in game before treating this path as proven.
+
+## Input integration
+
+The game thread validates the owned controller and action module, consumes a buffered command, sets action requests, and runs the action update. The action IDs come from the installed common_define.hks. The input buffer preserves button edges and releases stale controls after 250 ms. The heal button uses the selected item. Flask selection and detection remain outstanding.
+
+NetworkManipulator can replace its vectors during update. MatchDirections supplies the bot vectors at the character controller reads at 0x3A18F3 and 0x3A1907. Static analysis associates the first read with movement and the first vector in the second read with facing. Both targets match the executable. In a live match verify forward travel, backwards travel while aiming at a player, strafing, stopping and turning in place independently of the host. The unit checks cover vector encoding only. Verify action timing relative to the engine update as well.
+
+## Readiness and verdicts
+
+BotMatchSync waits for each human to confirm the entire roster before admitting the fight. It uses the original room lobby, which remains open across expeditions. The host writes the winning team or draw for each Arena round and the final Battle Royale result. Each result includes the room start and a separate sequence so a replayed draw cannot advance the score twice. Room ownership changes and incomplete deployment end the bot session. The in-memory lobby tests cover message ordering and failures. They do not exercise Steam delivery, actor retention or damage synchronization.
+
 ## Where the branch starts
 
 Checkpoint `840060f` preserves the previous experiments. The branch is experimental.

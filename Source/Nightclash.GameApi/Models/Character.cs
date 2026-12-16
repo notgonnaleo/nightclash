@@ -43,7 +43,6 @@ public abstract record Character
     /// Position on the map in meters (x,y,z).
     /// </summary>
     public Vector3 Position { get; init; }
-    public bool OnGround { get; init; }
 
     /// <summary>
     /// Live. The Handle of whoever hit this character last (0 or ulong.MaxValue: nobody). Only valid on the victim's own game

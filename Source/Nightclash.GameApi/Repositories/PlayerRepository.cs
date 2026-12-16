@@ -112,7 +112,6 @@ internal static class PlayerRepository
             // Player position is tricky, the game has some sort of grid around the player which everytime the player 
             // Goes closer to the end of the grid, the grid resets it's start position closer to the player.
             // So the the way we actually get the X,Y,Z for the player position is by accessing the game physics memory combined with the position offset and subtracting the value by the current grid origin position.
-            OnGround = GameMemory.Read<byte>(physicsModule + Offsets.CharacterPhysicsModule.OnGround) == 1,
             Position = GameMemory.Read<Vector3>(physicsModule + Offsets.CharacterPhysicsModule.Position) - gridOrigin,
             SteamId = steamId,
             CombatState = GameMemory.Read<byte>(address + Offsets.Player.CombatState),
@@ -150,7 +149,7 @@ internal static class PlayerRepository
         WriteYaw(LocalPhysicsModule(local), yawDegrees);
 
     /// <summary>A rotation of yaw degrees about the y axis.</summary>
-    static void WriteYaw(nint physicsModule, float yawDegrees)
+    internal static void WriteYaw(nint physicsModule, float yawDegrees)
     {
         float half = yawDegrees * MathF.PI / 360f;
         GameMemory.Write(physicsModule + Offsets.CharacterPhysicsModule.Orientation, new Quaternion(0f, MathF.Sin(half), 0f, MathF.Cos(half)));
