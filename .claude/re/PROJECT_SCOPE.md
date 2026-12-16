@@ -176,7 +176,7 @@ A short PvP duel mode with no expedition: players land straight in a Nightlord's
 - **Match:** the first player to win 2 rounds wins. A round ends when one player is left standing; a player beaten earlier spectates
   until the next round. Nobody standing (a trade) = a draw, played again. At the time limit (and after overtime) the player with the
   most HP % wins the round.
-- **Lobby:** the match starts once; nobody joins a running match. Public: the countdown (fill wait, 90 s) starts when 3 are in the
+- **Lobby:** the match starts once; nobody joins a running match. Public: the countdown (fill wait, 40 s since 2026-12-16, was 90 s) starts when 3 are in the
   lobby, the match starts at once with 6. Private code: the same with a 15 s countdown. A party of 3 starts at once on its own.
 - **Spawns:** on a 15 m circle around the arena's centre, evenly spaced, everyone facing the centre `[agent's choice]`.
 - **Bots:** none yet (Bots On shows a message).

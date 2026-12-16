@@ -15,7 +15,7 @@ public static class ExpeditionCards
 {
     public const int ArenaRow = GameFlags.ExpeditionCards.ArenaRow; // vanilla: a Nightlord unlocked by flag 135
     public const int BattleRoyaleRow = 9; // vanilla: an empty placeholder (no name, flag 136), our Battle Royale card since UI-3
-    public const int FreeForAllRow = 7; // vanilla: the final Nightlord, unlocked by flag 115
+    public const int FreeForAllRow = GameFlags.ExpeditionCards.FreeForAllRow; // vanilla: the final Nightlord, unlocked by flag 115
 
     /// <summary>
     /// The NightBossMenuParam row layout (68 bytes), field name -> offset. Names from the paramdef the old build used.

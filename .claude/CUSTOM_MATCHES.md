@@ -179,7 +179,7 @@ Steam lets **only the owner** write lobby data, and each member write only their
 | `nrpvp` | `room` (the queue uses `1`, so neither search finds the other) |
 | `proto` | Room protocol version; changes whenever two mod versions cannot play together |
 | `access` | `public` / `private` |
-| `mode` | `arena` / `br-solo` / `br-duo` / `br-trio` |
+| `mode` | `arena` / `br-solo` / `br-duo` / `br-trio` / `ffa` (Free-for-All, everyone alone, since 2026-12-16) |
 | `size` | `2` to `6` |
 | `host` | Owner's Steam id when the room was made |
 | `name` | Owner's name, for the list (a search cannot read the members) |

@@ -98,6 +98,13 @@ public static class GameFlags
         public const uint FreezeFlag = 10007513;
         public const uint GhostFlag = 10007514;
         public const uint HideFlag = 10007515;
+
+        /// <summary>
+        /// Free-for-All spawns stand round a circle: with CameraSpawnAFlag (yaw 0) and CameraSpawnBFlag (yaw 180) these turn the camera
+        /// to the yaw nearest the player's (90 or 270), so that it looks at the arena's centre (the event turns it OFF).
+        /// </summary>
+        public const uint CameraYaw90Flag = 10007516;
+        public const uint CameraYaw270Flag = 10007517;
     }
 
     /// <summary>
@@ -124,6 +131,7 @@ public static class GameFlags
     {
         public const int ArenaRow = 8;
         public const int BattleRoyaleRow = 9; // the Battle Royale card (Nightclash.Tools ExpeditionCards.BattleRoyaleRow)
+        public const int FreeForAllRow = 7; // the Free-for-All card (Nightclash.Tools ExpeditionCards.FreeForAllRow)
         /// <summary>
         /// NEVER turned on. A card shows only while its unlock flag is ON, so pointing a card's unlock flag here hides it.
         /// </summary>

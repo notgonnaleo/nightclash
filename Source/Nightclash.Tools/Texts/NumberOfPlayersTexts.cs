@@ -20,6 +20,7 @@ public static class NumberOfPlayersTexts
             [CommenceLabelText.StopSearching] = "Stop Searching",
             [CommenceLabelText.FindBattleRoyaleMatch] = "Find a Battle Royale Match",
             [CommenceLabelText.FindArenaMatch] = "Find an Arena Match",
+            [CommenceLabelText.FindFreeForAllMatch] = "Find a Free-for-All Match",
             [CommenceLabelText.WaitingForPartyHost] = "Waiting for Party Host",
             [CommenceLabelText.SearchingWithParty] = "Searching with Your Party",
             [CommenceLabelText.MatchFoundStarting] = "Match Found: Starting...",

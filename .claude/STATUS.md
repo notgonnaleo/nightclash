@@ -25,7 +25,7 @@ Two modes ship together in every release: **Battle Royale** (`MODE-01`) and **Ar
 | Bots, offline practice: Bots On + Solo + a card = BR against 5 AI Nightfarers, or Arena against one level-13 bot | **PASS on one PC**; Leonardo played both. Arena Trio against bots (LOCAL + 2 bot allies vs 3 bots, ARENA-6) PASS played by hand (2026-11-25, refill fixed); Duo against bots not seen |
 | **Arena 1v1:** Heolstor's arena, best of 3, level 15, Sparring loadout at max upgrade (saved loadouts at the Sparring Equipment), consumables and a full ultimate every round (one ultimate per round), round ends at 1 HP (no down), 3-minute clock, "One minute left!", 60 s overtime HP drain | **Played on real Steam** (2026-11-11/12/15/17, Leonardo + friends) on builds up to 0.3.x, which still had the get-up bug. The current rules (1 HP end, clock, overtime, one ultimate) PASS on one PC and against the bot (2026-11-17); **not yet seen on real Steam** |
 | **Arena Duo / Trio (2v2, 3v3):** the round ends when a whole team is at 1 HP; a beaten player watches a living teammate (hidden, frozen; ARENA-6 replaced the bench seat); a leaver's team plays on (DECISIONS 2026-11-24) | **2v2 PASS on four instances** with the bench (2026-11-24, branch `arena-duo-trio`); the team spectate PASS on four instances played by hand (2026-11-25); Trio and real Steam open |
-| **Arena Free-for-All (ARENA-FFA):** own card, 3 to 6 players, last one standing wins a round, first to 2 rounds | **Built 2026-12-04** (unit tests); not seen in game; `mi-arena-ffa` (3 instances) not run |
+| **Arena Free-for-All (ARENA-FFA):** own card, 3 to 6 players, last one standing wins a round, first to 2 rounds | **C# PASS on three instances 2026-12-16** (queue and custom room); real Steam open |
 | Ultrawide: no 16:9 black bars, on by default (UW-1, `ultrawide = false` turns it off) | **Works on one PC** (2026-11-25, 2.39:1 borderless, HUD stays centred 16:9); branch `ultrawide` |
 | Launcher app `Nightclash-Launcher.exe` (install wizard, Seamless Co-op via Nexus, auto-update of itself and the mod, Private room) and the version gate (an old mod or no version check = no start, LAUNCH-GATE) | **In use by players since v0.1.41**; LAUNCH-GATE's human acceptance is open (TASKS) |
 | Orchestrator `nro` (puppets, keys, screenshots, scenarios, 2-3 instances) | **Works** ([orchestrator/SCENARIOS.md](orchestrator/SCENARIOS.md)) |
@@ -49,7 +49,7 @@ item (SOLO-REVIVE), the most-kills tiebreak.
 
 0. **Cloud, top priority (Leonardo, 2026-12-03):** tables written (`database/tables/`: player, match, player_match, log; Leonardo applies it);
    next CLOUD-1 (the API: registering, match submit, log submit), then CLOUD-2 (Send logs). Order and cards: TASKS "Cloud".
-1. **ARENA-FFA in game:** the card shows third, `mi-arena-ffa` on three instances, then a real 3-player FFA (TASKS).
+1. **ARENA-FFA in game (C#):** three instances with `nclab`, queue and custom room, then a real 3-player FFA (TASKS).
 2. **A real-Steam Arena on v0.4.0** (both players' logs): the 1 HP round end under lag, clock and overtime, one ultimate per round, and
    ARENA-FS12's acceptance (rival's weapons, no mid-round respawn, one Commence to queue again).
 3. **ARENA-ULT-DMG:** which ultimates do not hurt a rival, Nightfarer by Nightfarer.

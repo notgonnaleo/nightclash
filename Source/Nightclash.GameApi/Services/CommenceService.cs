@@ -22,7 +22,7 @@ namespace Nightclash.GameApi.Services;
 /// </summary>
 public static unsafe class CommenceService
 {
-    public enum Request { None, StartSearch, StartBattleRoyaleSearch, StopSearch }
+    public enum Request { None, StartSearch, StartBattleRoyaleSearch, StartFreeForAllSearch, StopSearch }
 
     /// <summary>
     /// What the matchmaking is doing, as the handler needs it (MatchmakingModule writes it).
@@ -80,9 +80,10 @@ public static unsafe class CommenceService
     /// </summary>
     public const int ArenaCardRow = Nightclash.Shared.ModFlags.GameFlags.ExpeditionCards.ArenaRow;
     public const int BattleRoyaleCardRow = Nightclash.Shared.ModFlags.GameFlags.ExpeditionCards.BattleRoyaleRow;
+    public const int FreeForAllCardRow = Nightclash.Shared.ModFlags.GameFlags.ExpeditionCards.FreeForAllRow;
 
     static nint checksAddress, noticeAddress, dialoguesTable, noticeSlot;
-    static nint stoppedText, matchedText, inRoomText, partyMemberText, hostSearchesText;
+    static nint stoppedText, matchedText, inRoomText, partyMemberText, hostSearchesText, freeForAllSearchingText;
     // The searching texts, by team size - 1 (Solo, Duo, Trio).
     static nint[] arenaSearchingTexts = [], battleRoyaleSearchingTexts = [];
     // "Your party has N players" (Number of Players below the party size), by party size - 2 (Duo, Trio).
@@ -175,6 +176,7 @@ public static unsafe class CommenceService
                 Marshal.StringToHGlobalUni("Battle Royale Duo: searching for players.\nYour party queues together; a missing teammate is found for you.\nTo stop, press Stop Searching."),
                 Marshal.StringToHGlobalUni("Battle Royale Trio: searching for players.\nYour party queues together; missing teammates are found for you.\nTo stop, press Stop Searching."),
             ];
+            freeForAllSearchingText = Marshal.StringToHGlobalUni("Free-for-All (3 to 6 players): searching for players.\nYour party joins as rivals; Number of Players does not apply.\nTo stop, press Stop Searching.");
             stoppedText = Marshal.StringToHGlobalUni("Stopped searching.");
             matchedText = Marshal.StringToHGlobalUni("Match found.\nThe match starts by itself.");
             inRoomText = Marshal.StringToHGlobalUni("You are in a custom match room.\nLeave it to search for a match.");
@@ -276,6 +278,11 @@ public static unsafe class CommenceService
                 case Phase.Idle when PartyMember:
                     text = partyMemberText;
                     break;
+                case Phase.Idle when card == FreeForAllCardRow:
+                    // Everyone alone: Number of Players does not apply, a party of any size searches as rivals.
+                    Interlocked.Exchange(ref pendingRequest, (int)Request.StartFreeForAllSearch);
+                    text = freeForAllSearchingText;
+                    break;
                 case Phase.Idle when partySize is 2 or 3 && ReadTeamSize(menu) < partySize:
                     text = partySizeTexts[partySize - 2];
                     break;
@@ -329,12 +336,13 @@ public static unsafe class CommenceService
         {
             ArenaCardRow => CommenceLabelText.FindArenaMatch,
             BattleRoyaleCardRow => CommenceLabelText.FindBattleRoyaleMatch,
+            FreeForAllCardRow => CommenceLabelText.FindFreeForAllMatch,
             _ => CommenceLabelText.GameCommenceExpedition,
         };
     }
 
     /// <summary>
-    /// Finds the selected card that has a queue (the Arena card first, then Battle Royale) and keeps the cards for the log.
+    /// Finds the selected card that has a queue (the Arena or Free-for-All card first, then Battle Royale) and keeps the cards for the log.
     /// </summary>
     static int ReadQueueCard(nint menu)
     {
@@ -367,7 +375,7 @@ public static unsafe class CommenceService
             int card = GameMemory.Read<int>(begin + index * 4);
             if (index < 4)
                 cards = (cards & ~(0xFFFFL << (index * 16))) | ((long)(card & 0xFFFF) << (index * 16));
-            if (card == ArenaCardRow || (card == BattleRoyaleCardRow && selected == -1))
+            if (card is ArenaCardRow or FreeForAllCardRow || (card == BattleRoyaleCardRow && selected == -1))
                 selected = card;
         }
         count = (int)length;
@@ -375,7 +383,7 @@ public static unsafe class CommenceService
     }
 
     /// <summary>
-    /// Whether one of the menu's chosen cards has a queue (Arena, Battle Royale).
+    /// Whether one of the menu's chosen cards has a queue (Arena, Battle Royale, Free-for-All).
     /// </summary>
     internal static bool OnQueueCard(nint menu) => QueueCardOf(menu, out _, out _) != -1;
 

@@ -28,6 +28,22 @@ public static class MatchTeams
     /// </summary>
     public static int? PlayerCount => MatchmakingModule.Teams?.Players.Count();
 
+    /// <summary>
+    /// The local player's place in the list of the match's players (0 = the first) and how many there are, null without the list.
+    /// The same in every game: in a Free-for-All it gives each player their own spot.
+    /// </summary>
+    public static (int Place, int Count)? OwnPlace
+    {
+        get
+        {
+            if (MatchmakingModule.Teams is not { } teams)
+                return null;
+            List<ulong> players = [.. teams.Players];
+            int place = players.IndexOf(CustomRoomModule.OwnId);
+            return place < 0 ? null : (place, players.Count);
+        }
+    }
+
     public static bool IsTeammate(Player player) =>
         !player.IsLocalPlayer && Own is { } own && MatchmakingModule.Teams?.TeamOf(player.SteamId) == own.Team;
 

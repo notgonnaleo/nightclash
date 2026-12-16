@@ -12,7 +12,8 @@ namespace Nightclash.Mod.Modules;
 /// 2. once every other game has drawn them there, hidden: the character is gone on this game, and the others stop getting its
 ///    position, so for them it stays on the bench;
 /// 3. the hidden character follows a living teammate every tick, and the camera with it. Left / right mouse click watch another one.
-/// ArenaRoundModule starts it when the local player falls and stops it before everyone goes back to their spawns.
+/// ArenaRoundModule starts it when the local player falls and stops it before everyone goes back to their spawns. In a Free-for-All
+/// the player watches the rivals still standing in the same way.
 /// </summary>
 public static class ArenaSpectateModule
 {
@@ -29,19 +30,24 @@ public static class ArenaSpectateModule
     static long stepSinceMs, lastMoveMs;
     static ulong? watched;
     static readonly SpectatorSwitch choice = new();
+    static string watching = "your team"; // who the player can watch, as the toast says it
 
     public static bool IsOn => step != Step.Off;
 
     internal static string DebugStatus => step.ToString();
 
-    public static void Start()
+    /// <summary>
+    /// `who`: who the player can watch, as the toast says it ("your team", "the players still standing").
+    /// </summary>
+    public static void Start(string who)
     {
         EventFlagRepository.Set(GameFlags.Arena.FreezeFlag, true);
         EventFlagRepository.Set(GameFlags.Arena.GhostFlag, true);
         lastMoveMs = 0;
         watched = null;
+        watching = who;
         Enter(Step.GoingToBench);
-        Log.Info("[ROUND] out of this round, a teammate fights on: going to the bench, then watching");
+        Log.Info($"[ROUND] out of this round, {who} fight on: going to the bench, then watching");
     }
 
     /// <summary>
@@ -86,7 +92,7 @@ public static class ArenaSpectateModule
             case Step.Hidden:
                 if (inStep < FollowAfterMs)
                     return;
-                ToastService.Show("You are out of this round: left / right click watch your team");
+                ToastService.Show($"You are out of this round: left / right click watch {watching}");
                 Enter(Step.Watching);
                 return;
 

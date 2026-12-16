@@ -20,19 +20,27 @@ public sealed record RoomMode(string Id, MatchMode Match, string Split, int Team
     public static readonly RoomMode Solo = new("br-solo", MatchMode.BattleRoyale, "Solo", MaxPlayers, 1, MaxPlayers);
     public static readonly RoomMode Duo = new("br-duo", MatchMode.BattleRoyale, "Duo", 3, 2, MaxPlayers);
     public static readonly RoomMode Trio = new("br-trio", MatchMode.BattleRoyale, "Trio", 2, 3, MaxPlayers);
+    public static readonly RoomMode FreeForAll = new("ffa", MatchMode.FreeForAll, "Everyone alone", MaxPlayers, 1, MaxPlayers);
 
-    static readonly RoomMode[] All = [Arena, Solo, Duo, Trio];
+    static readonly RoomMode[] All = [Arena, Solo, Duo, Trio, FreeForAll];
 
-    public string MatchName => Match == MatchMode.Arena ? "Arena" : "Battle Royale";
-    public string Name => Match == MatchMode.Arena ? MatchName : $"{MatchName} {Split}";
+    public string MatchName => Match switch
+    {
+        MatchMode.Arena => "Arena",
+        MatchMode.FreeForAll => "Free-for-All",
+        _ => "Battle Royale",
+    };
+
+    public string Name => Match == MatchMode.BattleRoyale ? $"{MatchName} {Split}" : MatchName;
 
     /// <summary>
     /// Short enough for a row of the list of rooms.
     /// </summary>
-    public string ShortName => Match == MatchMode.Arena ? MatchName : $"BR {Split}";
+    public string ShortName => Match == MatchMode.BattleRoyale ? $"BR {Split}" : MatchName;
 
     public string Goal =>
         this == Solo ? "Everyone against everyone: the last one standing wins"
+        : this == FreeForAll ? "Everyone against everyone: the first to win 2 rounds wins"
         : Match == MatchMode.Arena ? "The first team to win 2 rounds wins"
         : "The last team standing wins";
 
@@ -41,7 +49,12 @@ public sealed record RoomMode(string Id, MatchMode Match, string Split, int Team
     /// </summary>
     public bool HasTeams => TeamPlaces != 1;
 
-    public RoomMode NextMatch => Match == MatchMode.Arena ? Solo : Arena;
+    public RoomMode NextMatch => Match switch
+    {
+        MatchMode.Arena => Solo,
+        MatchMode.BattleRoyale => FreeForAll,
+        _ => Arena,
+    };
 
     /// <summary>
     /// The next split of the same match; the same one when there is no other.

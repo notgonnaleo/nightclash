@@ -45,7 +45,7 @@ public static class NumberOfPlayersLabelService
         {
             foreach (int id in (int[])[NumberOfPlayersText.Solo, NumberOfPlayersText.Duo, NumberOfPlayersText.Trio,
                          CommenceLabelText.StopSearching, CommenceLabelText.FindArenaMatch, CommenceLabelText.FindBattleRoyaleMatch,
-                         CommenceLabelText.WaitingForPartyHost, CommenceLabelText.SearchingWithParty, CommenceLabelText.MatchFoundStarting])
+                         CommenceLabelText.FindFreeForAllMatch, CommenceLabelText.WaitingForPartyHost, CommenceLabelText.SearchingWithParty, CommenceLabelText.MatchFoundStarting])
                 if (TextRepository.FindText(id) == 0)
                     return; // the text tables are not loaded yet, or the game data package is missing: the game's labels stay
         }

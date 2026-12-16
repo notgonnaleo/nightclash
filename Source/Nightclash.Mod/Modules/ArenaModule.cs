@@ -6,7 +6,8 @@ namespace Nightclash.Mod.Modules;
 
 /// <summary>
 /// The Arena match entry, once per match: the screen goes black, the local player is warped into the Nightlord arena,
-/// moved to its team's spawn facing the other team, then the screen comes back. Every game of the session does this for
+/// moved to its team's spawn facing the other team (in a Free-for-All to its spot on a circle, facing the centre), then the screen
+/// comes back. Every game of the session does this for
 /// its own player (the events and the position write touch only the local player).
 /// </summary>
 public static class ArenaModule
@@ -92,17 +93,22 @@ public static class ArenaModule
     const float BenchMeters = 120f, BenchHeight = 3f;
 
     /// <summary>
-    /// 0 = spawn A, 1 = spawn B, and the player's place in the team there (0 = in the middle). Picked at the warp, while every player
-    /// is still in the same map.
+    /// A Free-for-All's spawns stand evenly round a circle this wide about the arena's centre (halfway between spawns A and B),
+    /// everyone facing the centre (PROJECT_SCOPE Arena 1b, agent's choice). The first player stands on spawn A's side.
     /// </summary>
-    static int spawnIndex, spawnPlace;
+    static readonly Vector3 ArenaCentre = new(0f, 0f, 1.6f);
+    const float FreeForAllRadiusMeters = 15f;
 
     /// <summary>
-    /// This player's own spot: the team's spawn, moved sideways for everyone but the first.
+    /// This player's own spot, the way it faces, the camera flag for that and the bench: picked at the warp, while every player
+    /// is still in the same map.
     /// </summary>
-    static Vector3 SpawnPosition => Spawns[spawnIndex].Position + new Vector3(Sideways(spawnPlace) * TeammateGapMeters, 0f, 0f);
+    static Vector3 spawnPosition, bench;
+    static float spawnYaw;
+    static uint cameraFlag = GameFlags.Arena.CameraSpawnAFlag;
+    static string spawnName = "A";
 
-    internal static Vector3 Bench => new(spawnIndex == 0 ? BenchMeters : -BenchMeters, BenchHeight, SpawnPosition.Z + spawnPlace * TeammateGapMeters);
+    internal static Vector3 Bench => bench;
 
     /// <summary>
     /// Places 0, 1, 2, 3, 4 stand at 0, 1, -1, 2, -2.
@@ -143,7 +149,7 @@ public static class ArenaModule
         }
 
         // The mode flag is ON already at the Roundtable, so the expedition itself is checked too.
-        if (MatchModeModule.Current != MatchMode.Arena || local.Team != TeamType.Coop)
+        if (!MatchModeModule.Current.IsArena() || local.Team != TeamType.Coop)
         {
             inExpeditionSinceMs = 0;
             return;
@@ -213,7 +219,7 @@ public static class ArenaModule
                 if (GaveUp(now))
                     return;
 
-                float offBy = Vector3.Distance(local.Position, SpawnPosition);
+                float offBy = Vector3.Distance(local.Position, spawnPosition);
                 if (offBy > OnSpawnWithinMeters)
                 {
                     heldSinceMs = 0;
@@ -251,7 +257,7 @@ public static class ArenaModule
                     ArenaLoadoutModule.QueueApply(local);
                     EventFlagRepository.Set(GameFlags.Arena.FadeInFlag, true);
                     step = Step.Done;
-                    Log.Info($"[ARENA] on spawn {SpawnName()}: screen back");
+                    Log.Info($"[ARENA] on spawn {spawnName}: screen back");
                 }
                 break;
 
@@ -262,24 +268,66 @@ public static class ArenaModule
     }
 
     /// <summary>
-    /// Every game must pick a spawn of its own without talking, and without waiting for the other players' characters to load:
-    /// in a custom match the room's teams say which; otherwise the session host takes spawn A, a client B (1v1). No session: A.
+    /// Every game must pick a spawn of its own without talking, and without waiting for the other players' characters to load.
+    /// A Free-for-All: the player's place in the match's list of players gives their spot on the circle. Otherwise in a match with
+    /// teams the teams say which spawn; without them the session host takes spawn A, a client B (1v1). No session: A.
     /// </summary>
     static void PickSpawn(Session session)
     {
         SessionRole role = session.Role;
-        (int team, spawnPlace) = MatchTeams.Own ?? (role == SessionRole.Client ? 1 : 0, 0);
-        spawnIndex = team == 0 ? 0 : 1;
-        Log.Info($"[ARENA] session role {role}, {session.Players.Count} player(s) loaded: this player takes spawn {SpawnName()}, place {spawnPlace + 1}");
+        if (MatchModeModule.Current == MatchMode.FreeForAll && MatchTeams.OwnPlace is { } spot)
+        {
+            (spawnPosition, spawnYaw) = FreeForAllSpawn(spot.Place, spot.Count);
+            cameraFlag = CameraFlagFor(spawnYaw);
+            Vector3 outward = Vector3.Normalize(new Vector3(spawnPosition.X - ArenaCentre.X, 0f, spawnPosition.Z - ArenaCentre.Z));
+            bench = ArenaCentre + outward * BenchMeters + new Vector3(0f, BenchHeight, 0f);
+            spawnName = $"{spot.Place + 1} of {spot.Count} (circle)";
+        }
+        else
+        {
+            (int team, int place) = MatchTeams.Own ?? (role == SessionRole.Client ? 1 : 0, 0);
+            var spawn = Spawns[team == 0 ? 0 : 1];
+            spawnPosition = spawn.Position + new Vector3(Sideways(place) * TeammateGapMeters, 0f, 0f);
+            spawnYaw = spawn.Yaw;
+            cameraFlag = spawn.CameraFlag;
+            bench = new(team == 0 ? BenchMeters : -BenchMeters, BenchHeight, spawnPosition.Z + place * TeammateGapMeters);
+            spawnName = $"{(team == 0 ? "A" : "B")}, place {place + 1}";
+        }
+        Log.Info($"[ARENA] session role {role}, {session.Players.Count} player(s) loaded: this player takes spawn {spawnName}");
     }
+
+    /// <summary>
+    /// Spot `place` of `count` on the Free-for-All circle and the yaw that faces the centre. Yaw θ faces (-sin θ, -cos θ) on (x, z)
+    /// (yaw 0 faces -z, as spawn A does), so the spot at angle θ, (sin θ, cos θ) out from the centre, faces it with yaw θ.
+    /// Two players get spawn A's and B's sides.
+    /// </summary>
+    internal static (Vector3 Position, float Yaw) FreeForAllSpawn(int place, int count)
+    {
+        int spots = Math.Max(count, 2);
+        double angle = 2 * Math.PI * (place % spots) / spots;
+        // Rounded to the centimetre: sin(pi) is not exactly 0.
+        float x = MathF.Round((float)(FreeForAllRadiusMeters * Math.Sin(angle)), 2);
+        float z = MathF.Round((float)(FreeForAllRadiusMeters * Math.Cos(angle)), 2);
+        return (ArenaCentre + new Vector3(x, 0f, z), (float)(angle * 180 / Math.PI));
+    }
+
+    /// <summary>
+    /// The camera event for the yaw nearest to `yaw` among 0 / 90 / 180 / 270.
+    /// </summary>
+    internal static uint CameraFlagFor(float yaw) => ((int)MathF.Floor(((yaw % 360f + 360f) % 360f + 45f) / 90f) % 4) switch
+    {
+        1 => GameFlags.Arena.CameraYaw90Flag,
+        2 => GameFlags.Arena.CameraSpawnBFlag,
+        3 => GameFlags.Arena.CameraYaw270Flag,
+        _ => GameFlags.Arena.CameraSpawnAFlag,
+    };
 
     static void MoveToSpawn(LocalPlayer local, long now)
     {
-        var spawn = Spawns[spawnIndex];
-        local.Teleport(SpawnPosition, spawn.Yaw);
-        EventFlagRepository.Set(spawn.CameraFlag, true);
+        local.Teleport(spawnPosition, spawnYaw);
+        EventFlagRepository.Set(cameraFlag, true);
         lastMoveMs = now;
-        Log.Info($"[ARENA] moved from {Format(local.Position)} to spawn {SpawnName()} {Format(SpawnPosition)}, yaw {spawn.Yaw}");
+        Log.Info($"[ARENA] moved from {Format(local.Position)} to spawn {spawnName} {Format(spawnPosition)}, yaw {spawnYaw:F0}");
     }
 
     /// <summary>
@@ -314,8 +362,6 @@ public static class ArenaModule
         heldSinceMs = 0;
         waitingForEventsSinceMs = 0;
     }
-
-    static string SpawnName() => spawnIndex == 0 ? "A" : "B";
 
     static string Format(Vector3 position) => $"({position.X:F1}, {position.Y:F1}, {position.Z:F1})";
 }

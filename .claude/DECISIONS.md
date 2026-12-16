@@ -359,6 +359,8 @@ Why: a group of 3 (or 5) friends could not play Arena, which needs 2 / 4 / 6 (TA
   a player beaten earlier spectates until the next round.
 - **The match starts once and nobody joins it later.** Public: the countdown (90 s fill wait) starts when 3 are in the lobby, the
   match starts at once with 6. Private code: a 15 s countdown. A party of 3 starts at once on its own.
+  **Amended 2026-12-16 (Leonardo):** the fill wait is 40 s, not 90 s; the queue stays one (3 to 6), no "3 / 4 / 5 / 6 players" choice
+  (it would split a small player base into four queues; an exact size is a custom room). Private code is now the custom room.
 Agent's rules, not objected to: a party of up to 3 queues together and is split into rivals; a trade with nobody standing is a draw
 and the round is played again; at the time limit and after overtime the highest HP % wins the round; spawns on a 15 m circle facing
 the centre; no bots yet; FFA lobbies (kind `ffa`) never mix with 1v1 / 2v2 / 3v3 Arena lobbies.

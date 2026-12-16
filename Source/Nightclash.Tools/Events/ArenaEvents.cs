@@ -51,6 +51,9 @@ public static class ArenaEvents
                 // Y is the player's yaw in degrees: spawn A faces yaw 0 (towards -z), spawn B yaw 180 (MEMORY_MAP §27, §31).
                 WhenFlagOn(ModEventIds.Arena.CameraSpawnAEvent, GameFlags.Arena.CameraSpawnAFlag, SetCameraAngle(5.0f, 0.0f)),
                 WhenFlagOn(ModEventIds.Arena.CameraSpawnBEvent, GameFlags.Arena.CameraSpawnBFlag, SetCameraAngle(5.0f, 180.0f)),
+                // Free-for-All spawns round a circle: the yaw nearest the player's when it is neither 0 nor 180.
+                WhenFlagOn(ModEventIds.Arena.CameraYaw90Event, GameFlags.Arena.CameraYaw90Flag, SetCameraAngle(5.0f, 90.0f)),
+                WhenFlagOn(ModEventIds.Arena.CameraYaw270Event, GameFlags.Arena.CameraYaw270Flag, SetCameraAngle(5.0f, 270.0f)),
                 WhenFlagOn(ModEventIds.Arena.HealEvent, GameFlags.Arena.HealFlag, RecoverPlayer()),
                 WhenFlagOn(ModEventIds.Arena.RefillFlasksEvent, GameFlags.Arena.RefillFlasksFlag, RefillFlasks()),
 

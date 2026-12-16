@@ -34,6 +34,10 @@ namespace Nightclash.Mod.Modules;
 /// largest party, whose own lobby becomes the match's; the other parties leave theirs. After the match only that party stays.
 /// A custom match room (CustomRoomModule) starts its match here too, of any size and with its teams, from step 3 on: its lobby takes the queue lobby's place
 /// and stays open after the match.
+/// The Free-for-All card has its own queue (Leonardo 2026-12-04, PROJECT_SCOPE Arena 1b): everyone alone, 3 to 6 players, Number of
+/// Players does not apply and a party queues together but plays as rivals. The match starts at once with 6; from 3 the owner
+/// writes a start time FreeForAllFillWaitMs ahead (KeyStartAt) and starts with whoever is there then. A party of 3 or more needs
+/// nobody else and starts at once. The match then runs as an Arena (ArenaModule, ArenaRoundModule) with one team per player.
 /// The status is shown in toasts, and a blinking Roundtable message repeats while searching; the Commence dialog says what a
 /// press did (CommenceService).
 /// </summary>
@@ -46,21 +50,43 @@ public static partial class MatchmakingModule
 
     static int NeedFor(int size) => NeedOverride > 0 ? Math.Max(NeedOverride, size + 1) : 2 * size;
 
+    /// <summary>
+    /// A Free-for-All has FreeForAllMin to FreeForAllMax players. From FreeForAllMin the queue waits FreeForAllFillWaitMs for more.
+    /// </summary>
+    const int FreeForAllMin = 3, FreeForAllMax = 6;
+    const long FreeForAllFillWaitMs = 40000; // Leonardo 2026-12-16 (90 s until then)
+
+    /// <summary>
+    /// A Free-for-All's most players: a party of FreeForAllMin or more plays alone, as many as it is; else FreeForAllMax (mm_need
+    /// changes it for a test).
+    /// </summary>
+    static int FreeForAllNeed(int party) =>
+        party >= FreeForAllMin ? party : NeedOverride > 0 ? Math.Clamp(NeedOverride, FreeForAllMin, FreeForAllMax) : FreeForAllMax;
+
     // Queue lobby data. `proto` changes whenever this format changes, so different builds never meet.
     const string KeyTag = "nrpvp", KeyProto = "proto", KeyMode = "mode", KeyNeed = "need";
     const string KeyHost = "host", KeyRoster = "roster", KeyState = "state", KeyGameLobby = "sc_lobby";
     const string KeyArenaReady = "arena_ready", KeyArenaStart = "arena_start";
     const string KeyFit = "fit", KeyBounce = "bounce"; // the largest party that still fits; the parties sent away
+    const string KeyStartAt = "start_at"; // Free-for-All: when the match starts with whoever is there (Unix ms, UTC), "" = not yet
     const string KeyParty = "party", KeySize = "size"; // member data: the ticket (party leader, party size)
     const string KeyPartyQueue = "nrpvp_q"; // the party host's member data on the party's own lobby: "queue lobby;queue;team size;need"
-    const string Proto = "cs8", Go = "go", Here = "here", Cancel = "cancel";
-    static string QueueMode => $"{(queue == Queue.BattleRoyale ? "battleroyale" : "arena")}-{teamSize}";
-    static string QueueName => (queue == Queue.BattleRoyale ? "Battle Royale" : "Arena") + teamSize switch
+    const string Proto = "cs9", Go = "go", Here = "here", Cancel = "cancel";
+    static string QueueMode => queue switch
+    {
+        Queue.BattleRoyale => $"battleroyale-{teamSize}",
+        Queue.FreeForAll => "ffa",
+        _ => $"arena-{teamSize}",
+    };
+    static string QueueName => queue == Queue.FreeForAll ? "Free-for-All" : (queue == Queue.BattleRoyale ? "Battle Royale" : "Arena") + teamSize switch
     {
         2 => " Duo",
         3 => " Trio",
         _ => "",
     };
+
+    // A Free-for-All departs on the Arena card's row, the departure that is proven (its own row's vanilla expedition is the final
+    // Nightlord's); MatchedMode tells the modules it is a Free-for-All.
     static int QueueCardRow => queue == Queue.BattleRoyale ? CommenceService.BattleRoyaleCardRow : CommenceService.ArenaCardRow;
     const string SeamlessLobbyKey = "nrsc_lobby_type"; // Seamless Co-op's mark on the game's lobby
 
@@ -94,7 +120,7 @@ public static partial class MatchmakingModule
     const int ReadyAttempts = 3;
 
     enum Step { Off, Idle, Searching, Matched, Departing, InMatch }
-    enum Queue { Arena, BattleRoyale }
+    enum Queue { Arena, BattleRoyale, FreeForAll }
     enum Call { None, Search, Create, Join }
 
     static Step step = Step.Off;
@@ -108,8 +134,12 @@ public static partial class MatchmakingModule
     /// </summary>
     public static MatchMode MatchedMode =>
         step is not (Step.Departing or Step.InMatch) ? MatchMode.None
-        : queue == Queue.BattleRoyale ? MatchMode.BattleRoyale
-        : MatchMode.Arena;
+        : queue switch
+        {
+            Queue.BattleRoyale => MatchMode.BattleRoyale,
+            Queue.FreeForAll => MatchMode.FreeForAll,
+            _ => MatchMode.Arena,
+        };
 
     /// <summary>
     /// The teams of the match this game is in, null when there are none. Fixed from the start to the Roundtable, also when the room
@@ -145,6 +175,7 @@ public static partial class MatchmakingModule
     static ulong ignoredLobby; // a queue lobby that sent this party away
     static ulong ticketLobby; // the queue lobby the ticket was written on
     static string lastFit = "", lastBounce = "";
+    static string lastStartAt = ""; // the Free-for-All start time last told to the player
     static long nextReadyAt;
     static int readyAttempts;
 
@@ -236,6 +267,9 @@ public static partial class MatchmakingModule
                 break;
             case CommenceService.Request.StartBattleRoyaleSearch:
                 StartSearch(local, Queue.BattleRoyale, CommenceService.RequestedTeamSize);
+                break;
+            case CommenceService.Request.StartFreeForAllSearch:
+                StartSearch(local, Queue.FreeForAll, 1);
                 break;
             case CommenceService.Request.StopSearch:
                 StopByPlayer();
@@ -396,7 +430,9 @@ public static partial class MatchmakingModule
             ToastService.Show("Matchmaking needs Seamless Co-op");
             return;
         }
-        size = Math.Clamp(size, 1, 3);
+        // A Free-for-All has no teams: a party of any size plays, its players as rivals.
+        bool freeForAll = from == Queue.FreeForAll;
+        size = freeForAll ? 1 : Math.Clamp(size, 1, 3);
         ulong lobby = 0;
         (bool held, int members) = GameLobbyRepository.Read();
         if (held && members > 1)
@@ -404,7 +440,7 @@ public static partial class MatchmakingModule
             lobby = CurrentPartyLobby(members);
             string? refusal = lobby == 0 ? "Leave your Seamless Co-op party to search"
                 : SteamService.GetOwner(lobby) != ownId ? "Your party's host searches for the whole party"
-                : members > size ? $"Your party has {members} players: choose {(members == 2 ? "Duo" : "Trio")} in Number of Players"
+                : members > size && !freeForAll ? $"Your party has {members} players: choose {(members == 2 ? "Duo" : "Trio")} in Number of Players"
                 : null;
             if (refusal is not null)
             {
@@ -419,13 +455,14 @@ public static partial class MatchmakingModule
 
         queue = from;
         teamSize = size;
-        need = NeedFor(size);
         partyLeader = ownId;
         partySize = lobby == 0 ? 1 : members;
         partyLobby = lobby;
+        need = freeForAll ? FreeForAllNeed(partySize) : NeedFor(size);
         BeginSearch();
-        ToastService.Show(partySize > 1 ? $"{QueueName}: your party of {partySize} is searching for players..."
-            : queue == Queue.BattleRoyale || teamSize > 1 ? $"{QueueName}: searching for players..." : "Searching for an opponent...");
+        ToastService.Show(freeForAll && partySize >= FreeForAllMin ? $"{QueueName}: your party of {partySize} plays on its own, starting..."
+            : partySize > 1 ? $"{QueueName}: your party of {partySize} is searching for players..."
+            : queue != Queue.Arena || teamSize > 1 ? $"{QueueName}: searching for players..." : "Searching for an opponent...");
     }
 
     static void BeginSearch()
@@ -440,16 +477,22 @@ public static partial class MatchmakingModule
         lastMemberCount = 0;
         nextSearchMessageAt = 0;
         ignoredLobby = ticketLobby = 0;
-        lastFit = lastBounce = publishedQueue = "";
+        lastFit = lastBounce = publishedQueue = lastStartAt = "";
         Log.Info($"[MATCHMAKING] searching ({QueueMode}, {need} players, party {partyLeader} of {partySize}, party lobby {partyLobby})");
     }
 
     static (Queue, int)? consoleSearch;
 
     /// <summary>
-    /// Console mm_search: what Commence does on a card (search, or stop a search), for when Commence cannot be used.
+    /// Console mm_search: what Commence does on a card ("arena", "br" or "ffa": search, or stop a search), for when Commence cannot
+    /// be used.
     /// </summary>
-    internal static void SearchFromConsole(bool battleRoyale, int size) => consoleSearch = (battleRoyale ? Queue.BattleRoyale : Queue.Arena, size);
+    internal static void SearchFromConsole(string card, int size) => consoleSearch = (card switch
+    {
+        "br" => Queue.BattleRoyale,
+        "ffa" => Queue.FreeForAll,
+        _ => Queue.Arena,
+    }, size);
 
     /// <summary>
     /// Commence pressed while searching: a party member stops following until its host searches again.
@@ -539,7 +582,7 @@ public static partial class MatchmakingModule
         if (parts.Length != 4 || !ulong.TryParse(parts[0], out ulong lobby) || !int.TryParse(parts[1], out int kind) ||
             !int.TryParse(parts[2], out int size) || !int.TryParse(parts[3], out int players) || size is < 1 or > 3)
             return null;
-        return (lobby, kind == (int)Queue.BattleRoyale ? Queue.BattleRoyale : Queue.Arena, size, players);
+        return (lobby, Enum.IsDefined((Queue)kind) ? (Queue)kind : Queue.Arena, size, players);
     }
 
     /// <summary>
@@ -614,7 +657,12 @@ public static partial class MatchmakingModule
             Log.Error($"[MATCHMAKING] the room cannot start a match now (step {step})");
             return;
         }
-        queue = mode == MatchMode.BattleRoyale ? Queue.BattleRoyale : Queue.Arena;
+        queue = mode switch
+        {
+            MatchMode.BattleRoyale => Queue.BattleRoyale,
+            MatchMode.FreeForAll => Queue.FreeForAll,
+            _ => Queue.Arena,
+        };
         teamSize = 1; // the room's teams are its own: no queue split in the names
         keepsParty = false;
         fromRoom = true;
@@ -739,11 +787,23 @@ public static partial class MatchmakingModule
         if (SteamService.GetData(queueLobby, KeyState) == Go)
         {
             ulong.TryParse(SteamService.GetData(queueLobby, KeyHost), out ulong hostId);
-            if (teamSize > 1)
-                teams = RoomTeams.Parse(SteamService.GetData(queueLobby, KeyRoster));
+            string roster = SteamService.GetData(queueLobby, KeyRoster);
+            // A Free-for-All starts with whoever is there: a party that came in as the owner closed the lobby is not in the match.
+            if (!RoomTeams.Parse(roster).Has(ownId))
+            {
+                Log.Info($"[MATCHMAKING] the queue lobby {queueLobby} started its match without this player (roster {roster}): searching again");
+                ignoredLobby = queueLobby;
+                LeaveQueueLobby();
+                lastSearchMs = 0;
+                return;
+            }
+            if (teamSize > 1 || queue == Queue.FreeForAll)
+                teams = RoomTeams.Parse(roster);
             EnterMatched(hostId, teams is null ? members : [.. teams.Players], now);
             return;
         }
+        if (queue == Queue.FreeForAll)
+            TellStartTime(members.Count);
         if (RoomTeams.ParseIds(SteamService.GetData(queueLobby, KeyBounce)).Contains(partyLeader))
         {
             Log.Info($"[MATCHMAKING] the queue lobby {queueLobby} cannot fit this party with the others: searching again");
@@ -785,7 +845,9 @@ public static partial class MatchmakingModule
         }
         complete &= tickets.Values.All(ticket => players.Count(entry => entry.Party == ticket.Party) == ticket.Size);
 
-        List<ulong> bounced = QueuePacking.Bounce(tickets.Values, teamSize, need, partyLeader);
+        bool freeForAll = queue == Queue.FreeForAll;
+        List<ulong> bounced = freeForAll ? QueuePacking.FreeForAllBounce(tickets.Values, need, partyLeader)
+            : QueuePacking.Bounce(tickets.Values, teamSize, need, partyLeader);
         string bounce = string.Join(",", bounced);
         if (bounce != lastBounce && SteamService.SetData(queueLobby, KeyBounce, bounce))
         {
@@ -796,26 +858,78 @@ public static partial class MatchmakingModule
         if (bounced.Count > 0)
             return;
 
-        string fit = QueuePacking.Fit(tickets.Values, teamSize, need).ToString();
+        string fit = (freeForAll ? QueuePacking.FreeForAllFit(tickets.Values, need) : QueuePacking.Fit(tickets.Values, teamSize, need)).ToString();
         if (fit != lastFit && SteamService.SetData(queueLobby, KeyFit, fit))
             lastFit = fit;
 
-        if (!complete || players.Count < need)
-            return;
-        int teamCount = QueuePacking.TeamsFor(need, teamSize);
-        if (QueuePacking.Pack(tickets.Values, teamSize, teamCount) is not { } packed)
-            return;
+        if (freeForAll)
+        {
+            if (!FreeForAllStarts(complete, players.Count))
+                return;
+            teams = QueuePacking.FreeForAllTeams(players.Select(entry => entry.Player));
+        }
+        else
+        {
+            if (!complete || players.Count < need)
+                return;
+            int teamCount = QueuePacking.TeamsFor(need, teamSize);
+            if (QueuePacking.Pack(tickets.Values, teamSize, teamCount) is not { } packed)
+                return;
+            teams = teamSize > 1 ? QueuePacking.ToTeams(packed, teamCount, players) : null;
+        }
 
         // The host of the largest party hosts the match: its party is already in its lobby.
         ulong hostId = tickets.Values.Where(ticket => ticket.Size > 1).OrderByDescending(ticket => ticket.Size).ThenBy(ticket => ticket.Party)
             .Select(ticket => ticket.Party).FirstOrDefault(ownId);
-        teams = teamSize > 1 ? QueuePacking.ToTeams(packed, teamCount, players) : null;
         SteamService.SetJoinable(queueLobby, false);
         SteamService.SetData(queueLobby, KeyHost, hostId.ToString());
         SteamService.SetData(queueLobby, KeyRoster, teams?.ToString() ?? string.Join(",", members));
         SteamService.SetData(queueLobby, KeyState, Go);
         Log.Info($"[MATCHMAKING] owner: the match is on, host {hostId}, roster {teams?.ToString() ?? string.Join(",", members)}");
-        EnterMatched(hostId, members, now);
+        EnterMatched(hostId, teams is null ? members : [.. teams.Players], now);
+    }
+
+    /// <summary>
+    /// The queue lobby's owner in a Free-for-All: at once with `need` players; from FreeForAllMin a start time FreeForAllFillWaitMs
+    /// ahead goes into the lobby (kept by an owner who takes over), and at that time the match starts with whoever is there.
+    /// Under FreeForAllMin the start time is taken back.
+    /// </summary>
+    static bool FreeForAllStarts(bool complete, int players)
+    {
+        string written = SteamService.GetData(queueLobby, KeyStartAt);
+        long nowUtc = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (players < FreeForAllMin)
+        {
+            if (written != "" && SteamService.SetData(queueLobby, KeyStartAt, ""))
+                Log.Info($"[MATCHMAKING] owner: only {players} player(s) now: no start time");
+            return false;
+        }
+        if (!long.TryParse(written, out long startAt))
+        {
+            startAt = nowUtc + FreeForAllFillWaitMs;
+            if (SteamService.SetData(queueLobby, KeyStartAt, startAt.ToString()))
+                Log.Info($"[MATCHMAKING] owner: {players} players: the match starts in {FreeForAllFillWaitMs / 1000} s with whoever is there, at once with {need}");
+        }
+        return complete && (players >= need || nowUtc >= startAt);
+    }
+
+    /// <summary>
+    /// Every game in a Free-for-All queue: tells the player when the start time appears or is taken back.
+    /// </summary>
+    static void TellStartTime(int players)
+    {
+        string startAt = SteamService.GetData(queueLobby, KeyStartAt);
+        if (startAt == lastStartAt)
+            return;
+        bool hadOne = lastStartAt != "";
+        lastStartAt = startAt;
+        if (long.TryParse(startAt, out long at))
+        {
+            long seconds = Math.Max(0, (at - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 999) / 1000);
+            ToastService.Show($"{QueueName}: {players} players, starting in {seconds} s (at once with {need})");
+        }
+        else if (hadOne)
+            ToastService.Show($"{QueueName}: fewer than {FreeForAllMin} players, waiting for more");
     }
 
     static void RequestSearch(long now)
@@ -941,7 +1055,7 @@ public static partial class MatchmakingModule
         }
         Log.Info($"[MATCHMAKING] MATCH READY: {QueueName}, host {host} ({(host == ownId ? "this game" : "another")}), others {string.Join(", ", rivals)}");
         ToastService.Show(fromRoom ? "Meeting at the owner's Roundtable..."
-            : queue == Queue.BattleRoyale ? "Players found! Starting the match..." : "Opponent found! Starting the match...");
+            : queue != Queue.Arena || rivals.Length > 1 ? "Players found! Starting the match..." : "Opponent found! Starting the match...");
     }
 
     /// <summary>

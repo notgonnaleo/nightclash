@@ -13,3 +13,11 @@ public enum MatchMode
     BattleRoyale,
     FreeForAll,
 }
+
+public static class MatchModes
+{
+    /// <summary>
+    /// Played in the arena, in rounds: the Arena and its Free-for-All.
+    /// </summary>
+    public static bool IsArena(this MatchMode mode) => mode is MatchMode.Arena or MatchMode.FreeForAll;
+}

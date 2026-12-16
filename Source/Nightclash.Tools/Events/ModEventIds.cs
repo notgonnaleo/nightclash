@@ -29,6 +29,8 @@ public static class ModEventIds
         public const int FreezeEvent = 99100913;      // FreezeFlag: the player frozen, the screen clear. Higher id than both fades: they win
         public const int GhostEvent = 99100914;       // GhostFlag: no collision and no gravity while the flag is ON
         public const int HideEvent = 99100915;        // HideFlag: the player's character disabled while the flag is ON
+        public const int CameraYaw90Event = 99100916;  // CameraYaw90Flag: a Free-for-All spawn's camera, yaw 90
+        public const int CameraYaw270Event = 99100917; // CameraYaw270Flag: a Free-for-All spawn's camera, yaw 270
 
         // The Arena map: the Raider's Tourney arena m13_20_00_00 (MEMORY_MAP §31).
         public const uint TourneyStartPoint = 13202100; // the remembrance's start point, given to our warp (it lands at the map's player part, (0, 0, -24))

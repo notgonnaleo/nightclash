@@ -121,7 +121,8 @@ In the order a match needs them (rules: PROJECT_SCOPE):
 
 ## M7: Arena
 
-1v1 best of 3, then Duo/Trio, then Free-for-All (rules: PROJECT_SCOPE, STATUS §1).
+1v1 best of 3, then Duo/Trio, then Free-for-All (rules: PROJECT_SCOPE, STATUS §1). Free-for-All: built 2026-12-16, not seen in
+game (TASKS ARENA-FFA).
 
 **Done when:** a 1v1 Arena plays to the end on two instances, then on real Steam.
 

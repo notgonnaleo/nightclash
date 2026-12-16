@@ -71,6 +71,44 @@ public static class QueuePacking
         return bounced;
     }
 
+    // ---- Free-for-All: everyone alone, so a party is split into rivals and only the number of players counts ----
+
+    /// <summary>
+    /// The largest party (0 to MaxParty players) that can still come in with the match at most `need` players. 0 = nobody.
+    /// </summary>
+    public static int FreeForAllFit(IReadOnlyCollection<QueueTicket> tickets, int need) =>
+        Math.Clamp(need - tickets.Sum(ticket => ticket.Size), 0, MaxParty);
+
+    /// <summary>
+    /// The parties to send away so that the rest is at most `need` players: the highest party id first, never `keep`.
+    /// </summary>
+    public static List<ulong> FreeForAllBounce(IReadOnlyCollection<QueueTicket> tickets, int need, ulong keep)
+    {
+        List<QueueTicket> rest = [.. tickets];
+        List<ulong> bounced = [];
+        while (rest.Sum(ticket => ticket.Size) > need)
+        {
+            QueueTicket[] candidates = [.. rest.Where(ticket => ticket.Party != keep)];
+            if (candidates.Length == 0)
+                break;
+            QueueTicket victim = candidates.MaxBy(ticket => ticket.Party);
+            rest.Remove(victim);
+            bounced.Add(victim.Party);
+        }
+        return bounced;
+    }
+
+    /// <summary>
+    /// Every player a team of their own, by Steam id: the same order in every game, which also gives each their spawn.
+    /// </summary>
+    public static RoomTeams FreeForAllTeams(IEnumerable<ulong> players) =>
+        RoomTeams.Parse(string.Join(';', players.Distinct().Order()));
+
+    /// <summary>
+    /// A Seamless Co-op party has at most this many players.
+    /// </summary>
+    const int MaxParty = 3;
+
     /// <summary>
     /// The teams as a RoomTeams: each team's players party by party (lowest party id first), each party's players by Steam id.
     /// </summary>

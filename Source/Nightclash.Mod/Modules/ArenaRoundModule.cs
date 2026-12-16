@@ -28,6 +28,10 @@ namespace Nightclash.Mod.Modules;
 /// - Once a side has RoundsToWin the last reset still runs, then each game plays its own ending (WinFlag / LoseFlag: the player
 ///   frozen, the victory or failure banner, 10 s later the expedition result and the way back to the Roundtable).
 /// The messages ("Round 1: fight!", "Round 1: you won (1-0)", ...) are the game's toasts (ToastService).
+/// A Free-for-All (Leonardo 2026-12-04, PROJECT_SCOPE Arena 1b) plays the same rounds with everyone alone: the round ends when one
+/// player (or nobody, a draw) is left standing, and that player won it; a player out earlier watches the ones still standing. The
+/// overtime's end goes to the standing player with the most HP in percent (two within DrawWithin of the top = a draw). Each
+/// player's rounds are counted by Steam id, the same in every game, and the first to RoundsToWin takes the match.
 /// </summary>
 public static class ArenaRoundModule
 {
@@ -97,7 +101,22 @@ public static class ArenaRoundModule
     enum Outcome { Won, Lost, Draw }
 
     static Step step = Step.Off;
+
+    /// <summary>
+    /// Rounds won by the local player's side, and the most any rival side has won (in a Free-for-All: the best of ffaWins).
+    /// </summary>
     static int localWins, rivalWins;
+
+    /// <summary>
+    /// A Free-for-All: every other player is a side of their own, and the rounds each has won, by Steam id.
+    /// </summary>
+    static bool freeForAll;
+    static readonly Dictionary<ulong, int> ffaWins = [];
+
+    /// <summary>
+    /// Rounds that somebody won (a draw is played again and does not count).
+    /// </summary>
+    static int roundsDecided;
 
     /// <summary>
     /// The match is decided and its ending plays: the players go back to the Roundtable, not all at the same moment.
@@ -115,6 +134,7 @@ public static class ArenaRoundModule
     /// </summary>
     sealed class Fighter
     {
+        public ulong SteamId;
         public bool IsTeammate;
         public bool IsOut; // was at BeatenHp in this round
         public bool IsUp; // above BeatenHp now
@@ -149,7 +169,7 @@ public static class ArenaRoundModule
         if (local is null)
             return; // title screen or loading
 
-        if (local.IsPlayerAtRoundtable || MatchModeModule.Current != MatchMode.Arena)
+        if (local.IsPlayerAtRoundtable || !MatchModeModule.Current.IsArena())
         {
             if (step != Step.Off)
                 Stop();
@@ -183,7 +203,7 @@ public static class ArenaRoundModule
                     return;
                 if (readySinceMs == 0)
                     readySinceMs = now;
-                if (MatchmakingModule.MatchedMode == MatchMode.Arena)
+                if (MatchmakingModule.MatchedMode.IsArena())
                 {
                     if (rivals.Count == 0 || rivals.Any(rival => rival.Team != TeamType.Indiscriminate))
                         return;
@@ -197,10 +217,12 @@ public static class ArenaRoundModule
                 }
 
                 EventFlagRepository.Set(GameFlags.Arena.ImmortalFlag, true);
-                localWins = rivalWins = 0;
+                localWins = rivalWins = roundsDecided = 0;
+                freeForAll = MatchModeModule.Current == MatchMode.FreeForAll;
+                ffaWins.Clear();
                 fighters.Clear();
                 rivalsCame = false;
-                Log.Info($"[ROUND] Arena match started (first to {RoundsToWin}), immortal flag {GameFlags.Arena.ImmortalFlag} ON");
+                Log.Info($"[ROUND] {(freeForAll ? "Free-for-All" : "Arena")} match started (first to {RoundsToWin}), immortal flag {GameFlags.Arena.ImmortalFlag} ON");
                 StartRound(now);
                 break;
 
@@ -208,12 +230,12 @@ public static class ArenaRoundModule
                 Watch(rivals, team, now);
                 Fight(local, rivals, now);
                 if (localOut)
-                    Spectate(local, team);
+                    Spectate(local, freeForAll ? rivals : team);
                 break;
 
             case Step.RoundOver:
                 if (ArenaSpectateModule.IsOn)
-                    Spectate(local, team);
+                    Spectate(local, freeForAll ? rivals : team);
                 if (!screenBlack && now - roundOverAtMs >= BlackScreenAfterMs)
                 {
                     EventFlagRepository.Set(GameFlags.Arena.BlackScreenFlag, true);
@@ -238,6 +260,8 @@ public static class ArenaRoundModule
                     EventFlagRepository.Set(won ? GameFlags.Arena.WinFlag : GameFlags.Arena.LoseFlag, true);
                     step = Step.MatchOver;
                     Log.Info($"[ROUND] match over: {(won ? "WON" : "LOST")} {localWins}-{rivalWins}, ending flag {(won ? GameFlags.Arena.WinFlag : GameFlags.Arena.LoseFlag)} ON");
+                    if (freeForAll && !won && ffaWins.FirstOrDefault(entry => entry.Value >= RoundsToWin) is { Key: not 0 } winner)
+                        ToastService.Show($"{ShortName(winner.Key)} wins the match");
                     break;
                 }
                 StartRound(now);
@@ -271,6 +295,7 @@ public static class ArenaRoundModule
         {
             if (!fighters.TryGetValue(player.SessionId, out Fighter? fighter))
                 fighters[player.SessionId] = fighter = new Fighter();
+            fighter.SteamId = player.SteamId;
             fighter.IsTeammate = MatchTeams.IsTeammate(player);
             fighter.LastSeenMs = now;
             fighter.IsUp = player.HealthPoints > BeatenHp;
@@ -289,7 +314,8 @@ public static class ArenaRoundModule
     }
 
     /// <summary>
-    /// The local player is out: watches the team, which still fights or fought until a moment ago.
+    /// The local player is out: watches the team, which still fights or fought until a moment ago (in a Free-for-All `team` is
+    /// every other player, so they watch whoever still stands).
     /// </summary>
     static void Spectate(LocalPlayer local, List<Player> team)
     {
@@ -298,7 +324,7 @@ public static class ArenaRoundModule
         {
             if (step != Step.Fighting || standing.Count == 0)
                 return;
-            ArenaSpectateModule.Start();
+            ArenaSpectateModule.Start(freeForAll ? "the players still standing" : "your team");
         }
         ArenaSpectateModule.Update(local, team, standing);
     }
@@ -340,9 +366,7 @@ public static class ArenaRoundModule
                 KillFeedModule.ReportArenaKill(local, KillerOf(local, rivals));
         }
 
-        bool teamOut = localOut && team.All(fighter => fighter.IsOut);
-        bool rivalsOut = against.All(fighter => fighter.IsOut);
-        if (teamOut || rivalsOut)
+        if ((freeForAll ? FreeForAllDecided(against) : TeamsDecided(team, against)) is { } decided)
         {
             if (teamOutSinceMs == 0)
             {
@@ -351,7 +375,7 @@ public static class ArenaRoundModule
             }
             if (now - teamOutSinceMs < VerdictAfterMs)
                 return;
-            EndRound(teamOut && rivalsOut ? Outcome.Draw : rivalsOut ? Outcome.Won : Outcome.Lost, timed: overtime, now);
+            EndRound(decided.Outcome, timed: overtime, now, decided.Winner);
             return;
         }
 
@@ -377,6 +401,12 @@ public static class ArenaRoundModule
         {
             // No team fell in the overtime: the one with more HP wins.
             float own = localOut ? 0f : (float)local.HealthPoints / Math.Max(1u, local.MaxHealthPoints);
+            if (freeForAll)
+            {
+                (Outcome judged, ulong winner) = JudgeFreeForAll(own, against);
+                EndRound(judged, timed: true, now, winner);
+                return;
+            }
             float localShare = team.Select(HealthLeft).Append(own).Average();
             float rivalShare = against.Average(HealthLeft);
             Outcome outcome = Math.Abs(localShare - rivalShare) < DrawWithin ? Outcome.Draw : localShare > rivalShare ? Outcome.Won : Outcome.Lost;
@@ -396,6 +426,47 @@ public static class ArenaRoundModule
     }
 
     static float HealthLeft(Fighter fighter) => fighter.IsOut ? 0f : fighter.Health;
+
+    /// <summary>
+    /// Two teams: the round is decided once every player of a team is out (both at once = a draw); null while both fight.
+    /// </summary>
+    static (Outcome Outcome, ulong Winner)? TeamsDecided(Fighter[] team, Fighter[] against)
+    {
+        bool teamOut = localOut && team.All(fighter => fighter.IsOut);
+        bool rivalsOut = against.All(fighter => fighter.IsOut);
+        if (!teamOut && !rivalsOut)
+            return null;
+        return (teamOut && rivalsOut ? Outcome.Draw : rivalsOut ? Outcome.Won : Outcome.Lost, 0);
+    }
+
+    /// <summary>
+    /// A Free-for-All: the round is decided once one player or nobody stands; that player won it (0 = the local player or nobody).
+    /// Null while two or more stand.
+    /// </summary>
+    static (Outcome Outcome, ulong Winner)? FreeForAllDecided(Fighter[] against)
+    {
+        Fighter[] standing = [.. against.Where(fighter => !fighter.IsOut)];
+        int count = standing.Length + (localOut ? 0 : 1);
+        if (count > 1)
+            return null;
+        return !localOut ? (Outcome.Won, 0) : standing.Length == 1 ? (Outcome.Lost, standing[0].SteamId) : (Outcome.Draw, 0);
+    }
+
+    /// <summary>
+    /// A Free-for-All's overtime is over with two or more standing: the one with the most HP in percent of their maximum won the
+    /// round; a second one within DrawWithin of the top makes it a draw. `own`: the local player's share (0 when out).
+    /// </summary>
+    static (Outcome, ulong Winner) JudgeFreeForAll(float own, Fighter[] against)
+    {
+        var shares = against.Where(fighter => !fighter.IsOut).Select(fighter => (fighter.SteamId, Share: fighter.Health)).ToList();
+        if (!localOut)
+            shares.Add((0, own));
+        shares.Sort((a, b) => b.Share.CompareTo(a.Share));
+        Log.Info($"[ROUND] overtime over: HP {string.Join(", ", shares.Select(entry => $"{(entry.SteamId == 0 ? "this player" : entry.SteamId.ToString())} {entry.Share:P1}"))}");
+        if (shares.Count == 0 || (shares.Count > 1 && shares[0].Share - shares[1].Share < DrawWithin))
+            return (Outcome.Draw, 0);
+        return shares[0].SteamId == 0 ? (Outcome.Won, 0) : (Outcome.Lost, shares[0].SteamId);
+    }
 
     /// <summary>
     /// The rival whose hit was the last one, else the only rival there is, else nobody: the feed then names no killer.
@@ -451,30 +522,62 @@ public static class ArenaRoundModule
         step = Step.RoundOver;
     }
 
-    static void EndRound(Outcome outcome, bool timed, long now)
+    /// <summary>
+    /// `winner`: in a Free-for-All the Steam id of the rival who won the round (0 when the local player won it, or a draw).
+    /// </summary>
+    static void EndRound(Outcome outcome, bool timed, long now, ulong winner = 0)
     {
         StopRound(now);
         int round = RoundNumber(); // before the score changes
+        if (outcome != Outcome.Draw)
+            roundsDecided++;
         if (outcome == Outcome.Won)
             localWins++;
-        else if (outcome == Outcome.Lost)
+        else if (outcome == Outcome.Lost && !freeForAll)
             rivalWins++;
+        else if (outcome == Outcome.Lost)
+        {
+            ffaWins[winner] = ffaWins.GetValueOrDefault(winner) + 1;
+            rivalWins = ffaWins.Values.Max();
+        }
 
         string what = outcome switch
         {
             Outcome.Won => "you won",
+            Outcome.Lost when freeForAll => $"{ShortName(winner)} won",
             Outcome.Lost => "you lost",
             _ => "draw, played again",
         };
-        string line = $"Round {round}: {(timed ? "time! " : "")}{what} ({localWins}-{rivalWins})";
-        Log.Info($"[ROUND] round over: {line}");
+        string line = $"Round {round}: {(timed ? "time! " : "")}{what} ({Score()})";
+        Log.Info($"[ROUND] round over: {line}{(freeForAll ? $", rounds by player: this player {localWins}, {string.Join(", ", ffaWins.Select(entry => $"{entry.Key} {entry.Value}"))}" : "")}");
         ToastService.Show(line);
+    }
+
+    /// <summary>
+    /// "1-0" between two sides; in a Free-for-All the local player and the best rivals: "you 1, Sam 1".
+    /// </summary>
+    static string Score()
+    {
+        if (!freeForAll)
+            return $"{localWins}-{rivalWins}";
+        IEnumerable<string> best = ffaWins.Where(entry => entry.Value > 0).OrderByDescending(entry => entry.Value).Take(3)
+            .Select(entry => $"{ShortName(entry.Key)} {entry.Value}");
+        return string.Join(", ", best.Prepend($"you {localWins}"));
+    }
+
+    /// <summary>
+    /// A player's Steam name, short enough for a toast.
+    /// </summary>
+    static string ShortName(ulong player)
+    {
+        string name = CustomRoomModule.NameOf(player);
+        return name.Length <= 14 ? name : name[..13] + ".";
     }
 
     /// <summary>
     /// The round being played: a draw is played again under the same number.
     /// </summary>
-    static int RoundNumber() => localWins + rivalWins + 1;
+    static int RoundNumber() => roundsDecided + 1;
 
     /// <summary>
     /// The seconds the clock shows: counting down while a round is fought (0 in the overtime), held at the round end until the

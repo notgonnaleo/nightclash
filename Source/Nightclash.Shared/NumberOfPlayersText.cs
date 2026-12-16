@@ -30,6 +30,7 @@ public static class CommenceLabelText
     public const int SearchingWithParty = 99100106;
     public const int MatchFoundStarting = 99100107;
     public const int FindArenaMatch = 99100108;
+    public const int FindFreeForAllMatch = 99100109;
 
     public const int GameCommenceExpedition = 130300;
     public static readonly int[] GameIds = [130300, 130302, 130304, 130305];

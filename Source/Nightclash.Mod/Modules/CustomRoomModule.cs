@@ -237,7 +237,7 @@ public static class CustomRoomModule
     }
 
     /// <summary>
-    /// Owner: the other match, Arena or Battle Royale.
+    /// Owner: the next match, Arena, Battle Royale or Free-for-All.
     /// </summary>
     public static string? NextMatch() => WhyNot(ownerOnly: true) ?? Choose(Mode().NextMatch);
 
@@ -245,7 +245,9 @@ public static class CustomRoomModule
     /// Owner: the match's next split of the players into teams.
     /// </summary>
     public static string? NextSplit() =>
-        WhyNot(ownerOnly: true) ?? (Mode().NextSplit == Mode() ? $"{Mode().Name} always has two teams: each player picks one" : Choose(Mode().NextSplit));
+        WhyNot(ownerOnly: true) ?? (Mode().NextSplit != Mode() ? Choose(Mode().NextSplit)
+            : Mode().HasTeams ? $"{Mode().Name} always has two teams: each player picks one"
+            : $"{Mode().Name} has no teams: everyone plays alone");
 
     static string? Choose(RoomMode mode)
     {

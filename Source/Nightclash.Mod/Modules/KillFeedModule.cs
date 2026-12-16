@@ -58,7 +58,7 @@ public static class KillFeedModule
         List<Player> players = session.Players;
         LocalPlayer? local = session.Local;
         bool battleRoyale = MatchModeModule.Current == MatchMode.BattleRoyale;
-        bool inMatch = (battleRoyale || MatchModeModule.Current == MatchMode.Arena) && local is { IsPlayerAtRoundtable: false };
+        bool inMatch = (battleRoyale || MatchModeModule.Current.IsArena()) && local is { IsPlayerAtRoundtable: false };
         if (!inMatch)
         {
             if (active)
