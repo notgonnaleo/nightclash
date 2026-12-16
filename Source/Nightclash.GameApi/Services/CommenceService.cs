@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Nightclash.GameApi.Game;
 using Nightclash.GameApi.Repositories;
+using Nightclash.Shared;
 
 namespace Nightclash.GameApi.Services;
 
@@ -81,9 +82,11 @@ public static unsafe class CommenceService
     public const int BattleRoyaleCardRow = Nightclash.Shared.ModFlags.GameFlags.ExpeditionCards.BattleRoyaleRow;
 
     static nint checksAddress, noticeAddress, dialoguesTable, noticeSlot;
-    static nint stoppedText, matchedText, inRoomText, partyMemberText;
+    static nint stoppedText, matchedText, inRoomText, partyMemberText, hostSearchesText;
     // The searching texts, by team size - 1 (Solo, Duo, Trio).
     static nint[] arenaSearchingTexts = [], battleRoyaleSearchingTexts = [];
+    // "Your party has N players" (Number of Players below the party size), by party size - 2 (Duo, Trio).
+    static nint[] partySizeTexts = [];
 
     public static volatile Phase CurrentPhase = Phase.Idle;
 
@@ -91,6 +94,12 @@ public static unsafe class CommenceService
     /// This game is in a party whose host is someone else (MatchmakingModule writes it): its Commence starts no search.
     /// </summary>
     public static volatile bool PartyMember;
+
+    /// <summary>
+    /// Players in this game's Seamless Co-op party, itself included (1 = alone). MatchmakingModule writes it while idle at the
+    /// Roundtable. A party searches only with Number of Players at least its size (a larger team is filled with random players).
+    /// </summary>
+    public static volatile int PartySize = 1;
     static int pendingRequest;
 
     /// <summary>
@@ -156,25 +165,32 @@ public static unsafe class CommenceService
 
             arenaSearchingTexts =
             [
-                Marshal.StringToHGlobalUni("Arena: searching for an opponent.\nYou will be told when the match is found.\nTo stop, press Commence again."),
-                Marshal.StringToHGlobalUni("Arena Duo (2 vs 2): searching for players.\nYour party queues together; a missing teammate is found for you.\nTo stop, press Commence again."),
-                Marshal.StringToHGlobalUni("Arena Trio (3 vs 3): searching for players.\nYour party queues together; missing teammates are found for you.\nTo stop, press Commence again."),
+                Marshal.StringToHGlobalUni("Arena: searching for an opponent.\nYou will be told when the match is found.\nTo stop, press Stop Searching."),
+                Marshal.StringToHGlobalUni("Arena Duo (2 vs 2): searching for players.\nYour party queues together; a missing teammate is found for you.\nTo stop, press Stop Searching."),
+                Marshal.StringToHGlobalUni("Arena Trio (3 vs 3): searching for players.\nYour party queues together; missing teammates are found for you.\nTo stop, press Stop Searching."),
             ];
             battleRoyaleSearchingTexts =
             [
-                Marshal.StringToHGlobalUni("Battle Royale: searching for players.\nYou will be told when the match is found.\nTo stop, press Commence again."),
-                Marshal.StringToHGlobalUni("Battle Royale Duo: searching for players.\nYour party queues together; a missing teammate is found for you.\nTo stop, press Commence again."),
-                Marshal.StringToHGlobalUni("Battle Royale Trio: searching for players.\nYour party queues together; missing teammates are found for you.\nTo stop, press Commence again."),
+                Marshal.StringToHGlobalUni("Battle Royale: searching for players.\nYou will be told when the match is found.\nTo stop, press Stop Searching."),
+                Marshal.StringToHGlobalUni("Battle Royale Duo: searching for players.\nYour party queues together; a missing teammate is found for you.\nTo stop, press Stop Searching."),
+                Marshal.StringToHGlobalUni("Battle Royale Trio: searching for players.\nYour party queues together; missing teammates are found for you.\nTo stop, press Stop Searching."),
             ];
             stoppedText = Marshal.StringToHGlobalUni("Stopped searching.");
             matchedText = Marshal.StringToHGlobalUni("Match found.\nThe match starts by itself.");
             inRoomText = Marshal.StringToHGlobalUni("You are in a custom match room.\nLeave it to search for a match.");
-            partyMemberText = Marshal.StringToHGlobalUni("Your party's host searches for the whole party.\nYou follow it when it presses Commence.");
+            partyMemberText = Marshal.StringToHGlobalUni("Your party's host searches for the whole party.\nYou join the search when the host starts it.");
+            hostSearchesText = Marshal.StringToHGlobalUni("Your party's host is searching for the whole party.\nOnly the host can stop the search.");
+            partySizeTexts =
+            [
+                Marshal.StringToHGlobalUni("Your party has 2 players: Solo is not possible.\nSet Number of Players to Duo, or Trio to add a random teammate."),
+                Marshal.StringToHGlobalUni("Your party has 3 players.\nSet Number of Players to Trio to search together."),
+            ];
 
             dialoguesTable = table;
             noticeSlot = slot;
             noticeAddress = GameMemory.ExeBase + Offsets.GameFunctions.CommenceNotice;
             nint site = GameMemory.ExeBase + Offsets.GameFunctions.CommenceChecks;
+            nint global = site + ReplacedLength + GameMemory.Read<int>(site + 3); // read before the detour overwrites these bytes
             try
             {
                 CallSitePatcher.Detour(site, CommenceChecksBytes, DetourFor(site, noticeAddress, 0x4C), sizeof(long), CodeData);
@@ -187,7 +203,7 @@ public static unsafe class CommenceService
             }
             checksAddress = site;
             Log.Info($"[MATCHMAKING] Commence on the Arena and Battle Royale cards is ours (detour at exe+0x{Offsets.GameFunctions.CommenceChecks:X})");
-            InstallPartyPath();
+            InstallPartyPath(global);
             return true;
         }
         catch (InvalidOperationException)
@@ -200,14 +216,14 @@ public static unsafe class CommenceService
     /// The party path (a player in the game's lobby). A failure here leaves the solo path working: a party's Commence on our card
     /// is then the game's own expedition, as before.
     /// </summary>
-    static void InstallPartyPath()
+    static void InstallPartyPath(nint checksGlobal)
     {
         nint site = GameMemory.ExeBase + Offsets.GameFunctions.CommencePartyChecks;
         nint notice = GameMemory.ExeBase + Offsets.GameFunctions.CommencePartyNotice;
         try
         {
             if (!Matches(site, PartyChecksBytes) || !Matches(notice, PartyNoticeBytes) ||
-                site + ReplacedLength + GameMemory.Read<int>(site + 3) != checksAddress + ReplacedLength + GameMemory.Read<int>(checksAddress + 3))
+                site + ReplacedLength + GameMemory.Read<int>(site + 3) != checksGlobal)
             {
                 Log.Error("[MATCHMAKING] Commence's party path does not match game 1.03.3: a party's Commence stays vanilla");
                 return;
@@ -248,14 +264,20 @@ public static unsafe class CommenceService
         {
             Interlocked.Increment(ref hits);
             int card = ReadQueueCard(menu);
-            if (card == -1)
+            // A party member has no cards in its menu: while it is in its host's search or match, Commence is still ours (only the
+            // host decides, so it only says so); idle, a card-less Commence is the game's own ready for the host's vanilla expedition.
+            if (card == -1 && !(PartyMember && CurrentPhase != Phase.Idle))
                 return 0;
 
+            int partySize = PartySize;
             nint text;
             switch (CurrentPhase)
             {
                 case Phase.Idle when PartyMember:
                     text = partyMemberText;
+                    break;
+                case Phase.Idle when partySize is 2 or 3 && ReadTeamSize(menu) < partySize:
+                    text = partySizeTexts[partySize - 2];
                     break;
                 case Phase.Idle:
                     Request request = card == BattleRoyaleCardRow ? Request.StartBattleRoyaleSearch : Request.StartSearch;
@@ -263,6 +285,9 @@ public static unsafe class CommenceService
                     Volatile.Write(ref requestedTeamSize, teamSize);
                     Interlocked.Exchange(ref pendingRequest, (int)request);
                     text = (card == BattleRoyaleCardRow ? battleRoyaleSearchingTexts : arenaSearchingTexts)[teamSize - 1];
+                    break;
+                case Phase.Searching when PartyMember:
+                    text = hostSearchesText;
                     break;
                 case Phase.Searching:
                     Interlocked.Exchange(ref pendingRequest, (int)Request.StopSearch);
@@ -285,25 +310,59 @@ public static unsafe class CommenceService
     }
 
     /// <summary>
-    /// Finds the selected card that has a queue: the Arena card first, then Battle Royale.
+    /// GAME THREAD, while the expedition menu asks for its Commence button's text (NumberOfPlayersLabelService): our label for
+    /// the button, or `gameId` to keep the game's. A party member's button (locked, CommenceLockService) says it waits for its host
+    /// or searches with it; a found match (locked too) says it starts; a search, "Stop Searching"; idle on our card, "Find a ...
+    /// Match"; on another card "Commence Expedition", never the game's per-size "Commence Two-Player Expedition".
+    /// </summary>
+    internal static int CommenceLabel(nint menu, int gameId)
+    {
+        if (CurrentPhase == Phase.Matched)
+            return CommenceLabelText.MatchFoundStarting;
+        if (PartyMember)
+            return CurrentPhase == Phase.Searching ? CommenceLabelText.SearchingWithParty : CommenceLabelText.WaitingForPartyHost;
+        if (CurrentPhase == Phase.Searching)
+            return CommenceLabelText.StopSearching;
+        if (CurrentPhase != Phase.Idle)
+            return gameId;
+        return QueueCardOf(menu, out _, out _) switch
+        {
+            ArenaCardRow => CommenceLabelText.FindArenaMatch,
+            BattleRoyaleCardRow => CommenceLabelText.FindBattleRoyaleMatch,
+            _ => CommenceLabelText.GameCommenceExpedition,
+        };
+    }
+
+    /// <summary>
+    /// Finds the selected card that has a queue (the Arena card first, then Battle Royale) and keeps the cards for the log.
     /// </summary>
     static int ReadQueueCard(nint menu)
     {
-        lastCardCount = -1;
-        if (menu == 0)
-            return -1;
-        nint settings = GameMemory.Read<nint>(menu + Offsets.ExpeditionMenu.Settings);
+        int selected = QueueCardOf(menu, out long cards, out int count);
+        lastCards = cards;
+        lastCardCount = count;
+        return selected;
+    }
+
+    /// <summary>
+    /// The selected card that has a queue, -1 for none; `cards` holds the first 4 chosen cards (16 bits each), `count` how many
+    /// there are (-1 = the menu could not be read).
+    /// </summary>
+    static int QueueCardOf(nint menu, out long cards, out int count)
+    {
+        cards = -1;
+        count = -1;
+        nint settings = SettingsOf(menu);
         if (settings == 0)
             return -1;
         nint begin = GameMemory.Read<nint>(settings + Offsets.ExpeditionSettings.TargetsBegin);
         nint end = GameMemory.Read<nint>(settings + Offsets.ExpeditionSettings.TargetsEnd);
-        long count = (end - begin) / 4;
-        if (count is < 0 or > 20)
+        long length = (end - begin) / 4;
+        if (length is < 0 or > 20)
             return -1;
 
         int selected = -1;
-        long cards = -1;
-        for (int index = 0; index < count; index++)
+        for (int index = 0; index < length; index++)
         {
             int card = GameMemory.Read<int>(begin + index * 4);
             if (index < 4)
@@ -311,23 +370,35 @@ public static unsafe class CommenceService
             if (card == ArenaCardRow || (card == BattleRoyaleCardRow && selected == -1))
                 selected = card;
         }
-        lastCards = cards;
-        lastCardCount = (int)count;
+        count = (int)length;
         return selected;
     }
 
     /// <summary>
+    /// Whether one of the menu's chosen cards has a queue (Arena, Battle Royale).
+    /// </summary>
+    internal static bool OnQueueCard(nint menu) => QueueCardOf(menu, out _, out _) != -1;
+
+    static nint SettingsOf(nint menu) => menu == 0 ? 0 : GameMemory.Read<nint>(menu + Offsets.ExpeditionMenu.Settings);
+
+    /// <summary>
     /// Matchmaking Settings > Number of Players as a team size: the byte is 2 for one player, 1 for two, 0 for three.
     /// </summary>
-    static int ReadTeamSize(nint menu)
+    internal static int ReadTeamSize(nint menu) => GameMemory.Read<byte>(SettingsOf(menu) + Offsets.ExpeditionSettings.NumberOfPlayers) switch
     {
-        nint settings = GameMemory.Read<nint>(menu + Offsets.ExpeditionMenu.Settings);
-        return GameMemory.Read<byte>(settings + Offsets.ExpeditionSettings.NumberOfPlayers) switch
-        {
-            1 => 2,
-            0 => 3,
-            _ => 1,
-        };
+        1 => 2,
+        0 => 3,
+        _ => 1,
+    };
+
+    /// <summary>
+    /// GAME THREAD. Sets Number of Players to `teamSize` (1 Solo, 2 Duo, 3 Trio): the same byte the game's own list writes.
+    /// </summary>
+    internal static void WriteTeamSize(nint menu, int teamSize)
+    {
+        nint settings = SettingsOf(menu);
+        if (settings != 0)
+            GameMemory.Write(settings + Offsets.ExpeditionSettings.NumberOfPlayers, (byte)(teamSize switch { 2 => 1, 3 => 0, _ => 2 }));
     }
 
     static bool Matches(nint address, byte[] expected)

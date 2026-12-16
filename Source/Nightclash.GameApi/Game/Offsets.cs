@@ -113,6 +113,7 @@ internal static class Offsets
     public static class GameFunctions
     {
         // The main menu's steps 2, 3 and 7, all (step, time): MainMenuService (MEMORY_MAP §34).
+        public const int CanCommence = 0x9E8D20; // (rcx menu) -> bool: the Commence button's "may press"; its only callers are CallSites.CommencePress and the two "greyed out?" checks: CommenceLockService (game 1.03.3, Ghidra 2026-12-15)
         public const int MenuTextGetter = 0x7AC800; // (out, edx = CL_MenuText id): asks before Seamless Co-op's LookupEntry hook: NumberOfPlayersLabelService (MEMORY_MAP CL_MenuText getter)
         public const int TitleBeginLogo = 0xC49710;
         public const int TitleBeginTitle = 0xC49A50;
@@ -315,6 +316,9 @@ internal static class Offsets
     /// </summary>
     public static class CallSites
     {
+        public const int CommencePress = 0x9EB57D; // CanCommence, in the Commence button's press (exe+0x9EB570): false = the "cannot" sound (600) and nothing else (game 1.03.3, Ghidra 2026-12-15)
+        public const int CommenceGreyedA = 0x9EB518; // CanCommence, in exe+0x9EB510 = !CanCommence, the button's "greyed out?" check next to its press (same read)
+        public const int CommenceGreyedB = 0x9EA338; // CanCommence, in exe+0x9EA330 = !CanCommence, the same check of the button's other functor table (same read)
         public const int FrameUpdate = 0x637EEE; // GameFunctions.FrameUpdate(rcx manager, rdx), its only direct call: GameThreadService's per-frame hook (game 1.03.3, static read 2026-12-11)
         public const int OpenListLayout = 0x7F06DA; // GameFunctions.OpenLayout, where every list window is opened: ScreenService gives it our layout (GFX_UI §11)
         public const int ListWindowUpdate = 0x973729; // GameFunctions.UpdateListWindow, in the update of the dialogues' side menu (CSEventListDialog): ScreenService (GFX_UI §11)

@@ -4,7 +4,8 @@ using Nightclash.Tools.GameData;
 namespace Nightclash.Tools.Texts;
 
 /// <summary>
-/// Solo / Duo / Trio for Matchmaking Settings > Number of Players (the mod shows them in place of the game's values).
+/// Solo / Duo / Trio for Matchmaking Settings > Number of Players, and the Commence button's labels on our cards (the mod shows
+/// them in place of the game's).
 /// </summary>
 public static class NumberOfPlayersTexts
 {
@@ -16,6 +17,12 @@ public static class NumberOfPlayersTexts
             [NumberOfPlayersText.Solo] = "Solo",
             [NumberOfPlayersText.Duo] = "Duo",
             [NumberOfPlayersText.Trio] = "Trio",
+            [CommenceLabelText.StopSearching] = "Stop Searching",
+            [CommenceLabelText.FindBattleRoyaleMatch] = "Find a Battle Royale Match",
+            [CommenceLabelText.FindArenaMatch] = "Find an Arena Match",
+            [CommenceLabelText.WaitingForPartyHost] = "Waiting for Party Host",
+            [CommenceLabelText.SearchingWithParty] = "Searching with Your Party",
+            [CommenceLabelText.MatchFoundStarting] = "Match Found: Starting...",
         },
     };
 }

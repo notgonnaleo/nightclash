@@ -9,6 +9,24 @@ public static class GameFlags
     {
         // The mod sets this flag to request a blinking message. The Roundtable event clears it.
         public const uint Searching = 10007200;
+
+        // "Searching for players (n of m)": flag SearchingCountFirst + SearchCountSlot(n, m), one Roundtable event each, the
+        // same flags and order as the old build's (m = 2..6, n = 1..m: 20 slots).
+        public const uint SearchingCountFirst = 10007220;
+        public const int SearchCountSlots = 20;
+
+        /// <summary>
+        /// The slot of "n of m", or -1 outside n = 1..m, m = 2..6. The slots of m start after those of every smaller m.
+        /// </summary>
+        public static int SearchCountSlot(int n, int m)
+        {
+            if (m is < 2 or > 6 || n < 1 || n > m)
+                return -1;
+            int before = 0;
+            for (int smaller = 2; smaller < m; smaller++)
+                before += smaller;
+            return before + n - 1;
+        }
     }
 
     /// <summary>

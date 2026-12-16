@@ -241,6 +241,15 @@ public static class ModThread
 
         try
         {
+            CommenceLockService.Init();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[MATCHMAKING] the Commence button is never locked: {e.Message}");
+        }
+
+        try
+        {
             RespawnWaitService.Init();
         }
         catch (Exception e)

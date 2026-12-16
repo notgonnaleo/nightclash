@@ -11,9 +11,10 @@ namespace Nightclash.Mod.Modules;
 /// tags, so other copies of the mod find it through Steam's lobby search:
 /// 1. Searching: every SearchEveryMs a search for our lobbies; join the lowest id found, else create one. A player alone in its
 ///    lobby who finds a lower one moves there, so two lobbies made at the same time end up as one.
-/// 2. The lobby is full: its owner closes it and writes itself as the host (host, roster, state=go).
+/// 2. The lobby is full: its owner closes it and writes the host (itself, or the largest party's host), roster, state=go.
 /// 3. Matched: the host's game makes its own multiplayer lobby (the one Invite Members makes, taken over by Seamless Co-op) and
-///    publishes its id on the queue lobby (sc_lobby); the opponent's game joins it through a steam://joinlobby link (and, if that
+///    publishes its id in its own member data on the queue lobby (sc_lobby: the host may not be the owner, who alone writes the
+///    lobby's data); the opponent's game joins it through a steam://joinlobby link (and, if that
 ///    did not bring it in after InviteAfterMs, a Steam invite from the host).
 /// 4. A custom match room's players now say at the table that they are ready; the queue's are ready from the start.
 ///    Both games confirm the expected opponent is connected at the Roundtable. The host commits the start through the
@@ -75,7 +76,7 @@ public static partial class MatchmakingModule
     // An emulated Steam (gbe_fork, the steam_settings folder next to the game: two instances on one PC) reports the overlay on, but
     // a steam:// link goes to the real Steam, which starts the game a second time (seen 2026-12-09). There the host invites at once.
     static readonly bool EmulatedSteam = Directory.Exists(Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? "", "steam_settings"));
-    const long GiveUpAfterMs = 120000;
+    const long GiveUpAfterMs = 60000; // matched and not everybody met at the Roundtable this long = the match failed
     const long PartyGoneMs = 3000; // a player out of the game's lobby this long after all were in it = the match fell apart
     const long SettleMs = 2000; // everybody loaded at the Roundtable this long = they met
     const long TellWhoIsMissingMs = 10000;
@@ -87,6 +88,8 @@ public static partial class MatchmakingModule
     const long PartyPauseMs = 3000; // from leaving a party to making the next one: every game notices that the old one is gone
 
     const long DepartureTimeoutMs = 120000;
+    const long LostSessionMs = 5000; // in the match, the session lost this long = the match ended for this game
+    const string SessionLostNews = "Connection lost: the match ended";
     const long ReadyRetryMs = 5000;
     const int ReadyAttempts = 3;
 
@@ -160,6 +163,7 @@ public static partial class MatchmakingModule
     static int lastMemberCount;
     static long nextSearchMessageAt;
     static long clearSearchMessageAt;
+    static uint searchMessageFlag = GameFlags.Matchmaking.Searching; // the message flag set last
 
     // Matched
     static ulong host;
@@ -177,8 +181,10 @@ public static partial class MatchmakingModule
     static string? lastJoinSnapshot;
     static bool allWereInLobby; // everybody was seen in the game's lobby during this match
     static long partyGoneSinceMs; // since when one of them is gone (0 = all there)
-    static long togetherSinceMs; // since when everybody is loaded at the host's Roundtable (0 = not yet)
+    static long togetherSinceMs; // since when everybody is in the game's lobby at the Roundtable (0 = not yet)
     static bool ownReady, gatheredTold, missingTold;
+    static long sessionLostSinceMs; // in the match, since when the session looks lost (0 = it does not)
+    static bool sessionLost; // the match ended for a lost session: the player is on the way back to the Roundtable
     static string sharedReady = ""; // what this game last told the others
     static readonly HashSet<ulong> othersReady = [];
     static bool forced; // the owner does not wait for the players to be ready
@@ -268,15 +274,23 @@ public static partial class MatchmakingModule
                 break;
             case Step.InMatch:
                 // The character type reads 0 during a map load too (map id FFFFFFFF), so wait for the m10 map id.
-                if (local is { IsPlayerAtRoundtable: true })
+                if (local is not { IsPlayerAtRoundtable: true })
+                    WatchMatchSession(session, now);
+                else
                 {
                     LeaveQueueLobby();
                     step = Step.Idle;
                     Log.Info("[MATCHMAKING] back at the Roundtable: the match is over, the queue is idle");
+                    sessionLostSinceMs = 0;
+                    if (sessionLost)
+                    {
+                        sessionLost = false;
+                        ToastService.Show(SessionLostNews);
+                    }
                     // A room's party ends once its other players are back too (CustomRoomModule). A queue's party stays only
                     // when its host was the match's host: the others in that lobby were strangers, and leave it.
                     if (fromRoom ? host != ownId : !keepsParty)
-                        LeaveGameLobby("back from a matchmade match (the others are not party members)");
+                        LeaveMatchLobby("back from a matchmade match (the others are not party members)");
                     else if (!fromRoom)
                         Log.Info("[MATCHMAKING] back with the own party: staying in its lobby");
                 }
@@ -301,14 +315,17 @@ public static partial class MatchmakingModule
             if (clearSearchMessageAt != 0 && (!show || now >= clearSearchMessageAt))
             {
                 // The event normally clears the request. Expire any request the game did not pick up.
-                EventFlagRepository.Set(GameFlags.Matchmaking.Searching, false);
+                EventFlagRepository.Set(searchMessageFlag, false);
                 clearSearchMessageAt = 0;
             }
 
             if (show && now >= nextSearchMessageAt)
             {
+                // "Searching for players (n of m)" once in a queue lobby, the plain "Searching for players..." before that.
+                int slot = queueLobby == 0 ? -1 : GameFlags.Matchmaking.SearchCountSlot(lastMemberCount, need);
+                searchMessageFlag = slot < 0 ? GameFlags.Matchmaking.Searching : GameFlags.Matchmaking.SearchingCountFirst + (uint)slot;
                 nextSearchMessageAt = now + SearchMessageEveryMs;
-                EventFlagRepository.Set(GameFlags.Matchmaking.Searching, true);
+                EventFlagRepository.Set(searchMessageFlag, true);
                 clearSearchMessageAt = now + SearchMessagePickupMs;
             }
         }
@@ -468,6 +485,24 @@ public static partial class MatchmakingModule
     }
 
     /// <summary>
+    /// The newest Seamless Co-op lobby this game is still in, read from Steam, with its member count; (0, 1) when it is in none.
+    /// Steam, not the game's lobby object: only the party's host sees that object as held, a member who joined it does not.
+    /// </summary>
+    static (ulong Lobby, int Members) SeamlessParty()
+    {
+        for (int index = enteredLobbies.Count - 1; index >= 0; index--)
+        {
+            ulong lobby = enteredLobbies[index];
+            if (lobby == queueLobby || SteamService.GetData(lobby, SeamlessLobbyKey) == "" || SteamService.GetData(lobby, "inviteParam") == "")
+                continue;
+            List<ulong> inside = SteamService.GetMembers(lobby);
+            if (inside.Contains(ownId))
+                return (lobby, inside.Count);
+        }
+        return (0, 1);
+    }
+
+    /// <summary>
     /// The party's host: what it publishes while its party searches or meets for a match, "" otherwise.
     /// </summary>
     static void PublishPartyQueue()
@@ -516,11 +551,11 @@ public static partial class MatchmakingModule
             return;
         lastPartyCheckMs = now;
         CommenceService.PartyMember = false;
-        (bool held, int members) = GameLobbyRepository.Read();
-        if (!held || members < 2)
+        (ulong lobby, int members) = SeamlessParty();
+        CommenceService.PartySize = members;
+        if (members < 2)
             return;
-        ulong lobby = CurrentPartyLobby(members);
-        ulong leader = lobby == 0 ? 0 : SteamService.GetOwner(lobby);
+        ulong leader = SteamService.GetOwner(lobby);
         if (leader == 0 || leader == ownId)
             return;
         CommenceService.PartyMember = true;
@@ -950,16 +985,18 @@ public static partial class MatchmakingModule
                 }
             }
 
-            if (gameLobby != 0 && !gameLobbyPublished && queueLobby != 0 &&
-                SteamService.SetData(queueLobby, KeyGameLobby, startTag + gameLobby))
+            // In the host's own member data: only the queue lobby's owner may write the lobby's data, and with a party the match's
+            // host is often someone else (the owner is whoever made the queue lobby first, the host is the largest party's host).
+            if (gameLobby != 0 && !gameLobbyPublished && queueLobby != 0)
             {
+                SteamService.SetMemberData(queueLobby, KeyGameLobby, startTag + gameLobby);
                 gameLobbyPublished = true;
                 Log.Info($"[MATCHMAKING] host: the game's lobby is {gameLobby}, published for the opponent");
             }
         }
         else
         {
-            ulong.TryParse(Tagged(SteamService.GetData(queueLobby, KeyGameLobby)), out ulong published);
+            ulong.TryParse(Tagged(SteamService.GetMemberData(queueLobby, host, KeyGameLobby)), out ulong published);
             if (gameLobby != 0 && published != gameLobby)
             {
                 Log.Info($"[MATCHMAKING] the host gave up its game's lobby {gameLobby}: waiting for the next one");
@@ -986,7 +1023,9 @@ public static partial class MatchmakingModule
         // Never the session role here: the game makes the session only once everybody is marked ready, so waiting for it left the
         // mark to the players' own Commence (logs up to 2026-12-14: 3 to 116 s lost). The host's game must count everybody too: a
         // mark before that starts the host alone (2026-12-09).
-        bool together = queueLobby != 0 && local is { IsPlayerAtRoundtable: true } && othersLoaded && allInLobby &&
+        // Not the others' characters at the Roundtable either: the game's ready counts the session, and six games on one PC load
+        // the characters slowly, some not within a minute (2026-12-15: the host saw 3 of 6, the game's Preparing list had all 6).
+        bool together = queueLobby != 0 && local is { IsPlayerAtRoundtable: true } && allInLobby &&
                         members.Count == rivals.Length + 1 && (!isHost || GameLobbyRepository.Read().Members > rivals.Length);
 
         if (gameLobby != 0)
@@ -1043,7 +1082,7 @@ public static partial class MatchmakingModule
         {
             Log.Info($"[MATCHMAKING] everybody is in the game's lobby but {WhoIsMissing()} did not say \"here\": a new party");
             ToastService.Show($"{WhoIsMissing()} could not connect: trying again");
-            SteamService.SetData(queueLobby, KeyGameLobby, startTag + "0");
+            SteamService.SetMemberData(queueLobby, KeyGameLobby, startTag + "0");
             LeaveGameLobby("a player could not connect");
             enteredLobbies.Clear();
             ForgetParty();
@@ -1087,7 +1126,13 @@ public static partial class MatchmakingModule
         }
 
         if (now - matchedAtMs >= GiveUpAfterMs)
-            MissMatch("the players did not meet at the Roundtable");
+        {
+            ulong[] unseen = [.. rivals.Where(rival => players.All(p => p.IsLocalPlayer || p.SteamId != rival))];
+            MissMatch($"the players did not meet at the Roundtable in {GiveUpAfterMs / 1000} s: this game sees " +
+                      $"{rivals.Length - unseen.Length} of {rivals.Length} other player(s), not [{string.Join(", ", unseen)}], " +
+                      $"Steam lobby members [{string.Join(", ", members)}]",
+                      "Match failed: not every player could join. Press Find to search again");
+        }
     }
 
     // ---- Ready ----
@@ -1204,7 +1249,6 @@ public static partial class MatchmakingModule
     // expedition load: the game's own departure, character select included (commit e19afb3).
     static void UpdateDeparture(Session session, long now)
     {
-        List<Player> players = session.Players;
         LocalPlayer? local = session.Local;
         string name = QueueName;
         bool loaded = local is { IsPlayerAtRoundtable: false, Team: TeamType.Coop } && session.Role != SessionRole.None;
@@ -1223,22 +1267,21 @@ public static partial class MatchmakingModule
             return;
         }
 
-        if (readyAttempts >= ReadyAttempts || now < nextReadyAt || local is not { IsPlayerAtRoundtable: true } ||
-            !rivals.All(rival => players.Any(p => p.SteamId == rival)))
+        // Not the others' characters: six games on one PC each loaded only 5 of the 6 at the Roundtable (2026-12-15), and the
+        // game's own ready counts the session. The host's game lobby already held everybody when the start was decided.
+        if (readyAttempts >= ReadyAttempts || now < nextReadyAt || local is not { IsPlayerAtRoundtable: true })
             return;
 
         nextReadyAt = now + ReadyRetryMs;
         readyAttempts++;
         bool isHost = ownId == host;
-        ulong[] expected = rivals;
         int cardRow = QueueCardRow;
         GameThreadService.Enqueue(() =>
         {
             try
             {
                 Session current = SessionRepository.GetCurrent();
-                if (current.Local is not { IsPlayerAtRoundtable: true } ||
-                    !expected.All(player => current.Players.Any(p => p.SteamId == player)))
+                if (current.Local is not { IsPlayerAtRoundtable: true })
                     return;
 
                 // Both Arena paths depart on the Arena card's row (e19afb3 and 400ad0e did): its expedition gets the Arena rules.
@@ -1250,6 +1293,41 @@ public static partial class MatchmakingModule
                 Log.Error($"[MATCHMAKING] {name} native ready failed: {error.Message}");
             }
         });
+    }
+
+    /// <summary>
+    /// In the match: a game that lost its link to the host, or a host that lost everybody, for LostSessionMs is sent back to the
+    /// Roundtable and told so. Without this, a session that broke apart kept playing in pieces: lone players, teams from whoever
+    /// stayed, no damage (2026-12-15, six games on one PC dropped at the arena warp).
+    /// </summary>
+    static void WatchMatchSession(Session session, long now)
+    {
+        // A decided match: the host may go back to the Roundtable a moment before the others, which is no lost session.
+        if (sessionLost || ArenaRoundModule.IsMatchOver || BattleRoyaleEndModule.IsDecided ||
+            EventFlagRepository.IsOn(GameFlags.Arena.ReturnToRoundtableFlag))
+        {
+            sessionLostSinceMs = 0;
+            return;
+        }
+        int others = session.Players.Count(p => !p.IsLocalPlayer);
+        string? lost = session.Role == SessionRole.None ? "this game lost its link to the match's host"
+            : session.Role == SessionRole.Host && rivals.Length > 0 && others == 0 ? "this host lost every other player"
+            : null;
+        if (lost is null)
+        {
+            sessionLostSinceMs = 0;
+            return;
+        }
+        if (sessionLostSinceMs == 0)
+            sessionLostSinceMs = now;
+        if (now - sessionLostSinceMs < LostSessionMs)
+            return;
+
+        sessionLost = true;
+        Log.Info($"[MATCHMAKING] match ended: {lost} for {LostSessionMs / 1000} s (role {session.Role}, {others} of {rivals.Length} " +
+                 "other player(s) here): back to the Roundtable");
+        EventFlagRepository.Set(GameFlags.Arena.ReturnToRoundtableFlag, true);
+        ToastService.Show(SessionLostNews);
     }
 
     static void MissMatch(string reason, string? news = null)
@@ -1292,6 +1370,21 @@ public static partial class MatchmakingModule
             Log.Error($"[MATCHMAKING] lobby job not started: {error.Message}");
         }
     });
+
+    /// <summary>
+    /// Back from a match whose other players are not this game's party: leaves the match's lobby. The game's own leave works only
+    /// for the lobby's owner (only the owner sees the game's lobby as held), so a player who joined it also leaves its Seamless
+    /// Co-op lobby on Steam, as the old build did after a match with random teammates.
+    /// </summary>
+    static void LeaveMatchLobby(string why)
+    {
+        LeaveGameLobby(why);
+        (ulong lobby, int members) = SeamlessParty();
+        if (lobby == 0 || SteamService.GetOwner(lobby) == ownId)
+            return;
+        SteamService.LeaveLobby(lobby);
+        Log.Info($"[MATCHMAKING] left the Seamless Co-op lobby {lobby} ({members} member(s)): {why}");
+    }
 
     internal static void LeaveGameLobby(string why)
     {

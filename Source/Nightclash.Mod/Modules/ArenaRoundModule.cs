@@ -99,6 +99,11 @@ public static class ArenaRoundModule
     static Step step = Step.Off;
     static int localWins, rivalWins;
 
+    /// <summary>
+    /// The match is decided and its ending plays: the players go back to the Roundtable, not all at the same moment.
+    /// </summary>
+    internal static bool IsMatchOver => step == Step.MatchOver;
+
     internal static string DebugStatus => step == Step.Off
         ? step.ToString()
         : $"{step}  {localWins}-{rivalWins}  ({ClockSeconds(Environment.TickCount64)}s)";
