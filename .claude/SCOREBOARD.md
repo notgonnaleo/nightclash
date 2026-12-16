@@ -222,7 +222,9 @@ at `+0x240`); `exe+0x8FD5E0(item, row view)`, called from `exe+0xA99E9F`, fills 
 changed nothing]`. `exe+0xA9ABE0` fills the right panel from the selected item through `FindCharacterByHandle` at `exe+0xA9AD55`;
 `exe+0xA94430` the equipment list (`exe+0xA94515`). The game data override of `02_070_status.gfx` loads `[VERIFIED: me3 log 2026-12-16]`.
 - `Nightclash.Tools StatusScoreboardPatch`: `menu/02_070_status.gfx` = the game's file with 5 empty text fields in the row's Level clip
-  (65; `Nightclash.Shared.StatusScoreboardLayout`: kills, deaths, their labels, a note under the name).
+  (65; `Nightclash.Shared.StatusScoreboardLayout`: kills, deaths, their labels, a note under the name); compact rows (74 px apart
+  instead of 236, frame / highlight / portrait / colour bar scaled to 65 px) and the two equipment grids under the rows moved off
+  screen (list clip 110, depths 52 and 141), in and out of a match `[HYPOTHESIS: geometry checked in a JPEXS render, not yet in game]`.
 - `StatusScoreboardService` (GameApi): the call at `exe+0xA99E9F` goes to its hook (lets the game fill the row, then writes kills /
   deaths / note through the Level part, hides the level, "Lv." and platform id); the two lookups answer with the local player when the
   row is a rival.

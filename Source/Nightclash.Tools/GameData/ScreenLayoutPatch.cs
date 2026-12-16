@@ -287,7 +287,7 @@ internal static class ScreenLayoutPatch
     /// <summary>
     /// SWF's bit fields: highest bit first, and the last byte filled with zeros.
     /// </summary>
-    sealed class BitWriter
+    internal sealed class BitWriter
     {
         readonly List<byte> bytes = [];
         int used;
