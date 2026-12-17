@@ -6,7 +6,7 @@ namespace Nightclash.GameApi.Services;
 
 public readonly record struct MatchPlayerSpawn(ulong Participant, int Row, Vector3 Position, float Yaw);
 
-public readonly record struct MatchPlayerBinding(ulong Participant, int Slot, int Serial);
+public readonly record struct MatchPlayerBinding(ulong Participant, int Slot, int Serial, uint Generation = 1);
 
 /// <summary>One match's player allocations. The game thread owns all native operations.</summary>
 public sealed class MatchPlayerGroup : IDisposable
@@ -19,6 +19,23 @@ public sealed class MatchPlayerGroup : IDisposable
     readonly ulong ownerHandle;
     long world;
     long nextReport;
+    sealed record Replacement(int Index, uint Generation, Vector3 Position, float Yaw);
+    Replacement? replacement;
+    long retiredAt;
+
+    // Serialize native removal and construction on separate game frames.
+    // The old roster stays published until the replacement is fully created.
+    public bool Respawn(ulong participant, uint generation, Vector3 position, float yaw)
+    {
+        var roster = bindings;
+        if (arena || cancelled || failure != null || roster == null ||
+            !float.IsFinite(position.LengthSquared()) || !float.IsFinite(yaw))
+            return false;
+        int index = Array.FindIndex(roster, b => b.Participant == participant);
+        if (index < 0 || generation <= roster[index].Generation)
+            return false;
+        return Interlocked.CompareExchange(ref replacement, new(index, generation, position, yaw), null) == null;
+    }
 
     public bool Submit(ulong participant, PlayerCommand command)
     {
@@ -102,13 +119,20 @@ public sealed class MatchPlayerGroup : IDisposable
         long loaded = SessionRepository.GetWorldId();
         if (world == 0)
             world = loaded;
-        if (loaded == 0 || loaded != world || players.Any(p => !p.StillOwned()))
+        var pending = Volatile.Read(ref replacement);
+        if (loaded == 0 || loaded != world ||
+            players.Where((_, i) => retiredAt == 0 || pending?.Index != i).Any(p => !p.StillOwned()))
         {
             failure = "World changed or a native player was removed";
             return;
         }
         if (bindings != null)
         {
+            if (pending != null)
+            {
+                Replace(pending);
+                return;
+            }
             foreach (var player in players)
                 if (player.InputError != null || !player.Controls(player.Controller))
                 {
@@ -165,6 +189,43 @@ public sealed class MatchPlayerGroup : IDisposable
         {
             bindings = players.Select((p, i) => new MatchPlayerBinding(requests[i].Participant, p.Index, p.Serial)).ToArray();
         }
+    }
+
+    void Replace(Replacement request)
+    {
+        var session = SessionRepository.GetCurrent();
+        if (session.Local is not { IsPlayerAtRoundtable: false } local || local.IsInArena ||
+            local.MapId == uint.MaxValue || local.Handle != ownerHandle || !HawkRideService.CanMount)
+            return;
+
+        int index = request.Index;
+        if (retiredAt == 0)
+        {
+            MatchDirections.SetPlayers([.. players.Where((_, i) => i != index)]);
+            players[index].Release();
+            retiredAt = Environment.TickCount64;
+            return;
+        }
+
+        if (SessionRepository.ReadSlots(session) is not { } slots ||
+            slots.Occupied.Any(s => s.Index == players[index].Index))
+        {
+            if (Environment.TickCount64 - retiredAt > 5000)
+                failure = "Dead bot slot was not released";
+            return;
+        }
+        var player = LocalMatchPlayer.Create(requests[index].Row) ??
+            throw new InvalidOperationException("Could not recreate the dead match player");
+        players[index] = player;
+        buffers[index] = player.Input;
+        player.Place(local, request.Position, request.Yaw);
+        player.Ride.Request(Environment.TickCount64);
+        MatchDirections.SetPlayers([.. players]);
+        var roster = (MatchPlayerBinding[])bindings!.Clone();
+        roster[index] = new(requests[index].Participant, player.Index, player.Serial, request.Generation);
+        bindings = roster;
+        retiredAt = 0;
+        Volatile.Write(ref replacement, null);
     }
 
     public void Dispose() => cancelled = true;

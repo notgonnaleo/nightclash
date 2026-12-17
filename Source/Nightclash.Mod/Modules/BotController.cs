@@ -11,6 +11,25 @@ internal readonly record struct BotObservation(Vector3 Position, int Health, int
     float StaminaFraction, bool CanAct, bool HasFlask, Vector3? NextWaypoint, bool EscapeZone,
     uint RightWeapon = 0, Vector3? FieldEnemy = null, BotFlight? Flight = null);
 
+// The game may report zero HP just before a player enters the downed state.
+// Only a death that began before the final circle earns a new life.
+internal sealed class BotRespawnTimer
+{
+    long? deadSince;
+
+    internal bool Due(long now, bool dead, bool finalCircle)
+    {
+        if (!dead)
+        {
+            deadSince = null;
+            return false;
+        }
+        if (deadSince == null && !finalCircle)
+            deadSince = now;
+        return deadSince is { } start && now - start >= (finalCircle ? 800 : 7000);
+    }
+}
+
 // One instance per host-owned character life. Only visible actors enter perception.
 // The game resolves hits, item use, recovery and stamina through ordinary actions.
 internal sealed class BotController(ulong id, int team)

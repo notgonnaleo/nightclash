@@ -42,10 +42,10 @@ internal sealed class BotSession : IDisposable
         snapshot.Occupied.Count(p => p.SessionId == slot.SessionId) == 1 &&
         snapshot.Occupied.Count(p => p.LocalSerial == slot.LocalSerial) == 1;
 
-    internal bool Bind(ulong id, uint life, int index, int createdSerial, SessionSlots snapshot)
+    internal bool Bind(ulong id, uint life, int index, int createdSerial, SessionSlots snapshot, bool replacing = false)
     {
-        if (disposed || !members.TryGetValue(id, out var member) || member.Slot != null ||
-            members.Values.Any(m => m.Slot?.Index == index))
+        if (disposed || !members.TryGetValue(id, out var member) || (member.Slot != null) != replacing ||
+            life <= member.Life || members.Values.Any(m => m != member && m.Slot?.Index == index))
             return false;
         var slot = snapshot.Occupied.FirstOrDefault(p => p.Index == index);
         if (slot == null || !Valid(slot, snapshot) || slot.LocalSerial != createdSerial ||

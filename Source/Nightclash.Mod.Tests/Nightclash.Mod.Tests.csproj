@@ -10,6 +10,7 @@
     <Compile Include="../Nightclash.Mod/Models/CustomRoom.cs" />
     <Compile Include="../Nightclash.Mod/Models/RoomBot.cs" />
     <Compile Include="../Nightclash.Mod/Models/RoomTeams.cs" />
+    <Compile Include="../Nightclash.GameApi/Models/TeamType.cs" />
     <Compile Include="../Nightclash.GameApi/Models/PlayerCommand.cs" />
     <Compile Include="../Nightclash.Mod/Modules/BotController.cs" />
     <Compile Include="../Nightclash.Mod/Network/BotInputs.cs" />

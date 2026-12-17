@@ -124,6 +124,10 @@ Check(guestSession.TryCommand(1, 1, 2010, default, [], out var guestHit) &&
 hostSession.Reconcile(Snapshot(owned with { SessionId = 74 }));
 Check(!hostSession.Ready && !hostSession.Bind(1, 1, 2, 42, Snapshot(owned)), "Stale life");
 Check(hostSession.Bind(1, 2, 2, 42, Snapshot(owned)), "Rebind");
+Check(hostSession.Bind(1, 3, 2, 44, Snapshot(owned with { LocalSerial = 44, SessionId = 75 }), replacing: true),
+    "Replace dead player without resetting session");
+Check(hostSession.Participant(2, 75) == 1 && hostSession.Participant(2, 73) == 0 &&
+    !hostSession.TryCommand(1, 2, 1200, self, [], out _), "Reject previous life");
 hostSession.Dispose();
 Check(!hostSession.Ready && !hostSession.TryCommand(1, 2, 1100, self, [], out _), "Disposed session");
 Console.WriteLine("Passed bot session lifecycle checks with synthetic slot snapshots.");
@@ -169,6 +173,20 @@ peer.Poll(200, true, false);
 owner.Poll(400, true, false);
 peer.Poll(600, true, false);
 Check(owner.Ready && peer.Ready && !peer.Publish(0, false), "Round authority");
+Vector3 lift = new(42, 190, -57), landing = new(66, 40, -22);
+Check(!peer.PublishRespawn(1, 2, lift, landing) && owner.PublishRespawn(1, 2, lift, landing), "Host controls respawns");
+Check(peer.TryRespawn(1, 1, out uint generation, out var startPoint, out var endPoint) &&
+    generation == 2 && startPoint == lift && endPoint == landing &&
+    !peer.TryRespawn(1, 2, out _, out _, out _), "Respawn once per life");
+var timer = new BotRespawnTimer();
+Check(!timer.Due(0, true, false) && !timer.Due(100, false, false) && !timer.Due(8000, false, false),
+    "Downed transition cancels respawn");
+Check(!timer.Due(9000, true, false) && !timer.Due(15999, true, false) && timer.Due(16000, true, false),
+    "Respawn after seven seconds");
+Check(!timer.Due(16050, false, false) && !timer.Due(17000, true, true) && !timer.Due(50000, true, true),
+    "Final-circle deaths are permanent");
+Check(!timer.Due(51000, true, false) && timer.Due(52000, true, true), "Honor an earlier death at the cutoff");
+Console.WriteLine("Passed Battle Royale bot respawn checks.");
 writeAllowed = false;
 Check(!owner.Publish(0, false), "Dropped verdict");
 writeAllowed = true;
@@ -351,3 +369,11 @@ Check(flightGuest.Bind(1, 1) && sender.Publish(1, 1, leaving, 1200) &&
     "Hawk exit transport");
 Check(rider.Step(1200, self, [rival]).Held == PlayerButtons.Attack, "Fight after landing");
 Console.WriteLine("Passed empty flask and Battle Royale drop checks.");
+var duoTeams = RoomTeams.Parse("100,3;1,4;2,5");
+Check(RoomBot.CombatTeam(duoTeams, 100, 3, false) == TeamType.Coop, "Duo bot ally");
+foreach (ulong bot in new ulong[] { 1, 2, 4, 5 })
+    Check(RoomBot.CombatTeam(duoTeams, 100, bot, false) == TeamType.Indiscriminate, "Duo bot rival");
+Check(RoomBot.CombatTeam(duoTeams, 100, 1, true) == TeamType.Enemy, "Arena bot rival");
+Check(RoomBot.CombatTeam(duoTeams, 0, 1, false) == null &&
+    RoomBot.CombatTeam(duoTeams, 100, 100, false) == null, "Never assign an unknown or human slot");
+Console.WriteLine("Passed bot combat team checks.");

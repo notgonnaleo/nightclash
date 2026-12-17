@@ -8,7 +8,10 @@ namespace Nightclash.Mod.Modules;
 internal sealed class BotDeployment(BotSession bots, RoomTeams teams, MatchMode mode, BotMatchSync sync) : IDisposable
 {
     MatchPlayerGroup? group;
-    long nextFieldScan, flightStart;
+    long nextFieldScan, nextLifePoll;
+    readonly Dictionary<ulong, long> flightStarts = [];
+    readonly Dictionary<ulong, BotRespawnTimer> deaths = [];
+    (ulong Id, uint Life, Vector3 Landing)? replacing;
     readonly Dictionary<ulong, Vector3> destinations = [];
     readonly Dictionary<ulong, long> dropped = [];
     List<Vector3> fieldEnemies = [];
@@ -146,8 +149,8 @@ internal sealed class BotDeployment(BotSession bots, RoomTeams teams, MatchMode 
     {
         if (mode != MatchMode.BattleRoyale || IslandMapService.FrameShift is not { } shift)
             return null;
-        if (flightStart == 0)
-            flightStart = now;
+        if (!flightStarts.TryGetValue(id, out long flightStart))
+            flightStarts[id] = flightStart = now;
         if (dropped.TryGetValue(id, out long exit))
         {
             // Repeat the exit across network polls and wait for touchdown.
@@ -174,11 +177,84 @@ internal sealed class BotDeployment(BotSession bots, RoomTeams teams, MatchMode 
         return new(direction, false);
     }
 
+    void Respawns(Session session, long now, MatchPlayerGroup players, IReadOnlyList<MatchPlayerBinding> bindings)
+    {
+        if (replacing is { } pending)
+        {
+            var fresh = bindings.First(b => b.Participant == pending.Id);
+            if (fresh.Generation != pending.Life || SessionRepository.ReadSlots(session) is not { } slots ||
+                !bots.Bind(pending.Id, fresh.Generation, fresh.Slot, fresh.Serial, slots, replacing: true))
+                return;
+            destinations[pending.Id] = pending.Landing;
+            dropped.Remove(pending.Id);
+            flightStarts[pending.Id] = now;
+            deaths.Remove(pending.Id);
+            health.Remove(pending.Id);
+            replacing = null;
+            Log.Info($"[BOTS] b{pending.Id} respawned on hawk, life {fresh.Generation}, p{fresh.Slot}");
+        }
+
+        if (session.Local is not { } local || IslandMapService.FrameShift is not { } shift)
+            return;
+        if (!sync.Host && now < nextLifePoll)
+            return;
+        nextLifePoll = now + 250;
+        foreach (var binding in bindings)
+        {
+            ulong id = binding.Participant;
+            uint life;
+            Vector3 launch, landing;
+            if (sync.Host)
+            {
+                Player? actor = session.Players.Find(p => p.Slot == binding.Slot && MatchTeams.Participant(p) == id);
+                if (actor == null)
+                    continue;
+                if (!deaths.TryGetValue(id, out var timer))
+                    deaths[id] = timer = new();
+                if (!timer.Due(now, actor.IsDead, BattleRoyaleModule.IsDeathmatch))
+                    continue;
+
+                // Use the same lift as the human comeback. Search along the
+                // route towards the next circle, even after a fall off the map.
+                var circle = NightTideRepository.GetCircle(local);
+                Vector2 centre = circle?.EndCentre ?? IslandMapService.Centre ?? new(local.Position.X, local.Position.Z);
+                Vector2 origin = new(actor.Position.X, actor.Position.Z);
+                if (!float.IsFinite(origin.LengthSquared()))
+                    origin = new(local.Position.X, local.Position.Z);
+                Vector2 path = centre - origin;
+                float distance = path.Length();
+                Vector2 aim = distance > 120 ? origin + path * (120 / distance) : centre;
+                Vector3 anchor = new(aim.X, local.Position.Y, aim.Y);
+                var sites = IslandBotSpawns.Landings(anchor, 1,
+                    session.Players.Select(p => p.Position).ToArray(), IslandMapService.Cell, IslandMapService.TerrainCellSize);
+                Vector3 ground = sites?[0] ?? new Vector3(centre.X, local.Position.Y, centre.Y);
+                var offset = distance > 1 ? path / distance : Vector2.UnitX;
+                launch = ground + new Vector3(-offset.X * 90, 150, -offset.Y * 90) - shift;
+                landing = ground - shift;
+                life = binding.Generation + 1;
+                if (!sync.PublishRespawn(id, life, launch, landing))
+                    continue;
+            }
+            else if (!sync.TryRespawn(id, binding.Generation, out life, out launch, out landing))
+                continue;
+
+            float yaw = MathF.Atan2(launch.X - landing.X, launch.Z - landing.Z) * 180 / MathF.PI;
+            if (players.Respawn(id, life, launch + shift, yaw))
+            {
+                replacing = (id, life, landing);
+                Log.Info($"[BOTS] b{id} returning on hawk for life {life}");
+            }
+            return;
+        }
+    }
+
     void Drive(Session session, long now, MatchPlayerGroup players)
     {
         if (players.Bindings is not { } bindings)
             return;
         bool active = mode == MatchMode.Arena ? ArenaRoundModule.Fighting : BattleRoyaleCombatModule.Fighting;
+        if (active && mode == MatchMode.BattleRoyale)
+            Respawns(session, now, players, bindings);
         if (active && bots.Inputs.IsHost && mode == MatchMode.BattleRoyale &&
             now >= nextFieldScan && session.Local is { } local)
         {
@@ -188,6 +264,8 @@ internal sealed class BotDeployment(BotSession bots, RoomTeams teams, MatchMode 
         Span<VisiblePlayer> nearby = stackalloc VisiblePlayer[RoomMode.MaxPlayers];
         foreach (var binding in bindings)
         {
+            if (replacing?.Id == binding.Participant)
+                continue;
             BotObservation self = default;
             int count = 0;
             if (bots.Inputs.IsHost)
@@ -239,7 +317,8 @@ internal sealed class BotDeployment(BotSession bots, RoomTeams teams, MatchMode 
                         nearby[count++] = new(id, team, other.Position, !arena && other.CombatState == 1, false);
                 }
             }
-            if (bots.TryCommand(binding.Participant, sync.Life, now, self, nearby[..count], out var command))
+            uint life = mode == MatchMode.Arena ? sync.Life : binding.Generation;
+            if (bots.TryCommand(binding.Participant, life, now, self, nearby[..count], out var command))
                 players.Submit(binding.Participant, command);
         }
     }

@@ -1,4 +1,5 @@
 using Nightclash.Mod.Models;
+using System.Numerics;
 
 namespace Nightclash.Mod.Modules;
 
@@ -28,6 +29,30 @@ internal sealed class BotMatchSync(int start, RoomTeams teams, bool host,
     public bool Ready { get; private set; }
     public bool Failed { get; private set; }
     public bool Host => host;
+
+    // A separate record for each bot allows late readers to skip missed lives
+    // without resetting the input streams of surviving teammates.
+    internal bool PublishRespawn(ulong id, uint life, Vector3 launch, Vector3 landing) =>
+        host && Ready && !Failed && life > 1 && teams.Bots.Contains(id) &&
+        write($"botLife{id}", $"{prefix}{life}:" + IslandBotSpawns.Encode([launch, landing]));
+
+    internal bool TryRespawn(ulong id, uint current, out uint life, out Vector3 launch, out Vector3 landing)
+    {
+        launch = landing = default;
+        life = 0;
+        if (host || !Ready || Failed || !teams.Bots.Contains(id))
+            return false;
+        string value = read($"botLife{id}");
+        if (!value.StartsWith(prefix, StringComparison.Ordinal))
+            return false;
+        var parts = value[prefix.Length..].Split(':', 2);
+        if (parts.Length != 2 || !uint.TryParse(parts[0], out life) || life <= current ||
+            IslandBotSpawns.Decode(parts[1], 2) is not { } points)
+            return false;
+        launch = points[0];
+        landing = points[1];
+        return true;
+    }
 
     internal bool PublishSpawns(string value) => host && !Failed && write("botSpawns", prefix + value);
     internal string? Spawns()
