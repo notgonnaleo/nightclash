@@ -125,6 +125,7 @@ public static partial class MatchmakingModule
     internal static string RoomMatchId => $"{queueLobby}/{startTag.TrimEnd(':')}";
     internal static BotSession? Bots { get; private set; }
     static BotDeployment? deployment;
+    internal static void FinishBotMatch() => deployment?.Finish();
     internal static void ResetArenaBots() => deployment?.ResetRound();
     internal static BotMatchSync? BotMatch { get; private set; }
 

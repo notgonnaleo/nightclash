@@ -42,7 +42,7 @@ internal sealed class PlayerInputBuffer
         }
     }
 
-    // The character controller consumes horizontal vectors in world space.
+    // Commands use world XZ. Convert to pad inputs only after smoothing.
     // Preserve analog travel magnitude and normalize only the facing direction.
     internal static Vector4 Direction(Vector2 axes, bool facing)
     {
@@ -52,6 +52,33 @@ internal sealed class PlayerInputBuffer
         if (facing || squared > 1)
             axes /= MathF.Sqrt(squared);
         return new(axes.X, 0, axes.Y, 0);
+    }
+
+    // Free movement uses -Z forward. The pad supplies Euler differences in
+    // radians and a separate forward stick, even when travelling along world X.
+    internal static (Vector4 Rotation, Vector4 Stick) Pad(Vector2 heading, Vector4 travel, float yaw)
+    {
+        if (heading == default || !float.IsFinite(yaw))
+            return default;
+        float desired = MathF.Atan2(-heading.X, -heading.Y);
+        float delta = MathF.IEEERemainder(desired - yaw, MathF.Tau);
+        return (new(0, delta, 0, 0), new(0, 0, -travel.Length(), 0));
+    }
+
+    internal static Vector2 Turn(Vector2 current, Vector2 target, long elapsedMs)
+    {
+        if (!float.IsFinite(target.LengthSquared()) || target.LengthSquared() < 1e-8f)
+            return default;
+        target = Vector2.Normalize(target);
+        if (current == default || elapsedMs > 250)
+            return target;
+        float cross = current.X * target.Y - current.Y * target.X;
+        float angle = MathF.Atan2(cross, Vector2.Dot(current, target));
+        float limit = Math.Clamp(elapsedMs, 0, 100) * (MathF.Tau / 1000);
+        if (Math.Abs(angle) <= limit)
+            return target;
+        var (sin, cos) = MathF.SinCos(Math.Clamp(angle, -limit, limit));
+        return Vector2.Normalize(new(current.X * cos - current.Y * sin, current.Y * cos + current.X * sin));
     }
 
     // ACTION_ARM constants from the game's common_define.hks. Item use operates
@@ -64,6 +91,7 @@ internal sealed class PlayerInputBuffer
         if ((buttons & PlayerButtons.Interact) != 0) mask |= 1UL << 4;
         if ((buttons & PlayerButtons.Sprint) != 0) mask |= 1UL << 5;
         if ((buttons & PlayerButtons.Heal) != 0) mask |= 1UL << 7;
+        if ((buttons & PlayerButtons.Skill) != 0) mask |= 1UL << 16;
         if ((buttons & PlayerButtons.Dodge) != 0) mask |= 1UL << 19;
         return mask;
     }

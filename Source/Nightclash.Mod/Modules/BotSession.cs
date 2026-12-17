@@ -34,11 +34,11 @@ internal sealed class BotSession : IDisposable
     internal bool Ready => !disposed && members.Count > 0 && members.Values.All(m => m.Slot != null);
 
     // Only accept a retained, independently controlled player. Never take over
-    // the local gamepad, a Steam peer, a replay, or a computer-controlled NPC.
+    // slot zero, a Steam peer, a replay, or a computer-controlled NPC.
     static bool Valid(PlayerSlot slot, SessionSlots snapshot) =>
         slot.Index > 0 && slot.Index < snapshot.Capacity && slot.SessionId is not (0 or ulong.MaxValue) &&
         slot is { Kind: PlayerSessionKind.Debug, LocalSerial: >= 0, IsMember: false, IsHost: false,
-            HasGameData: true, SharedData: false, SharedSession: false, NetworkId: 0, Input: PlayerInputKind.Network } &&
+            HasGameData: true, SharedData: false, SharedSession: false, NetworkId: 0, Input: PlayerInputKind.Gamepad } &&
         snapshot.Occupied.Count(p => p.SessionId == slot.SessionId) == 1 &&
         snapshot.Occupied.Count(p => p.LocalSerial == slot.LocalSerial) == 1;
 

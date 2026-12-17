@@ -118,8 +118,13 @@ internal static class Offsets
     /// </summary>
     public static class GameFunctions
     {
-        public const int ReadMove = 0x3A3100;
-        public const int ReadFacing = 0x3A2E70;
+        public const int PadMovement = 0x3B8160;
+        public const int PadActions = 0x3B6FC0;
+        public const int SetMovement = 0x3A36B0;
+        public const int SetTurnDelta = 0x3A36A0;
+        public const int ReadPlayerAngles = 0x3CEB90;
+        public const int SetWorldTravel = 0x3A3770;
+        public const int SetMoving = 0x3E9A10;
         public const int BeginActions = 0x3EA190;
         public const int SetAction = 0x3E9830;
         public const int FinishActions = 0x3E9A30;
@@ -333,8 +338,8 @@ internal static class Offsets
     /// </summary>
     public static class CallSites
     {
-        public const int ControllerMove = 0x3A18F3;
-        public const int ControllerFacing = 0x3A1907;
+        public const int ControllerMove = 0x3BCE54;
+        public const int ControllerActions = 0x3BCE7D;
         public const int FrameUpdate = 0x637EEE; // GameFunctions.FrameUpdate(rcx manager, rdx), its only direct call: GameThreadService's per-frame hook (game 1.03.3, static read 2026-12-11)
         public const int OpenListLayout = 0x7F06DA; // GameFunctions.OpenLayout, where every list window is opened: ScreenService gives it our layout (GFX_UI §11)
         public const int ListWindowUpdate = 0x973729; // GameFunctions.UpdateListWindow, in the update of the dialogues' side menu (CSEventListDialog): ScreenService (GFX_UI §11)
@@ -532,6 +537,7 @@ internal static class Offsets
         internal static class Input
         {
             public const int Owner = 0xA8;
+            public const int Stick = 0xC0;
             public const int PadTable = 0x2C0A9C0;
             public const int NetworkTable = 0x2C0A380;
             public const int ReplayTable = 0x2C0ABF8;

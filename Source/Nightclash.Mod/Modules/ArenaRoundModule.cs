@@ -97,6 +97,10 @@ public static class ArenaRoundModule
     enum Outcome { Won, Lost, Draw }
 
     static Step step = Step.Off;
+    internal static bool Eliminated(Player player) =>
+        player.HealthPoints <= BeatenHp || (player.IsLocalPlayer ? localOut :
+            fighters.TryGetValue(player.SessionId, out var fighter) && fighter.IsOut);
+
     internal static bool Fighting => step == Step.Fighting;
     static int localWins, rivalWins;
 
@@ -184,7 +188,8 @@ public static class ArenaRoundModule
                     readySinceMs = now;
                 if (MatchmakingModule.MatchedMode == MatchMode.Arena)
                 {
-                    if (rivals.Count == 0 || rivals.Any(rival => rival.Team != TeamType.Indiscriminate))
+                    if (rivals.Count == 0 || rivals.Any(rival => rival.Team !=
+                        (RoomBot.IsBot(MatchTeams.Participant(rival)) ? TeamType.Enemy : TeamType.Indiscriminate)))
                         return;
                     int here = 1 + rivals.Count + team.Count, expected = MatchTeams.PlayerCount ?? 2;
                     if (here < expected)
@@ -240,7 +245,10 @@ public static class ArenaRoundModule
                 if (localWins >= RoundsToWin || rivalWins >= RoundsToWin)
                 {
                     bool won = localWins > rivalWins;
+                    MatchmakingModule.FinishBotMatch();
+                    EventFlagRepository.Set(won ? GameFlags.Arena.LoseFlag : GameFlags.Arena.WinFlag, false);
                     EventFlagRepository.Set(won ? GameFlags.Arena.WinFlag : GameFlags.Arena.LoseFlag, true);
+                    ToastService.Show($"{(won ? "Victory" : "Defeat")}  {localWins}-{rivalWins}");
                     step = Step.MatchOver;
                     Log.Info($"[ROUND] match over: {(won ? "WON" : "LOST")} {localWins}-{rivalWins}, ending flag {(won ? GameFlags.Arena.WinFlag : GameFlags.Arena.LoseFlag)} ON");
                     break;

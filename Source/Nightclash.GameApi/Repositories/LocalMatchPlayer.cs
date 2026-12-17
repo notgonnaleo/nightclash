@@ -23,10 +23,13 @@ internal sealed unsafe class LocalMatchPlayer
         this.data = data;
         Index = index;
         handle = GameMemory.Read<ulong>(actor + Offsets.Character.Handle);
+        Controller = GameMemory.Read<nint>(actor + Offsets.Player.Manipulator);
         Serial = GameMemory.Read<int>(actor + Offsets.Player.LocalSessionSerial);
     }
 
     internal static bool LayoutMatches => Supported &&
+        Calls(0x3B8B6B, ReadPlayerAngles) && Calls(0x3B918D, SetWorldTravel) &&
+        Calls(0x3B9181, SetMovement) && Calls(0x3B915F, SetTurnDelta) && Calls(0x3B7C61, SetMoving) &&
         Calls(0x3B75BA, SetAction) && Calls(0x3B7DD3, FinishActions) &&
         GameMemory.Read<uint>(GameMemory.ExeBase + BeginActions) == 0x245C8948 &&
         Calls(0xC445EA, BuildPlayerDescriptor) && Calls(0xC4463E, CreatePlayer) &&
@@ -66,77 +69,122 @@ internal sealed unsafe class LocalMatchPlayer
         Vector3 origin = GameMemory.Read<Vector3>(local.Address + Offsets.Character.GridOrigin);
         GameMemory.Write(physics + Offsets.CharacterPhysicsModule.Position, position + origin);
         PlayerRepository.WriteYaw(physics, yaw);
+        try
+        {
+            nint localData = PlayerRepository.GetGameData(local);
+            if (data != 0 && localData != 0 && data != localData)
+                InventoryRepository.EquipStartingFlask(data, localData);
+        }
+        catch (InvalidOperationException error)
+        {
+            Log.Error($"[BOTS] p{Index} flask setup unavailable: {error.Message}");
+        }
     }
 
     internal readonly PlayerInputBuffer Input = new();
-    readonly object directionLock = new();
-    nint controller;
-    Vector4 movement, facingDirection;
+    internal readonly nint Controller;
+    internal volatile string? InputError;
+    PlayerCommand command;
+    int moves, actionFrames, attacks, travelFrames, skills, heals;
+    PlayerButtons previousButtons;
+    Vector2 facing;
+    float yaw, turnDelta, forward;
+    long lastTurn;
 
-    internal bool TryDirection(nint input, bool facing, out Vector4 result)
+    internal string Describe()
     {
-        result = default;
-        if (input != Volatile.Read(ref controller))
-            return false;
-        lock (directionLock)
-        {
-            if (released || controller != input || GameMemory.Read<nint>(input + Offsets.Player.Input.Owner) != actor ||
-                GameMemory.Read<ulong>(actor + Offsets.Character.Handle) != handle ||
-                GameMemory.Read<int>(actor + Offsets.Player.LocalSessionSerial) != Serial)
-                return false;
-            result = facing ? facingDirection : movement;
-            return true;
-        }
+        nint modules = GameMemory.Read<nint>(actor + Offsets.Character.Modules);
+        nint physics = GameMemory.Read<nint>(modules + Offsets.CharacterModule.Physics);
+        if (physics == 0)
+            return $"p{Index} physics unavailable";
+        bool grounded = GameMemory.Read<byte>(physics + Offsets.CharacterPhysicsModule.OnGround) == 1;
+        Vector3 point = GameMemory.Read<Vector3>(physics + Offsets.CharacterPhysicsModule.Position);
+        return $"p{Index} move={moves} travel={travelFrames} actions={actionFrames} attack={attacks} " +
+            $"skill={skills} heal={heals} target={command.Target} " +
+            $"yaw={yaw:F2} turn={turnDelta:F2} forward={forward:F2} " +
+            $"ground={grounded} pos=({point.X:F1},{point.Y:F1},{point.Z:F1})";
     }
 
-    // The engine's action module computes press/release edges and hold times.
-    // Only operate on the network manipulator created with this local holder.
-    internal bool ApplyInput(long now, float seconds)
+    internal bool Controls(nint input) =>
+        !released && input != 0 && input == Controller &&
+        GameMemory.Read<nint>(input) == GameMemory.ExeBase + Offsets.Player.Input.PadTable &&
+        GameMemory.Read<nint>(input + Offsets.Player.Input.Owner) == actor &&
+        GameMemory.Read<ulong>(actor + Offsets.Character.Handle) == handle &&
+        GameMemory.Read<int>(actor + Offsets.Player.LocalSessionSerial) == Serial &&
+        GameMemory.Read<nint>(actor + Offsets.Player.LocalSession) == GameMemory.Read<nint>(actor + Offsets.Player.Session);
+
+    internal void Move()
+    {
+        long now = Environment.TickCount64;
+        command = Input.Frame(now);
+        Vector4 travel = PlayerInputBuffer.Direction(command.Move, false);
+        // Match the unlocked pad path. Travel steers the body, including when
+        // retreating. Stationary attacks turn towards the selected opponent.
+        Vector2 target = travel == default ? command.Aim : new(travel.X, travel.Z);
+        facing = PlayerInputBuffer.Turn(facing, target, now - lastTurn);
+        lastTurn = now;
+
+        byte* storage = stackalloc byte[32];
+        Vector4* direction = (Vector4*)(((nuint)storage + 15) & ~(nuint)15);
+        nint exe = GameMemory.ExeBase;
+        ((delegate* unmanaged<nint, Vector4*, Vector4*>)(exe + ReadPlayerAngles))(actor, direction);
+        yaw = direction->Y;
+        var (rotation, stick) = PlayerInputBuffer.Pad(facing, travel, yaw);
+        turnDelta = rotation.Y;
+        forward = -stick.Z;
+        *direction = rotation;
+        ((delegate* unmanaged<nint, Vector4*, void>)(exe + SetTurnDelta))(Controller, direction);
+        *direction = stick;
+        ((delegate* unmanaged<nint, Vector4*, void>)(exe + SetMovement))(Controller, direction);
+        // SetMovement resets the secondary vector. Apply the native transform last.
+        *direction = PlayerInputBuffer.Direction(facing, true) * forward;
+        GameMemory.Write(Controller + Offsets.Player.Input.Stick, *direction);
+        ((delegate* unmanaged<nint, Vector4*, void>)(exe + SetWorldTravel))(Controller, direction);
+        moves++;
+        if (forward > .01f)
+            travelFrames++;
+    }
+
+    internal void Actions(nint frame)
     {
         nint exe = GameMemory.ExeBase;
-        nint manipulator = GameMemory.Read<nint>(actor + Offsets.Player.Manipulator);
-        if (manipulator == 0 || GameMemory.Read<nint>(manipulator) != exe + Offsets.Player.Input.NetworkTable ||
-            GameMemory.Read<nint>(manipulator + Offsets.Player.Input.Owner) != actor)
-            return false;
         nint modules = GameMemory.Read<nint>(actor + Offsets.Character.Modules);
         if (modules == 0)
-            return false;
+            return;
         nint actions = GameMemory.Read<nint>(modules + Offsets.CharacterModule.ActionRequests);
         if (actions == 0 || GameMemory.Read<nint>(actions) != exe + Offsets.CharacterModule.ActionTable ||
             GameMemory.Read<nint>(actions + Offsets.CharacterModule.Owner) != actor)
-            return false;
+            return;
 
-        PlayerCommand command = Input.Frame(now);
-        lock (directionLock)
-        {
-            movement = PlayerInputBuffer.Direction(command.Move, false);
-            facingDirection = PlayerInputBuffer.Direction(command.Aim, true);
-            Volatile.Write(ref controller, manipulator);
-        }
+        // The native reset has already run. Use the original frame argument
+        // so hold times, releases and movement use the engine simulation clock.
         ulong mask = PlayerInputBuffer.Actions(command.Held);
-        ((delegate* unmanaged<nint, void>)(exe + BeginActions))(actions);
+        ((delegate* unmanaged<nint, byte, void>)(exe + SetMoving))(actions,
+            forward > .01f ? (byte)1 : (byte)0);
         var set = (delegate* unmanaged<nint, int, byte, void>)(exe + SetAction);
         while (mask != 0)
         {
             set(actions, BitOperations.TrailingZeroCount(mask), 1);
             mask &= mask - 1;
         }
-        // The action update reads delta seconds at +8 in its frame argument.
-        float* frame = stackalloc float[4] { 0, 0, seconds, 0 };
-        ((delegate* unmanaged<nint, float*, void>)(exe + FinishActions))(actions, frame);
-        return true;
+        ((delegate* unmanaged<nint, nint, void>)(exe + FinishActions))(actions, frame);
+        actionFrames++;
+        var pressed = command.Held & ~previousButtons;
+        previousButtons = command.Held;
+        if ((pressed & PlayerButtons.Attack) != 0)
+            attacks++;
+        if ((pressed & PlayerButtons.Skill) != 0)
+            skills++;
+        if ((pressed & PlayerButtons.Heal) != 0)
+            heals++;
     }
 
-    bool released;
+    volatile bool released;
     internal void Release()
     {
         if (released)
             return;
-        lock (directionLock)
-        {
-            released = true;
-            Volatile.Write(ref controller, 0);
-        }
+        released = true;
         if (StillOwned())
             Destroy(world, actor);
     }
@@ -161,7 +209,7 @@ internal sealed unsafe class LocalMatchPlayer
         try
         {
             // The constructor uses an aligned descriptor. A zero key requests
-            // a distinct local holder while retaining controller type 3.
+            // a distinct local holder. Type 1 enables player physics and local hit reactions.
             byte* storage = stackalloc byte[0x60];
             new Span<byte>(storage, 0x60).Clear();
             byte* descriptor = (byte*)(((nuint)storage + 15) & ~(nuint)15);
@@ -172,6 +220,7 @@ internal sealed unsafe class LocalMatchPlayer
                 entries != GameMemory.Read<nint>(world + Offsets.WorldCharacterManager.PlayerListEntries) ||
                 Entry(entries, index) != 0)
                 return null;
+            *(int*)(descriptor + 0x24) = 1;
             int playerIndex = GameMemory.Read<int>(data + 0x98);
             if (playerIndex is < -1 or > 23)
                 playerIndex = -1;
@@ -184,7 +233,7 @@ internal sealed unsafe class LocalMatchPlayer
             {
                 ((delegate* unmanaged<nint, int, void>)(exe + SetPlayerIndex))(created, playerIndex);
                 var result = new LocalMatchPlayer(world, created, data, index);
-                if (result.Serial < 0 || !result.StillOwned())
+                if (result.Serial < 0 || !result.StillOwned() || !result.Controls(result.Controller))
                     return null;
                 retained = true;
                 return result;

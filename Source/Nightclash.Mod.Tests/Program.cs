@@ -55,6 +55,21 @@ Check(controller.Step(548, self, [ally with { Downed = true }]).Held == PlayerBu
 var escape = controller.Step(564, self with { EscapeZone = true, NextWaypoint = Vector3.UnitX }, [rival]);
 Check(escape.Move == Vector2.UnitX && escape.Target == 0 && escape.Released == PlayerButtons.Interact, "Zone priority");
 Check(controller.Step(580, self with { Health = 25 }, [rival with { Position = Vector3.UnitZ * 9 }]).Pressed == PlayerButtons.Heal, "Heal");
+var wounded = self with { Health = 65 };
+var retreat = new BotController(1, 0);
+var enemyBot = rival with { Id = 2 };
+var flee = retreat.Step(0, wounded, [enemyBot, ally]);
+Check(flee.Target == 2 && flee.Move == -Vector2.UnitY && flee.Held == PlayerButtons.Sprint, "Retreat from enemy bot");
+Check(retreat.Step(110, wounded, [enemyBot with { Position = Vector3.UnitZ * 8 }]).Pressed == PlayerButtons.Heal, "Drink after retreat");
+Check(retreat.Step(120, wounded, [enemyBot]).Released == PlayerButtons.Heal, "Release flask");
+var skiller = new BotController(1, 0);
+var midRange = enemyBot with { Position = Vector3.UnitZ * 4 };
+Check(skiller.Step(0, self, [midRange]).Pressed == PlayerButtons.Skill, "Use skill against bot");
+Check(PlayerInputBuffer.Actions(PlayerButtons.Skill) == 1UL << 16, "Character skill request");
+for (int tick = 100; tick <= 1000; tick += 100)
+    Check(skiller.Step(tick, self, [midRange]).Held != PlayerButtons.Skill, "Skill cooldown");
+Check(new BotController(1, 0).Step(1, wounded with { HasFlask = false }, [enemyBot]).Held == PlayerButtons.Attack,
+    "Fight without flask");
 Console.WriteLine("Passed host command checks.");
 
 RoomTeams roster = RoomTeams.Parse("100,1;101,2");
@@ -77,20 +92,24 @@ Check(receiver.TryRead(1, 1, 504, out var second) && second.Released == PlayerBu
     second.Move == Vector2.UnitX, "Guest release");
 Check(receiver.TryRead(1, 1, 800, out var stop) && stop.Move == default &&
     !receiver.TryRead(1, 1, 801, out _), "Stopped on silence");
+Check(sender.Publish(1, 1, attack with { Tick = 3, Held = PlayerButtons.Skill }, 801) &&
+    receiver.Receive(100, sender.Drain(802).Single(), 803) &&
+    receiver.TryRead(1, 1, 804, out var skillInput) && skillInput.Pressed == PlayerButtons.Skill,
+    "Skill transport");
 Check(receiver.Bind(1, 2) && !receiver.Receive(100, packets[0], 900), "Old life");
 BotInputs rematch = new(12, 4, 100, 101, roster);
 Check(rematch.Bind(1, 1) && !rematch.Receive(100, packets[0], 1000), "Old match");
-Check(!sender.Publish(1, 1, attack with { Tick = 3, Move = new(float.NaN, 0) }, 30), "Invalid axes");
+Check(!sender.Publish(1, 1, attack with { Tick = 4, Move = new(float.NaN, 0) }, 30), "Invalid axes");
 Console.WriteLine("Passed host-to-guest command transport checks.");
 
 var teamsForSession = RoomTeams.Parse("100,1;101");
 using var hostSession = new BotSession(12, 3, 100, 100, teamsForSession);
 using var guestSession = new BotSession(12, 3, 100, 101, teamsForSession);
-PlayerSlot owned = new(2, 73, PlayerSessionKind.Debug, true, false, false, 0, false, false, PlayerInputKind.Network, 42);
+PlayerSlot owned = new(2, 73, PlayerSessionKind.Debug, true, false, false, 0, false, false, PlayerInputKind.Gamepad, 42);
 SessionSlots Snapshot(PlayerSlot player) => new(6, [100, 101], [player]);
 foreach (var bad in new[] { owned with { SharedData = true }, owned with { SharedSession = true },
     owned with { NetworkId = 101 }, owned with { Input = PlayerInputKind.Computer },
-    owned with { IsMember = true }, owned with { LocalSerial = null }, owned with { Input = PlayerInputKind.Gamepad }, owned with { Kind = PlayerSessionKind.Null } })
+    owned with { IsMember = true }, owned with { LocalSerial = null }, owned with { Input = PlayerInputKind.Network }, owned with { Kind = PlayerSessionKind.Null } })
     Check(!hostSession.Bind(1, 1, 2, 42, Snapshot(bad)), "Unsafe binding");
 Check(!hostSession.Bind(1, 1, 2, 41, Snapshot(owned)), "Foreign local player");
 Check(!hostSession.Bind(1, 1, 2, 42, new(6, [100, 101], [owned, owned with { Index = 0, SessionId = 74 }])), "Shared serial");
@@ -229,3 +248,24 @@ hostRound.Poll(600, true, false);
 peerRound.Poll(800, true, false);
 Check(hostRound.Ready && peerRound.Ready && peerRound.Life == 2, "Respawn sync");
 Console.WriteLine("Passed Arena round replacement checks.");
+
+var straight = PlayerInputBuffer.Pad(-Vector2.UnitY, -Vector4.UnitZ, 0);
+Check(straight.Rotation == default && straight.Stick == -Vector4.UnitZ, "Forward pad");
+var lateral = PlayerInputBuffer.Pad(Vector2.UnitX, Vector4.UnitX * .5f, -MathF.PI / 2);
+Check(lateral.Rotation == default && lateral.Stick.Z == -.5f, "Aligned lateral travel");
+var wrapped = PlayerInputBuffer.Pad(Vector2.UnitY, default, MathF.PI - .02f);
+Check(MathF.Abs(wrapped.Rotation.Y - .02f) < .0001f && wrapped.Stick == default, "Turn across yaw seam");
+var turn = PlayerInputBuffer.Turn(Vector2.UnitX, Vector2.UnitY, 16);
+Check(turn.X > .99f && turn.Y > 0 && turn.Y < .11f, "Bounded turn");
+Check(PlayerInputBuffer.Turn(turn, Vector2.Zero, 16) == default, "Neutral direction");
+Check(PlayerInputBuffer.Turn(turn, -Vector2.UnitX, 300) == -Vector2.UnitX, "Stale turn");
+var approach = new BotController(1, 0);
+var advance = approach.Step(1, self, [rival with { Position = Vector3.UnitZ * 36 }]);
+Check(advance.Move == Vector2.UnitY, "Crossing the Arena");
+Check(approach.Step(102, self with { StaminaFraction = .4f }, [rival]).Held == PlayerButtons.Attack,
+    "Attack after approaching");
+var freshRound = new BotController(5, 1);
+Check(freshRound.Step(0, self with { NextWaypoint = Vector3.UnitZ * 16 }, []).Move == Vector2.UnitY,
+    "Leave spawn while waiting for opponent snapshot");
+Check(freshRound.Step(20, self, [ally]).Target == ally.Id, "Acquire enemy during second round");
+Console.WriteLine("Passed local controller approach and turning checks.");

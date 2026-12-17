@@ -13,7 +13,7 @@ internal sealed class BotInputs(ulong room, int round, ulong host, ulong local, 
     const int Limit = 16;
     const int TimeoutMs = 250;
     const PlayerButtons Known = PlayerButtons.Attack | PlayerButtons.Guard | PlayerButtons.Dodge |
-        PlayerButtons.Sprint | PlayerButtons.Heal | PlayerButtons.Interact;
+        PlayerButtons.Sprint | PlayerButtons.Heal | PlayerButtons.Interact | PlayerButtons.Skill;
 
     sealed class Stream(uint life)
     {

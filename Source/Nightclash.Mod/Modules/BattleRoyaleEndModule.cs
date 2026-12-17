@@ -124,6 +124,7 @@ public static class BattleRoyaleEndModule
         result = won ? "won" : "lost";
         if (won && !defeated)
             EventFlagRepository.Set(GameFlags.Arena.ImmortalFlag, true); // the tide must not kill the winner under the banner
+        MatchmakingModule.FinishBotMatch();
         EventFlagRepository.Set(won ? GameFlags.Arena.WinFlag : GameFlags.Arena.LoseFlag, true);
         Log.Info($"[BR] match decided: this player {result} ({seen.Count + 1} player(s) in the deathmatch, {sidesStanding} team(s) standing)");
     }

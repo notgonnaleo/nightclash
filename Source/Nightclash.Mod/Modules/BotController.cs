@@ -13,6 +13,7 @@ internal readonly record struct BotObservation(Vector3 Position, int Health, int
 internal sealed class BotController(ulong id, int team)
 {
     long nextDecision, recoveryUntil, lastTick = -1;
+    long skillReady, retreatStarted = -1, healReady;
     ulong target;
     PlayerButtons held;
     Vector2 aim, move;
@@ -62,14 +63,44 @@ internal sealed class BotController(ulong id, int team)
             move = default;
             return Emit(tick, 0);
         }
-        if (self.HasFlask && self.Health < self.MaximumHealth * .35f && range > 7)
-            return Pulse(tick, PlayerButtons.Heal, 1400);
+        if (self.HasFlask && self.Health < self.MaximumHealth * .4f && tick >= healReady)
+        {
+            if (retreatStarted < 0)
+                retreatStarted = tick;
+            float nearest = float.PositiveInfinity;
+            Vector2 away = default;
+            foreach (var threat in visible)
+            {
+                if (threat.Team == team || threat.Downed || threat.Id == 0)
+                    continue;
+                float distance = Vector3.Distance(self.Position, threat.Position);
+                if (distance < nearest)
+                {
+                    nearest = distance;
+                    away = Direction(self.Position - threat.Position);
+                }
+            }
+            if (nearest < 7 && tick - retreatStarted < 1800)
+            {
+                move = away == default ? Vector2.UnitX : away;
+                return Emit(tick, self.StaminaFraction > .35f ? PlayerButtons.Sprint : 0);
+            }
+            retreatStarted = -1;
+            healReady = tick + 5000;
+            return Pulse(tick, PlayerButtons.Heal, 1800);
+        }
+        retreatStarted = -1;
         if (opponent.Team == team)
         {
             if (range > 1.5f)
                 return Emit(tick, 0);
             move = default;
             return Emit(tick, PlayerButtons.Interact);
+        }
+        if (range is > 2.2f and <= 5 && self.StaminaFraction >= .35f && tick >= skillReady)
+        {
+            skillReady = tick + 12000;
+            return Pulse(tick, PlayerButtons.Skill, 800);
         }
         if (range > 3)
             return Emit(tick, range > 8 && self.StaminaFraction > .45f ? PlayerButtons.Sprint : 0);
@@ -106,6 +137,7 @@ internal sealed class BotController(ulong id, int team)
     {
         target = 0;
         aim = move = default;
+        retreatStarted = -1;
         nextDecision = recoveryUntil = 0;
         return Emit(tick, 0);
     }

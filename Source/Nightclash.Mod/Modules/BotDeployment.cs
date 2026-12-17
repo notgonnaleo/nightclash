@@ -9,12 +9,22 @@ internal sealed class BotDeployment(BotSession bots, RoomTeams teams, MatchMode 
 {
     MatchPlayerGroup? group;
     long started;
+    readonly Dictionary<ulong, uint> health = [];
     bool bound, stopped, ended;
+
+    // Once the verdict is final, world unload is expected. Never publish a
+    // roster failure or arm the loss event on the way back to Roundtable.
+    internal void Finish()
+    {
+        ended = true;
+        group?.Dispose();
+    }
 
     internal void ResetRound()
     {
         if (stopped || mode != MatchMode.Arena)
             return;
+        health.Clear();
         sync.NextLife();
         group?.Dispose();
         group = null;
@@ -25,16 +35,16 @@ internal sealed class BotDeployment(BotSession bots, RoomTeams teams, MatchMode 
 
     internal void Update(Session session, long now)
     {
+        if (ended)
+            return;
         sync.Poll(now, bound, stopped);
         if (sync.Failed)
         {
-            if (!ended)
-            {
-                if (!stopped)
-                    Fail("The room could not retain all bot players");
+            if (!stopped)
+                Fail("The room could not retain all bot players");
+            if (session.Local is { IsPlayerAtRoundtable: false } localPlayer && localPlayer.MapId != uint.MaxValue)
                 EventFlagRepository.Set(Nightclash.Shared.ModFlags.GameFlags.Arena.LoseFlag, true);
-                ended = true;
-            }
+            ended = true;
             return;
         }
         if (group == null)
@@ -139,18 +149,36 @@ internal sealed class BotDeployment(BotSession bots, RoomTeams teams, MatchMode 
                     MatchTeams.Participant(p) == binding.Participant);
                 if (actor == null)
                     continue;
-                bool canAct = active && (mode != MatchMode.Arena || actor.HealthPoints > 1) && actor.CombatState == 0 && actor.MapId != uint.MaxValue && !actor.IsDead;
+                if (active && health.TryGetValue(binding.Participant, out uint previous) && previous != actor.HealthPoints)
+                {
+                    ulong attacker = actor.LastAttacker;
+                    var source = session.Players.Find(p => p.Handle == attacker);
+                    string change = actor.HealthPoints > previous ? "recovered" :
+                        source == null ? "source unknown" : $"last attacker p{source.Slot}";
+                    Log.Info($"[BOTS] b{binding.Participant} p{actor.Slot} {actor.Team} HP {previous}->{actor.HealthPoints} {change}");
+                }
+                health[binding.Participant] = actor.HealthPoints;
+                bool arena = mode == MatchMode.Arena;
+                bool canAct = active && (arena ? !ArenaRoundModule.Eliminated(actor) :
+                    actor.CombatState == 0 && actor.MapId != uint.MaxValue && !actor.IsDead);
+                bool hasFlask = canAct && actor.HealthPoints < actor.MaxHealthPoints * .4f &&
+                    actor.HasStartingFlask();
                 self = new(actor.Position, (int)actor.HealthPoints, (int)actor.MaxHealthPoints,
-                    SessionRepository.StaminaFraction(actor) ?? 0, canAct, false, null, false);
+                    // Unknown stamina still permits a normal attack request. The game
+                    // checks the cost. Do not sprint until a live reading allows it.
+                    SessionRepository.StaminaFraction(actor) ?? .4f, canAct, hasFlask,
+                    arena ? (ArenaModule.Spawn(0, 0).Position + ArenaModule.Spawn(1, 0).Position) / 2 : null, false);
                 foreach (var other in session.Players)
                 {
-                    if (other.Slot == actor.Slot || other.IsDead || other.IsPlayerAtRoundtable ||
-                        other.IsInArena != actor.IsInArena || other.MapId == uint.MaxValue ||
-                        System.Numerics.Vector3.DistanceSquared(actor.Position, other.Position) > 35 * 35)
+                    if (other.Slot == actor.Slot || other.IsDead || other.IsPlayerAtRoundtable)
+                        continue;
+                    if (arena ? ArenaRoundModule.Eliminated(other) :
+                        other.IsInArena || other.MapId == uint.MaxValue ||
+                        Vector3.DistanceSquared(actor.Position, other.Position) > 35 * 35)
                         continue;
                     ulong id = MatchTeams.Participant(other);
                     if (teams.TeamOf(id) is { } team && count < nearby.Length)
-                        nearby[count++] = new(id, team, other.Position, other.CombatState == 1, false);
+                        nearby[count++] = new(id, team, other.Position, !arena && other.CombatState == 1, false);
                 }
             }
             if (bots.TryCommand(binding.Participant, sync.Life, now, self, nearby[..count], out var command))

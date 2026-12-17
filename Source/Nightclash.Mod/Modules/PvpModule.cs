@@ -28,6 +28,17 @@ public static class PvpModule
             if (player.IsLocalPlayer)
                 continue; // never mark ourselves: Sites of Grace stop working
 
+            // Arena bots share a simulation. Give the opposing side a native
+            // hostile faction so local co-op actors can fight them directly.
+            // Never assign the enemy faction in expeditions (night progression).
+            if (local.IsInArena && RoomBot.IsBot(MatchTeams.Participant(player)))
+            {
+                TeamType side = MatchTeams.IsTeammate(player) ? TeamType.Coop : TeamType.Enemy;
+                if (player.Team != side)
+                    player.SetTeam(side);
+                continue;
+            }
+
             if (player.Team != TeamType.Coop && !(directArena && player.Team == TeamType.RoundtablePlayer))
                 continue; // already a Rival, or something we do not understand: leave it alone
 

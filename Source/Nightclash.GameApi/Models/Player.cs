@@ -50,6 +50,16 @@ public record Player : Character
     /// </summary>
     public PlayerData GetData() => new(PlayerRepository.GetGameData(this));
 
+    public bool HasStartingFlask()
+    {
+        try
+        {
+            return GetData().GetPouchItems().Any(item => item.PouchSlot == 0 &&
+                InventoryRepository.IsFlask(item.ItemId) && item.Quantity > 0);
+        }
+        catch (InvalidOperationException) { return false; } // inventory still loading
+    }
+
     /// <summary>
     /// The map id and the tile-local position the game keeps for the player, or null when there is none. Unlike Position, this
     /// frame is the same in every expedition (MEMORY_MAP §32).

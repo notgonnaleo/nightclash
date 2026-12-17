@@ -17,7 +17,7 @@ internal static class PlayerSlots
             Player player = session.Players.First(p => p.Slot == slot.Index);
             string participant = slot.LocalSerial is { } serial ? $"local-session#{serial}" :
                 slot.NetworkId == 0 ? "unbound" : slot.NetworkId.ToString();
-            string team = teams?.TeamOf(player.SteamId) is { } t ? CustomRoomModule.TeamName(t) : "unassigned";
+            string team = teams?.TeamOf(MatchTeams.Participant(player)) is { } t ? CustomRoomModule.TeamName(t) : "unassigned";
             string data = slot.SharedData ? "shared" : slot.HasGameData ? "independent" : "absent";
             lines.Add($"p{slot.Index} {(player.IsLocalPlayer ? "local" : "remote")} {participant} {team} " +
                 $"map={player.MapId:X} session={slot.SessionId:X} {slot.Kind} member={slot.IsMember} " +

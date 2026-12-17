@@ -18,8 +18,7 @@ public sealed class MatchPlayerGroup : IDisposable
     readonly bool arena;
     readonly ulong ownerHandle;
     long world;
-    long lastFrame;
-    volatile bool driving;
+    long nextReport;
 
     public bool Submit(ulong participant, PlayerCommand command)
     {
@@ -29,7 +28,6 @@ public sealed class MatchPlayerGroup : IDisposable
         if (index < 0)
             return false;
         buffers[index].Submit(command, Environment.TickCount64);
-        driving = true;
         return true;
     }
 
@@ -111,16 +109,19 @@ public sealed class MatchPlayerGroup : IDisposable
         }
         if (bindings != null)
         {
+            foreach (var player in players)
+                if (player.InputError != null || !player.Controls(player.Controller))
+                {
+                    failure = player.InputError ?? "Lost independent player input";
+                    return;
+                }
             long now = Environment.TickCount64;
-            float seconds = Math.Clamp((now - lastFrame) / 1000f, 0f, .1f);
-            lastFrame = now;
-            if (driving)
-                foreach (var player in players)
-                    if (!player.ApplyInput(now, seconds))
-                    {
-                        failure = "Lost independent player input";
-                        return;
-                    }
+            if (now >= nextReport)
+            {
+                nextReport = now + 5000;
+                try { Log.Info("[BOTS] pad polls " + string.Join(" | ", players.Select(p => p.Describe()))); }
+                catch (InvalidOperationException) { /* Diagnostics must not end a match during a transition. */ }
+            }
             return;
         }
 
@@ -140,6 +141,7 @@ public sealed class MatchPlayerGroup : IDisposable
                 return;
             }
             var request = requests[players.Count];
+            MatchDirections.Install();
             var player = LocalMatchPlayer.Create(request.Row);
             if (player == null)
             {
@@ -148,14 +150,13 @@ public sealed class MatchPlayerGroup : IDisposable
             }
             buffers[players.Count] = player.Input;
             players.Add(player);
+            MatchDirections.SetPlayers([.. players]);
             player.Place(local, request.Position, request.Yaw);
             return;
         }
         // Never acknowledge a constructor result in the frame it was created.
         if (++stableFrames >= 3)
         {
-            MatchDirections.Install();
-            MatchDirections.SetPlayers([.. players]);
             bindings = players.Select((p, i) => new MatchPlayerBinding(requests[i].Participant, p.Index, p.Serial)).ToArray();
         }
     }
