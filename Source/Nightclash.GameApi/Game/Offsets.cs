@@ -124,6 +124,8 @@ internal static class Offsets
         public const int SetTurnDelta = 0x3A36A0;
         public const int ReadPlayerAngles = 0x3CEB90;
         public const int SetWorldTravel = 0x3A3770;
+        public const int IsLocalCharacter = 0x3D4180;
+        public const int RequestFlask = 0x66F340;
         public const int SetMoving = 0x3E9A10;
         public const int BeginActions = 0x3EA190;
         public const int SetAction = 0x3E9830;
@@ -338,6 +340,8 @@ internal static class Offsets
     /// </summary>
     public static class CallSites
     {
+        public const int HitAttackerLocal = 0x4370C3;
+        public const int HitVictimLocal = 0x43713C;
         public const int ControllerMove = 0x3BCE54;
         public const int ControllerActions = 0x3BCE7D;
         public const int FrameUpdate = 0x637EEE; // GameFunctions.FrameUpdate(rcx manager, rdx), its only direct call: GameThreadService's per-frame hook (game 1.03.3, static read 2026-12-11)
@@ -504,6 +508,9 @@ internal static class Offsets
     /// </summary>
     public static class WorldCharacterManager
     {
+        public const int OpenFieldSet = 0x9BA0;
+        public const int OpenFieldTable = 0x2C19B48;
+        public const int EnemyTable = 0x2C18120;
         public const int PlayerListCapacity = 0x9A50;
         public const int PlayerListEntries = 0x9A58;
         public const int PlayerListEntrySize = 0x10;

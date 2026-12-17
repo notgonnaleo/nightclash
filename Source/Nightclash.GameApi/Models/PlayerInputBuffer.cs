@@ -81,13 +81,14 @@ internal sealed class PlayerInputBuffer
         return Vector2.Normalize(new(current.X * cos - current.Y * sin, current.Y * cos + current.X * sin));
     }
 
-    // ACTION_ARM constants from the game's common_define.hks. Item use operates
-    // on the currently selected item. Selecting a flask is a separate decision.
+    // ACTION_ARM constants from the game's common_define.hks. LocalMatchPlayer also
+    // supplies the native flask marker for action 7.
     internal static ulong Actions(PlayerButtons buttons)
     {
         ulong mask = 0;
         if ((buttons & PlayerButtons.Attack) != 0) mask |= 1UL << 0;
         if ((buttons & PlayerButtons.Guard) != 0) mask |= 1UL << 2;
+        if ((buttons & PlayerButtons.WeaponArt) != 0) mask |= 1UL << 3; // L2
         if ((buttons & PlayerButtons.Interact) != 0) mask |= 1UL << 4;
         if ((buttons & PlayerButtons.Sprint) != 0) mask |= 1UL << 5;
         if ((buttons & PlayerButtons.Heal) != 0) mask |= 1UL << 7;

@@ -30,7 +30,7 @@ internal sealed unsafe class LocalMatchPlayer
     internal static bool LayoutMatches => Supported &&
         Calls(0x3B8B6B, ReadPlayerAngles) && Calls(0x3B918D, SetWorldTravel) &&
         Calls(0x3B9181, SetMovement) && Calls(0x3B915F, SetTurnDelta) && Calls(0x3B7C61, SetMoving) &&
-        Calls(0x3B75BA, SetAction) && Calls(0x3B7DD3, FinishActions) &&
+        Calls(0x3B75DE, RequestFlask) && Calls(0x3B75BA, SetAction) && Calls(0x3B7DD3, FinishActions) &&
         GameMemory.Read<uint>(GameMemory.ExeBase + BeginActions) == 0x245C8948 &&
         Calls(0xC445EA, BuildPlayerDescriptor) && Calls(0xC4463E, CreatePlayer) &&
         Calls(0xC44656, SetPlayerIndex) && Calls(0x518294, 0x4AC240) &&
@@ -69,23 +69,13 @@ internal sealed unsafe class LocalMatchPlayer
         Vector3 origin = GameMemory.Read<Vector3>(local.Address + Offsets.Character.GridOrigin);
         GameMemory.Write(physics + Offsets.CharacterPhysicsModule.Position, position + origin);
         PlayerRepository.WriteYaw(physics, yaw);
-        try
-        {
-            nint localData = PlayerRepository.GetGameData(local);
-            if (data != 0 && localData != 0 && data != localData)
-                InventoryRepository.EquipStartingFlask(data, localData);
-        }
-        catch (InvalidOperationException error)
-        {
-            Log.Error($"[BOTS] p{Index} flask setup unavailable: {error.Message}");
-        }
     }
 
     internal readonly PlayerInputBuffer Input = new();
     internal readonly nint Controller;
     internal volatile string? InputError;
     PlayerCommand command;
-    int moves, actionFrames, attacks, travelFrames, skills, heals;
+    int moves, actionFrames, attacks, travelFrames, skills, arts, heals;
     PlayerButtons previousButtons;
     Vector2 facing;
     float yaw, turnDelta, forward;
@@ -100,10 +90,13 @@ internal sealed unsafe class LocalMatchPlayer
         bool grounded = GameMemory.Read<byte>(physics + Offsets.CharacterPhysicsModule.OnGround) == 1;
         Vector3 point = GameMemory.Read<Vector3>(physics + Offsets.CharacterPhysicsModule.Position);
         return $"p{Index} move={moves} travel={travelFrames} actions={actionFrames} attack={attacks} " +
-            $"skill={skills} heal={heals} target={command.Target} " +
+            $"skill={skills} art={arts} heal={heals} target={command.Target} " +
             $"yaw={yaw:F2} turn={turnDelta:F2} forward={forward:F2} " +
             $"ground={grounded} pos=({point.X:F1},{point.Y:F1},{point.Z:F1})";
     }
+
+    internal bool OwnsCharacter(nint character) =>
+        character == actor && Controls(Controller);
 
     internal bool Controls(nint input) =>
         !released && input != 0 && input == Controller &&
@@ -167,6 +160,10 @@ internal sealed unsafe class LocalMatchPlayer
             set(actions, BitOperations.TrailingZeroCount(mask), 1);
             mask &= mask - 1;
         }
+        // Pad button 16 shares ACTION_ARM_USE_ITEM with button 17, then
+        // marks the request as a flask on this specific PlayerIns.
+        if ((command.Held & PlayerButtons.Heal) != 0)
+            ((delegate* unmanaged<nint, void>)(exe + RequestFlask))(actor);
         ((delegate* unmanaged<nint, nint, void>)(exe + FinishActions))(actions, frame);
         actionFrames++;
         var pressed = command.Held & ~previousButtons;
@@ -175,6 +172,8 @@ internal sealed unsafe class LocalMatchPlayer
             attacks++;
         if ((pressed & PlayerButtons.Skill) != 0)
             skills++;
+        if ((pressed & PlayerButtons.WeaponArt) != 0)
+            arts++;
         if ((pressed & PlayerButtons.Heal) != 0)
             heals++;
     }

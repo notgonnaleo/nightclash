@@ -15,36 +15,6 @@ internal static class InventoryRepository
     public const int HandSlotCount = 6;
     public const int PouchSlotCount = 18;
 
-    internal static bool IsFlask(uint itemId) =>
-        SavedEquipment.IsGoods(itemId) && SavedEquipment.IsFlask(itemId);
-
-    // Only for newly constructed independent match players. The pad starts
-    // on the first item and these controllers never cycle quick items.
-    internal static unsafe void EquipStartingFlask(nint gameData, nint localData)
-    {
-        EnsureGameFunctions();
-        var pouch = GetPouchItems(gameData);
-        if (pouch.Any(item => item.PouchSlot == 0 && IsFlask(item.ItemId)))
-            return;
-        var inventory = GetInventory(gameData);
-        int existing = inventory.FindIndex(item => IsFlask(item.ItemId) && item.Quantity > 0);
-        uint index;
-        if (existing >= 0)
-            index = (uint)existing;
-        else
-        {
-            var starter = GetPouchItems(localData).FirstOrDefault(item => IsFlask(item.ItemId));
-            if (!IsFlask(starter.ItemId))
-                return;
-            index = AddItem(gameData, starter.ItemId, Math.Max(starter.Quantity, 1u));
-            var updated = GetInventory(gameData);
-            if (index >= updated.Count || updated[(int)index].ItemId != starter.ItemId)
-                return;
-        }
-        var assign = (delegate* unmanaged<nint, int, uint, ulong>)(GameMemory.ExeBase + Offsets.GameFunctions.AssignPouchItem);
-        assign(gameData + Offsets.PlayerGameData.Equipment, FirstPouchSlot, index);
-    }
-
     /// <summary>
     /// The first bytes of the game's RemoveItem function on 1.03.3. Different bytes = not the exe we know.
     /// </summary>

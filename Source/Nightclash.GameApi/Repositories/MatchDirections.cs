@@ -8,16 +8,32 @@ namespace Nightclash.GameApi.Repositories;
 internal static unsafe class MatchDirections
 {
     static volatile LocalMatchPlayer[] active = [];
-    static bool moveInstalled, actionsInstalled;
+    static bool moveInstalled, actionsInstalled, attackerInstalled, victimInstalled;
+    static delegate* unmanaged<nint, byte> isLocal;
     static delegate* unmanaged<nint, nint, void> nativeMove, nativeActions;
 
     internal static bool Supported =>
+        (attackerInstalled || TemporaryPlayerData.Calls(Offsets.CallSites.HitAttackerLocal, Offsets.GameFunctions.IsLocalCharacter)) &&
+        (victimInstalled || TemporaryPlayerData.Calls(Offsets.CallSites.HitVictimLocal, Offsets.GameFunctions.IsLocalCharacter)) &&
         (moveInstalled || TemporaryPlayerData.Calls(Offsets.CallSites.ControllerMove, Offsets.GameFunctions.PadMovement)) &&
         (actionsInstalled || TemporaryPlayerData.Calls(Offsets.CallSites.ControllerActions, Offsets.GameFunctions.PadActions));
 
     internal static void Install()
     {
         nint exe = GameMemory.ExeBase;
+        isLocal = (delegate* unmanaged<nint, byte>)(exe + Offsets.GameFunctions.IsLocalCharacter);
+        if (!attackerInstalled)
+        {
+            CallSitePatcher.Redirect(exe + Offsets.CallSites.HitAttackerLocal, (nint)isLocal,
+                (nint)(delegate* unmanaged<nint, byte>)&LocalHitActor);
+            attackerInstalled = true;
+        }
+        if (!victimInstalled)
+        {
+            CallSitePatcher.Redirect(exe + Offsets.CallSites.HitVictimLocal, (nint)isLocal,
+                (nint)(delegate* unmanaged<nint, byte>)&LocalHitActor);
+            victimInstalled = true;
+        }
         if (!moveInstalled)
         {
             nativeMove = (delegate* unmanaged<nint, nint, void>)(exe + Offsets.GameFunctions.PadMovement);
@@ -32,6 +48,24 @@ internal static unsafe class MatchDirections
                 (nint)(delegate* unmanaged<nint, nint, void>)&Actions);
             actionsInstalled = true;
         }
+    }
+
+    // The hit dispatcher chooses a resolution path from an attacker/victim
+    // matrix. Two non-local players normally wait for a peer to resolve it.
+    // Only classify our retained pads here, never in global player queries.
+    [UnmanagedCallersOnly]
+    static byte LocalHitActor(nint character)
+    {
+        if (isLocal(character) != 0)
+            return 1;
+        try
+        {
+            foreach (var player in active)
+                if (player.OwnsCharacter(character))
+                    return 1;
+        }
+        catch (Exception) { /* Actor unloaded. Keep the native result. */ }
+        return 0;
     }
 
     internal static void SetPlayers(LocalMatchPlayer[] players) => active = players;

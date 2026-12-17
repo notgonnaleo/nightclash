@@ -1,3 +1,5 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
 using Nightclash.GameApi.Game;
 using Nightclash.GameApi.Models;
 
@@ -150,6 +152,59 @@ public static class SessionRepository
             return Math.Clamp((float)value / maximum, 0, 1);
         }
         catch (InvalidOperationException) { return null; }
+    }
+
+    // Snapshot living field enemies in the same coordinate frame as players.
+    // The set can stream out between reads. Never retain native entries.
+    public static List<Vector3> FieldBossPositions(LocalPlayer local)
+    {
+        List<Vector3> points = [];
+        try
+        {
+            nint world = (nint)GetWorldId();
+            nint set = world + Offsets.WorldCharacterManager.OpenFieldSet;
+            if (world == 0 || GameMemory.Read<nint>(set) != GameMemory.ExeBase + Offsets.WorldCharacterManager.OpenFieldTable)
+                return points;
+            int capacity = GameMemory.Read<int>(set + 0x10);
+            nint entries = GameMemory.Read<nint>(set + 0x18);
+            if (capacity is <= 0 or > 4096 || entries == 0)
+                return points;
+            var pairs = new nint[capacity * 2];
+            if (!GameMemory.TryReadBytes(entries, MemoryMarshal.AsBytes(pairs.AsSpan())))
+                return points;
+            var origin = GameMemory.Read<Vector3>(local.Address + Offsets.Character.GridOrigin);
+            for (int i = 0; i < pairs.Length; i += 2)
+            {
+                nint enemy = pairs[i];
+                if (enemy == 0)
+                    continue;
+                try
+                {
+                    if (GameMemory.Read<nint>(enemy) != GameMemory.ExeBase + Offsets.WorldCharacterManager.EnemyTable)
+                        continue;
+                    var team = GameMemory.Read<TeamType>(enemy + Offsets.Character.Team);
+                    if (team is not (TeamType.Boss or TeamType.Enemy))
+                        continue;
+                    nint modules = GameMemory.Read<nint>(enemy + Offsets.Character.Modules);
+                    if (modules == 0)
+                        continue;
+                    nint data = GameMemory.Read<nint>(modules + Offsets.CharacterModule.Data);
+                    nint physics = GameMemory.Read<nint>(modules + Offsets.CharacterModule.Physics);
+                    if (data == 0 || physics == 0 || GameMemory.Read<int>(data + Offsets.CharacterDataModule.Hp) <= 0 ||
+                        (team != TeamType.Boss && GameMemory.Read<int>(data + Offsets.CharacterDataModule.MaxHp) <= 1000) ||
+                        GameMemory.Read<nint>(physics + Offsets.CharacterModule.Owner) != enemy)
+                        continue;
+                    var point = GameMemory.Read<Vector3>(physics + Offsets.CharacterPhysicsModule.Position) - origin;
+                    if (float.IsFinite(point.LengthSquared()))
+                        points.Add(point);
+                }
+                catch (InvalidOperationException) { /* streamed out */ }
+            }
+            if (world != GetWorldId())
+                points.Clear();
+        }
+        catch (InvalidOperationException) { points.Clear(); }
+        return points;
     }
 
     internal static long GetWorldId() => GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldChrManSlot);

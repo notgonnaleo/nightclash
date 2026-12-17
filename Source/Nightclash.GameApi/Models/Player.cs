@@ -1,4 +1,5 @@
 using System.Numerics;
+using Nightclash.GameApi.Game;
 using Nightclash.GameApi.Repositories;
 using Nightclash.Shared;
 
@@ -36,6 +37,11 @@ public record Player : Character
     /// </summary>
     public bool IsDead => HealthPoints == 0 && CombatState != 1;
 
+    // Newly created match players start on R1. Reading the row directly
+    // also works for temporary data without a full local inventory.
+    public uint StartingRightWeapon =>
+        GameMemory.Read<uint>(PlayerRepository.GetGameData(this) + Offsets.PlayerGameData.WeaponIds + sizeof(uint));
+
     public bool IsLocalPlayer => this is LocalPlayer;
     public bool IsInArena => MapId == MapIds.RaidersTourney;
     public bool IsPlayerAtRoundtable => MapId == MapIds.Roundtable;
@@ -49,16 +55,6 @@ public record Player : Character
     /// The player's data: name, level, weapons, inventory. Throws InvalidOperationException while it is still loading.
     /// </summary>
     public PlayerData GetData() => new(PlayerRepository.GetGameData(this));
-
-    public bool HasStartingFlask()
-    {
-        try
-        {
-            return GetData().GetPouchItems().Any(item => item.PouchSlot == 0 &&
-                InventoryRepository.IsFlask(item.ItemId) && item.Quantity > 0);
-        }
-        catch (InvalidOperationException) { return false; } // inventory still loading
-    }
 
     /// <summary>
     /// The map id and the tile-local position the game keeps for the player, or null when there is none. Unlike Position, this

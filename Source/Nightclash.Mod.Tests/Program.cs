@@ -269,3 +269,33 @@ Check(freshRound.Step(0, self with { NextWaypoint = Vector3.UnitZ * 16 }, []).Mo
     "Leave spawn while waiting for opponent snapshot");
 Check(freshRound.Step(20, self, [ally]).Target == ally.Id, "Acquire enemy during second round");
 Console.WriteLine("Passed local controller approach and turning checks.");
+
+var archer = new BotController(3, 0);
+var shot = rival with { Position = Vector3.UnitZ * 15 };
+Check(archer.Step(0, self, [rival]).Move.Y < 0, "Ironeye opens distance");
+Check(archer.Step(100, self, [shot]).Move == default, "Stop to aim");
+archer.Step(300, self, [shot]);
+Check(archer.Step(500, self, [shot]).Pressed == PlayerButtons.Attack, "Bow shot");
+for (int tick = 600; tick < 1300; tick += 100)
+    archer.Step(tick, self, [shot]);
+Check(archer.Step(1300, self, [shot]).Move.X != 0, "Reposition after shot");
+Check(new BotController(5, 0).Step(0, self with { RightWeapon = 41750002 }, [rival]).Move.Y < 0,
+    "Bow overrides frontline class");
+var closing = rival with { Position = Vector3.UnitZ * 7 };
+Check(new BotController(2, 0).Step(0, self, [closing]).Move == Vector2.UnitY, "Guardian closes directly");
+var duchess = new BotController(4, 0);
+Check(duchess.Step(0, self, [closing]).Move.X != 0, "Flank");
+duchess.Step(100, self, [rival]);
+for (int tick = 200; tick < 800; tick += 100)
+    duchess.Step(tick, self, [rival]);
+Check(duchess.Step(800, self, [rival]).Move.Y < 0, "Duchess breaks away");
+var tank = new BotController(2, 0);
+for (int tick = 0; tick < 700; tick += 100)
+    tank.Step(tick, self, [rival]);
+Check(tank.Step(700, self, [rival]).Pressed == PlayerButtons.WeaponArt &&
+    PlayerInputBuffer.Actions(PlayerButtons.WeaponArt) == 8, "Use weapon art on followup");
+Check(new BotController(5, 0).Step(0, self with { FieldEnemy = Vector3.UnitX }, []).Pressed == PlayerButtons.Attack,
+    "Attack field boss without a player target");
+Check(sender.Publish(1, 1, attack with { Tick = 5, Held = PlayerButtons.WeaponArt }, 910) &&
+    sender.Drain(911).Single()[19] == 128, "Weapon art transport");
+Console.WriteLine("Passed bot spacing, field targeting and weapon art checks.");

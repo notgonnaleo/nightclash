@@ -8,6 +8,8 @@ namespace Nightclash.Mod.Modules;
 internal sealed class BotDeployment(BotSession bots, RoomTeams teams, MatchMode mode, BotMatchSync sync) : IDisposable
 {
     MatchPlayerGroup? group;
+    long nextFieldScan;
+    List<Vector3> fieldEnemies = [];
     long started;
     readonly Dictionary<ulong, uint> health = [];
     bool bound, stopped, ended;
@@ -138,6 +140,12 @@ internal sealed class BotDeployment(BotSession bots, RoomTeams teams, MatchMode 
         if (players.Bindings is not { } bindings)
             return;
         bool active = mode == MatchMode.Arena ? ArenaRoundModule.Fighting : BattleRoyaleCombatModule.Fighting;
+        if (active && bots.Inputs.IsHost && mode == MatchMode.BattleRoyale &&
+            now >= nextFieldScan && session.Local is { } local)
+        {
+            nextFieldScan = now + 750;
+            fieldEnemies = SessionRepository.FieldBossPositions(local);
+        }
         Span<VisiblePlayer> nearby = stackalloc VisiblePlayer[RoomMode.MaxPlayers];
         foreach (var binding in bindings)
         {
@@ -161,13 +169,23 @@ internal sealed class BotDeployment(BotSession bots, RoomTeams teams, MatchMode 
                 bool arena = mode == MatchMode.Arena;
                 bool canAct = active && (arena ? !ArenaRoundModule.Eliminated(actor) :
                     actor.CombatState == 0 && actor.MapId != uint.MaxValue && !actor.IsDead);
-                bool hasFlask = canAct && actor.HealthPoints < actor.MaxHealthPoints * .4f &&
-                    actor.HasStartingFlask();
+                uint weapon = 0;
+                try { weapon = actor.StartingRightWeapon; }
+                catch (InvalidOperationException) { /* Use the character profile while loading. */ }
+                Vector3? boss = null;
+                float nearest = 30 * 30;
+                foreach (var point in fieldEnemies)
+                {
+                    float distance = Vector3.DistanceSquared(point, actor.Position);
+                    if (distance < nearest && Math.Abs(point.Y - actor.Position.Y) < 6)
+                        (nearest, boss) = (distance, point);
+                }
+                // The game owns charges. Never use a pouch item as a substitute.
                 self = new(actor.Position, (int)actor.HealthPoints, (int)actor.MaxHealthPoints,
                     // Unknown stamina still permits a normal attack request. The game
                     // checks the cost. Do not sprint until a live reading allows it.
-                    SessionRepository.StaminaFraction(actor) ?? .4f, canAct, hasFlask,
-                    arena ? (ArenaModule.Spawn(0, 0).Position + ArenaModule.Spawn(1, 0).Position) / 2 : null, false);
+                    SessionRepository.StaminaFraction(actor) ?? .4f, canAct, true,
+                    arena ? (ArenaModule.Spawn(0, 0).Position + ArenaModule.Spawn(1, 0).Position) / 2 : null, false, weapon, boss);
                 foreach (var other in session.Players)
                 {
                     if (other.Slot == actor.Slot || other.IsDead || other.IsPlayerAtRoundtable)
