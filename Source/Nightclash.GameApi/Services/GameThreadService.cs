@@ -83,6 +83,7 @@ public static unsafe partial class GameThreadService
                     break;
             }
         }
+        MatchPlayerGroup.OnFrame();
         try { EveryFrame?.Invoke(); }
         catch (Exception error) { Log.Error($"per-frame work failed: {error}"); }
         originalFrameUpdate(manager, argument);

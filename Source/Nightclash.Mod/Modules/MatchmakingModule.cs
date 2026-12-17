@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Nightclash.Mod.Models;
 using Nightclash.Mod.Services;
+using Nightclash.Mod.Network;
 using Nightclash.Shared.ModFlags;
 
 namespace Nightclash.Mod.Modules;
@@ -182,6 +183,22 @@ public static partial class MatchmakingModule
     // The match comes from a custom match room: queueLobby is the room's lobby, which this module never leaves. A room starts many
     // matches in the same lobby, so every value of a start begins with startTag: one left from an earlier match does not count.
     static bool fromRoom;
+    internal static string RoomMatchId => $"{queueLobby}/{startTag.TrimEnd(':')}";
+    internal static BotSession? Bots { get; private set; }
+    static BotDeployment? deployment;
+    internal static void FinishBotMatch() => deployment?.Finish();
+    internal static void ResetArenaBots() => deployment?.ResetRound();
+    internal static BotMatchSync? BotMatch { get; private set; }
+
+    static void EndBots()
+    {
+        MessageBus.Inputs = null;
+        deployment?.Dispose();
+        deployment = null;
+        BotMatch = null;
+        Bots?.Dispose();
+        Bots = null;
+    }
     static string startTag = "";
 
     // Searching
@@ -307,11 +324,14 @@ public static partial class MatchmakingModule
                 UpdateDeparture(session, now);
                 break;
             case Step.InMatch:
+                if (local is not { IsPlayerAtRoundtable: true })
+                    deployment?.Update(session, now);
                 // The character type reads 0 during a map load too (map id FFFFFFFF), so wait for the m10 map id.
                 if (local is not { IsPlayerAtRoundtable: true })
                     WatchMatchSession(session, now);
                 else
                 {
+                    EndBots();
                     LeaveQueueLobby();
                     step = Step.Idle;
                     Log.Info("[MATCHMAKING] back at the Roundtable: the match is over, the queue is idle");
@@ -374,6 +394,7 @@ public static partial class MatchmakingModule
     /// </summary>
     internal static void OnMainMenu()
     {
+        EndBots();
         if (IsIdle)
             return;
         Log.Info($"[MATCHMAKING] the player quit to the main menu ({step})");
@@ -468,6 +489,7 @@ public static partial class MatchmakingModule
     static void BeginSearch()
     {
         fromRoom = false;
+        EndBots();
         teams = null;
         keepsParty = false;
         startTag = "";
@@ -668,15 +690,28 @@ public static partial class MatchmakingModule
         fromRoom = true;
         startTag = tag;
         teams = RoomTeams.Parse(matchTeams.ToString()); // a copy: the room goes on changing its own after the match
+        EndBots();
+        if (teams.Bots.Any() && int.TryParse(tag.TrimEnd(':'), out int round))
+        {
+            Bots = new(room, round, hostId, ownId, teams);
+            MessageBus.Inputs = Bots.Inputs;
+            BotMatch = new(round, teams, ownId == hostId,
+                key => SteamService.GetData(room, key),
+                (key, value) => SteamService.SetData(room, key, value),
+                id => SteamService.GetMemberData(room, id, BotMatchSync.MemberKey),
+                value => SteamService.SetMemberData(room, BotMatchSync.MemberKey, value),
+                () => SteamService.GetOwner(room) == hostId);
+            deployment = new(Bots, teams, mode, BotMatch);
+        }
         queueLobby = room;
         // The party of the room's last match goes on, unless somebody in it is not in this one: leaving a party shows everybody
         // in it "Team disbanded".
-        ulong kept = hostId == ownId ? KeptParty(room, [.. matchTeams.Players]) : 0;
+        ulong kept = hostId == ownId ? KeptParty(room, [.. matchTeams.Humans]) : 0;
         // A lobby of the game left from before would be taken for this match's.
         enteredLobbies.Clear();
         if (kept == 0 && GameLobbyRepository.Read().Held)
             LeaveGameLobby("left over from before this room's match");
-        EnterMatched(hostId, [.. matchTeams.Players], Environment.TickCount64);
+        EnterMatched(hostId, [.. matchTeams.Humans], Environment.TickCount64);
         if (kept != 0)
         {
             gameLobby = kept;
@@ -1365,7 +1400,9 @@ public static partial class MatchmakingModule
     {
         LocalPlayer? local = session.Local;
         string name = QueueName;
-        bool loaded = local is { IsPlayerAtRoundtable: false, Team: TeamType.Coop } && session.Role != SessionRole.None;
+        bool soloHost = fromRoom && Bots != null && ownId == host && rivals.Length == 0;
+        bool loaded = local is { IsPlayerAtRoundtable: false, Team: TeamType.Coop } &&
+                      local.MapId != uint.MaxValue && (session.Role != SessionRole.None || soloHost);
         if (loaded)
         {
             step = Step.InMatch;
@@ -1446,6 +1483,7 @@ public static partial class MatchmakingModule
 
     static void MissMatch(string reason, string? news = null)
     {
+        EndBots();
         Log.Info($"[MATCHMAKING] match missed: {reason}");
         LeaveQueueLobby();
         if (fromRoom || !keepsParty)

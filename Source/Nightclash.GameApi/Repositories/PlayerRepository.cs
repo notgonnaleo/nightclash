@@ -149,7 +149,7 @@ internal static class PlayerRepository
         WriteYaw(LocalPhysicsModule(local), yawDegrees);
 
     /// <summary>A rotation of yaw degrees about the y axis.</summary>
-    static void WriteYaw(nint physicsModule, float yawDegrees)
+    internal static void WriteYaw(nint physicsModule, float yawDegrees)
     {
         float half = yawDegrees * MathF.PI / 360f;
         GameMemory.Write(physicsModule + Offsets.CharacterPhysicsModule.Orientation, new Quaternion(0f, MathF.Sin(half), 0f, MathF.Cos(half)));
