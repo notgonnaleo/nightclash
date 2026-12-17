@@ -37,6 +37,7 @@ public static class IslandMapService
     /// <summary>The frame shift still unknown after this long in an expedition: say why in the log, once.</summary>
     const double UnknownSeconds = 60;
 
+    internal static float TerrainCellSize => grid?.CellSize ?? 0;
     internal static Vector3? FrameShift => frameShift;
     static Vector3? frameShift;
     static Vector3? candidateShift;

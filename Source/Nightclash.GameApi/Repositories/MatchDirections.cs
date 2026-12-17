@@ -68,6 +68,18 @@ internal static unsafe class MatchDirections
         return 0;
     }
 
+    internal static ulong RideAnswer(nint character, uint id, ulong answer)
+    {
+        try
+        {
+            foreach (var player in active)
+                if (player.Ride.Active && player.OwnsCharacter(character))
+                    return player.Ride.Answer(id, answer, Environment.TickCount64);
+        }
+        catch (Exception) { /* Never unwind through the script hook. */ }
+        return answer;
+    }
+
     internal static void SetPlayers(LocalMatchPlayer[] players) => active = players;
 
     [UnmanagedCallersOnly]

@@ -152,6 +152,12 @@ public sealed class MatchPlayerGroup : IDisposable
             players.Add(player);
             MatchDirections.SetPlayers([.. players]);
             player.Place(local, request.Position, request.Yaw);
+            if (!arena)
+            {
+                if (!HawkRideService.CanMount)
+                    throw new InvalidOperationException("Battle Royale hawk script is unavailable");
+                player.Ride.Request(Environment.TickCount64);
+            }
             return;
         }
         // Never acknowledge a constructor result in the frame it was created.

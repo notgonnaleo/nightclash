@@ -24,7 +24,7 @@ public static class CustomRoomModule
     const string KeyTag = "nrpvp", KeyProto = "proto", KeyAccess = "access", KeyMode = "mode", KeyState = "state";
     const string KeyHost = "host", KeyName = "name", KeyTeams = "teams", KeyRemoved = "removed", KeyDenied = "denied", KeySize = "size";
     const string KeyAlive = "alive"; // the owner's sign of life, Steam's clock in seconds; the others write theirs as member data
-    const string Tag = "room", Proto = "room10", Public = "public", Private = "private", Waiting = "waiting";
+    const string Tag = "room", Proto = "room11", Public = "public", Private = "private", Waiting = "waiting";
     const string FullNews = "This room is full";
     const string StartState = "start:"; // a state: "start:<round>:<teams>", one value so that a game never sees half of a start
 

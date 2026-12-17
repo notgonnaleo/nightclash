@@ -42,6 +42,15 @@ public record Player : Character
     public uint StartingRightWeapon =>
         GameMemory.Read<uint>(PlayerRepository.GetGameData(this) + Offsets.PlayerGameData.WeaponIds + sizeof(uint));
 
+    public uint FlaskCharges
+    {
+        get
+        {
+            try { return InventoryRepository.FlaskCharges(PlayerRepository.GetGameData(this)); }
+            catch (InvalidOperationException) { return 0; }
+        }
+    }
+
     public bool IsLocalPlayer => this is LocalPlayer;
     public bool IsInArena => MapId == MapIds.RaidersTourney;
     public bool IsPlayerAtRoundtable => MapId == MapIds.Roundtable;

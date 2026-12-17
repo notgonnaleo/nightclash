@@ -40,6 +40,34 @@ internal static class InventoryRepository
                 throw new InvalidOperationException("RemoveItem signature does not match this game build");
     }
 
+    // Temporary player inventories can be smaller than the human player's.
+    // Inspect their own goods without requiring a selected quick item.
+    internal static uint FlaskCharges(nint gameData)
+    {
+        try
+        {
+            uint count = GetInventoryCount(gameData);
+            uint capacity = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.InventoryCapacity);
+            if (count == 0 || count > capacity || capacity > 0x1000)
+                return 0;
+            nint entries = GameMemory.Read<nint>(gameData + Offsets.PlayerGameData.Inventory);
+            if (entries == 0)
+                return 0;
+            for (int index = 0; index < count; index++)
+            {
+                nint entry = entries + index * Offsets.InventoryEntry.Size;
+                uint item = GameMemory.Read<uint>(entry + Offsets.InventoryEntry.ItemId);
+                if (!SavedEquipment.IsGoods(item) || !SavedEquipment.IsFlask(item))
+                    continue;
+                uint quantity = GameMemory.Read<uint>(entry + Offsets.InventoryEntry.Quantity);
+                if (quantity is > 0 and < 256 && GameMemory.Read<uint>(entry + Offsets.InventoryEntry.Handle) is not (0 or uint.MaxValue))
+                    return quantity;
+            }
+        }
+        catch (InvalidOperationException) { /* Inventory unloaded. */ }
+        return 0;
+    }
+
     public static uint GetInventoryCount(nint gameData) =>
         GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.InventoryCount);
 

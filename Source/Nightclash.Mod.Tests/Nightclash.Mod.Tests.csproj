@@ -18,5 +18,7 @@
     <Compile Include="../Nightclash.GameApi/Models/PlayerInputBuffer.cs" />
     <Compile Include="../Nightclash.Mod/Modules/BotMatchSync.cs" />
     <Compile Include="../Nightclash.Mod/Modules/IslandBotSpawns.cs" />
+    <Compile Include="../Nightclash.GameApi/Services/HawkRideService.BotRide.cs" />
+    <EmbeddedResource Include="../Nightclash.Mod/Data/island.navgrid" LogicalName="island.navgrid" />
   </ItemGroup>
 </Project>

@@ -6,7 +6,7 @@
 
 ## Current implementation
 
-Room protocol `room10` checks native layout and game-thread support before admission. Use the same build on every client. The single fill toggle requests one independently initialized player per empty seat. Human arrivals take priority. The host chooses Battle Royale spawn coordinates using the island grid. Arena positions follow team and place. If any client reports a failed allocation or a lost player, the match ends.
+Room protocol `room11` checks native layout and game-thread support before admission. Use the same build on every client. The single fill toggle requests one independently initialized player per empty seat. Human arrivals take priority. The host publishes the airborne formation in island coordinates when the opening crossing starts. Each bot requests its own tree hawk through its action script. The host steers towards terrain targets and sends dismounts using bot input version 2. Arena positions follow team and place. If any client reports a failed allocation or a lost player, the match ends.
 
 **Experimental.** A successful layout check only verifies selected call sites. Live creation, retention by Seamless Co-op, input timing, damage agreement and round resets remain unverified. The previous NPC builds are retired. Native calls may crash the game.
 
@@ -24,7 +24,7 @@ TemporaryPlayerData follows the character initialization path at 0x3E524F. GameD
 
 ## Input integration
 
-The game thread validates the owned controller and action module, consumes a buffered command, sets action requests, and runs the action update. The action IDs come from the installed common_define.hks. The input buffer preserves button edges and releases stale controls after 250 ms. Below 40% HP bots retreat and request the dedicated flask input (action 7 plus the player flask marker). Character skills use ACTION_ARM_SKILL and weapon arts use L2. Guardian and Raider close directly, Wylder and Duchess flank, and bow users open distance and reposition between shots. The hit dispatcher treats retained bot actors as local on both axes of its attacker/victim table. The game resolves charges, cooldowns, hit reactions and damage. Check the HP and last-attacker logs alongside pad requests.
+The game thread validates the owned controller and action module, consumes a buffered command, sets action requests, and runs the action update. The action IDs come from the installed common_define.hks. The input buffer preserves button edges and releases stale controls after 250 ms. Below 40% HP bots with a confirmed positive flask stack retreat and request the dedicated flask input (action 7 plus the player flask marker). Character skills use ACTION_ARM_SKILL and weapon arts use L2. Guardian and Raider close directly, Wylder and Duchess flank, and bow users open distance and reposition between shots. The hit dispatcher treats retained bot actors as local on both axes of its attacker/victim table. The game resolves charges, cooldowns, hit reactions and damage. Check the HP and last-attacker logs alongside pad requests.
 
 The initial network controller left players hovering and overwrote input. The new variant selects type 1 during construction to request local player physics. MatchDirections supplies movement and action requests at the two pad polling sites, after the native reset. Only pad objects belonging to retained bot actors receive commands. Other players take the original calls. The game computes button transitions with its own frame argument.
 

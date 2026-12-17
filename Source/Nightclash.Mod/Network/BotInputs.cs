@@ -9,11 +9,11 @@ namespace Nightclash.Mod.Network;
 // life must be bound locally before a packet for it can reach the controller.
 internal sealed class BotInputs(ulong room, int round, ulong host, ulong local, RoomTeams roster)
 {
-    const int Size = 52;
+    const int Size = 53;
     const int Limit = 16;
     const int TimeoutMs = 250;
     const PlayerButtons Known = PlayerButtons.Attack | PlayerButtons.Guard | PlayerButtons.Dodge |
-        PlayerButtons.Sprint | PlayerButtons.Heal | PlayerButtons.Interact | PlayerButtons.Skill | PlayerButtons.WeaponArt;
+        PlayerButtons.Sprint | PlayerButtons.Heal | PlayerButtons.Interact | PlayerButtons.Skill | PlayerButtons.WeaponArt | PlayerButtons.Dismount;
 
     sealed class Stream(uint life)
     {
@@ -97,12 +97,13 @@ internal sealed class BotInputs(ulong room, int round, ulong host, ulong local, 
                     byte[] packet = new byte[Size];
                     Span<byte> data = packet;
                     data[0] = (byte)'B';
-                    data[1] = 1;
+                    data[1] = 2;
                     WriteUInt64LittleEndian(data[2..], room);
                     WriteInt32LittleEndian(data[10..], round);
                     WriteUInt32LittleEndian(data[14..], stream.Life);
                     data[18] = (byte)bot;
                     data[19] = (byte)c.Held;
+                    data[52] = (byte)((ushort)c.Held >> 8);
                     WriteInt64LittleEndian(data[20..], c.Tick);
                     WriteUInt64LittleEndian(data[28..], c.Target);
                     WriteSingleLittleEndian(data[36..], c.Move.X);
@@ -120,7 +121,7 @@ internal sealed class BotInputs(ulong room, int round, ulong host, ulong local, 
     internal bool Receive(ulong sender, ReadOnlySpan<byte> data, long now)
     {
         if (IsHost || sender != host || !IsPeer(sender) || data.Length != Size ||
-            data[0] != 'B' || data[1] != 1 || ReadUInt64LittleEndian(data[2..]) != room ||
+            data[0] != 'B' || data[1] != 2 || ReadUInt64LittleEndian(data[2..]) != room ||
             ReadInt32LittleEndian(data[10..]) != round)
             return false;
 
@@ -128,7 +129,7 @@ internal sealed class BotInputs(ulong room, int round, ulong host, ulong local, 
         Vector2 aim = new(ReadSingleLittleEndian(data[44..]), ReadSingleLittleEndian(data[48..]));
         return Enqueue(data[18], ReadUInt32LittleEndian(data[14..]),
             new(ReadInt64LittleEndian(data[20..]), move, aim, ReadUInt64LittleEndian(data[28..]),
-                0, (PlayerButtons)data[19], 0), now);
+                0, (PlayerButtons)(data[19] | data[52] << 8), 0), now);
     }
 
     // Host and guest clocks are unrelated. Use receipt time for expiry and

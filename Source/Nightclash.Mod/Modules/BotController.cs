@@ -5,9 +5,11 @@ namespace Nightclash.Mod.Modules;
 
 internal readonly record struct VisiblePlayer(ulong Id, int Team, Vector3 Position, bool Downed, bool Attacking);
 
+internal readonly record struct BotFlight(Vector2 Direction, bool Dismount);
+
 internal readonly record struct BotObservation(Vector3 Position, int Health, int MaximumHealth,
     float StaminaFraction, bool CanAct, bool HasFlask, Vector3? NextWaypoint, bool EscapeZone,
-    uint RightWeapon = 0, Vector3? FieldEnemy = null);
+    uint RightWeapon = 0, Vector3? FieldEnemy = null, BotFlight? Flight = null);
 
 // One instance per host-owned character life. Only visible actors enter perception.
 // The game resolves hits, item use, recovery and stamina through ordinary actions.
@@ -32,6 +34,12 @@ internal sealed class BotController(ulong id, int team)
             throw new ArgumentOutOfRangeException(nameof(tick));
         bool timeout = lastTick >= 0 && tick - lastTick > 250;
         lastTick = tick;
+        if (self.Flight is { } flight && self.Health > 0)
+        {
+            target = 0;
+            move = aim = flight.Direction;
+            return Emit(tick, flight.Dismount ? PlayerButtons.Dismount : 0);
+        }
         if (timeout || !self.CanAct || self.Health <= 0 || self.MaximumHealth <= 0 ||
             !float.IsFinite(self.Position.LengthSquared()) || !float.IsFinite(self.StaminaFraction))
             return Stop(tick);

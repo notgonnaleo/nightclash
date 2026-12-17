@@ -299,3 +299,55 @@ Check(new BotController(5, 0).Step(0, self with { FieldEnemy = Vector3.UnitX }, 
 Check(sender.Publish(1, 1, attack with { Tick = 5, Held = PlayerButtons.WeaponArt }, 910) &&
     sender.Drain(911).Single()[19] == 128, "Weapon art transport");
 Console.WriteLine("Passed bot spacing, field targeting and weapon art checks.");
+
+var empty = new BotController(1, 0);
+empty.Step(0, wounded, [rival]);
+var noCharge = empty.Step(110, wounded with { HasFlask = false }, [shot]);
+Check(!noCharge.Held.HasFlag(PlayerButtons.Heal) && noCharge.Move.Y > 0, "Empty during retreat");
+using (var gridReader = new BinaryReader(typeof(Program).Assembly.GetManifestResourceStream("island.navgrid")!))
+{
+    Check(gridReader.ReadUInt32() == 0x474E434E && gridReader.ReadInt32() == 1, "Island grid header");
+    float size = gridReader.ReadSingle(), ox = gridReader.ReadSingle(), oz = gridReader.ReadSingle();
+    int width = gridReader.ReadInt32(), height = gridReader.ReadInt32();
+    Vector3 frame = new(-512, 0, -256);
+    Vector3 flight = new(218, 300, -474);
+    (short Low, short High)? CellAt(Vector3 p)
+    {
+        int x = (int)MathF.Floor((p.X - frame.X - ox) / size);
+        int z = (int)MathF.Floor((p.Z - frame.Z - oz) / size);
+        if ((uint)x >= width || (uint)z >= height) return null;
+        gridReader.BaseStream.Position = 28 + 4 * (z * width + x);
+        short low = gridReader.ReadInt16(), high = gridReader.ReadInt16();
+        return low == short.MinValue ? null : (low, high);
+    }
+    var formation = IslandBotSpawns.Formation(flight, 5);
+    Check(formation.All(p => p.Y == flight.Y && Vector3.Distance(p, flight) > 10) &&
+        IslandBotSpawns.Decode(IslandBotSpawns.Encode(formation.Select(p => p - frame)), 5) != null,
+        "Independent airborne formation");
+    var points = IslandBotSpawns.Landings(flight + new Vector3(-160, 0, 160), 5, [], CellAt, size);
+    Check(points?.Length == 5 && points.All(p => CellAt(p) is { } c && p.Y == c.High + .8f),
+        "Five terrain landings during Duo hawk drop");
+    Check(IslandBotSpawns.Decode(IslandBotSpawns.Encode(points!.Select(p => p - frame)), 5) != null,
+        "Duo guest landing payload");
+    Check(IslandBotSpawns.Landings(flight, 5, [flight], _ => null, size) == null, "No invalid fallback");
+}
+var ride = new Nightclash.GameApi.Services.HawkRideService.BotRide();
+ride.Request(10);
+Check(ride.Answer(377, 0, 20) == 1 && ride.Answer(377, 0, 21) == 0, "One hawk request");
+Check(ride.Answer(339, 0, 30) == 1 && ride.Answer(384, 2400, 500) == 1999, "Enter flight loop");
+ride.Update(5000, true);
+Check(ride.Answer(377, 0, 5010) == 2, "Native hawk release");
+ride.Update(8001, true);
+Check(!ride.Active && ride.Answer(377, 0, 8002) == 0, "Release ends");
+var rider = new BotController(1, 0);
+var steering = rider.Step(0, wounded with { Flight = new(Vector2.UnitX, false) }, [rival]);
+Check(steering.Move == Vector2.UnitX && steering.Held == 0 && steering.Target == 0, "Steer without fighting");
+var leaving = rider.Step(1100, wounded with { Flight = new(default, true) }, [rival]);
+Check(leaving.Held == PlayerButtons.Dismount && leaving.Move == default, "Exit hawk");
+var flightGuest = new BotInputs(12, 3, 100, 101, roster);
+Check(flightGuest.Bind(1, 1) && sender.Publish(1, 1, leaving, 1200) &&
+    flightGuest.Receive(100, sender.Drain(1201).Single(), 80) &&
+    flightGuest.TryRead(1, 1, 81, out var guestExit) && guestExit.Pressed == PlayerButtons.Dismount,
+    "Hawk exit transport");
+Check(rider.Step(1200, self, [rival]).Held == PlayerButtons.Attack, "Fight after landing");
+Console.WriteLine("Passed empty flask and Battle Royale drop checks.");

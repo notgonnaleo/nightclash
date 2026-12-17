@@ -8,7 +8,9 @@ namespace Nightclash.Mod.Modules;
 internal sealed class BotDeployment(BotSession bots, RoomTeams teams, MatchMode mode, BotMatchSync sync) : IDisposable
 {
     MatchPlayerGroup? group;
-    long nextFieldScan;
+    long nextFieldScan, flightStart;
+    readonly Dictionary<ulong, Vector3> destinations = [];
+    readonly Dictionary<ulong, long> dropped = [];
     List<Vector3> fieldEnemies = [];
     long started;
     readonly Dictionary<ulong, uint> health = [];
@@ -67,22 +69,27 @@ internal sealed class BotDeployment(BotSession bots, RoomTeams teams, MatchMode 
             {
                 if (IslandMapService.FrameShift is not { } shift)
                     return;
+                if (!HawkRideService.CrossingStarted)
+                    return;
                 if (sync.Host)
                 {
-                    if (!IslandMapService.IsOnWalkableGround(local.Position, 2))
+                    island = IslandBotSpawns.Formation(local.Position, ids.Length);
+                    if (!sync.PublishSpawns(IslandBotSpawns.Encode(island.Select(p => p - shift))))
                         return;
-                    island = IslandBotSpawns.Select(local.Position, ids.Length,
-                        session.Players.Select(p => p.Position).ToArray(), IslandMapService.Cell);
-                    if (island == null || !sync.PublishSpawns(IslandBotSpawns.Encode(island.Select(p => p - shift))))
-                        return;
+                    // Aim down the crossing, on the far side of the opening cliffs.
+                    var ahead = local.Position + new Vector3(-160, 0, 160);
+                    var targets = IslandBotSpawns.Landings(ahead, ids.Length, [],
+                        IslandMapService.Cell, IslandMapService.TerrainCellSize);
+                    if (targets != null)
+                        for (int i = 0; i < ids.Length; i++)
+                            destinations[ids[i]] = targets[i] - shift;
+                    Log.Info($"[BOTS] boarding {ids.Length} hawks near {local.Position}, {destinations.Count} terrain targets");
                 }
                 else
                 {
                     if (sync.Spawns() is not { } payload || IslandBotSpawns.Decode(payload, ids.Length) is not { } points)
                         return;
                     island = points.Select(p => p + shift).ToArray();
-                    if (island.Any(p => !IslandMapService.IsOnWalkableGround(p, 2)))
-                        return;
                 }
             }
             for (int i = 0; i < ids.Length; i++)
@@ -90,7 +97,7 @@ internal sealed class BotDeployment(BotSession bots, RoomTeams teams, MatchMode 
                 ulong id = ids[i];
                 int team = teams.TeamOf(id)!.Value;
                 int place = teams.Team(team).ToList().IndexOf(id);
-                var (point, yaw) = island == null ? ArenaModule.Spawn(team, place) : (island[i], 0f);
+                var (point, yaw) = island == null ? ArenaModule.Spawn(team, place) : (island[i], 135f);
                 requests[i] = new(id, 30000 + ((int)id - 1) * 100, point, yaw);
             }
             started = now;
@@ -133,6 +140,38 @@ internal sealed class BotDeployment(BotSession bots, RoomTeams teams, MatchMode 
             return;
         }
         Log.Info($"[BOTS] {created.Count} native players retained in {mode}");
+    }
+
+    BotFlight? Fly(ulong id, Player actor, long now)
+    {
+        if (mode != MatchMode.BattleRoyale || IslandMapService.FrameShift is not { } shift)
+            return null;
+        if (flightStart == 0)
+            flightStart = now;
+        if (dropped.TryGetValue(id, out long exit))
+        {
+            // Repeat the exit across network polls and wait for touchdown.
+            if (now - exit < 3000)
+                return new(default, true);
+            if (now - exit < 12000 && !IslandMapService.IsOnWalkableGround(actor.Position, 4))
+                return new(default, false);
+            return null;
+        }
+
+        Vector3 goal = destinations.TryGetValue(id, out var absolute) ? absolute + shift :
+            actor.Position + new Vector3(-100, 0, 100);
+        Vector2 delta = new(goal.X - actor.Position.X, goal.Z - actor.Position.Z);
+        long elapsed = now - flightStart;
+        bool overGround = IslandMapService.Cell(actor.Position) is { } cell && cell.High - cell.Low <= 2;
+        if ((elapsed >= 3000 && overGround && (delta.LengthSquared() <= 100 || elapsed > 11000)) ||
+            elapsed >= 20000)
+        {
+            dropped[id] = now;
+            Log.Info($"[BOTS] b{id} dismounting after {elapsed} ms at {actor.Position}");
+            return new(default, true);
+        }
+        Vector2 direction = delta.LengthSquared() > 4 ? Vector2.Normalize(delta) : Vector2.Normalize(new Vector2(-1, 1));
+        return new(direction, false);
     }
 
     void Drive(Session session, long now, MatchPlayerGroup players)
@@ -180,12 +219,13 @@ internal sealed class BotDeployment(BotSession bots, RoomTeams teams, MatchMode 
                     if (distance < nearest && Math.Abs(point.Y - actor.Position.Y) < 6)
                         (nearest, boss) = (distance, point);
                 }
-                // The game owns charges. Never use a pouch item as a substitute.
+                bool hasFlask = canAct && actor.HealthPoints < actor.MaxHealthPoints * .4f &&
+                    actor.FlaskCharges > 0;
                 self = new(actor.Position, (int)actor.HealthPoints, (int)actor.MaxHealthPoints,
                     // Unknown stamina still permits a normal attack request. The game
                     // checks the cost. Do not sprint until a live reading allows it.
-                    SessionRepository.StaminaFraction(actor) ?? .4f, canAct, true,
-                    arena ? (ArenaModule.Spawn(0, 0).Position + ArenaModule.Spawn(1, 0).Position) / 2 : null, false, weapon, boss);
+                    SessionRepository.StaminaFraction(actor) ?? .4f, canAct, hasFlask,
+                    arena ? (ArenaModule.Spawn(0, 0).Position + ArenaModule.Spawn(1, 0).Position) / 2 : null, false, weapon, boss, Fly(binding.Participant, actor, now));
                 foreach (var other in session.Players)
                 {
                     if (other.Slot == actor.Slot || other.IsDead || other.IsPlayerAtRoundtable)

@@ -71,6 +71,7 @@ internal sealed unsafe class LocalMatchPlayer
         PlayerRepository.WriteYaw(physics, yaw);
     }
 
+    internal readonly Services.HawkRideService.BotRide Ride = new();
     internal readonly PlayerInputBuffer Input = new();
     internal readonly nint Controller;
     internal volatile string? InputError;
@@ -90,7 +91,7 @@ internal sealed unsafe class LocalMatchPlayer
         bool grounded = GameMemory.Read<byte>(physics + Offsets.CharacterPhysicsModule.OnGround) == 1;
         Vector3 point = GameMemory.Read<Vector3>(physics + Offsets.CharacterPhysicsModule.Position);
         return $"p{Index} move={moves} travel={travelFrames} actions={actionFrames} attack={attacks} " +
-            $"skill={skills} art={arts} heal={heals} target={command.Target} " +
+            $"hawk={Ride.Status} skill={skills} art={arts} heal={heals} flasks={InventoryRepository.FlaskCharges(data)} target={command.Target} " +
             $"yaw={yaw:F2} turn={turnDelta:F2} forward={forward:F2} " +
             $"ground={grounded} pos=({point.X:F1},{point.Y:F1},{point.Z:F1})";
     }
@@ -110,6 +111,7 @@ internal sealed unsafe class LocalMatchPlayer
     {
         long now = Environment.TickCount64;
         command = Input.Frame(now);
+        Ride.Update(now, (command.Held & PlayerButtons.Dismount) != 0);
         Vector4 travel = PlayerInputBuffer.Direction(command.Move, false);
         // Match the unlocked pad path. Travel steers the body, including when
         // retreating. Stationary attacks turn towards the selected opponent.
@@ -151,7 +153,12 @@ internal sealed unsafe class LocalMatchPlayer
 
         // The native reset has already run. Use the original frame argument
         // so hold times, releases and movement use the engine simulation clock.
-        ulong mask = PlayerInputBuffer.Actions(command.Held);
+        // A queued host command can outlive the last charge. Recheck on
+        // this copy of the character before either half of the flask input.
+        var buttons = Ride.Active ? PlayerButtons.None : command.Held;
+        if ((buttons & PlayerButtons.Heal) != 0 && InventoryRepository.FlaskCharges(data) == 0)
+            buttons &= ~PlayerButtons.Heal;
+        ulong mask = PlayerInputBuffer.Actions(buttons);
         ((delegate* unmanaged<nint, byte, void>)(exe + SetMoving))(actions,
             forward > .01f ? (byte)1 : (byte)0);
         var set = (delegate* unmanaged<nint, int, byte, void>)(exe + SetAction);
@@ -162,12 +169,12 @@ internal sealed unsafe class LocalMatchPlayer
         }
         // Pad button 16 shares ACTION_ARM_USE_ITEM with button 17, then
         // marks the request as a flask on this specific PlayerIns.
-        if ((command.Held & PlayerButtons.Heal) != 0)
+        if ((buttons & PlayerButtons.Heal) != 0)
             ((delegate* unmanaged<nint, void>)(exe + RequestFlask))(actor);
         ((delegate* unmanaged<nint, nint, void>)(exe + FinishActions))(actions, frame);
         actionFrames++;
-        var pressed = command.Held & ~previousButtons;
-        previousButtons = command.Held;
+        var pressed = buttons & ~previousButtons;
+        previousButtons = buttons;
         if ((pressed & PlayerButtons.Attack) != 0)
             attacks++;
         if ((pressed & PlayerButtons.Skill) != 0)

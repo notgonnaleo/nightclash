@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Nightclash.GameApi.Game;
 using Nightclash.GameApi.Models;
+using Nightclash.GameApi.Repositories;
 
 namespace Nightclash.GameApi.Services;
 
@@ -32,37 +33,24 @@ namespace Nightclash.GameApi.Services;
 /// Outside these the hook only passes answers through. It runs on the game thread, so it only reads and writes plain fields
 /// (no log, no allocation, no lock); Update logs.
 /// </summary>
-public static unsafe class HawkRideService
+public static unsafe partial class HawkRideService
 {
-    const uint IsAnimEndId = 339;
-    const uint BirdEventId = 377;
-    const uint BirdEscapeTimeId = 384;
     const uint BirdDirectionTimeId = 394;
     const uint GetSpEffectId = 1116;
     const int HawkSpeedSpEffect = 99230;
     const int StartHawk = 4;
-    const int TreeHawk = 1;
-    const int RouteEnd = 2;
-    const int EscapeFall = 2000; // the tree-hawk loop drops the player at this escape time
-    const ulong LuaTrue = 1;
 
     /// <summary>
     /// The real 394 value (the game counts about 1600 a second of holding the stick) that starts the dive, and its length.
     /// </summary>
     const int DiveHold = 400;
     const int DiveMs = 7000;
-    const int SkipWindowMs = 400;
-
-    /// <summary>
-    /// How long the answers that drop the player are given (the script asks every frame while the loop runs).
-    /// </summary>
-    const int DropMs = 3000;
 
     enum Phase { None, Cruise, Dive, DiveOver }
 
     static nint originalSwitch;
     static nint luaToInteger;
-    static volatile nint localCharacter; // the local player's character, the only one the hook changes
+    static volatile nint localCharacter; // the human rider, independent of match players
     static volatile bool crossing;
     static volatile int phase;
     static volatile bool skipAnimation;
@@ -90,6 +78,10 @@ public static unsafe class HawkRideService
     /// How many asked rides the script has started so far (a caller compares it with the count it saw before asking).
     /// </summary>
     public static int RidesStarted => ridesStarted;
+
+    static volatile bool crossingStarted;
+    public static bool CrossingStarted => crossing && crossingStarted;
+    internal static bool CanMount => crossing && originalSwitch != 0;
 
     /// <summary>
     /// An asked ride is waiting for the script, holding, or being dropped: the local player may still be on that hawk.
@@ -156,6 +148,7 @@ public static unsafe class HawkRideService
 
         if (crossingWanted != crossing)
         {
+            crossingStarted = false;
             crossing = crossingWanted;
             phase = (int)Phase.None;
             Log.Info($"[HAWK] crossing {(crossingWanted ? "on: start rides cruise the crossing line" : "off")}");
@@ -278,8 +271,14 @@ public static unsafe class HawkRideService
     {
         ulong answer = ((delegate* unmanaged<uint, nint, nint, nint, ulong>)originalSwitch)(id, luaState, character, r9);
         nint local = localCharacter;
-        if (character == 0 || character != local)
+        if (character == 0)
             return answer;
+        if (character != local)
+        {
+            if (crossing && id is BirdEventId or BirdEscapeTimeId or IsAnimEndId)
+                return MatchDirections.RideAnswer(character, id, answer);
+            return answer;
+        }
 
         // The script keeps only the low 32 bits of the answer.
         int value = (int)(uint)answer;
@@ -311,6 +310,7 @@ public static unsafe class HawkRideService
                     boostParity = false;
                     skipAnimation = true;
                     crossingsStarted++;
+                    crossingStarted = true;
                     return TreeHawk;
                 }
                 // A ride the game starts as a tree ride (Spectral Hawk Tree) stays vanilla: no lock, no dive.
