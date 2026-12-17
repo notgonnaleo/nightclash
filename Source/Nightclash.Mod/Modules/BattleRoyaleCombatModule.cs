@@ -34,6 +34,7 @@ public static class BattleRoyaleCombatModule
     const double HitSettleSeconds = 0.2;
 
     static bool active;
+    internal static bool Fighting => active;
     static uint lastHp;
     static long? lastRivalHit;
     static ulong pendingAttacker; // the rival whose hit was just read, until its HP loss shows

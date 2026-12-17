@@ -9,6 +9,39 @@ public sealed class RoomTeams
     readonly List<List<ulong>> teams = [];
 
     public IEnumerable<ulong> Players => teams.SelectMany(team => team);
+    internal IEnumerable<ulong> Humans => Players.Where(id => !RoomBot.IsBot(id));
+    internal IEnumerable<ulong> Bots => Players.Where(RoomBot.IsBot);
+
+    // Seat humans first. Keep their explicit team selections and rebuild reservations
+    // only when membership or team limits change. Bot numbers stay contiguous.
+    internal void Seat(IReadOnlyCollection<ulong> humans, RoomMode mode, int size, bool fill)
+    {
+        int places = mode.PlacesIn(size);
+        int count = fill ? Math.Max(0, size - humans.Count) : 0;
+        if (teams.Count == mode.TeamCount && teams.All(team => team.Count <= places) &&
+            Humans.Count() == humans.Count && humans.All(Has) && Bots.Count() == count)
+            return;
+
+        Update(humans, mode.TeamCount, places);
+        if (count > 0)
+            Update([.. humans, .. Enumerable.Range(1, count).Select(i => (ulong)i)], mode.TeamCount, places);
+    }
+
+    internal bool CanJoin(int team, int places) =>
+        team >= 0 && team < teams.Count && (HasPlace(team, places) || Team(team).Any(RoomBot.IsBot));
+
+    internal bool ValidForStart(RoomMode mode, int size, ulong owner)
+    {
+        if (size is < RoomMode.MinPlayers or > RoomMode.MaxPlayers || teams.Count != mode.TeamCount ||
+            !Humans.Contains(owner) || teams.Count(t => t.Count != 0) < 2 ||
+            teams.Any(t => t.Count > mode.PlacesIn(size)))
+            return false;
+        int count = Players.Count();
+        return count <= size && Players.Distinct().Count() == count &&
+            (!Bots.Any() || (count == size && Bots.Order().SequenceEqual(
+                Enumerable.Range(1, Bots.Count()).Select(i => (ulong)i))));
+    }
+
     public bool Has(ulong player) => TeamOf(player) is not null;
     public bool HasPlace(int team, int places) => Team(team).Count < places;
     public IReadOnlyList<ulong> Team(int team) => team < teams.Count ? teams[team] : [];
@@ -47,11 +80,13 @@ public sealed class RoomTeams
     {
         if (TeamOf(player) is not { } own || team < 0 || team >= teams.Count || team == own)
             return false;
-        if (!HasPlace(team, places))
+        ulong other = teams[team].LastOrDefault(RoomBot.IsBot);
+        if (other != 0 || !HasPlace(team, places))
         {
-            if (!swap)
+            if (other == 0 && !swap)
                 return false;
-            ulong other = teams[team][^1];
+            if (other == 0)
+                other = teams[team][^1];
             teams[team].Remove(other);
             teams[own].Add(other);
         }

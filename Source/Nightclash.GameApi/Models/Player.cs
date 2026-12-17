@@ -1,4 +1,5 @@
 using System.Numerics;
+using Nightclash.GameApi.Game;
 using Nightclash.GameApi.Repositories;
 using Nightclash.Shared;
 
@@ -35,6 +36,20 @@ public record Player : Character
     /// must see this for a moment (Rust build: 800 ms) before calling it a death.
     /// </summary>
     public bool IsDead => HealthPoints == 0 && CombatState != 1;
+
+    // Newly created match players start on R1. Reading the row directly
+    // also works for temporary data without a full local inventory.
+    public uint StartingRightWeapon =>
+        GameMemory.Read<uint>(PlayerRepository.GetGameData(this) + Offsets.PlayerGameData.WeaponIds + sizeof(uint));
+
+    public uint FlaskCharges
+    {
+        get
+        {
+            try { return InventoryRepository.FlaskCharges(PlayerRepository.GetGameData(this)); }
+            catch (InvalidOperationException) { return 0; }
+        }
+    }
 
     public bool IsLocalPlayer => this is LocalPlayer;
     public bool IsInArena => MapId == MapIds.RaidersTourney;

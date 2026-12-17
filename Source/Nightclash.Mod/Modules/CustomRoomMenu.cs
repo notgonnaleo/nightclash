@@ -41,6 +41,7 @@ public static class CustomRoomMenu
     static readonly Button Size = Action("", CustomRoomModule.NextSize);
     static readonly Button Team = Action("", CustomRoomModule.ChangeTeam);
     static readonly Button Invite = Action("Invite friends", () => CustomRoomModule.Invite());
+    static readonly Button Bots = Action("", CustomRoomModule.ToggleBots);
     static readonly Button Access = Action("", () => CustomRoomModule.SetPrivate(CustomRoomModule.Current?.IsPrivate != true));
 
     static long busyAtMs; // the last time a screen was open or on its way
@@ -226,7 +227,7 @@ public static class CustomRoomMenu
         notice = "";
         var screen = new Screen(ScreenLayouts.Room, "CUSTOM MATCH");
         Button[] rows = CustomRoomModule.IsOwner
-            ? [Start, Match, Split, Size, Team, Invite, Access, new Button("Players", OpenPlayers), new Button("Close room", AskToClose)]
+            ? [Start, Match, Split, Size, Team, Invite, Access, new Button("Players", OpenPlayers), Bots, new Button("Close room", AskToClose)]
             : [Team, Invite, new Button("Leave room", Leave)];
         foreach (Button row in rows)
             screen.Add(row);
@@ -241,6 +242,7 @@ public static class CustomRoomMenu
         Split.Text = $"Teams: {room.Mode.Split}";
         Size.Text = $"Room size: {room.Size}";
         Team.Text = room.Mode.HasTeams ? "Change team" : "Change team: no teams";
+        Bots.Text = CustomRoomModule.FillWithBots ? "Fill with bots: On" : "Fill with bots: Off";
         Access.Text = room.IsPrivate ? "Room: private" : "Room: public";
 
         if (room.Mode.HasTeams)
@@ -253,7 +255,7 @@ public static class CustomRoomMenu
             status = notice;
         string access = room.IsPrivate ? "Private" : "Public";
         screen.Label("Info").Text =
-            $"{Short(room.OwnerName)}'s room   {room.Mode.Name}   {access}   {room.Players.Count}/{room.Size} players\n{room.Mode.Goal}\n{status}";
+            $"{Short(room.OwnerName)}'s room   {room.Mode.Name}   {access}   {room.Teams.Humans.Count()}/{room.Size} players\n{room.Mode.Goal}\n{status}";
     }
 
     static string PlayerName(RoomPlayer player) =>
@@ -267,7 +269,7 @@ public static class CustomRoomMenu
         for (int team = 0; team < boxes.Length; team++)
         {
             RoomPlayer[] players = [.. room.Players.Where(player => player.Team == team)];
-            screen.Label($"{boxes[team]}Title").Text = $"{CustomRoomModule.TeamName(team).ToUpperInvariant()}   {players.Length}/{players.Length + open[team]}";
+            screen.Label($"{boxes[team]}Title").Text = $"{CustomRoomModule.TeamName(team).ToUpperInvariant()}   {players.Count(p => !RoomBot.IsBot(p.SteamId))}/{players.Length + open[team]}";
             screen.Label($"{boxes[team]}Players").Text = string.Join('\n',
                 players.Select(PlayerName).Concat(Enumerable.Repeat("Open", open[team])));
         }
@@ -276,7 +278,7 @@ public static class CustomRoomMenu
     static void WriteEveryone(Screen screen, CustomRoom room)
     {
         ShowBoxes(screen, ScreenLayouts.RoomNoTeams);
-        screen.Label("EveryoneTitle").Text = $"PLAYERS   {room.Players.Count}/{room.Size}";
+        screen.Label("EveryoneTitle").Text = $"PLAYERS   {room.Teams.Humans.Count()}/{room.Size}";
         screen.Label("EveryonePlayers").Text = string.Join('\n',
             room.Players.Select(PlayerName)
                 .Concat(Enumerable.Repeat("Open", Math.Max(0, room.Size - room.Players.Count))));
@@ -304,7 +306,7 @@ public static class CustomRoomMenu
 
     static void OpenPlayers()
     {
-        RoomPlayer[] others = [.. (CustomRoomModule.Current?.Players ?? []).Where(player => !player.IsOwner)];
+        RoomPlayer[] others = [.. (CustomRoomModule.Current?.Players ?? []).Where(player => !player.IsOwner && !RoomBot.IsBot(player.SteamId))];
         bool hasTeams = CustomRoomModule.Current is { Mode.HasTeams: true };
         var menu = new Menu(others.Length == 0 ? "NOBODY ELSE IS HERE" : "PLAYERS") { Cancelled = OpenRoom };
         foreach (RoomPlayer player in others)
@@ -326,7 +328,7 @@ public static class CustomRoomMenu
 
     static void AskToClose()
     {
-        if (CustomRoomModule.Current is not { Players.Count: > 1 })
+        if (CustomRoomModule.Current?.Teams.Humans.Skip(1).Any() != true)
         {
             Leave();
             return;

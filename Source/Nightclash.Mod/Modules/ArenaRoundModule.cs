@@ -105,6 +105,11 @@ public static class ArenaRoundModule
     /// <summary>
     /// Rounds won by the local player's side, and the most any rival side has won (in a Free-for-All: the best of ffaWins).
     /// </summary>
+    internal static bool Eliminated(Player player) =>
+        player.HealthPoints <= BeatenHp || (player.IsLocalPlayer ? localOut :
+            fighters.TryGetValue(player.SessionId, out var fighter) && fighter.IsOut);
+
+    internal static bool Fighting => step == Step.Fighting;
     static int localWins, rivalWins;
 
     /// <summary>
@@ -191,6 +196,9 @@ public static class ArenaRoundModule
             return;
         }
 
+        if (MatchmakingModule.BotMatch is { Ready: false })
+            return;
+
         long now = Environment.TickCount64;
         List<Player> rivals = [.. players.Where(MatchTeams.IsRival)];
         List<Player> team = [.. players.Where(MatchTeams.IsTeammate)];
@@ -205,12 +213,13 @@ public static class ArenaRoundModule
                     readySinceMs = now;
                 if (MatchmakingModule.MatchedMode.IsArena())
                 {
-                    if (rivals.Count == 0 || rivals.Any(rival => rival.Team != TeamType.Indiscriminate))
+                    if (rivals.Count == 0 || rivals.Any(rival => rival.Team !=
+                        (RoomBot.IsBot(MatchTeams.Participant(rival)) ? TeamType.Enemy : TeamType.Indiscriminate)))
                         return;
                     int here = 1 + rivals.Count + team.Count, expected = MatchTeams.PlayerCount ?? 2;
                     if (here < expected)
                     {
-                        if (now - readySinceMs < WaitForEveryoneMs)
+                        if (MatchmakingModule.BotMatch != null || now - readySinceMs < WaitForEveryoneMs)
                             return;
                         Log.Info($"[ROUND] only {here} of {expected} players after {WaitForEveryoneMs / 1000} s: starting without the others");
                     }
@@ -244,6 +253,12 @@ public static class ArenaRoundModule
                 if (now - roundOverAtMs >= ReturnToSpawnAfterMs)
                 {
                     ArenaSpectateModule.Stop();
+                    if (MatchmakingModule.BotMatch != null && localWins < RoundsToWin && rivalWins < RoundsToWin)
+                    {
+                        MatchmakingModule.ResetArenaBots();
+                        fighters.Clear();
+                        rivalsCame = false;
+                    }
                     ArenaModule.ReturnToSpawn(local);
                     ResetUltimate();
                     step = Step.ReturningToSpawn;
@@ -257,7 +272,10 @@ public static class ArenaRoundModule
                 if (localWins >= RoundsToWin || rivalWins >= RoundsToWin)
                 {
                     bool won = localWins > rivalWins;
+                    MatchmakingModule.FinishBotMatch();
+                    EventFlagRepository.Set(won ? GameFlags.Arena.LoseFlag : GameFlags.Arena.WinFlag, false);
                     EventFlagRepository.Set(won ? GameFlags.Arena.WinFlag : GameFlags.Arena.LoseFlag, true);
+                    ToastService.Show($"{(won ? "Victory" : "Defeat")}  {localWins}-{rivalWins}");
                     step = Step.MatchOver;
                     Log.Info($"[ROUND] match over: {(won ? "WON" : "LOST")} {localWins}-{rivalWins}, ending flag {(won ? GameFlags.Arena.WinFlag : GameFlags.Arena.LoseFlag)} ON");
                     if (freeForAll && !won && ffaWins.FirstOrDefault(entry => entry.Value >= RoundsToWin) is { Key: not 0 } winner)
@@ -334,13 +352,23 @@ public static class ArenaRoundModule
     /// </summary>
     static void Fight(LocalPlayer local, List<Player> rivals, long now)
     {
+        var sync = MatchmakingModule.BotMatch;
+        if (sync is { Host: false } && sync.TryReceive(out int winner, out bool timed))
+        {
+            Outcome verdict = winner == -1 ? Outcome.Draw : winner == MatchTeams.Own?.Team ? Outcome.Won : Outcome.Lost;
+            ProtectPlayer(now);
+            EndRound(verdict, timed, now);
+            return;
+        }
         Fighter[] team = [.. fighters.Values.Where(fighter => fighter.IsTeammate)];
         Fighter[] against = [.. fighters.Values.Where(fighter => !fighter.IsTeammate)];
         if (against.Length == 0)
         {
             // Nobody ever came (a match without matchmaking): wait. Everyone left: GoneMs is over, the match is won.
-            if (rivalsCame)
+            if (rivalsCame && sync == null)
                 WinWithoutRivals(now);
+            else if (rivalsCame && sync is { Host: true })
+                EndRound(Outcome.Won, false, now);
             return;
         }
 
@@ -373,7 +401,7 @@ public static class ArenaRoundModule
                 teamOutSinceMs = now;
                 ProtectPlayer(now);
             }
-            if (now - teamOutSinceMs < VerdictAfterMs)
+            if (sync is { Host: false } || now - teamOutSinceMs < VerdictAfterMs)
                 return;
             EndRound(decided.Outcome, timed: overtime, now, decided.Winner);
             return;
@@ -399,12 +427,14 @@ public static class ArenaRoundModule
 
         if (fought >= RoundLimitMs + OvertimeMs)
         {
+            if (sync is { Host: false })
+                return;
             // No team fell in the overtime: the one with more HP wins.
             float own = localOut ? 0f : (float)local.HealthPoints / Math.Max(1u, local.MaxHealthPoints);
             if (freeForAll)
             {
-                (Outcome judged, ulong winner) = JudgeFreeForAll(own, against);
-                EndRound(judged, timed: true, now, winner);
+                (Outcome judged, ulong winnerB) = JudgeFreeForAll(own, against);
+                EndRound(judged, timed: true, now, winnerB);
                 return;
             }
             float localShare = team.Select(HealthLeft).Append(own).Average();
@@ -527,6 +557,14 @@ public static class ArenaRoundModule
     /// </summary>
     static void EndRound(Outcome outcome, bool timed, long now, ulong winner = 0)
     {
+        if (MatchmakingModule.BotMatch is { Host: true } sync)
+        {
+            if (MatchTeams.Own is not { } own)
+                return;
+            int winnerC = outcome == Outcome.Draw ? -1 : outcome == Outcome.Won ? own.Team : 1 - own.Team;
+            if (!sync.Publish(winnerC, timed))
+                return;
+        }
         StopRound(now);
         int round = RoundNumber(); // before the score changes
         if (outcome != Outcome.Draw)

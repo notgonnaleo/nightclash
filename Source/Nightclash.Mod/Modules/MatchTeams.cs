@@ -43,22 +43,25 @@ public static class MatchTeams
             return place < 0 ? null : (place, players.Count);
         }
     }
+    internal static ulong Participant(Player player) =>
+        player.IsLocalPlayer || player.SteamId != 0 ? player.SteamId :
+        MatchmakingModule.Bots?.Participant(player.Slot, player.SessionId) ?? 0;
 
     public static bool IsTeammate(Player player) =>
-        !player.IsLocalPlayer && Own is { } own && MatchmakingModule.Teams?.TeamOf(player.SteamId) == own.Team;
+        !player.IsLocalPlayer && Own is { } own && MatchmakingModule.Teams?.TeamOf(Participant(player)) == own.Team;
 
     /// <summary>
     /// With teams, a player whose Steam id is not loaded yet is neither: one wrong moment as a rival would stay.
     /// </summary>
     public static bool IsRival(Player player) =>
-        !player.IsLocalPlayer && !IsTeammate(player) && (MatchmakingModule.Teams is null || player.SteamId != 0);
+        !player.IsLocalPlayer && !IsTeammate(player) && (MatchmakingModule.Teams is null || Participant(player) != 0);
 
     /// <summary>
     /// The same number for every player of a team, another one for each other team or player alone.
     /// </summary>
     public static ulong SideOf(Player player)
     {
-        int? team = player.IsLocalPlayer ? Own?.Team : MatchmakingModule.Teams?.TeamOf(player.SteamId);
+        int? team = player.IsLocalPlayer ? Own?.Team : MatchmakingModule.Teams?.TeamOf(Participant(player));
         return team is { } number ? (ulong)number : player.SessionId; // a session id is never this small
     }
 }
