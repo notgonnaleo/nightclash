@@ -157,6 +157,27 @@ public static partial class MatchmakingModule
     /// </summary>
     internal static bool InMatch => step is Step.Matched or Step.Departing or Step.InMatch;
 
+    /// <summary>
+    /// What this game does in the matchmaking, for the heartbeat: the mode, the players per team (a room's match: its biggest team),
+    /// and whether a match was found. Null when it neither searches nor has a match.
+    /// </summary>
+    internal static (MatchMode Mode, int TeamSize, bool Matched)? Activity
+    {
+        get
+        {
+            if (step is not (Step.Searching or Step.Matched or Step.Departing or Step.InMatch))
+                return null;
+            MatchMode mode = queue switch
+            {
+                Queue.BattleRoyale => MatchMode.BattleRoyale,
+                Queue.FreeForAll => MatchMode.FreeForAll,
+                _ => MatchMode.Arena,
+            };
+            int size = fromRoom && teams is not null ? Math.Max(1, teams.LargestTeam) : teamSize;
+            return (mode, size, step != Step.Searching);
+        }
+    }
+
     static bool unavailable; // Steam's matchmaking is not there: Commence stays vanilla for this run
     static ulong ownId;
     static Queue queue; // the card this search came from

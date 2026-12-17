@@ -69,6 +69,7 @@ public static class ModThread
                 RivalHudModule.Update(session);
                 CustomRoomModule.Update(session);
                 MatchmakingModule.Update(session);
+                PresenceModule.Update(session);
                 ToastService.Update();
                 MenuService.Update();
                 CustomRoomMenu.Update(session);

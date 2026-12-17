@@ -470,3 +470,7 @@ Replaces "Respawn far is back" (2026-12-10).
   own row framed, eliminated rows dimmed; no new tab and no new button (no free pad button; Start also opens while defeated). The
   same page stops showing rivals' level and equipment. Approved mockup: `re/mockups/scoreboard-status.html`. Replaces the 2026-11-07
   choice of the blinking centre message on menu open (SCOREBOARD §10).
+- 2026-12-16 (Leonardo): **our API is a plug-in layer, never a need.** If the server is down or the project is dropped, everyone
+  still plays the same: the mod only writes to it, from its own thread, with a timeout and a growing wait after failures; nothing in
+  the game or the launcher waits for it or reads from it. CLOUD.md §3 rule 0. The heartbeat now counts players per state (menu,
+  searching, in a room, in a match), mode and team size (CLOUD.md §9).

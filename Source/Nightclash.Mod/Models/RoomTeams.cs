@@ -12,6 +12,7 @@ public sealed class RoomTeams
     public bool Has(ulong player) => TeamOf(player) is not null;
     public bool HasPlace(int team, int places) => Team(team).Count < places;
     public IReadOnlyList<ulong> Team(int team) => team < teams.Count ? teams[team] : [];
+    public int LargestTeam => teams.Count == 0 ? 0 : teams.Max(team => team.Count);
 
     public int? TeamOf(ulong player)
     {

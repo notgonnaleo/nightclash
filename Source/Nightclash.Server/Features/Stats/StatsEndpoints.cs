@@ -1,21 +1,19 @@
 using Dapper;
-using Nightclash.Server.Enums;
-using Nightclash.Server.Models;
+using Nightclash.Shared.Models;
 using Npgsql;
 
 namespace Nightclash.Server.Features.Stats;
 
 public static class StatsEndpoints
 {
-    // Online = a heartbeat within the window (CLOUD.md §9: 5 minutes, 2.5 heartbeat intervals).
-    const string CountSql = """
-        SELECT count(*),
-               count(*) FILTER (WHERE state = @Menu),
-               count(*) FILTER (WHERE state = @Searching),
-               count(*) FILTER (WHERE state = @InMatch),
-               count(*) FILTER (WHERE state = @Bots)
+    // Online = a heartbeat within the window (CLOUD.md §9: 5 minutes, 2.5 heartbeat intervals). One query grouped by state, mode
+    // and team size (null = none or not known: the menu, the Rust mod); the totals are sums of these groups, so they always agree.
+    const string BreakdownSql = """
+        SELECT state, mode, team_size, count(*)
         FROM players
         WHERE heartbeat_at > now() - make_interval(secs => @OnlineSeconds)
+        GROUP BY state, mode, team_size
+        ORDER BY state, mode, team_size
         """;
 
     public static IEndpointRouteBuilder MapStats(this IEndpointRouteBuilder app)
@@ -31,19 +29,28 @@ public static class StatsEndpoints
         var onlineSeconds = config.GetValue("Presence:OnlineSeconds", 300);
 
         await using var conn = await db.OpenConnectionAsync(ct);
-        var (online, menu, searching, inMatch, bots) = await conn.QuerySingleAsync<(long, long, long, long, long)>(
-            new CommandDefinition(
-                CountSql,
-                new
-                {
-                    Menu = (short)PresenceState.Menu,
-                    Searching = (short)PresenceState.Searching,
-                    InMatch = (short)PresenceState.InMatch,
-                    Bots = (short)PresenceState.Bots,
-                    OnlineSeconds = onlineSeconds,
-                },
-                cancellationToken: ct));
+        var rows = (await conn.QueryAsync<(short? State, short? Mode, short? TeamSize, long Count)>(
+            new CommandDefinition(BreakdownSql, new { OnlineSeconds = onlineSeconds }, cancellationToken: ct)))
+            .Select(r => new StatsGroup
+            {
+                State = (PresenceState?)r.State,
+                Mode = (GameMode?)r.Mode,
+                TeamSize = r.TeamSize,
+                Count = r.Count,
+            })
+            .ToList();
 
-        return new StatsResponse(online, menu, searching, inMatch, bots, DateTimeOffset.UtcNow);
+        long Sum(PresenceState state) => rows.Where(r => r.State == state).Sum(r => r.Count);
+        return new StatsResponse
+        {
+            Online = rows.Sum(r => r.Count),
+            Menu = Sum(PresenceState.Menu),
+            Searching = Sum(PresenceState.Searching),
+            InRoom = Sum(PresenceState.InRoom),
+            InMatch = Sum(PresenceState.InMatch),
+            Bots = Sum(PresenceState.Bots),
+            Breakdown = rows,
+            At = DateTimeOffset.UtcNow,
+        };
     }
 }
