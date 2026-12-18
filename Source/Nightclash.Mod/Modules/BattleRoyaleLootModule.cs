@@ -10,7 +10,7 @@ namespace Nightclash.Mod.Modules;
 /// player dies and a rival hit them in the last RivalWindowSeconds, their equipped weapons, talismans and pouch goods (not
 /// the starting flask, not the game's system goods) are dropped where they fell, with the game's own drop function on the game
 /// thread; anyone picks them up. A weapon keeps its upgrade level (it is part of the id). Before the deathmatch the victim then
-/// respawns (BattleRoyaleRespawnModule) and, once standing, gets the Nightfarer's starting kit back (what they held when the
+/// respawns (BattleRoyaleRespawnModule) and, once standing, gets the Nightfarer's starting loadout back (what they held when the
 /// match began: the class weapons at +0 and the starting pouch) and loses the dropped talismans and goods; the level stays
 /// (Leonardo 2026-12-10). A death by a mob, a fall or the tide drops nothing.
 /// [HYPOTHESIS] a drop asked on a client's game is forwarded by the game to the host (MEMORY_MAP §24: the client path exists,
@@ -26,10 +26,10 @@ public static class BattleRoyaleLootModule
     const int MaxConsumables = 10;
 
     static bool active;
-    static Loadout? startingKit;
+    static Loadout? startingLoadout;
     static long? deadSince;
     static bool deathHandled;
-    static bool kitOwed;
+    static bool loadoutOwed;
     static bool defeatDropped;
     static List<(uint ItemId, uint Handle)> droppedStacks = [];
     static int drops;
@@ -46,26 +46,26 @@ public static class BattleRoyaleLootModule
         }
         active = true;
 
-        CaptureStartingKit(local!);
+        CaptureStartingLoadout(local!);
         WatchDeath(local!);
-        GiveKitBack(local!);
+        GiveStartingLoadoutBack(local!);
     }
 
     /// <summary>
-    /// Once a match: what the player holds when it begins is the Nightfarer's starting kit.
+    /// Once a match: what the player holds when it begins is the Nightfarer's starting loadout.
     /// </summary>
-    private static void CaptureStartingKit(Player local)
+    private static void CaptureStartingLoadout(Player local)
     {
-        if (startingKit is not null || local.HealthPoints == 0)
+        if (startingLoadout is not null || local.HealthPoints == 0)
             return;
 
         // Null while the player is still loading or an item is moving right now: asked again next tick.
-        if (InventoryRepository.GetPlayerInventory(local) is not { } inventory || LoadoutService.GetLoadout(inventory) is not { } kit)
+        if (InventoryRepository.GetPlayerInventory(local) is not { } inventory || LoadoutService.GetLoadout(inventory) is not { } loadout)
             return;
-        if (kit.Weapons.Count == 0)
+        if (loadout.Weapons.Count == 0)
             return; // not loaded yet
-        startingKit = kit;
-        Log.Info($"[BR] starting kit kept: {kit.Weapons.Count} weapon(s), {kit.QuickItems.Count} pouch item(s)");
+        startingLoadout = loadout;
+        Log.Info($"[BR] starting loadout kept: {loadout.Weapons.Count} weapon(s), {loadout.QuickItems.Count} pouch item(s)");
     }
 
     private static void WatchDeath(Player local)
@@ -95,9 +95,9 @@ public static class BattleRoyaleLootModule
         }
 
         drops++;
-        kitOwed = !BattleRoyaleModule.IsDeathmatch;
-        defeatDropped = !kitOwed;
-        Log.Info($"[BR] killed by a rival (hit {seconds:F0} s before): dropping the gear{(kitOwed ? ", starting kit after the respawn" : "")}");
+        loadoutOwed = !BattleRoyaleModule.IsDeathmatch;
+        defeatDropped = !loadoutOwed;
+        Log.Info($"[BR] killed by a rival (hit {seconds:F0} s before): dropping the gear{(loadoutOwed ? ", starting loadout after the respawn" : "")}");
         GameThread.Enqueue(() => DropGear(local));
     }
 
@@ -166,16 +166,16 @@ public static class BattleRoyaleLootModule
     }
 
     /// <summary>
-    /// Once the victim stands again: the starting kit back, the dropped talismans and goods out of the inventory.
+    /// Once the victim stands again: the starting loadout back, the dropped talismans and goods out of the inventory.
     /// </summary>
-    private static void GiveKitBack(Player local)
+    private static void GiveStartingLoadoutBack(Player local)
     {
-        if (!kitOwed || local.HealthPoints == 0 || local.CombatState != 0)
+        if (!loadoutOwed || local.HealthPoints == 0 || local.CombatState != 0)
             return;
-        kitOwed = false;
-        if (startingKit is not { } kit)
+        loadoutOwed = false;
+        if (startingLoadout is not { } loadout)
         {
-            Log.Error("[BR] no starting kit kept: the player keeps no weapons");
+            Log.Error("[BR] no starting loadout kept: the player keeps no weapons");
             return;
         }
 
@@ -191,15 +191,15 @@ public static class BattleRoyaleLootModule
                     if (stack is { Quantity: > 0 })
                         InventoryRepository.RemoveItem(local, stack, stack.Quantity);
                 }
-                if (!LoadoutService.EquipLoadout(local, kit))
-                    Log.Error("[BR] starting kit only partly given back: the game refused a step");
+                if (!LoadoutService.EquipLoadout(local, loadout))
+                    Log.Error("[BR] starting loadout only partly given back: the game refused a step");
                 if (!PlayerRepository.BroadcastLocalPlayerData())
-                    Log.Error("[BR] the starting kit could not be sent to the other games");
-                Log.Info($"[BR] starting kit given back ({kit.Weapons.Count} weapon(s)); {stacks.Count} dropped talisman(s) removed, pouch goods swapped for the kit");
+                    Log.Error("[BR] the starting loadout could not be sent to the other games");
+                Log.Info($"[BR] starting loadout given back ({loadout.Weapons.Count} weapon(s)); {stacks.Count} dropped talisman(s) removed, pouch goods swapped for the loadout");
             }
             catch (Exception error)
             {
-                Log.Error($"[BR] starting kit not given back: {error.Message}");
+                Log.Error($"[BR] starting loadout not given back: {error.Message}");
             }
         });
     }
@@ -207,10 +207,10 @@ public static class BattleRoyaleLootModule
     static void Reset()
     {
         active = false;
-        startingKit = null;
+        startingLoadout = null;
         deadSince = null;
         deathHandled = false;
-        kitOwed = false;
+        loadoutOwed = false;
         defeatDropped = false;
         droppedStacks = [];
     }
@@ -218,5 +218,5 @@ public static class BattleRoyaleLootModule
     /// <summary>
     /// Console `br`: the loot state.
     /// </summary>
-    public static string Describe() => $"rival-kill drops {drops}, starting kit {(startingKit is null ? "not kept" : "kept")}";
+    public static string Describe() => $"rival-kill drops {drops}, starting loadout {(startingLoadout is null ? "not kept" : "kept")}";
 }

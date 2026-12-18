@@ -49,8 +49,11 @@ The rules Leonardo set for the GameApi and the Mod. New code follows them; old c
 ## Naming and comments
 
 14. **Names say what happens in the game.** No vague names (`Apply`, `Set`, `Capture`, `Handle`, `Process`).
-15. **Comments use game terms, not memory terms:** "the toast's text", not "the u32 at +0x0".
-16. **Constants live inside the function that uses them.** Only a constant shared by several functions stays at class level,
+15. **One word per thing, the one the code already uses.** The weapons in the hands plus the items in the quick-item slots are a
+    **loadout** (`Loadout`), never a "kit", also for the starting one or the one given in the Arena (`startingLoadout`,
+    `GiveArenaLoadout`).
+16. **Comments use game terms, not memory terms:** "the toast's text", not "the u32 at +0x0".
+17. **Constants live inside the function that uses them.** Only a constant shared by several functions stays at class level,
     with a comment.
-17. **Write `private` explicitly** on private members.
-18. **English only** in code, comments and docs. No mention of the old Rust code.
+18. **Write `private` explicitly** on private members.
+19. **English only** in code, comments and docs. No mention of the old Rust code.

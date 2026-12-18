@@ -19,9 +19,9 @@ namespace Nightclash.Mod.Modules;
 /// - The rune counter shows the round's seconds left (the real rune count comes back when the match is over).
 /// - One ultimate per round: every round starts with the gauge full; once used it does not charge again until the next round.
 /// - The level stays at 15 while the rounds are played (ArenaLoadoutModule.KeepArenaLevel).
-/// - Between rounds the screen goes black (the player frozen), the player goes back to its spawn, the kit is applied again
+/// - Between rounds the screen goes black (the player frozen), the player goes back to its spawn, the loadout is applied again
 ///   (level 15, the used consumables back, HP / FP / flasks full) and the screen comes back. The next round starts once the
-///   kit is applied.
+///   loadout is applied.
 /// - From the moment a team is out until InvincibleAfterStartMs into the next round the player takes no damage (InvincibleFlag), so an
 ///   attack thrown at the end of a round cannot land in the next; after the last round it stays through the ending. The flag
 ///   is only ever ON in that window and never longer than MaxInvincibleMs: every tick checks it and turns it OFF otherwise.
@@ -200,7 +200,7 @@ public static class ArenaRoundModule
         switch (step)
         {
             case Step.Off:
-                if (!ArenaModule.OnSpawn || ArenaLoadoutModule.IsArenaKitPending)
+                if (!ArenaModule.OnSpawn || ArenaLoadoutModule.IsArenaLoadoutPending)
                     return;
                 if (readySinceMs == 0)
                     readySinceMs = now;
@@ -252,7 +252,7 @@ public static class ArenaRoundModule
                 break;
 
             case Step.ReturningToSpawn:
-                if (!ArenaModule.OnSpawn || ArenaLoadoutModule.IsArenaKitPending)
+                if (!ArenaModule.OnSpawn || ArenaLoadoutModule.IsArenaLoadoutPending)
                     break;
 
                 if (localWins >= RoundsToWin || rivalWins >= RoundsToWin)
@@ -497,7 +497,7 @@ public static class ArenaRoundModule
         }
         screenBlack = false;
         warned = overtimeSaid = false;
-        ResetUltimate(); // the kit was just applied: the gauge is filled for this round from here
+        ResetUltimate(); // the loadout was just applied: the gauge is filled for this round from here
         fightSinceMs = now;
         invincibleUntilMs = now + InvincibleAfterStartMs;
         step = Step.Fighting;

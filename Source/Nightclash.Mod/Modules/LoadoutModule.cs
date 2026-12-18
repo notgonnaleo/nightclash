@@ -435,9 +435,9 @@ public static class LoadoutModule
                 GetCurrentLoadout(local) is { } result && LoadoutService.IsSameLoadout(result, requested);
             if (!loaded)
             {
-                // Put the old kit back, so a half-done load never leaves the player without their weapons.
+                // Put the old loadout back, so a half-done load never leaves the player without their weapons.
                 if (!LoadoutService.EquipLoadout(local, previous))
-                    Log.Error("[LOADOUT] rollback failed: the old kit could not be put back");
+                    Log.Error("[LOADOUT] rollback failed: the old loadout could not be put back");
                 throw new InvalidOperationException("the loadout after the load differs from the save");
             }
 

@@ -6,7 +6,7 @@ namespace Nightclash.GameApi.Repositories;
 
 /// <summary>
 /// What the player carries, in their hands and in their quick-item slots: read it, and change it in small steps that the
-/// mod puts together (a loadout load, a drop on death, a starting kit).
+/// mod puts together (a loadout load, a drop on death, a starting loadout).
 /// Changes only last on this game's own player (slot 0): the other players' items here are a copy their game sends us.
 /// Get reads, any thread. Methods marked GAME THREAD call the game's own item functions: run them through GameThread.
 /// Nothing here throws: a change that did not happen answers false or null.
@@ -197,6 +197,8 @@ public static class InventoryRepository
     /// GAME THREAD. Gives the player an item, like picking it up. Answers the stack it went to (a new one, or the stack of
     /// the same item they already had), or null when it did not happen. Consumables stay hidden until they sit in a
     /// quick-item slot (AddPouchItem); a weapon stays in the bag until it is equipped (EquipWeapon).
+    /// The game's answer is only where the stack is (InventoryIndex): the answered item has Handle 0 and Quantity = what was
+    /// given. Read the inventory again for the real stack.
     /// </summary>
     public static unsafe InventoryItem? AddItem(Player player, uint itemId, uint quantity)
     {
@@ -212,10 +214,19 @@ public static class InventoryRepository
         uint* itemDefinition = stackalloc uint[ItemDefinitionLength];
         new Span<uint>(itemDefinition, ItemDefinitionLength).Clear();
         itemDefinition[0] = itemId;
+        uint countBefore = GetInventoryCount(gameData);
         uint inventoryIndex = addItem(gameData + Offsets.PlayerGameData.Equipment, itemDefinition, quantity, 0, 0, 0);
 
-        InventoryItem? stack = inventoryIndex < GetInventoryCount(gameData) ? GetItem(gameData, inventoryIndex) : null;
-        return stack?.ItemId == itemId ? stack : null;
+        // The answer is the game's own inventory index, not a line of the item list we read (MEMORY_MAP §29: index 0x3D9
+        // with 609 lines), so it cannot be checked there. A weapon never stacks: a new one adds a line to the list. A
+        // consumable may go to a stack the player already has and add no line, so it is not checked.
+        bool isWeapon = itemId >> 28 == 0;
+        if (isWeapon && GetInventoryCount(gameData) <= countBefore)
+        {
+            return null;
+        }
+
+        return new InventoryItem { ItemId = itemId, Quantity = quantity, InventoryIndex = inventoryIndex };
     }
 
     /// <summary>

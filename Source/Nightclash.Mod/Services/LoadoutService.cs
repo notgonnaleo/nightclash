@@ -6,7 +6,7 @@ namespace Nightclash.Mod.Services;
 
 /// <summary>
 /// Reads and swaps the player's loadout: the weapons in the hands and the consumables in the quick-item slots. Used by
-/// the saved loadouts at the Sparring Equipment and by the Arena (the kit built at the Roundtable, given back in the arena).
+/// the saved loadouts at the Sparring Equipment and by the Arena (the loadout built at the Roundtable, given back in the arena).
 /// </summary>
 public static class LoadoutService
 {
@@ -51,7 +51,7 @@ public static class LoadoutService
     /// GAME THREAD. Swaps the player's weapons in the hands and consumables in the quick-item slots for the loadout's.
     /// The flask and anything else in the quick-item slots stay. False when it did not work.
     /// Everything that can be checked is checked before the first change. A failure after that leaves the player with
-    /// part of the kit: the caller keeps the loadout from before and compares the result with GetLoadout.
+    /// part of the loadout: the caller keeps the loadout from before and compares the result with GetLoadout.
     /// </summary>
     public static bool EquipLoadout(Player player, Loadout loadout)
     {
@@ -196,6 +196,14 @@ public static class LoadoutService
     public static bool IsSameLoadout(Loadout first, Loadout second) =>
         first.Weapons.OrderBy(weapon => weapon.HandSlot).SequenceEqual(second.Weapons.OrderBy(weapon => weapon.HandSlot)) &&
         first.QuickItems.SequenceEqual(second.QuickItems);
+
+    /// <summary>
+    /// One line for the log: each weapon with its extras, then the quick items. -1 = none / the game's default.
+    /// </summary>
+    public static string Describe(Loadout loadout) =>
+        $"weapons [{string.Join(", ", loadout.Weapons.Select(weapon =>
+            $"hand {weapon.HandSlot} item {weapon.ItemId} custom {(int)weapon.CustomWeaponRow} skill {(int)weapon.Skill} spells {(int)weapon.Spell1}/{(int)weapon.Spell2}"))}] " +
+        $"quick items [{string.Join(", ", loadout.QuickItems.Select(item => $"{item.ItemId:X8} x{item.Quantity}"))}]";
 
     /// <summary>
     /// The pouch items a loadout saves and replaces: goods, not the flask.

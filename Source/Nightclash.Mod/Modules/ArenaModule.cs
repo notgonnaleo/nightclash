@@ -121,7 +121,7 @@ public static class ArenaModule
     public static bool OnSpawn => step == Step.Done;
 
     /// <summary>
-    /// Between two rounds (the screen already black): the player goes back to its spawn, and once the move holds the kit
+    /// Between two rounds (the screen already black): the player goes back to its spawn, and once the move holds the loadout
     /// is applied again and the screen comes back, as at the match entry.
     /// </summary>
     public static void ReturnToSpawn(Player local)
@@ -254,7 +254,7 @@ public static class ArenaModule
 
                 if (now - heldSinceMs >= OnSpawnHoldMs)
                 {
-                    ArenaLoadoutModule.GiveArenaKit(local);
+                    ArenaLoadoutModule.GiveArenaLoadout(local);
                     EventFlagRepository.UpdateFlag(GameFlags.Arena.FadeInFlag, true);
                     step = Step.Done;
                     Log.Info($"[ARENA] on spawn {spawnName}: screen back");
