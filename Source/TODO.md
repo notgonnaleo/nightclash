@@ -3,7 +3,7 @@
 Rules we follow (memory "gameapi-review-conventions"): models are data only (class + `init`, one file each), repositories
 hold the methods (`GetX(Player)` / `UpdateX(Player, value)`, null or false instead of throwing), Mod services hold mod
 rules, constants live inside the function that uses them, comments in game terms, names say what happens in the game.
-The build does not compile until step 3 is done: that is expected.
+Step 3 is done and the build compiles again (2026-12-18).
 
 ## 1. Done
 
@@ -43,7 +43,7 @@ Repositories:
 - [x] `NightTideRepository`: `GetNightTide` (model `NightTide`, was `PlayAreaClock`), `GetCircle` (`TideCircle` now a class), `UpdateClockSpeed`, `UpdateFinalCircleRadius`, `RequestClockTime` (all `bool`); `ClockTime` in its own file with `Text`, its parsing moved to the console
 - [x] UI block: `EnsureGameFunctions` (throws) -> `HasKnownGameFunctions` (bool, logs) in all 5 UI repositories; `MenuRepository.Ensure` removed. `ScreenService.Init`, `MenuService.Init`, `StatusScoreboardService.Install` still throw on false (their startup contract, reviewed with them)
 - [x] `ListWindowRepository`: `HasKnownGameFunctions` (bool, logs), `GetCurrentRow`, `UpdateRowText` (bool, logs instead of throwing; `MenuService` stops that frame as before)
-- [x] `MenuRepository`: `HasKnownGameFunctions` (bool, logs), `CanOpenWindow` (its own player-in-world check again), `GetOpenWindows`, `OpenChoiceList`, `IsWindowOpen`, `TakeChosenRow`, `CloseAllWindows`; its `Ensure` stays until the other 4 UI repositories are done
+- [x] `MenuRepository`: `HasKnownGameFunctions` (bool, logs), `CanOpenWindow` (its own player-in-world check again), `GetOpenWindows`, `OpenChoiceList`, `IsWindowOpen`, `TakeChosenRow`, `CloseAllWindows`; its `Ensure` is gone too (see the UI block above)
 - [x] `ParamRepository`: `GetRow` -> `GetRowAddress` (0 instead of throwing on a bad or unreadable table), `GetWeaponReinforceType` private, constants inside functions
 - [x] `SessionRepository` -> `GameSnapshotRepository.GetGameSnapshot()`; `SessionRole` commented; `TeamType` left as it is (game values, unused ones kept as reference)
 - [x] `TextInputRepository`: `HasKnownGameFunctions` (bool, logs), `IsWindowIdle`, `OpenTypingBox` (bool, logs instead of throwing), `TakeTypedText`; consts `TypingBoxLayout`, `MaxTypedLength`
@@ -102,7 +102,7 @@ Every module: `LocalPlayer` -> `Player`, `session` variables -> `snapshot` while
 
 - [x] Mod `ReviveGuardService`: the downed rules (blocked hits shorten the bleed-out, a missed hit is undone, a rival revive is put down again) and the per-down log; the BR combat module only calls `GuardDownedPlayer` and `StopGuarding`
 - [x] `BattleRoyaleCombatModule` (rest): `LocalPlayer` -> `Player`; in `TrackHits`: `local.LastAttacker` is `ulong?` now, `local.ForgetLastAttacker()` -> `PlayerRepository.ClearLastAttacker`
-- [x] `BattleRoyaleLootModule`: starting kit through `LoadoutService.GetLoadout`; `SavedEquipment.IsTalisman/IsGoods/IsFlask/IsSystemGoods` -> the `InventoryItem` properties; `GetData`, `GetDataUnchecked`, `GetHandWeapons` -> `InventoryRepository.GetPlayerInventory`
+- [x] `BattleRoyaleLootModule`: starting loadout through `LoadoutService.GetLoadout`; `SavedEquipment.IsTalisman/IsGoods/IsFlask/IsSystemGoods` -> the `InventoryItem` properties; `GetData`, `GetDataUnchecked`, `GetHandWeapons` -> `InventoryRepository.GetPlayerInventory`
 - [x] `BattleRoyaleRespawnModule`: `local.Teleport`, `local.SetYaw` -> `UpdatePosition`, `UpdateFacingAngle`
 - [x] `BattleRoyaleSpectateModule`: `local.Teleport`
 - [x] `BattleRoyaleEndModule`, `BattleRoyaleModule`, `BattleRoyaleDifficultyModule`: `LocalPlayer`
@@ -118,9 +118,40 @@ Every module: `LocalPlayer` -> `Player`, `session` variables -> `snapshot` while
 
 ## 4. Build and test
 
-- [ ] Build (F5) and fix what the compiler finds
-- [ ] One smoke test in game covering the ported units (no separate re-tests of behaviour the Rust build proved)
-- [ ] Weapon names: tables 11 / 426 come from the msgbnd file ids (the rule MEMORY_MAP §13 verified for menu texts); first read in game confirms them (with the `give` command)
+- [x] Build (F5) and fix what the compiler finds
+- [x] One smoke test in game covering the ported units (2026-12-18): solo loadouts (load, create, rename, delete, save), then 2
+  instances (Arena 1v1 by queue and by custom room, Battle Royale to the deathmatch) and 4 instances (Arena Duo). Two bugs: Arena
+  Duo never started when the party host did not own the queue lobby (fixed: the start goes through the host's member data), and a
+  double death in Battle Royale (section 5)
+- [ ] Weapon names: tables 11 / 426 come from the msgbnd file ids (the rule MEMORY_MAP §13 verified for menu texts); first read in game confirms them (with the `give` command, which does not exist yet)
+
+## 5. Double death in Battle Royale (parked 2026-12-18)
+
+**Bug (log 2026-12-18 17:57, instance 2):** HP hit 0 about 1.3 s before the game set the downed state. The death watchers (`IsDead` = HP 0
+and not downed, held 0.8 s) took it for a death: the gear dropped, the kill feed said "killed"; the real death 6 s later dropped the same
+weapon again. In a session HP 0 only downs a player and death comes when the bleed-out ends (MEMORY_MAP §6), but a fall into a death
+zone kills at once with no down (`IsDirectDeath` in `c0000.hks`, `archive/research/M5-8-death.md`; Leonardo: a cliff jump is an instant death).
+So "a death needs a down first" would miss falls: we want the game's own death signal instead of a timer.
+
+**Candidates (already in our notes, to confirm):**
+- The death handler `exe+0x5C2770`: builds the comeback and picks the "YOU DIED" text (MEMORY_MAP §17). If the game calls it once per
+  death of the local player whatever the cause, that is the signal. Best as a readable value it writes; a code detour otherwise (not a
+  debug register: each apply costs 20-45 ms, `[PERF]` lines).
+- `exe+0x3D45A0(chr)`: used next to HP <= 0 for the menu's life state 3 (MEMORY_MAP §19 "Menu life state"): may be the game's own "is dead".
+- `PlayerIns+0x1F4`: bit 0 is set by the force-death path `exe+0x3CE6D0`; does the normal death set it too? (bit 0x40 = respawn begun,
+  about 4.5 s after death: too late for the drop.)
+
+**Steps:**
+- [ ] Ghidra (headless, read-only): decompile `exe+0x5C2770` (who calls it, for which character, what it writes), `exe+0x3D45A0`,
+  `exe+0x3CE6D0` and the bleed-out end in `exe+0x674EB0`; find which value flips once at every death and never during a down
+- [ ] Dev-only console command `death_trace`, port of the Rust `game/deathtrace.rs`: one log line per change of HP, `+0x710`, `+0x1F4`,
+  `+0x1F9` and the candidates found above
+- [ ] Leonardo, 2 instances, Battle Royale (~10 min): a rival kills you (down, then bleed-out), jump off a cliff, die to an enemy, a
+  deathmatch defeat; then send the two logs
+- [ ] Add the signal to the GameApi (`Player` property filled by `PlayerRepository`); one Mod service owns "the local player died"; the four
+  watchers (`BattleRoyaleLootModule`, `KillFeedModule`, `BattleRoyaleRespawnModule`, `BattleRoyaleEndModule`) use it instead of their
+  own 0.8 s timers
+- [ ] Re-test: the same four deaths, each logs one death and one drop at most
 
 ## Open points (decide when we get there)
 
@@ -133,4 +164,7 @@ Every module: `LocalPlayer` -> `Player`, `session` variables -> `snapshot` while
 - [ ] God mode: a `PlayerService` method + the `god 1|0` console command
 - [ ] `CSHARP_PORT.md` §1 still describes the old model rule
 - [ ] The "first bytes match game 1.03.3?" check is copied in ~7 files (Inventory, Downed, Respawn, GameLobby, Menu...): one helper in `Game/` (e.g. `GameMemory.HasExpectedBytes`) when we get to `Game/`
+- [ ] `LoadoutFile` (Mod) is still an inline `record` (CODE_GUIDELINES rule 7: traditional class form)
+- [ ] `PlayerRepository.UpdateRunes` was added in step 3 for the Arena clock (the rune counter shows the round's seconds): not part of the reviewed API yet, review it
+- [ ] `BattleRoyaleLootModule.GiveStartingLoadoutBack` removes dropped talismans by their list position used as the game's inventory index (as before the rework); the 2026-12-18 test had no talisman, so watch it in the next Battle Royale test with talismans
 - [ ] `EventFlagRepository.UpdateFlag` reads the byte, changes one bit and writes it back: a change the game makes to another flag of the same byte in between is lost (rare; the Rust build did the same)
