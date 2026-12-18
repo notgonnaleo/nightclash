@@ -124,7 +124,7 @@ public static class ArenaModule
     /// Between two rounds (the screen already black): the player goes back to its spawn, and once the move holds the kit
     /// is applied again and the screen comes back, as at the match entry.
     /// </summary>
-    public static void ReturnToSpawn(LocalPlayer local)
+    public static void ReturnToSpawn(Player local)
     {
         long now = Environment.TickCount64;
         warpedAtMs = now; // the give-up timer counts from here
@@ -133,9 +133,9 @@ public static class ArenaModule
         step = Step.CheckSpawn;
     }
 
-    public static void Update(GameSnapshot session)
+    public static void Update(GameSnapshot snapshot)
     {
-        LocalPlayer? local = session.Local;
+        Player? local = snapshot.Local;
         if (local is null)
             return; // title screen or loading
 
@@ -143,7 +143,7 @@ public static class ArenaModule
         {
             if (step != Step.WaitExpedition)
                 Reset();
-            else if (EventFlagRepository.IsFlagOn(GameFlags.Arena.DirectMatchFlag))
+            else if (EventFlagRepository.IsFlagOn(GameFlags.Arena.DirectMatchFlag) == true)
                 EventFlagRepository.UpdateFlag(GameFlags.Arena.DirectMatchFlag, false); // left ON in a save by an older version
             return;
         }
@@ -169,7 +169,7 @@ public static class ArenaModule
                 if (now - inExpeditionSinceMs < WarpDelayMs)
                     return;
 
-                PickSpawn(session);
+                PickSpawn(snapshot);
                 EventFlagRepository.UpdateFlag(GameFlags.Arena.WarpFlag, true);
                 warpedAtMs = now;
                 step = Step.WaitWarp;
@@ -181,7 +181,7 @@ public static class ArenaModule
                     return;
 
                 // The warp event turns the flag OFF when it takes it.
-                if (!EventFlagRepository.IsFlagOn(GameFlags.Arena.WarpFlag))
+                if (EventFlagRepository.IsFlagOn(GameFlags.Arena.WarpFlag) == false)
                 {
                     step = Step.WaitArrival;
                     heldSinceMs = 0;
@@ -233,7 +233,7 @@ public static class ArenaModule
 
                 // The black screen event has not taken its flag: the arena does not run yet. A fade-in asked for now would be
                 // lost under the black screen, and the round would start with this player blind and frozen.
-                if (EventFlagRepository.IsFlagOn(GameFlags.Arena.BlackScreenFlag))
+                if (EventFlagRepository.IsFlagOn(GameFlags.Arena.BlackScreenFlag) != false) // unreadable: wait too
                 {
                     if (waitingForEventsSinceMs == 0)
                     {
@@ -272,9 +272,9 @@ public static class ArenaModule
     /// A Free-for-All: the player's place in the match's list of players gives their spot on the circle. Otherwise in a match with
     /// teams the teams say which spawn; without them the session host takes spawn A, a client B (1v1). No session: A.
     /// </summary>
-    static void PickSpawn(GameSnapshot session)
+    static void PickSpawn(GameSnapshot snapshot)
     {
-        SessionRole role = session.Role;
+        SessionRole role = snapshot.Role;
         if (MatchModeModule.Current == MatchMode.FreeForAll && MatchTeams.OwnPlace is { } spot)
         {
             (spawnPosition, spawnYaw) = FreeForAllSpawn(spot.Place, spot.Count);
@@ -293,7 +293,7 @@ public static class ArenaModule
             bench = new(team == 0 ? BenchMeters : -BenchMeters, BenchHeight, spawnPosition.Z + place * TeammateGapMeters);
             spawnName = $"{(team == 0 ? "A" : "B")}, place {place + 1}";
         }
-        Log.Info($"[ARENA] session role {role}, {session.Players.Count} player(s) loaded: this player takes spawn {spawnName}");
+        Log.Info($"[ARENA] session role {role}, {snapshot.Players.Count} player(s) loaded: this player takes spawn {spawnName}");
     }
 
     /// <summary>
@@ -322,9 +322,10 @@ public static class ArenaModule
         _ => GameFlags.Arena.CameraSpawnAFlag,
     };
 
-    static void MoveToSpawn(LocalPlayer local, long now)
+    private static void MoveToSpawn(Player local, long now)
     {
-        local.Teleport(spawnPosition, spawnYaw);
+        PlayerRepository.UpdatePosition(local, spawnPosition);
+        PlayerRepository.UpdateFacingAngle(local, spawnYaw);
         EventFlagRepository.UpdateFlag(cameraFlag, true);
         lastMoveMs = now;
         Log.Info($"[ARENA] moved from {Format(local.Position)} to spawn {spawnName} {Format(spawnPosition)}, yaw {spawnYaw:F0}");

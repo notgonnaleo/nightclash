@@ -48,10 +48,10 @@ public static class BattleRoyaleCombatModule
     /// </summary>
     public static ulong LastRivalAttacker { get; private set; }
 
-    public static void Update(GameSnapshot session)
+    public static void Update(GameSnapshot snapshot)
     {
-        List<Player> players = session.Players;
-        LocalPlayer? local = session.Local;
+        List<Player> players = snapshot.Players;
+        Player? local = snapshot.Local;
         bool inMatch = MatchModeModule.Current == MatchMode.BattleRoyale && local is { IsPlayerAtRoundtable: false };
         if (!inMatch)
         {
@@ -77,16 +77,15 @@ public static class BattleRoyaleCombatModule
         UpdateGraceLock(local, rivals);
     }
 
-    static void TrackHits(LocalPlayer local, List<ulong> rivalHandles)
+    private static void TrackHits(Player local, List<ulong> rivalHandles)
     {
         // While downed the HP stays at 0 and the downed rules below still need the attacker.
         bool lostHp = local.HealthPoints < lastHp;
-        ulong attacker = local.LastAttacker;
-        if ((lostHp || local.CombatState != 1) && rivalHandles.Contains(attacker))
+        if ((lostHp || local.CombatState != 1) && local.LastAttacker is { } attacker && rivalHandles.Contains(attacker))
         {
             pendingAttacker = attacker;
             pendingSince = Stopwatch.GetTimestamp();
-            local.ForgetLastAttacker();
+            PlayerRepository.ClearLastAttacker(local);
         }
 
         if (lostHp && pendingAttacker != 0 && Stopwatch.GetElapsedTime(pendingSince).TotalSeconds <= HitSettleSeconds)
@@ -106,7 +105,7 @@ public static class BattleRoyaleCombatModule
         lastFightSign = lastRivalHit;
     }
 
-    static void UpdateGraceLock(LocalPlayer local, List<Player> rivals)
+    private static void UpdateGraceLock(Player local, List<Player> rivals)
     {
         long now = Stopwatch.GetTimestamp();
 

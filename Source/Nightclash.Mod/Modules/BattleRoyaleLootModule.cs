@@ -26,7 +26,7 @@ public static class BattleRoyaleLootModule
     const int MaxConsumables = 10;
 
     static bool active;
-    static SavedEquipment? startingKit;
+    static Loadout? startingKit;
     static long? deadSince;
     static bool deathHandled;
     static bool kitOwed;
@@ -34,9 +34,9 @@ public static class BattleRoyaleLootModule
     static List<(uint ItemId, uint Handle)> droppedStacks = [];
     static int drops;
 
-    public static void Update(GameSnapshot session)
+    public static void Update(GameSnapshot snapshot)
     {
-        LocalPlayer? local = session.Local;
+        Player? local = snapshot.Local;
         bool inMatch = MatchModeModule.Current == MatchMode.BattleRoyale && local is { IsPlayerAtRoundtable: false };
         if (!inMatch)
         {
@@ -54,25 +54,21 @@ public static class BattleRoyaleLootModule
     /// <summary>
     /// Once a match: what the player holds when it begins is the Nightfarer's starting kit.
     /// </summary>
-    static void CaptureStartingKit(LocalPlayer local)
+    private static void CaptureStartingKit(Player local)
     {
         if (startingKit is not null || local.HealthPoints == 0)
             return;
-        try
-        {
-            SavedEquipment kit = local.GetData().CaptureEquipment();
-            if (kit.Weapons.Count == 0)
-                return; // not loaded yet
-            startingKit = kit;
-            Log.Info($"[BR] starting kit kept: {kit.Weapons.Count} weapon(s), {kit.QuickItems.Count} pouch item(s)");
-        }
-        catch (Exception)
-        {
-            // the player is still loading
-        }
+
+        // Null while the player is still loading or an item is moving right now: asked again next tick.
+        if (InventoryRepository.GetPlayerInventory(local) is not { } inventory || LoadoutService.GetLoadout(inventory) is not { } kit)
+            return;
+        if (kit.Weapons.Count == 0)
+            return; // not loaded yet
+        startingKit = kit;
+        Log.Info($"[BR] starting kit kept: {kit.Weapons.Count} weapon(s), {kit.QuickItems.Count} pouch item(s)");
     }
 
-    static void WatchDeath(LocalPlayer local)
+    private static void WatchDeath(Player local)
     {
         if (!local.IsDead || ReviveGuardService.IsPuttingPlayerDownAgain)
         {
@@ -108,22 +104,28 @@ public static class BattleRoyaleLootModule
     /// <summary>
     /// GAME THREAD. The local player's weapons, talismans and goods on the ground where they fell.
     /// </summary>
-    static void DropGear(LocalPlayer local)
+    private static void DropGear(Player local)
     {
         try
         {
-            LocalPlayerData data = local.GetDataUnchecked();
+            // GetPlayerInventory also reads a dying player, which this drop needs.
+            if (InventoryRepository.GetPlayerInventory(local) is not { } inventory)
+            {
+                Log.Error("[BR] gear drop failed: the player's items could not be read");
+                return;
+            }
+
             var items = new List<(uint ItemId, ushort Count)>();
-            foreach (HandWeapon weapon in data.GetHandWeapons())
+            foreach (Weapon weapon in inventory.Weapons)
                 items.Add((weapon.ItemId, 1));
 
             // Talismans from the inventory (they are removed after the respawn), at most MaxTalismans.
             var stacks = new List<(uint, uint)>();
-            foreach (InventoryItem item in data.GetInventory())
+            foreach (InventoryItem item in inventory.Items)
             {
                 if (stacks.Count >= MaxTalismans)
                     break;
-                if (SavedEquipment.IsTalisman(item.ItemId) && item.Quantity > 0)
+                if (item.IsTalisman && item.Quantity > 0)
                 {
                     items.Add((item.ItemId, 1));
                     stacks.Add((item.ItemId, item.Handle));
@@ -133,11 +135,11 @@ public static class BattleRoyaleLootModule
             // Consumables only from the pouch: the inventory also holds goods the player never sees (the chalices, rows
             // under 10000), which a row filter lets through. A stack in several pouch slots drops once. At most MaxConsumables.
             var pouchHandles = new HashSet<uint>();
-            foreach (PouchItem item in data.GetPouchItems())
+            foreach (PouchItem item in inventory.PouchItems)
             {
                 if (pouchHandles.Count >= MaxConsumables)
                     break;
-                bool goods = SavedEquipment.IsGoods(item.ItemId) && !SavedEquipment.IsFlask(item.ItemId) && !SavedEquipment.IsSystemGoods(item.ItemId);
+                bool goods = item.IsGoods && !item.IsFlask && !item.IsSystemGoods;
                 if (goods && item.Quantity > 0 && pouchHandles.Add(item.Handle))
                     items.Add((item.ItemId, (ushort)Math.Min(item.Quantity, ushort.MaxValue)));
             }
@@ -166,7 +168,7 @@ public static class BattleRoyaleLootModule
     /// <summary>
     /// Once the victim stands again: the starting kit back, the dropped talismans and goods out of the inventory.
     /// </summary>
-    static void GiveKitBack(LocalPlayer local)
+    private static void GiveKitBack(Player local)
     {
         if (!kitOwed || local.HealthPoints == 0 || local.CombatState != 0)
             return;
@@ -182,17 +184,17 @@ public static class BattleRoyaleLootModule
         {
             try
             {
-                LocalPlayerData data = local.GetDataUnchecked();
                 foreach ((uint itemId, uint handle) in stacks)
                 {
                     // Read again before each removal: a removal may move the entries after it.
-                    List<InventoryItem> inventory = data.GetInventory();
-                    int index = inventory.FindIndex(i => i.Handle == handle && i.ItemId == itemId);
-                    if (index >= 0 && inventory[index].Quantity > 0)
-                        data.RemoveItem(index, inventory[index].Quantity);
+                    InventoryItem? stack = InventoryRepository.GetPlayerInventory(local)?.Items.Find(i => i.Handle == handle && i.ItemId == itemId);
+                    if (stack is { Quantity: > 0 })
+                        InventoryRepository.RemoveItem(local, stack, stack.Quantity);
                 }
-                data.ApplyEquipment(kit);
-                data.SendToOtherPlayers();
+                if (!LoadoutService.EquipLoadout(local, kit))
+                    Log.Error("[BR] starting kit only partly given back: the game refused a step");
+                if (!PlayerRepository.BroadcastLocalPlayerData())
+                    Log.Error("[BR] the starting kit could not be sent to the other games");
                 Log.Info($"[BR] starting kit given back ({kit.Weapons.Count} weapon(s)); {stacks.Count} dropped talisman(s) removed, pouch goods swapped for the kit");
             }
             catch (Exception error)

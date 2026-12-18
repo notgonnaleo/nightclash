@@ -95,23 +95,26 @@ Game plumbing (`Game/`): memory access and patching, never seen by the Mod. Ligh
 
 ## 3. Mod modules (the build compiles again)
 
+The services split (section "Services", rows 1-16) already renamed its callers in the Mod; what is left is this list.
+Rules: `Source/CODE_GUIDELINES.md`. No build by the agent (Leonardo's F5): find the old names with grep.
+
 Every module: `LocalPlayer` -> `Player`, `session` variables -> `snapshot` while we are in the file. Every `EventFlagRepository.IsFlagOn` (now `bool?`) decides what "cannot read" means there (usually `== true` / `!= true`), and a `try`/`catch` that was only there for the flag exception goes.
 
 - [x] Mod `ReviveGuardService`: the downed rules (blocked hits shorten the bleed-out, a missed hit is undone, a rival revive is put down again) and the per-down log; the BR combat module only calls `GuardDownedPlayer` and `StopGuarding`
-- [ ] `BattleRoyaleCombatModule` (rest): `LocalPlayer` -> `Player`; in `TrackHits`: `local.LastAttacker` is `ulong?` now, `local.ForgetLastAttacker()` -> `PlayerRepository.ClearLastAttacker`
-- [ ] `BattleRoyaleLootModule`: starting kit through `LoadoutService.GetLoadout`; `SavedEquipment.IsTalisman/IsGoods/IsFlask/IsSystemGoods` -> the `InventoryItem` properties; `GetData`, `GetDataUnchecked`, `GetHandWeapons` -> `InventoryRepository.GetPlayerInventory`
-- [ ] `BattleRoyaleRespawnModule`: `local.Teleport`, `local.SetYaw` -> `UpdatePosition`, `UpdateFacingAngle`
-- [ ] `BattleRoyaleSpectateModule`: `local.Teleport`
-- [ ] `BattleRoyaleEndModule`, `BattleRoyaleModule`, `BattleRoyaleDifficultyModule`: `LocalPlayer`
-- [ ] `ArenaModule`: `local.Teleport`
-- [ ] `ArenaRoundModule`: `LocalPlayerData` + `IsSame` for the saved runes (use `Handle` + `WorldId`), `local.SetHealthPoints`, `local.GetUltimate`
-- [ ] `ArenaSpectateModule`: `local.Teleport`
-- [ ] `PvpModule`: `SetTeam` -> `UpdateTeamType`
-- [ ] `KillFeedModule`, `RivalHudModule`: `player.GetData()`
-- [ ] `ScoreboardModule`, `MatchmakingModule`, `CustomRoomModule`: `LocalPlayer`
-- [ ] `IslandMapService`: `local.GetMapLocation()` -> `Player.MapLocation`
-- [ ] `LoadoutRepository` (Mod): still `SavedEquipment` and `with`; rename to `Loadout` (later maybe `LoadoutFileRepository`)
-- [ ] `DeveloperConsole`: check every command against the new names
+- [x] `BattleRoyaleCombatModule` (rest): `LocalPlayer` -> `Player`; in `TrackHits`: `local.LastAttacker` is `ulong?` now, `local.ForgetLastAttacker()` -> `PlayerRepository.ClearLastAttacker`
+- [x] `BattleRoyaleLootModule`: starting kit through `LoadoutService.GetLoadout`; `SavedEquipment.IsTalisman/IsGoods/IsFlask/IsSystemGoods` -> the `InventoryItem` properties; `GetData`, `GetDataUnchecked`, `GetHandWeapons` -> `InventoryRepository.GetPlayerInventory`
+- [x] `BattleRoyaleRespawnModule`: `local.Teleport`, `local.SetYaw` -> `UpdatePosition`, `UpdateFacingAngle`
+- [x] `BattleRoyaleSpectateModule`: `local.Teleport`
+- [x] `BattleRoyaleEndModule`, `BattleRoyaleModule`, `BattleRoyaleDifficultyModule`: `LocalPlayer`
+- [x] `ArenaModule`: `local.Teleport`
+- [x] `ArenaRoundModule`: `LocalPlayerData` + `IsSame` for the saved runes (use `Handle` + `WorldId`), `local.SetHealthPoints`, `local.GetUltimate`
+- [x] `ArenaSpectateModule`: `local.Teleport`
+- [x] `PvpModule`: `SetTeam` -> `UpdateTeamType`
+- [x] `KillFeedModule`, `RivalHudModule`: `player.GetData()`
+- [x] `ScoreboardModule`, `MatchmakingModule`, `CustomRoomModule`: `LocalPlayer`
+- [x] `IslandMapService`: `local.GetMapLocation()` -> `Player.MapLocation`
+- [x] `LoadoutRepository` (Mod): still `SavedEquipment` and `with`; rename to `Loadout` (later maybe `LoadoutFileRepository`)
+- [x] `DeveloperConsole`: check every command against the new names
 
 ## 4. Build and test
 

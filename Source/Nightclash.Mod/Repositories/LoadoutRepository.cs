@@ -19,9 +19,9 @@ public static class LoadoutRepository
     /// <summary>
     /// All slots, index 0 = slot 1. A missing file means every slot is empty.
     /// </summary>
-    public static SavedEquipment?[] ReadAll(int slotCount)
+    public static Loadout?[] ReadAll(int slotCount)
     {
-        var slots = new SavedEquipment?[slotCount];
+        var slots = new Loadout?[slotCount];
 
         byte[] bytes;
         try
@@ -39,24 +39,26 @@ public static class LoadoutRepository
         if (file.Version is not (1 or LoadoutFile.CurrentVersion))
             throw new InvalidDataException($"Unsupported loadout file version {file.Version}.");
 
-        foreach (var (slotNumber, savedEquipment) in file.Slots)
+        foreach (var (slotNumber, savedLoadout) in file.Slots)
         {
-            SavedEquipment equipment = savedEquipment;
+            Loadout loadout = savedLoadout;
 
-            // Version 1 has no spells and the generated reader fills a missing field with 0 (not the default in SavedWeapon),
+            // Version 1 has no spells and the generated reader fills a missing field with 0 (not the default in LoadoutWeapon),
             // so set "the weapon's default spells" here.
             if (file.Version == 1)
-                equipment = equipment with
+                loadout = new Loadout
                 {
-                    Weapons = equipment.Weapons.Select(weapon => weapon with { Spell1 = uint.MaxValue, Spell2 = uint.MaxValue }).ToList()
+                    Name = loadout.Name,
+                    Weapons = loadout.Weapons.Select(weapon => weapon with { Spell1 = uint.MaxValue, Spell2 = uint.MaxValue }).ToList(),
+                    QuickItems = loadout.QuickItems,
                 };
 
             if (slotNumber < 1 || slotNumber > slotCount)
                 throw new InvalidDataException($"Invalid loadout slot {slotNumber}.");
 
-            if (!LoadoutService.IsValid(equipment))
+            if (!LoadoutService.IsValid(loadout))
                 throw new InvalidDataException("Invalid loadout.");
-            slots[slotNumber - 1] = equipment;
+            slots[slotNumber - 1] = loadout;
         }
 
         return slots;
@@ -66,17 +68,17 @@ public static class LoadoutRepository
     /// Writes every slot. The new file is written beside the old one first and only then replaces it,
     /// so a crash mid-write never leaves a half file.
     /// </summary>
-    public static void WriteAll(SavedEquipment?[] slots)
+    public static void WriteAll(Loadout?[] slots)
     {
-        var saved = new Dictionary<int, SavedEquipment>();
+        var saved = new Dictionary<int, Loadout>();
         for (int index = 0; index < slots.Length; index++)
         {
-            if (slots[index] is not SavedEquipment equipment)
+            if (slots[index] is not Loadout loadout)
                 continue;
 
-            if (!LoadoutService.IsValid(equipment))
+            if (!LoadoutService.IsValid(loadout))
                 throw new InvalidDataException("Invalid loadout.");
-            saved[index + 1] = equipment;
+            saved[index + 1] = loadout;
         }
 
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new LoadoutFile(LoadoutFile.CurrentVersion, saved), LoadoutJsonContext.Default.LoadoutFile);

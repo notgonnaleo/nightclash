@@ -17,9 +17,9 @@ public static class BattleRoyaleDifficultyModule
     /// </summary>
     public static int EnemyHpPercent { get; set; } = 75;
 
-    public static void Update(GameSnapshot session)
+    public static void Update(GameSnapshot snapshot)
     {
-        LocalPlayer? local = session.Local;
+        Player? local = snapshot.Local;
         if (local is null)
             return; // loading: keep whatever is applied
 

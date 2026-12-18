@@ -7,7 +7,7 @@ namespace Nightclash.Mod.Modules;
 
 /// <summary>
 /// The killfeed (Battle Royale and Arena): "Leo downed Sam", "Leo killed Sam" on every player's screen as the game's own toasts, with the
-/// names the players gave their characters (PlayerData.Name, which every game holds for every player it loaded).
+/// names the players gave their characters (Player.GameName, which every game holds for every player it loaded).
 ///
 /// Only the victim's game knows who hit it (the last attacker is valid there only, MEMORY_MAP §7), so that game reports: it
 /// publishes the event on the MessageBus (topic KillFeed) and shows it itself; every other game shows what arrives.
@@ -55,10 +55,10 @@ public static class KillFeedModule
     static readonly HashSet<ushort> outOfMatch = [];
     static readonly HashSet<ushort> teammates = [];
 
-    public static void Update(GameSnapshot session)
+    public static void Update(GameSnapshot snapshot)
     {
-        List<Player> players = session.Players;
-        LocalPlayer? local = session.Local;
+        List<Player> players = snapshot.Players;
+        Player? local = snapshot.Local;
         bool battleRoyale = MatchModeModule.Current == MatchMode.BattleRoyale;
         bool inMatch = (battleRoyale || MatchModeModule.Current.IsArena()) && local is { IsPlayerAtRoundtable: false };
         if (!inMatch)
@@ -86,7 +86,7 @@ public static class KillFeedModule
     /// <summary>
     /// The local player went down: a rival's hit in the last DownWindowSeconds is reported once per down.
     /// </summary>
-    static void WatchDown(LocalPlayer local, List<Player> players)
+    private static void WatchDown(Player local, List<Player> players)
     {
         if (local.CombatState != 1)
         {
@@ -106,7 +106,7 @@ public static class KillFeedModule
     /// The local player died: with a rival's hit in the last KillWindowSeconds it is a kill, reported once per death (once in
     /// the deathmatch: the held-dead body can read alive for a moment and die again).
     /// </summary>
-    static void WatchDeath(LocalPlayer local, List<Player> players)
+    private static void WatchDeath(Player local, List<Player> players)
     {
         if (!local.IsDead || ReviveGuardService.IsPuttingPlayerDownAgain)
         {
@@ -132,7 +132,7 @@ public static class KillFeedModule
     /// Arena: a rival's hit took the local player out of the round (their HP stopped at 1): "rival killed local" on every game.
     /// `killer` is null when it is not known which rival it was.
     /// </summary>
-    public static void ReportArenaKill(LocalPlayer local, Player? killer) =>
+    public static void ReportArenaKill(Player local, Player? killer) =>
         Report(new KillEvent(Kind.Killed, ShortId(local.SessionId), killer is null ? null : ShortId(killer.SessionId)));
 
     /// <summary>
@@ -200,17 +200,13 @@ public static class KillFeedModule
         lastNames = Stopwatch.GetTimestamp();
         foreach (Player player in players)
         {
-            try
-            {
-                // The toast reads the game's markup: a name never adds any.
-                string name = new string([.. player.GetData().Name.Select(c => c is '<' or '>' or '&' || char.IsControl(c) ? ' ' : c)]).Trim();
-                if (name.Length > 0)
-                    names[ShortId(player.SessionId)] = name;
-            }
-            catch (Exception)
-            {
-                // still loading: next time
-            }
+            if (player.GameName is null)
+                continue; // still loading: next time
+
+            // The toast reads the game's markup: a name never adds any.
+            string name = new string([.. player.GameName.Select(c => c is '<' or '>' or '&' || char.IsControl(c) ? ' ' : c)]).Trim();
+            if (name.Length > 0)
+                names[ShortId(player.SessionId)] = name;
         }
     }
 

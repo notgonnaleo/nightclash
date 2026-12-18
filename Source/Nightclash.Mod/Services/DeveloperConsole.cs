@@ -31,7 +31,7 @@ internal static partial class DeveloperConsole
     static readonly List<string> history = [];
     static readonly ConsoleCommands commands = new(Print);
     static GameModule? currentGame;
-    static GameSnapshot session = new GameSnapshot();
+    static GameSnapshot currentSnapshot = new GameSnapshot();
     static nint owner, panel, header, output, prompt, input;
     static nint panelBrush, outputBrush, inputBrush;
     static nint bodyFont, headerFont, windowInstance;
@@ -62,11 +62,11 @@ internal static partial class DeveloperConsole
         commands.Register("status", "Print player, session, matchmaking, and Arena state", _ =>
         {
             if (currentGame is { } game)
-                Print(BuildText(game, session));
+                Print(BuildText(game, currentSnapshot));
         });
         commands.Register("pos", "Print local map and world coordinates, and where the player is on the island's walkable grid", _ =>
         {
-            Player? local = session.Local;
+            Player? local = currentSnapshot.Local;
             Print(local is null ? "Local player unavailable." : $"{FormatPosition(local)}\n{IslandMapService.Describe(local)}");
         });
         commands.Register("net", "Print the messages between the mods: own Steam id, players heard, counters", _ => Print(MessageBus.Describe()));
@@ -199,7 +199,7 @@ internal static partial class DeveloperConsole
     public static void Update(GameModule game, GameSnapshot snapshot)
     {
         currentGame = game;
-        session = snapshot;
+        currentSnapshot = snapshot;
         nint focused = KeyboardService.FocusedWindow();
         bool down = KeyboardService.IsPhysicallyDown(ToggleKey) || KeyboardService.IsPhysicallyDown(KeyboardService.F8);
         bool toggle = down && !toggleWasDown && focused != 0;
@@ -511,14 +511,14 @@ internal static partial class DeveloperConsole
         if (restoreFocus)
             SetForegroundWindow(game);
     }
-    static string BuildText(GameModule game, GameSnapshot session)
+    static string BuildText(GameModule game, GameSnapshot snapshot)
     {
-        List<Player> players = session.Players;
+        List<Player> players = snapshot.Players;
         var text = new StringBuilder();
         text.AppendLine($"Nightclash   |   Game {game.FileVersion}");
         text.AppendLine($"Mode: {MatchModeModule.Current}   |   Commence: {CommenceService.CurrentPhase}");
 
-        Player? local = session.Local;
+        Player? local = snapshot.Local;
         if (local is null)
         {
             text.AppendLine("Local player unavailable (menu or loading)");
@@ -528,7 +528,7 @@ internal static partial class DeveloperConsole
             GameLobby? gameLobbyNow = GameLobbyRepository.GetGameLobby();
             bool held = gameLobbyNow?.IsHeld == true;
             int members = gameLobbyNow?.MemberCount ?? 0;
-            text.AppendLine($"Session: {session.Role}   |   Game lobby: {(held ? members.ToString() : "not held")}");
+            text.AppendLine($"Session: {snapshot.Role}   |   Game lobby: {(held ? members.ToString() : "not held")}");
             text.AppendLine($"Map: 0x{local.MapId:X8}   |   {(local.IsInArena ? "Arena" : local.IsPlayerAtRoundtable ? "Roundtable" : "Expedition")}");
             text.AppendLine(FormatPosition(local));
             if (local.IsPlayerAtRoundtable)

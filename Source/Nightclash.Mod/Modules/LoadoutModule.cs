@@ -252,7 +252,7 @@ public static class LoadoutModule
             for (int slot = 0; slot < SlotCount; slot++)
             {
                 uint flag = firstFlag + (uint)slot;
-                if (!EventFlagRepository.IsFlagOn(flag))
+                if (EventFlagRepository.IsFlagOn(flag) != true)
                     continue;
 
                 EventFlagRepository.UpdateFlag(flag, false);
@@ -295,7 +295,7 @@ public static class LoadoutModule
 
     static void OpenNameDialog(int slot, Operation action, Loadout? existing)
     {
-        if (!EventFlagRepository.IsFlagOn(GameFlags.Loadout.NameRequestActive))
+        if (EventFlagRepository.IsFlagOn(GameFlags.Loadout.NameRequestActive) != true)
             return;
 
         string? initialName = action == Operation.Rename ? existing?.Name ?? LoadoutMenuText.DefaultName : null;
@@ -307,7 +307,7 @@ public static class LoadoutModule
         if (pendingName is not { } request)
             return;
 
-        if (!EventFlagRepository.IsFlagOn(GameFlags.Loadout.NameRequestActive))
+        if (EventFlagRepository.IsFlagOn(GameFlags.Loadout.NameRequestActive) == false) // unreadable: the dialog stays
         {
             request.Dialog.Cancel();
             pendingName = null;
@@ -372,7 +372,7 @@ public static class LoadoutModule
         Loadout? previous = slots[slot];
         if (loadout is null || previous is null || loadout.Name != previous.Name || !LoadoutService.IsSameLoadout(loadout, previous))
         {
-            //LoadoutRepository.WriteAll(updated);
+            LoadoutRepository.WriteAll(updated);
             slots = updated;
         }
         if (equipped)

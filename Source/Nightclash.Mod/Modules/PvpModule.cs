@@ -7,11 +7,11 @@ public static class PvpModule
     /// <summary>
     /// This applies the team types to the players based on the criteria we define at the upper-level.
     /// </summary>
-    /// <param name="session"></param>
-    public static void Update(GameSnapshot session)
+    /// <param name="snapshot"></param>
+    public static void Update(GameSnapshot snapshot)
     {
-        List<Player> players = session.Players;
-        LocalPlayer? local = session.Local;
+        List<Player> players = snapshot.Players;
+        Player? local = snapshot.Local;
 
         if (local is null)
             return;
@@ -19,7 +19,7 @@ public static class PvpModule
         // The direct Arena warp can carry the Roundtable team into the arena. A normal expedition sets the co-op team itself.
         bool directArena = local.IsInArena && MatchmakingModule.MatchedMode.IsArena();
         if (directArena && local.Team == TeamType.RoundtablePlayer)
-            local.SetTeam(TeamType.Coop);
+            PlayerRepository.UpdateTeamType(local, TeamType.Coop);
         else if (local.Team != TeamType.Coop)
             return;
 
@@ -37,11 +37,11 @@ public static class PvpModule
             if (MatchTeams.IsTeammate(player))
             {
                 if (player.Team != TeamType.Coop)
-                    player.SetTeam(TeamType.Coop); // the Roundtable team carried by a direct Arena warp
+                    PlayerRepository.UpdateTeamType(player, TeamType.Coop); // the Roundtable team carried by a direct Arena warp
                 continue;
             }
 
-            player.SetTeam(TeamType.Indiscriminate);
+            PlayerRepository.UpdateTeamType(player, TeamType.Indiscriminate);
             Log.Info($"pvp: slot {player.Slot} (steam {player.SteamId}) is now a rival");
         }
     }

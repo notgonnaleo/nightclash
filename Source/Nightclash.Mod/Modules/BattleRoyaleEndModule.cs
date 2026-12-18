@@ -52,12 +52,12 @@ public static class BattleRoyaleEndModule
     /// </summary>
     public static bool IsDecided => result is not null;
 
-    public static void Update(GameSnapshot session)
+    public static void Update(GameSnapshot snapshot)
     {
-        List<Player> players = session.Players;
+        List<Player> players = snapshot.Players;
         RespawnRepository.KeepBreakpointArmed();
 
-        LocalPlayer? local = session.Local;
+        Player? local = snapshot.Local;
         bool inMatch = MatchModeModule.Current == MatchMode.BattleRoyale && local is { IsPlayerAtRoundtable: false };
         if (!inMatch || !BattleRoyaleModule.IsDeathmatch)
         {
@@ -109,7 +109,7 @@ public static class BattleRoyaleEndModule
         Log.Info($"[BR] match decided: this player {result} ({seen.Count + 1} player(s) in the deathmatch, {standing.Count} team(s) standing)");
     }
 
-    static void UpdateLocalDeath(LocalPlayer local)
+    private static void UpdateLocalDeath(Player local)
     {
         if (defeated)
             return;

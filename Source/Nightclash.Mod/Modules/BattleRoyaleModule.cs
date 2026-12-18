@@ -94,9 +94,9 @@ public static class BattleRoyaleModule
     static bool closing;
     static long lastCloseLog;
 
-    public static void Update(GameSnapshot session)
+    public static void Update(GameSnapshot snapshot)
     {
-        LocalPlayer? local = session.Local;
+        Player? local = snapshot.Local;
         bool inMatch = MatchModeModule.Current == MatchMode.BattleRoyale && local is { IsPlayerAtRoundtable: false };
         if (!inMatch)
         {
@@ -115,15 +115,15 @@ public static class BattleRoyaleModule
             Log.Info($"[BR] match: clock {clock.Time.Text} speed {clock.ClockSpeed:F1} radius {clock.CircleRadius:F1}");
         }
 
-        UpdateFreeDayOne(session, clock);
-        UpdateDeathmatch(session, clock);
+        UpdateFreeDayOne(snapshot, clock);
+        UpdateDeathmatch(snapshot, clock);
     }
 
-    static void UpdateDeathmatch(GameSnapshot session, NightTide clock)
+    static void UpdateDeathmatch(GameSnapshot snapshot, NightTide clock)
     {
         if (deathmatchSince is null)
         {
-            if (!EventFlagRepository.IsFlagOn(DayTwoFlag))
+            if (EventFlagRepository.IsFlagOn(DayTwoFlag) != true)
                 return;
 
             // Day 2's flag comes about 20 s before the game resets the clock to the morning: a night clock in that window
@@ -135,7 +135,7 @@ public static class BattleRoyaleModule
 
             deathmatchSince = Stopwatch.GetTimestamp();
             closeFrom = clock.CircleRadius;
-            ToastRepository.ShowToast(session.Players.Any(MatchTeams.IsTeammate) ? TeamDeathmatchToast : DeathmatchToast);
+            ToastRepository.ShowToast(snapshot.Players.Any(MatchTeams.IsTeammate) ? TeamDeathmatchToast : DeathmatchToast);
             Log.Info($"[BR] deathmatch started at {clock.Time.Text}, radius {clock.CircleRadius:F2}: closes in {DeathmatchHoldSeconds} s");
             return;
         }
@@ -162,9 +162,9 @@ public static class BattleRoyaleModule
         NightTideRepository.UpdateFinalCircleRadius(radius);
     }
 
-    static void UpdateFreeDayOne(GameSnapshot session, NightTide clock)
+    static void UpdateFreeDayOne(GameSnapshot snapshot, NightTide clock)
     {
-        if (EventFlagRepository.IsFlagOn(DayTwoFlag))
+        if (EventFlagRepository.IsFlagOn(DayTwoFlag) == true)
         {
             UpdateDayTwoSpeed(clock);
             return;
@@ -173,7 +173,8 @@ public static class BattleRoyaleModule
         if (Day1Seconds <= 0)
             return;
 
-        if (EventFlagRepository.IsFlagOn(NightOneDoneFlag) || EventFlagRepository.IsFlagOn(NightOneIntervalFlag))
+        // Unreadable flags (loading) count as night one started: the clock is left alone.
+        if (EventFlagRepository.IsFlagOn(NightOneDoneFlag) != false || EventFlagRepository.IsFlagOn(NightOneIntervalFlag) != false)
             return;
 
         float target = (Day1End.TotalSeconds - new ClockTime { Hour = 7, Minute = 0, Second = 0 }.TotalSeconds) / (float)Day1Seconds;
@@ -188,7 +189,7 @@ public static class BattleRoyaleModule
         }
         slowed = true;
 
-        bool host = session.Role != SessionRole.Client;
+        bool host = snapshot.Role != SessionRole.Client;
         if (host && !dayOneEndSent && clock.Time.TotalSeconds >= Day1End.TotalSeconds)
         {
             dayOneEndSent = true;
@@ -256,5 +257,5 @@ public static class BattleRoyaleModule
         return closing ? $"closing ({seconds} s)" : $"holding ({seconds}/{DeathmatchHoldSeconds} s)";
     }
 
-    static int On(uint flag) => EventFlagRepository.IsFlagOn(flag) ? 1 : 0;
+    static int On(uint flag) => EventFlagRepository.IsFlagOn(flag) == true ? 1 : 0;
 }

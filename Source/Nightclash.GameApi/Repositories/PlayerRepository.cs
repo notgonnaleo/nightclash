@@ -63,6 +63,22 @@ public static class PlayerRepository
     }
 
     /// <summary>
+    /// Sets the rune count the HUD shows at the top right. False when the player's data is not loaded.
+    /// Only lasts on this game's own player.
+    /// </summary>
+    public static bool UpdateRunes(Player player, uint runes)
+    {
+        nint gameData = GetGameDataAddress(player.Address);
+        if (gameData == 0)
+        {
+            return false;
+        }
+
+        GameMemory.Write(gameData + Offsets.PlayerGameData.Runes, runes);
+        return true;
+    }
+
+    /// <summary>
     /// Get all players found at the in-game session. 
     /// </summary>
     /// <returns></returns>

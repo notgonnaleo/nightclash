@@ -24,10 +24,10 @@ public static class BattleRoyaleSpectateModule
     static bool leaveWasDown;
     static readonly SpectatorSwitch choice = new();
 
-    public static void Update(GameSnapshot session)
+    public static void Update(GameSnapshot snapshot)
     {
-        List<Player> players = session.Players;
-        LocalPlayer? local = session.Local;
+        List<Player> players = snapshot.Players;
+        Player? local = snapshot.Local;
         if (local is null || !BattleRoyaleEndModule.IsDefeated || BattleRoyaleEndModule.IsDecided)
         {
             if (defeatedAt is not null)
@@ -75,14 +75,8 @@ public static class BattleRoyaleSpectateModule
             Log.Info($"[BR] spectator: watching player {target.SessionId:X}");
         }
 
-        try
-        {
-            local.Teleport(target.Position, null);
-        }
-        catch (InvalidOperationException)
-        {
-            // the body is being rebuilt: next tick
-        }
+        // False while the body is being rebuilt: next tick.
+        PlayerRepository.UpdatePosition(local, target.Position);
     }
 
     static void Reset()

@@ -20,7 +20,7 @@ public static class ModThread
             return; // We already have the reason at the log text file.
         }
 
-        List<Player>? lastPlayers = new();
+        string? lastPlayersSummary = null;
         string? lastError = null;
 
         ulong localSteamId = 0;
@@ -83,11 +83,12 @@ public static class ModThread
                         $"hp={p.HealthPoints}/{p.MaxHealthPoints} " +
                         $"pos=({p.Position.X:F0}, {p.Position.Y:F0}, {p.Position.Z:F0})"));
 
-                if (!players.SequenceEqual(lastPlayers))
+                // Player is a class: compared by its logged text, not by reference (a new list of players comes every tick).
+                if (summary != lastPlayersSummary)
                 {
                     // log every player
                     Log.Info(summary);
-                    lastPlayers = players;
+                    lastPlayersSummary = summary;
                 }
 
                 // Check and store user SteamID

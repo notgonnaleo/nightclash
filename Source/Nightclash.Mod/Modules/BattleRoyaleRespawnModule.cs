@@ -126,9 +126,9 @@ public static class BattleRoyaleRespawnModule
     static bool caught;
     static int respawns;
 
-    public static void Update(GameSnapshot session)
+    public static void Update(GameSnapshot snapshot)
     {
-        LocalPlayer? local = session.Local;
+        Player? local = snapshot.Local;
         bool inMatch = MatchModeModule.Current == MatchMode.BattleRoyale && local is { IsPlayerAtRoundtable: false };
         HawkRideRepository.UpdateHawkRides(local, crossingWanted: inMatch);
 
@@ -168,7 +168,7 @@ public static class BattleRoyaleRespawnModule
         }
     }
 
-    static void WatchForDeath(LocalPlayer local)
+    private static void WatchForDeath(Player local)
     {
         if (!local.IsDead || ReviveGuardService.IsPuttingPlayerDownAgain)
         {
@@ -189,7 +189,7 @@ public static class BattleRoyaleRespawnModule
     /// <summary>
     /// The game respawned the player: black screen, face where the circle closes (or the island's middle) and ask for the hawk.
     /// </summary>
-    static void StartRespawn(LocalPlayer local)
+    private static void StartRespawn(Player local)
     {
         respawns++;
         groundTarget = local.Position;
@@ -220,7 +220,7 @@ public static class BattleRoyaleRespawnModule
             ? "the island's middle"
             : $"where the circle closes ({target.X:F0}, {target.Y:F0}) to {circle.EndRadius:F0} m, {HorizontalDistance(groundTarget, target):F0} m away{(landAhead ? "" : ", no land past it")}; " +
               $"circle now ({circle.Centre.X:F0}, {circle.Centre.Y:F0}), radius {circle.Radius:F0}, {HorizontalDistance(groundTarget, circle.Centre):F0} m away";
-        local.SetYaw(liftYaw);
+        PlayerRepository.UpdateFacingAngle(local, liftYaw);
         ridesSeen = HawkRideRepository.RidesStarted;
         if (!HawkRideRepository.StartHawkRide(local, RideHoldSeconds))
         {
@@ -236,7 +236,7 @@ public static class BattleRoyaleRespawnModule
     /// <summary>
     /// Until the game lets the character go: the script then starts the ride in its first frame, and the player is lifted.
     /// </summary>
-    static void UpdateWaking(LocalPlayer local)
+    private static void UpdateWaking(Player local)
     {
         if (HawkRideRepository.RidesStarted == ridesSeen)
         {
@@ -261,7 +261,7 @@ public static class BattleRoyaleRespawnModule
     /// <summary>
     /// After the lift: move again if the game undid it, and fade back in once the hawk carries the player (or at the limit).
     /// </summary>
-    static void UpdateLifted(LocalPlayer local)
+    private static void UpdateLifted(Player local)
     {
         WatchDropPoint(local);
         bool up = local.Position.Y > liftTarget.Y - RespawnLift / 2;
@@ -283,7 +283,7 @@ public static class BattleRoyaleRespawnModule
     /// <summary>
     /// The screen is back on the hawk: a player it never carried goes back to the ground; the log says where the ride ended.
     /// </summary>
-    static void UpdateRiding(LocalPlayer local)
+    private static void UpdateRiding(Player local)
     {
         Vector3 position = local.Position;
         WatchDropPoint(local);
@@ -291,7 +291,8 @@ public static class BattleRoyaleRespawnModule
         if (!caught && Seconds(stepSince) >= HangingSeconds && MathF.Abs(position.Y - liftTarget.Y) < CaughtMetres)
         {
             Log.Error($"[BR] respawn {respawns}: still hanging at ({position.X:F0}, {position.Y:F0}, {position.Z:F0}): back to the ground");
-            local.Teleport(groundTarget + new Vector3(0, 1, 0), liftYaw);
+            PlayerRepository.UpdatePosition(local, groundTarget + new Vector3(0, 1, 0));
+            PlayerRepository.UpdateFacingAngle(local, liftYaw);
             HawkRideRepository.DropFromHawk("the hawk never carried the player");
             StayOnGround();
             return;
@@ -308,7 +309,7 @@ public static class BattleRoyaleRespawnModule
     /// <summary>
     /// Ends the ride where the circle closes, when going on could carry the player out of the circle or off the island.
     /// </summary>
-    static void WatchDropPoint(LocalPlayer local)
+    private static void WatchDropPoint(Player local)
     {
         if (dropPoint is not { } point || !HawkRideRepository.RideHeld)
             return;
@@ -345,7 +346,7 @@ public static class BattleRoyaleRespawnModule
         return true;
     }
 
-    static float SidewaysFromLift(LocalPlayer local) => HorizontalDistance(local.Position, new Vector2(liftTarget.X, liftTarget.Z));
+    private static float SidewaysFromLift(Player local) => HorizontalDistance(local.Position, new Vector2(liftTarget.X, liftTarget.Z));
 
     static float HorizontalDistance(Vector3 from, Vector2 to) => Vector2.Distance(new Vector2(from.X, from.Z), to);
 
@@ -356,7 +357,7 @@ public static class BattleRoyaleRespawnModule
         dark = true;
     }
 
-    static void ScreenBack(LocalPlayer local, string how)
+    private static void ScreenBack(Player local, string how)
     {
         dark = false;
         EventFlagRepository.UpdateFlag(GameFlags.Arena.FadeInFlag, true);
@@ -380,11 +381,12 @@ public static class BattleRoyaleRespawnModule
         EventFlagRepository.UpdateFlag(GameFlags.Arena.InvincibleFlag, false);
     }
 
-    static void Move(LocalPlayer local)
+    private static void Move(Player local)
     {
         moveTries++;
         lastMove = Stopwatch.GetTimestamp();
-        local.Teleport(liftTarget, liftYaw);
+        PlayerRepository.UpdatePosition(local, liftTarget);
+        PlayerRepository.UpdateFacingAngle(local, liftYaw);
     }
 
     /// <summary>

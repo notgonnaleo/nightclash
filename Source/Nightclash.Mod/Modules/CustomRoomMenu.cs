@@ -54,7 +54,7 @@ public static class CustomRoomMenu
             return;
         }
 
-        if (EventFlagRepository.IsFlagOn(GameFlags.CustomMatch.OpenRequested))
+        if (EventFlagRepository.IsFlagOn(GameFlags.CustomMatch.OpenRequested) == true)
         {
             // The table waits from the moment its request goes OFF: tell it first that a screen is coming.
             busyAtMs = Environment.TickCount64;
@@ -77,7 +77,7 @@ public static class CustomRoomMenu
     /// </summary>
     static void OnTableRow(uint flag, string row, Func<string?> act)
     {
-        if (!EventFlagRepository.IsFlagOn(flag))
+        if (EventFlagRepository.IsFlagOn(flag) != true)
             return;
         Log.Info($"[ROOM] table: {row}");
         if (act() is { } refused)

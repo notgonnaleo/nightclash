@@ -84,7 +84,7 @@ public static class CustomRoomModule
     static long searchAtMs;
     static Action<IReadOnlyList<RoomListing>>? onSearched;
 
-    static LocalPlayer? local;
+    private static Player? local;
     static bool atMainMenu; // the player quit to it and has not loaded a character since
 
     /// <summary>
@@ -116,9 +116,9 @@ public static class CustomRoomModule
     /// </summary>
     internal static string LastNews { get; private set; } = "";
 
-    public static void Update(GameSnapshot session)
+    public static void Update(GameSnapshot snapshot)
     {
-        local = session.Local;
+        local = snapshot.Local;
         if (local is not null)
             atMainMenu = false;
         if (ownId == 0)

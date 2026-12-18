@@ -54,7 +54,7 @@ public static class ArenaSpectateModule
     /// Every tick while it is on. `standing`: the teammates still in the round; `team`: all of them, so that the camera stays on the
     /// last one watched when the round ends.
     /// </summary>
-    public static void Update(LocalPlayer local, List<Player> team, List<Player> standing)
+    public static void Update(Player local, List<Player> team, List<Player> standing)
     {
         long now = Environment.TickCount64;
         long inStep = now - stepSinceMs;
@@ -120,20 +120,14 @@ public static class ArenaSpectateModule
             Log.Info($"[ROUND] watching over ({step})");
         step = Step.Off;
         foreach (uint flag in (uint[])[GameFlags.Arena.HideFlag, GameFlags.Arena.GhostFlag, GameFlags.Arena.FreezeFlag])
-            if (EventFlagRepository.IsFlagOn(flag))
+            if (EventFlagRepository.IsFlagOn(flag) == true)
                 EventFlagRepository.UpdateFlag(flag, false);
     }
 
-    static void Move(LocalPlayer local, Vector3 to)
+    private static void Move(Player local, Vector3 to)
     {
-        try
-        {
-            local.Teleport(to, null);
-        }
-        catch (InvalidOperationException)
-        {
-            // the character is being rebuilt: next time
-        }
+        // False while the character is being rebuilt: next time.
+        PlayerRepository.UpdatePosition(local, to);
     }
 
     static void Enter(Step next)

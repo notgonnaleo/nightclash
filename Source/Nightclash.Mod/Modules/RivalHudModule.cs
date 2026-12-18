@@ -18,10 +18,10 @@ public static class RivalHudModule
 
     static bool? allyMarkerToastsOff; // what was last asked of the game, null = not yet
 
-    public static void Update(GameSnapshot session)
+    public static void Update(GameSnapshot snapshot)
     {
-        List<Player> players = session.Players;
-        LocalPlayer? local = session.Local;
+        List<Player> players = snapshot.Players;
+        Player? local = snapshot.Local;
         if (local is null)
             return; // title screen or loading: keep the last state
 
@@ -68,14 +68,9 @@ public static class RivalHudModule
     /// </summary>
     static ushort MapId(Player player)
     {
-        try
-        {
-            uint id = player.GetData().MarkerOwnerId;
-            return id <= ushort.MaxValue ? (ushort)id : (ushort)0;
-        }
-        catch (InvalidOperationException)
-        {
+        if (player.Stats is null)
             return 0; // its data is not loaded yet
-        }
+        uint id = player.Stats.MarkerOwnerId;
+        return id <= ushort.MaxValue ? (ushort)id : (ushort)0;
     }
 }

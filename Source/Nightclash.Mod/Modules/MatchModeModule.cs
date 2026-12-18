@@ -62,11 +62,14 @@ public static class MatchModeModule
 
     static MatchMode ReadMode()
     {
-        if (EventFlagRepository.IsFlagOn(GameFlags.MatchMode.Arena))
+        bool? arena = EventFlagRepository.IsFlagOn(GameFlags.MatchMode.Arena);
+        if (arena is null)
+            return Current; // the flags cannot be read this tick (loading): keep the last mode
+        if (arena == true)
             return MatchMode.Arena;
-        if (EventFlagRepository.IsFlagOn(GameFlags.MatchMode.BattleRoyale))
+        if (EventFlagRepository.IsFlagOn(GameFlags.MatchMode.BattleRoyale) == true)
             return MatchMode.BattleRoyale;
-        if (EventFlagRepository.IsFlagOn(GameFlags.MatchMode.FreeForAll))
+        if (EventFlagRepository.IsFlagOn(GameFlags.MatchMode.FreeForAll) == true)
             return MatchMode.FreeForAll;
         return MatchMode.None;
     }

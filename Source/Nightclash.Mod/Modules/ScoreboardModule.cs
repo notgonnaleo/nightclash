@@ -26,9 +26,9 @@ public static class ScoreboardModule
             scores[id] = scores.GetValueOrDefault(id) with { Kills = scores.GetValueOrDefault(id).Kills + 1 };
     }
 
-    public static void Update(GameSnapshot session)
+    public static void Update(GameSnapshot snapshot)
     {
-        LocalPlayer? local = session.Local;
+        Player? local = snapshot.Local;
         bool inMatch = (MatchModeModule.Current == MatchMode.BattleRoyale || MatchModeModule.Current.IsArena())
             && local is { IsPlayerAtRoundtable: false };
         if (!inMatch)
@@ -44,7 +44,7 @@ public static class ScoreboardModule
         }
         active = true;
 
-        StatusPageRow[] rows = [.. session.Players.Select(player =>
+        StatusPageRow[] rows = [.. snapshot.Players.Select(player =>
         {
             ushort id = ShortId(player.SessionId);
             (int kills, int deaths) = scores.GetValueOrDefault(id);

@@ -230,9 +230,9 @@ public static partial class MatchmakingModule
     // The lobbies this game entered (newest last), from Steam's LobbyEnter_t.
     static readonly List<ulong> enteredLobbies = [];
 
-    public static void Update(GameSnapshot session)
+    public static void Update(GameSnapshot snapshot)
     {
-        LocalPlayer? local = session.Local;
+        Player? local = snapshot.Local;
 
         if (unavailable)
             return;
@@ -256,7 +256,7 @@ public static partial class MatchmakingModule
         {
             CommenceService.UpdateCommencePresses();
             NumberOfPlayersService.UpdateMenuTexts();
-            LogLobbyState(session);
+            LogLobbyState(snapshot);
             TellGameEvents();
         }
 
@@ -301,15 +301,15 @@ public static partial class MatchmakingModule
                 Search(now);
                 break;
             case Step.Matched:
-                Match(session, now);
+                Match(snapshot, now);
                 break;
             case Step.Departing:
-                UpdateDeparture(session, now);
+                UpdateDeparture(snapshot, now);
                 break;
             case Step.InMatch:
                 // The character type reads 0 during a map load too (map id FFFFFFFF), so wait for the m10 map id.
                 if (local is not { IsPlayerAtRoundtable: true })
-                    WatchMatchSession(session, now);
+                    WatchMatchSession(snapshot, now);
                 else
                 {
                     LeaveQueueLobby();
@@ -415,7 +415,7 @@ public static partial class MatchmakingModule
         return true;
     }
 
-    static void StartSearch(LocalPlayer? local, Queue from, int size)
+    private static void StartSearch(Player? local, Queue from, int size)
     {
         if (step != Step.Idle || CustomRoomModule.IsBusy)
             return;
@@ -1079,10 +1079,10 @@ public static partial class MatchmakingModule
         partyGoneSinceMs = togetherSinceMs = apartSinceMs = 0;
     }
 
-    static void Match(GameSnapshot session, long now)
+    static void Match(GameSnapshot snapshot, long now)
     {
-        List<Player> players = session.Players;
-        LocalPlayer? local = session.Local;
+        List<Player> players = snapshot.Players;
+        Player? local = snapshot.Local;
         bool isHost = host == ownId;
         if (isHost)
         {
@@ -1148,11 +1148,11 @@ public static partial class MatchmakingModule
 
         if (gameLobby != 0)
         {
-            string snapshot = $"lobby={gameLobby} steamMembers=[{string.Join(", ", members)}] role={session.Role} othersLoaded={othersLoaded} together={together}";
-            if (snapshot != lastJoinSnapshot)
+            string joinState = $"lobby={gameLobby} steamMembers=[{string.Join(", ", members)}] role={snapshot.Role} othersLoaded={othersLoaded} together={together}";
+            if (joinState != lastJoinSnapshot)
             {
-                lastJoinSnapshot = snapshot;
-                Log.Info($"[MATCHMAKING] meeting at the Roundtable: {snapshot}");
+                lastJoinSnapshot = joinState;
+                Log.Info($"[MATCHMAKING] meeting at the Roundtable: {joinState}");
             }
         }
 
@@ -1365,11 +1365,11 @@ public static partial class MatchmakingModule
 
     // Both clients ready their own player through the native party flow. ArenaModule warps the party only after the
     // expedition load: the game's own departure, character select included (commit e19afb3).
-    static void UpdateDeparture(GameSnapshot session, long now)
+    static void UpdateDeparture(GameSnapshot snapshot, long now)
     {
-        LocalPlayer? local = session.Local;
+        Player? local = snapshot.Local;
         string name = QueueName;
-        bool loaded = local is { IsPlayerAtRoundtable: false, Team: TeamType.Coop } && session.Role != SessionRole.None;
+        bool loaded = local is { IsPlayerAtRoundtable: false, Team: TeamType.Coop } && snapshot.Role != SessionRole.None;
         if (loaded)
         {
             step = Step.InMatch;
@@ -1421,18 +1421,18 @@ public static partial class MatchmakingModule
     /// Roundtable and told so. Without this, a session that broke apart kept playing in pieces: lone players, teams from whoever
     /// stayed, no damage (2026-12-15, six games on one PC dropped at the arena warp).
     /// </summary>
-    static void WatchMatchSession(GameSnapshot session, long now)
+    static void WatchMatchSession(GameSnapshot snapshot, long now)
     {
         // A decided match: the host may go back to the Roundtable a moment before the others, which is no lost session.
         if (sessionLost || ArenaRoundModule.IsMatchOver || BattleRoyaleEndModule.IsDecided ||
-            EventFlagRepository.IsFlagOn(GameFlags.Arena.ReturnToRoundtableFlag))
+            EventFlagRepository.IsFlagOn(GameFlags.Arena.ReturnToRoundtableFlag) != false) // unreadable (loading): no lost-session count
         {
             sessionLostSinceMs = 0;
             return;
         }
-        int others = session.Players.Count(p => !p.IsLocalPlayer);
-        string? lost = session.Role == SessionRole.None ? "this game lost its link to the match's host"
-            : session.Role == SessionRole.Host && rivals.Length > 0 && others == 0 ? "this host lost every other player"
+        int others = snapshot.Players.Count(p => !p.IsLocalPlayer);
+        string? lost = snapshot.Role == SessionRole.None ? "this game lost its link to the match's host"
+            : snapshot.Role == SessionRole.Host && rivals.Length > 0 && others == 0 ? "this host lost every other player"
             : null;
         if (lost is null)
         {
@@ -1445,7 +1445,7 @@ public static partial class MatchmakingModule
             return;
 
         sessionLost = true;
-        Log.Info($"[MATCHMAKING] match ended: {lost} for {LostSessionMs / 1000} s (role {session.Role}, {others} of {rivals.Length} " +
+        Log.Info($"[MATCHMAKING] match ended: {lost} for {LostSessionMs / 1000} s (role {snapshot.Role}, {others} of {rivals.Length} " +
                  "other player(s) here): back to the Roundtable");
         EventFlagRepository.UpdateFlag(GameFlags.Arena.ReturnToRoundtableFlag, true);
         ToastRepository.ShowToast(SessionLostNews);
@@ -1465,12 +1465,12 @@ public static partial class MatchmakingModule
     /// Logs the game's lobby and session when they change. With a lobby held the Commence button takes the party path,
     /// which our Commence breakpoint never sees.
     /// </summary>
-    static void LogLobbyState(GameSnapshot session)
+    static void LogLobbyState(GameSnapshot snapshot)
     {
         GameLobby? gameLobbyNow = GameLobbyRepository.GetGameLobby();
         bool held = gameLobbyNow?.IsHeld == true;
         int members = gameLobbyNow?.MemberCount ?? 0;
-        string state = $"game lobby {(held ? $"held, {members} member(s)" : "not held")}, session role {session.Role}";
+        string state = $"game lobby {(held ? $"held, {members} member(s)" : "not held")}, session role {snapshot.Role}";
         if (state == lastLobbyState)
             return;
         lastLobbyState = state;

@@ -155,17 +155,18 @@ public static class ArenaRoundModule
     static long invincibleSinceMs; // when the invincible flag was seen ON, 0 = it is OFF
     static long invincibleUntilMs; // when the next round's invincibility ends, 0 = no round started since the flag went ON
 
-    // The rune counter shows the clock: the player data and its rune count from before the first write, null = not shown.
-    static (LocalPlayerData Data, uint Runes)? savedRunes;
+    // The rune counter shows the clock: whose rune count it was (the character and the world it was loaded in) and the count
+    // from before the first write, null = not shown.
+    static (ulong Handle, long WorldId, uint Runes)? savedRunes;
 
     // One ultimate per round: seen full this round, and the lowest charge since it was used (null = not used yet).
     static bool ultimateSeenFull;
     static float? ultimateLowSinceUsed;
 
-    public static void Update(GameSnapshot session)
+    public static void Update(GameSnapshot snapshot)
     {
-        List<Player> players = session.Players;
-        LocalPlayer? local = session.Local;
+        List<Player> players = snapshot.Players;
+        Player? local = snapshot.Local;
         if (local is null)
             return; // title screen or loading
 
@@ -187,7 +188,7 @@ public static class ArenaRoundModule
             ArenaSpectateModule.Stop();
             ArenaLoadoutModule.StopKeepingArenaLevel();
             ResetUltimate();
-            savedRunes = null; // a new PlayerGameData: the old rune count belongs to it
+            savedRunes = null; // a new character or world: the old rune count belongs to the old one
             return;
         }
 
@@ -272,7 +273,7 @@ public static class ArenaRoundModule
         }
 
         bool inPlay = step is Step.Fighting or Step.RoundOver or Step.ReturningToSpawn;
-        ShowClock(local, inPlay ? ClockSeconds(now) : null);
+        ShowClock(local, snapshot.WorldId, inPlay ? ClockSeconds(now) : null);
         if (inPlay)
         {
             ArenaLoadoutModule.KeepArenaLevel(local);
@@ -317,7 +318,7 @@ public static class ArenaRoundModule
     /// The local player is out: watches the team, which still fights or fought until a moment ago (in a Free-for-All `team` is
     /// every other player, so they watch whoever still stands).
     /// </summary>
-    static void Spectate(LocalPlayer local, List<Player> team)
+    private static void Spectate(Player local, List<Player> team)
     {
         List<Player> standing = [.. team.Where(player => fighters.TryGetValue(player.SessionId, out Fighter? fighter) && !fighter.IsOut)];
         if (!ArenaSpectateModule.IsOn)
@@ -332,7 +333,7 @@ public static class ArenaRoundModule
     /// <summary>
     /// A round is on: who is out, the warning, the overtime with its drain and its HP judgement.
     /// </summary>
-    static void Fight(LocalPlayer local, List<Player> rivals, long now)
+    private static void Fight(Player local, List<Player> rivals, long now)
     {
         Fighter[] team = [.. fighters.Values.Where(fighter => fighter.IsTeammate)];
         Fighter[] against = [.. fighters.Values.Where(fighter => !fighter.IsTeammate)];
@@ -422,7 +423,7 @@ public static class ArenaRoundModule
         lastDrainMs = now;
         uint take = (uint)Math.Max(1, Math.Round(local.MaxHealthPoints * OvertimeDrainPerSecond * elapsed / 1000.0));
         uint drained = local.HealthPoints > take + BeatenHp ? local.HealthPoints - take : BeatenHp;
-        local.SetHealthPoints(drained);
+        PlayerRepository.UpdateCurrentHealthPoints(local, (int)drained - (int)local.HealthPoints);
     }
 
     static float HealthLeft(Fighter fighter) => fighter.IsOut ? 0f : fighter.Health;
@@ -471,9 +472,9 @@ public static class ArenaRoundModule
     /// <summary>
     /// The rival whose hit was the last one, else the only rival there is, else nobody: the feed then names no killer.
     /// </summary>
-    static Player? KillerOf(LocalPlayer local, List<Player> rivals)
+    private static Player? KillerOf(Player local, List<Player> rivals)
     {
-        ulong attacker = local.LastAttacker;
+        ulong? attacker = local.LastAttacker;
         return rivals.FirstOrDefault(rival => rival.Handle == attacker) ?? (rivals.Count == 1 ? rivals[0] : null);
     }
 
@@ -593,47 +594,45 @@ public static class ArenaRoundModule
     /// <summary>
     /// The rune counter shows `seconds`; null = no clock: the rune count from before the clock comes back.
     /// </summary>
-    static void ShowClock(LocalPlayer local, uint? seconds)
+    private static void ShowClock(Player local, long worldId, uint? seconds)
     {
-        LocalPlayerData data = local.GetData();
+        if (local.Stats is not { } stats)
+            return; // the player's data is still loading
         if (seconds is null)
         {
             if (savedRunes is { } saved)
             {
-                if (saved.Data.IsSame(data))
-                {
-                    data.Runes = saved.Runes;
+                if (saved.Handle == local.Handle && saved.WorldId == worldId && PlayerRepository.UpdateRunes(local, saved.Runes))
                     Log.Info($"[ROUND] clock off: rune count {saved.Runes} put back");
-                }
                 savedRunes = null;
             }
             return;
         }
 
-        uint runes = data.Runes;
+        uint runes = stats.Runes;
         if (savedRunes is null)
         {
-            savedRunes = (data, runes);
+            savedRunes = (local.Handle, worldId, runes);
             Log.Info($"[ROUND] clock on: rune count {runes} kept, the counter shows the round's seconds left");
         }
         if (runes != seconds.Value)
-            data.Runes = seconds.Value;
+            PlayerRepository.UpdateRunes(local, seconds.Value);
     }
 
     /// <summary>
     /// Every round starts with the ultimate full; once it was full and drops (used), it may fall further (an ultimate that drains
     /// as it plays is never cut short) but never rise again (no recharge from hits) until the next round.
     /// </summary>
-    static void OneUltimatePerRound(LocalPlayer local)
+    private static void OneUltimatePerRound(Player local)
     {
-        if (local.GetUltimate() is not { } ultimate)
+        if (local.Ultimate is not { } ultimate)
             return;
-        float charge = ultimate.Charge, needed = ultimate.Needed;
+        float charge = ultimate.ChargeCurrentAmount, needed = ultimate.ChargeTotalAmountRequired;
 
         if (ultimateLowSinceUsed is float low)
         {
             if (charge > low)
-                ultimate.SetCharge(low);
+                PlayerRepository.UpdateUltimateCharge(local, low);
             else
                 ultimateLowSinceUsed = charge;
             return;
@@ -648,7 +647,7 @@ public static class ArenaRoundModule
         }
         else
         {
-            ultimate.SetCharge(needed);
+            PlayerRepository.UpdateUltimateCharge(local, needed);
             Log.Info($"[ROUND] ultimate filled for this round ({charge:F1} -> {needed:F1})");
         }
     }
@@ -666,7 +665,7 @@ public static class ArenaRoundModule
     /// </summary>
     static void LimitInvincibility(long now)
     {
-        if (!EventFlagRepository.IsFlagOn(GameFlags.Arena.InvincibleFlag))
+        if (EventFlagRepository.IsFlagOn(GameFlags.Arena.InvincibleFlag) != true)
         {
             invincibleSinceMs = 0;
             return;
@@ -693,7 +692,7 @@ public static class ArenaRoundModule
 
     static void TurnOff(uint flag, string name)
     {
-        if (!EventFlagRepository.IsFlagOn(flag))
+        if (EventFlagRepository.IsFlagOn(flag) != true)
             return;
         EventFlagRepository.UpdateFlag(flag, false);
         Log.Info($"[ROUND] {name} flag {flag} OFF");
