@@ -133,7 +133,7 @@ public static class ArenaModule
         step = Step.CheckSpawn;
     }
 
-    public static void Update(Session session)
+    public static void Update(GameSnapshot session)
     {
         LocalPlayer? local = session.Local;
         if (local is null)
@@ -143,8 +143,8 @@ public static class ArenaModule
         {
             if (step != Step.WaitExpedition)
                 Reset();
-            else if (EventFlagRepository.IsOn(GameFlags.Arena.DirectMatchFlag))
-                EventFlagRepository.Set(GameFlags.Arena.DirectMatchFlag, false); // left ON in a save by an older version
+            else if (EventFlagRepository.IsFlagOn(GameFlags.Arena.DirectMatchFlag))
+                EventFlagRepository.UpdateFlag(GameFlags.Arena.DirectMatchFlag, false); // left ON in a save by an older version
             return;
         }
 
@@ -163,14 +163,14 @@ public static class ArenaModule
                 {
                     // Black from the first tick in the expedition, so the player never sees Limveld before the warp.
                     inExpeditionSinceMs = now;
-                    EventFlagRepository.Set(GameFlags.Arena.BlackScreenFlag, true);
+                    EventFlagRepository.UpdateFlag(GameFlags.Arena.BlackScreenFlag, true);
                     Log.Info("[ARENA] Arena expedition loaded: screen black until the arena");
                 }
                 if (now - inExpeditionSinceMs < WarpDelayMs)
                     return;
 
                 PickSpawn(session);
-                EventFlagRepository.Set(GameFlags.Arena.WarpFlag, true);
+                EventFlagRepository.UpdateFlag(GameFlags.Arena.WarpFlag, true);
                 warpedAtMs = now;
                 step = Step.WaitWarp;
                 Log.Info($"[ARENA] Arena expedition for {WarpDelayMs} ms: warp flag {GameFlags.Arena.WarpFlag} ON");
@@ -181,7 +181,7 @@ public static class ArenaModule
                     return;
 
                 // The warp event turns the flag OFF when it takes it.
-                if (!EventFlagRepository.IsOn(GameFlags.Arena.WarpFlag))
+                if (!EventFlagRepository.IsFlagOn(GameFlags.Arena.WarpFlag))
                 {
                     step = Step.WaitArrival;
                     heldSinceMs = 0;
@@ -203,7 +203,7 @@ public static class ArenaModule
                 {
                     heldSinceMs = now;
                     // The map load can clear the black screen: turn it on again before anyone sees the move.
-                    EventFlagRepository.Set(GameFlags.Arena.BlackScreenFlag, true);
+                    EventFlagRepository.UpdateFlag(GameFlags.Arena.BlackScreenFlag, true);
                     Log.Info($"[ARENA] arrived at {Format(local.Position)}: screen black until the spawn move holds");
                 }
 
@@ -233,7 +233,7 @@ public static class ArenaModule
 
                 // The black screen event has not taken its flag: the arena does not run yet. A fade-in asked for now would be
                 // lost under the black screen, and the round would start with this player blind and frozen.
-                if (EventFlagRepository.IsOn(GameFlags.Arena.BlackScreenFlag))
+                if (EventFlagRepository.IsFlagOn(GameFlags.Arena.BlackScreenFlag))
                 {
                     if (waitingForEventsSinceMs == 0)
                     {
@@ -254,8 +254,8 @@ public static class ArenaModule
 
                 if (now - heldSinceMs >= OnSpawnHoldMs)
                 {
-                    ArenaLoadoutModule.QueueApply(local);
-                    EventFlagRepository.Set(GameFlags.Arena.FadeInFlag, true);
+                    ArenaLoadoutModule.GiveArenaKit(local);
+                    EventFlagRepository.UpdateFlag(GameFlags.Arena.FadeInFlag, true);
                     step = Step.Done;
                     Log.Info($"[ARENA] on spawn {spawnName}: screen back");
                 }
@@ -272,7 +272,7 @@ public static class ArenaModule
     /// A Free-for-All: the player's place in the match's list of players gives their spot on the circle. Otherwise in a match with
     /// teams the teams say which spawn; without them the session host takes spawn A, a client B (1v1). No session: A.
     /// </summary>
-    static void PickSpawn(Session session)
+    static void PickSpawn(GameSnapshot session)
     {
         SessionRole role = session.Role;
         if (MatchModeModule.Current == MatchMode.FreeForAll && MatchTeams.OwnPlace is { } spot)
@@ -325,7 +325,7 @@ public static class ArenaModule
     static void MoveToSpawn(LocalPlayer local, long now)
     {
         local.Teleport(spawnPosition, spawnYaw);
-        EventFlagRepository.Set(cameraFlag, true);
+        EventFlagRepository.UpdateFlag(cameraFlag, true);
         lastMoveMs = now;
         Log.Info($"[ARENA] moved from {Format(local.Position)} to spawn {spawnName} {Format(spawnPosition)}, yaw {spawnYaw:F0}");
     }
@@ -338,9 +338,9 @@ public static class ArenaModule
         if (now - warpedAtMs < EntryTimeoutMs)
             return false;
 
-        EventFlagRepository.Set(GameFlags.Arena.WarpFlag, false);
-        EventFlagRepository.Set(GameFlags.Arena.BlackScreenFlag, false);
-        EventFlagRepository.Set(GameFlags.Arena.FadeInFlag, true);
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.WarpFlag, false);
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.BlackScreenFlag, false);
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.FadeInFlag, true);
         Log.Info($"[ARENA] gave up: no arrival or spawn within {EntryTimeoutMs / 1000} s of the warp (step {step}), screen back where the player is");
         step = Step.Failed;
         return true;
@@ -352,11 +352,11 @@ public static class ArenaModule
     static void Reset()
     {
         if (step == Step.WaitWarp)
-            EventFlagRepository.Set(GameFlags.Arena.WarpFlag, false);
+            EventFlagRepository.UpdateFlag(GameFlags.Arena.WarpFlag, false);
 
         Log.Info($"[ARENA] back at the Roundtable (entry was {step}): ready for the next match");
-        EventFlagRepository.Set(GameFlags.Arena.DirectMatchFlag, false);
-        EventFlagRepository.Set(GameFlags.Arena.ReturnToRoundtableFlag, false);
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.DirectMatchFlag, false);
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.ReturnToRoundtableFlag, false);
         step = Step.WaitExpedition;
         inExpeditionSinceMs = 0;
         heldSinceMs = 0;

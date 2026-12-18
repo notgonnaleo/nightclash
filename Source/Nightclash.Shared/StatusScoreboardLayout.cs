@@ -3,7 +3,7 @@ namespace Nightclash.Shared;
 /// <summary>
 /// The K/D scoreboard in the pause menu's Status page (layout 02_070_status, SCOREBOARD.md §10): the text fields the game data adds to
 /// each player row's Level clip (Nightclash.Tools StatusScoreboardPatch) and the mod writes in a match (Nightclash.GameApi
-/// StatusScoreboardService). They sit in the Level clip because the game keeps that part of every row at hand.
+/// StatusPageRepository). They sit in the Level clip because the game keeps that part of every row at hand.
 /// They start empty, so outside a match the page looks as the game made it. Part names: letters and digits only.
 /// </summary>
 public static class StatusScoreboardLayout

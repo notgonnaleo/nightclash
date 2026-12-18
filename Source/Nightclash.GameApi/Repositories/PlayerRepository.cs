@@ -178,6 +178,28 @@ public static class PlayerRepository
             },
             Ultimate = GetUltimate(modules),
             MapLocation = GetMapLocation(address),
+            Downed = GetDownedState(address),
+        };
+    }
+
+    /// <summary>
+    /// The revive bar and the bleed-out clock, only while the player is downed (CombatState 1) or getting up (2): the rest
+    /// of the time these values mean nothing.
+    /// </summary>
+    private static DownedState? GetDownedState(nint playerAddress)
+    {
+        byte combatState = GameMemory.Read<byte>(playerAddress + Offsets.Player.CombatState);
+        if (combatState is not (1 or 2))
+        {
+            return null;
+        }
+
+        return new DownedState
+        {
+            ReviveBar = GameMemory.Read<float>(playerAddress + Offsets.Player.ReviveBar),
+            BleedOutClock = GameMemory.Read<float>(playerAddress + Offsets.Player.BleedOutClock),
+            BleedOutPause = GameMemory.Read<float>(playerAddress + Offsets.Player.BleedOutPause),
+            RevivedBy = GetAttackerPlayerHandle(playerAddress + Offsets.Player.Reviver),
         };
     }
 
@@ -298,6 +320,21 @@ public static class PlayerRepository
         return next;
     }
     
+    /// <summary>
+    /// Writes "nobody" into who hit this player last. The game never clears it by itself, so the mod clears it after
+    /// reading it: the next hit then shows up as a new one. False when the player is no longer in the game.
+    /// </summary>
+    public static bool ClearLastAttacker(Player player)
+    {
+        if (GameMemory.Read<nint>(player.Address) != GameMemory.ExeBase + Offsets.Executable.PlayerClassTable)
+        {
+            return false;
+        }
+
+        GameMemory.Write(player.Address + Offsets.Character.LastAttacker, ulong.MaxValue);
+        return true;
+    }
+
     /// <summary>
     /// The attacker's Handle stored in a character field, or null for nobody (the game writes either 0 or ulong.MaxValue).
     /// </summary>

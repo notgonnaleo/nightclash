@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Nightclash.Mod.Models;
+using Nightclash.Mod.Services;
 
 namespace Nightclash.Mod.Repositories;
 
@@ -53,7 +54,8 @@ public static class LoadoutRepository
             if (slotNumber < 1 || slotNumber > slotCount)
                 throw new InvalidDataException($"Invalid loadout slot {slotNumber}.");
 
-            equipment.Validate();
+            if (!LoadoutService.IsValid(equipment))
+                throw new InvalidDataException("Invalid loadout.");
             slots[slotNumber - 1] = equipment;
         }
 
@@ -72,7 +74,8 @@ public static class LoadoutRepository
             if (slots[index] is not SavedEquipment equipment)
                 continue;
 
-            equipment.Validate();
+            if (!LoadoutService.IsValid(equipment))
+                throw new InvalidDataException("Invalid loadout.");
             saved[index + 1] = equipment;
         }
 

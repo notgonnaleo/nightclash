@@ -4,74 +4,93 @@ using Nightclash.GameApi.Game;
 namespace Nightclash.GameApi.Repositories;
 
 /// <summary>
-/// Finds a named part of an open window and changes it, with the game's own functions (re/GFX_UI.md §10). Everything here must
-/// run inside the window's own update: only then is the window sure to exist. A part the layout does not have is ignored by
-/// the game itself.
+/// Finds a named part of an open window (a text, a picture, an icon) and changes it, with the game's own functions
+/// (re/GFX_UI.md §10). Everything here must run inside the window's own update: only then is the window sure to exist. A part
+/// the layout does not have is ignored by the game itself, so there is nothing to answer.
 /// </summary>
 internal static unsafe class WindowPartRepository
 {
     /// <summary>
-    /// Every part we add sits in this clip of the layout (Nightclash.Tools ScreenLayoutPatch).
+    /// Room for the game's part object (0x60 bytes) while we hold it (every function below and FindPart).
     /// </summary>
-    const string BaseClip = "Base/";
+    private const int PartBuffer = 0x100;
 
     /// <summary>
-    /// More than the game's part object (0x60 bytes).
+    /// The game functions that change a window's parts are the ones of game 1.03.3. False (and the log says which one) when
+    /// not: then no part may be changed.
     /// </summary>
-    const int PartBuffer = 0x100;
-
-    static readonly (int Function, byte[] FirstBytes)[] Signatures =
-    [
-        (Offsets.GameFunctions.FindWindowPart, [0xE9, 0x7E, 0x84, 0x41, 0x05]),
-        (Offsets.GameFunctions.ReleaseWindowPart, [0xE9, 0x61, 0xB8, 0x0B, 0x00]),
-        (Offsets.GameFunctions.SetPartText, [0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x09, 0x48, 0x8B, 0xDA]),
-        (Offsets.GameFunctions.SetPartVisible, [0xE9, 0xD0, 0x66, 0x0E, 0x00]),
-        (Offsets.GameFunctions.SetPartIcon, [0x48, 0x89, 0x5C, 0x24, 0x20, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56]),
-    ];
-
-    /// <summary>
-    /// Throws when the functions are not the ones of game 1.03.3.
-    /// </summary>
-    public static void EnsureGameFunctions() => MenuRepository.Ensure(Signatures);
-
-    public static void SetText(nint window, string part, string text)
+    public static bool HasKnownGameFunctions()
     {
-        byte* found = stackalloc byte[PartBuffer];
-        Find(window, part, found);
-        fixed (char* line = text)
-            ((delegate* unmanaged<byte*, char*, void>)(GameMemory.ExeBase + Offsets.GameFunctions.SetPartText))(found + Offsets.WindowPart.TextTarget, line);
-        Release(found);
+        (int Function, byte[] FirstBytes)[] signatures =
+        [
+            (Offsets.GameFunctions.FindWindowPart, [0xE9, 0x7E, 0x84, 0x41, 0x05]),
+            (Offsets.GameFunctions.ReleaseWindowPart, [0xE9, 0x61, 0xB8, 0x0B, 0x00]),
+            (Offsets.GameFunctions.SetPartText, [0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x09, 0x48, 0x8B, 0xDA]),
+            (Offsets.GameFunctions.SetPartVisible, [0xE9, 0xD0, 0x66, 0x0E, 0x00]),
+            (Offsets.GameFunctions.SetPartIcon, [0x48, 0x89, 0x5C, 0x24, 0x20, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56]),
+        ];
+
+        foreach ((int function, byte[] firstBytes) in signatures)
+            for (int index = 0; index < firstBytes.Length; index++)
+                if (GameMemory.Read<byte>(GameMemory.ExeBase + function + index) != firstBytes[index])
+                {
+                    Log.Error($"[SCREEN] exe+0x{function:X} does not match game 1.03.3: window parts stay as the layout has them");
+                    return false;
+                }
+        return true;
     }
 
-    public static void SetVisible(nint window, string part, bool visible)
+    /// <summary>
+    /// Shows `text` in a text part of the window.
+    /// </summary>
+    public static void UpdatePartText(nint window, string part, string text)
     {
         byte* found = stackalloc byte[PartBuffer];
-        Find(window, part, found);
+        FindPart(window, part, found);
+        fixed (char* line = text)
+            ((delegate* unmanaged<byte*, char*, void>)(GameMemory.ExeBase + Offsets.GameFunctions.SetPartText))(found + Offsets.WindowPart.TextTarget, line);
+        ReleasePart(found);
+    }
+
+    /// <summary>
+    /// Shows or hides a part of the window.
+    /// </summary>
+    public static void UpdatePartVisible(nint window, string part, bool visible)
+    {
+        byte* found = stackalloc byte[PartBuffer];
+        FindPart(window, part, found);
         ((delegate* unmanaged<byte*, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.SetPartVisible))(found, visible ? (byte)1 : (byte)0);
-        Release(found);
+        ReleasePart(found);
     }
 
     /// <summary>
     /// Paints one of the game's menu icons over a picture, which keeps its size, and shows it. A texture that is not in memory
     /// hides it.
     /// </summary>
-    public static void SetIcon(nint window, string part, int number)
+    public static void UpdatePartIcon(nint window, string part, int iconNumber)
     {
         const byte MenuIconKind = 3;
+        const float IconScale = 0.1f;
+
         byte* icon = stackalloc byte[Offsets.MenuIcon.Size];
         new Span<byte>(icon, Offsets.MenuIcon.Size).Clear();
-        *(float*)(icon + Offsets.MenuIcon.Scale) = 0.1f;
+        *(float*)(icon + Offsets.MenuIcon.Scale) = IconScale;
         icon[Offsets.MenuIcon.Kind] = MenuIconKind;
-        *(int*)(icon + Offsets.MenuIcon.Number) = number;
+        *(int*)(icon + Offsets.MenuIcon.Number) = iconNumber;
 
         byte* found = stackalloc byte[PartBuffer];
-        Find(window, part, found);
+        FindPart(window, part, found);
         ((delegate* unmanaged<byte*, byte*, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.SetPartIcon))(found, icon, 1);
-        Release(found);
+        ReleasePart(found);
     }
 
-    static void Find(nint window, string part, byte* found)
+    /// <summary>
+    /// Asks the game for the window's part named `part`; the game fills `found`, which must be released afterwards.
+    /// </summary>
+    private static void FindPart(nint window, string part, byte* found)
     {
+        const string BaseClip = "Base/"; // every part we add sits in this clip of the layout (Nightclash.Tools ScreenLayoutPatch)
+
         new Span<byte>(found, PartBuffer).Clear();
         // The path is a format string for the game: part names are letters and digits only (checked when the layout is built).
         Span<byte> path = stackalloc byte[BaseClip.Length + part.Length + 1];
@@ -81,6 +100,9 @@ internal static unsafe class WindowPartRepository
             ((delegate* unmanaged<nint, byte*, byte*, byte*>)(GameMemory.ExeBase + Offsets.GameFunctions.FindWindowPart))(window + Offsets.MenuWindow.Scene, found, name);
     }
 
-    static void Release(byte* found) =>
+    /// <summary>
+    /// Gives the part back to the game.
+    /// </summary>
+    private static void ReleasePart(byte* found) =>
         ((delegate* unmanaged<byte*, void>)(GameMemory.ExeBase + Offsets.GameFunctions.ReleaseWindowPart))(found + Offsets.WindowPart.Value);
 }

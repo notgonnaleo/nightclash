@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Nightclash.GameApi.UI;
 using Nightclash.Mod.Modules;
 using Nightclash.Mod.Network;
 using Nightclash.Mod.Services;
@@ -31,13 +32,13 @@ public static class ModThread
         // FYI: We use say last because every iteration means we took a "snapshot" of the player's game info last tick.
         while (true)
         {
-            Session session = Session.Empty;
+            GameSnapshot session = new GameSnapshot();
             try
             {
                 // Arms the game-thread breakpoint while a job waits, removes it once the queue is empty.
-                GameThreadService.UpdateThreadExecutionBreakpoints();
+                GameThread.UpdateThreadExecutionBreakpoints();
 
-                if (MainMenuService.TakeArrival())
+                if (MainMenuRepository.TakeReturnToMainMenu())
                 {
                     Log.Info("[MAIN-MENU] the player is at the main menu");
                     MatchmakingModule.OnMainMenu();
@@ -45,7 +46,7 @@ public static class ModThread
                 }
 
                 // The game as it is this tick: the players, which one is ours, and our role in the online session.
-                session = SessionRepository.GetCurrent();
+                session = GameSnapshotRepository.GetGameSnapshot();
                 List<Player> players = session.Players;
 
                 // Who the other players are, for the network thread (it sends and receives the messages between the mods).
@@ -69,8 +70,8 @@ public static class ModThread
                 RivalHudModule.Update(session);
                 CustomRoomModule.Update(session);
                 MatchmakingModule.Update(session);
-                ToastService.Update();
-                MenuService.Update();
+                ToastRepository.UpdateWaitingToasts();
+                MenuHost.UpdateMenus();
                 CustomRoomMenu.Update(session);
                 MenuTest.Update();
                 ScreenTest.Update();
@@ -196,7 +197,7 @@ public static class ModThread
 
         try
         {
-            RoundtableMenuTitleService.Init();
+            SideMenuRepository.InstallSideMenuHooks(SideMenuTitleService.GetSideMenuText);
         }
         catch (Exception error)
         {
@@ -206,7 +207,7 @@ public static class ModThread
         // Without it, loads never reach the game thread: they time out and the dialogue shows the failure. The rest still works.
         try
         {
-            GameThreadService.Init();
+            GameThread.InstallFrameHook();
         }
         catch (Exception e)
         {
@@ -215,7 +216,7 @@ public static class ModThread
 
         try
         {
-            StatusScoreboardService.Install();
+            StatusPageRepository.InstallStatusPageHooks();
         }
         catch (Exception e)
         {
@@ -224,7 +225,7 @@ public static class ModThread
 
         try
         {
-            ToastService.Init();
+            ToastRepository.InstallToastHook();
         }
         catch (Exception e)
         {
@@ -233,7 +234,7 @@ public static class ModThread
 
         try
         {
-            MenuService.Init();
+            MenuHost.InstallMenus();
         }
         catch (Exception e)
         {
@@ -242,7 +243,7 @@ public static class ModThread
 
         try
         {
-            ScreenService.Init();
+            ScreenHost.InstallScreens();
         }
         catch (Exception e)
         {
@@ -251,7 +252,7 @@ public static class ModThread
 
         try
         {
-            CommenceLockService.Init();
+            ExpeditionMenuRepository.InstallCommenceLock(CommenceService.IsCommenceLocked);
         }
         catch (Exception e)
         {
@@ -260,7 +261,7 @@ public static class ModThread
 
         try
         {
-            RespawnWaitService.Init();
+            RespawnRepository.InstallWaitPatches();
         }
         catch (Exception e)
         {
@@ -269,7 +270,7 @@ public static class ModThread
 
         try
         {
-            MainMenuService.Init();
+            MainMenuRepository.WatchMainMenuSteps();
         }
         catch (Exception e)
         {

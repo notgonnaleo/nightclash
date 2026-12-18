@@ -29,6 +29,8 @@ internal static class Offsets
         public const int MessageRepository = 0x3C246A8; // "MsgRepository": every text table (FMG) the game has loaded
         public const int GameLobby = 0x3C21FC8; // the game's multiplayer lobby object (not CSSessionManager): see GameLobby
         public const int MenuManager = 0x3C149D8; // "CSMenuMan": the game's windows (MEMORY_MAP §33)
+        public const int PlainWindowPartVtable = 0x2BE4990; // what a found part's first field is set back to before GameFunctions.ReleaseWindowPart: SideMenuRepository (game 1.03.3)
+        public const int NameEntryMovie = 0x2C435A0; // the name of the name-entry box's layout, as GameFunctions.CreateNameEntry takes it (game 1.03.3)
         public const int ScaleformManager = 0x3C299C8; // what loads and runs the game's layout files (GFX_UI §11)
         public const int Party = 0x3C21F48; // native expedition settings and ready call
         public const int WorldPlayAreaManager = 0x3C13158; // the expedition's day clock and the circle; null outside an expedition (MEMORY_MAP §16)
@@ -108,18 +110,18 @@ internal static class Offsets
 
     /// <summary>
     /// Addresses of game functions we call (not fields). They use the game's per-thread heap,
-    /// so they must only run on the game's own thread (GameThreadService): calling them from our thread crashed the game.
+    /// so they must only run on the game's own thread (GameThread): calling them from our thread crashed the game.
     /// </summary>
     public static class GameFunctions
     {
-        // The main menu's steps 2, 3 and 7, all (step, time): MainMenuService (MEMORY_MAP §34).
-        public const int CanCommence = 0x9E8D20; // (rcx menu) -> bool: the Commence button's "may press"; its only callers are CallSites.CommencePress and the two "greyed out?" checks: CommenceLockService (game 1.03.3, Ghidra 2026-12-15)
-        public const int MenuTextGetter = 0x7AC800; // (out, edx = CL_MenuText id): asks before Seamless Co-op's LookupEntry hook: NumberOfPlayersLabelService (MEMORY_MAP CL_MenuText getter)
+        // The main menu's steps 2, 3 and 7, all (step, time): MainMenuRepository (MEMORY_MAP §34).
+        public const int CanCommence = 0x9E8D20; // (rcx menu) -> bool: the Commence button's "may press"; its only callers are CallSites.CommencePress and the two "greyed out?" checks: ExpeditionMenuRepository (game 1.03.3, Ghidra 2026-12-15)
+        public const int MenuTextGetter = 0x7AC800; // (out, edx = CL_MenuText id): asks before Seamless Co-op's LookupEntry hook: ExpeditionMenuRepository (MEMORY_MAP CL_MenuText getter)
         public const int TitleBeginLogo = 0xC49710;
         public const int TitleBeginTitle = 0xC49A50;
         public const int TitleGameStepWait = 0xC4A230; // every frame while a character is loaded
-        public const int LetterboxCheck = 0x1B8B286; // the je (74 66) "aspect denominator is 0 -> full window size": UltrawideService (MEMORY_MAP §30)
-        public const int ReviveHitAfterPause = 0x66DFFC; // in the revive-hit function, right after the hit's pause store (exe+0x66DFF4); ReviveGuardService's detour goes on here for a cancelled hit (MEMORY_MAP §6)
+        public const int LetterboxCheck = 0x1B8B286; // the je (74 66) "aspect denominator is 0 -> full window size": DisplayRepository (MEMORY_MAP §30)
+        public const int ReviveHitAfterPause = 0x66DFFC; // in the revive-hit function, right after the hit's pause store (exe+0x66DFF4); DownedRepository's hit patch goes on here for a cancelled hit (MEMORY_MAP §6)
         public const int ReviveBarStore = 0x66DFC4; // movss [rdi+0x714], xmm1 in the revive-hit function (rdi victim, rsi hitter) (MEMORY_MAP §6)
         public const int ReviveCheck = 0x675159; // cmp byte [rbx+0x732], 0 in the per-frame downed update: a set flag starts the get-up (MEMORY_MAP §6)
         public const int ReviveNoEvent = 0x67539F; // mov word [rbx+0x731], 0: where that update goes when there is no revive event (MEMORY_MAP §6)
@@ -134,8 +136,8 @@ internal static class Offsets
         public const int RespawnSequenceStart = 0x5C4810; // (ctx, seq), void: the first step of a dead player's comeback; queues the fade and the respawn (MEMORY_MAP §17)
         public const int LuaToInteger = 0x1676F10; // (Lua state, index) -> int: 0 when out of range or not a number, never raises (MEMORY_MAP §14)
         public const int ScriptEnvironmentSwitch = 0x408030; // (id, Lua state, character, r9) -> answer: what ScriptEnvironment.Switch holds (MEMORY_MAP §14)
-        public const int FrameUpdate = 0x53E600; // (manager, rdx) runs every frame on the game thread: GameThreadService hooks its call (CallSites.FrameUpdate)
-        public const int FeUpdate = 0x7C5710; // (CSFeMan*, float dt in xmm1, r8, r9) -> rax: the menu system's update, every frame on the game thread; ToastService hooks its call (CallSites.FeUpdate, MEMORY_MAP §13)
+        public const int FrameUpdate = 0x53E600; // (manager, rdx) runs every frame on the game thread: GameThread hooks its call (CallSites.FrameUpdate)
+        public const int FeUpdate = 0x7C5710; // (CSFeMan*, float dt in xmm1, r8, r9) -> rax: the menu system's update, every frame on the game thread; ToastRepository hooks its call (CallSites.FeUpdate, MEMORY_MAP §13)
         public const int RemoveItem = 0x1F3E90; // (EquipGameData*, inventory index, signed quantity change, u8)
         public const int EquipWeapon = 0x1F3430; // (EquipGameData*, hand slot 0..5, inventory index or -1 to clear, bool)
         public const int AddItem = 0x1F05F0; // (EquipGameData*, item definition*, quantity, u8, u8, u8) -> inventory index
@@ -158,6 +160,15 @@ internal static class Offsets
         public const int CreateTextInput = 0x874600; // GAME THREAD. (job** out, MenuWindow.Components, utf-16 text, i32 x and y*, std::function<void(text)>*): the typing box, 16 characters (GFX_UI §11)
         public const int QueueWindowJob = 0x80D270; // GAME THREAD. (MenuWindow.JobQueue, job**): runs it on top of the window; takes the reference (GFX_UI §11)
         public const int IsWindowQueueEmpty = 0x80D250; // (MenuWindow.JobQueue) -> u8 (GFX_UI §11)
+        // The name-entry box on its own (no window under it), as the character-name field opens it: NameEntryRepository.OpenNameEntryBox
+        // (game 1.03.3, seen working in game with the loadout names).
+        public const int CreateNameEntry = 0x85A0E0; // GAME THREAD. (job** out, MenuController + NameEntryContext, NameEntryConfig*, movie request*, menu string*, std::function*)
+        public const int PushMenuJob = 0x850CA0; // GAME THREAD. (MenuController, menu* out, parent* out, job**): shows the job as a menu
+        public const int InitNameEntryConfig = 0xFA24C0; // (NameEntryConfig*)
+        public const int DestroyNameEntryConfig = 0xFA2500; // (NameEntryConfig*)
+        public const int SetNameEntryConfigText = 0x107ED0; // (NameEntryConfig*, utf-16 text, length)
+        public const int InitMenuString = 0x110C20; // (menu string + 8, NameEntryConfig.FirstField, utf-16 text)
+        public const int DecrementReference = 0x214EB90; // (counter*) -> i32: at 1 the caller frees the object, as the game does (what the number is: UNKNOWN)
         public const int FindWindowPart = 0x792FA0; // (scene, part* out, "A/B" ascii format string) -> out; the part must be released (GFX_UI §10)
         public const int ReleaseWindowPart = 0xECAAE0; // (part + WindowPart.Value) (GFX_UI §10)
         public const int SetPartText = 0x792C70; // (part + WindowPart.TextTarget, utf-16 text): does nothing when the part does not exist (GFX_UI §10)
@@ -170,7 +181,7 @@ internal static class Offsets
         public const int AddMapPin = 0x9040E0; // (view model, out, marker record + 4, a4) -> bool: false = the pin is not added
         public const int AddWorldMarker = 0x7D7030; // (marker list, marker record): collects the marker drawn in the 3D world
         public const int SyncMarkerBeam = 0xEDBBD0; // (context, u32 index, marker record): the marker's beam of light
-        public const int CommenceChecks = 0x9EEBFB; // first instruction after the prologue of the Commence checks (mov rcx, [rip+..], 7 bytes; CommenceService's detour); r14 = the expedition menu
+        public const int CommenceChecks = 0x9EEBFB; // first instruction after the prologue of the Commence checks (mov rcx, [rip+..], 7 bytes; ExpeditionMenuRepository's detour); r14 = the expedition menu
         public const int CommenceNotice = 0x9EEC1D; // the Commence checks' own branch that shows an OK dialog with CL_Dialogues text 506040 and returns
         public const int CommencePartyChecks = 0x9ED0AB; // the same instruction in Commence's party path (menu state 2, exe+0x9ED090); rsi = the expedition menu
         public const int CommencePartyNotice = 0x9ED0CD; // the party path's own branch to the same 506040 dialog
@@ -199,6 +210,21 @@ internal static class Offsets
         public const int WindowId = 0x180; // u64, counts up with every window
         public const int Choices = 0x188; // the choice list: its rows, then Choice
         public const int Choice = 0x190; // i32: the number of the chosen row, -1 = none
+        public const int NameEntryContext = 0x10; // what GameFunctions.CreateNameEntry takes (game 1.03.3)
+    }
+
+    /// <summary>
+    /// The settings of the name-entry box (GameFunctions.InitNameEntryConfig makes one, game 1.03.3).
+    /// </summary>
+    public static class NameEntryConfig
+    {
+        public const int Size = 0x78;
+        public const int FirstField = 0x00; // pointer, passed on to GameFunctions.InitMenuString (what it is: UNKNOWN)
+        public const int MaxLength = 0x60; // i32
+        public const int InputOptions = 0x68; // i32: 6 = the options of the character-name field
+        public const int MaxLengthAgain = 0x6C; // i32: the game reads the length from here too
+        public const int X = 0x70; // i32: top left corner on the 1920x1080 screen
+        public const int Y = 0x74; // i32
     }
 
     /// <summary>
@@ -337,12 +363,15 @@ internal static class Offsets
         public const int CommencePress = 0x9EB57D; // CanCommence, in the Commence button's press (exe+0x9EB570): false = the "cannot" sound (600) and nothing else (game 1.03.3, Ghidra 2026-12-15)
         public const int CommenceGreyedA = 0x9EB518; // CanCommence, in exe+0x9EB510 = !CanCommence, the button's "greyed out?" check next to its press (same read)
         public const int CommenceGreyedB = 0x9EA338; // CanCommence, in exe+0x9EA330 = !CanCommence, the same check of the button's other functor table (same read)
-        public const int FrameUpdate = 0x637EEE; // GameFunctions.FrameUpdate(rcx manager, rdx), its only direct call: GameThreadService's per-frame hook (game 1.03.3, static read 2026-12-11)
-        public const int OpenListLayout = 0x7F06DA; // GameFunctions.OpenLayout, where every list window is opened: ScreenService gives it our layout (GFX_UI §11)
-        public const int ListWindowUpdate = 0x973729; // GameFunctions.UpdateListWindow, in the update of the dialogues' side menu (CSEventListDialog): ScreenService (GFX_UI §11)
-        public const int ChooseListRow = 0x7F0F7D; // GameFunctions.ChooseListRow, when the player presses a row (not when the cursor only moves to it): ScreenService (GFX_UI §11)
-        public const int FeUpdate = 0x7B5DD4; // GameFunctions.FeUpdate, its only direct call (in the menu update): ToastService shows toasts from here (game 1.03.3, static read 2026-12-11, MEMORY_MAP §13)
-        public const int RespawnFileWait = 0x5CB5F4; // FileQueueIdle, in the death respawn's first wait (ResLoadEnd); RespawnWaitService (game 1.03.3, static read 2026-12-12, MEMORY_MAP §17)
+        public const int FrameUpdate = 0x637EEE; // GameFunctions.FrameUpdate(rcx manager, rdx), its only direct call: GameThread's per-frame hook (game 1.03.3, static read 2026-12-11)
+        public const int OpenListLayout = 0x7F06DA; // GameFunctions.OpenLayout, where every list window is opened: ScreenHost gives it our layout (GFX_UI §11)
+        public const int SideMenuTitle = 0x973258; // GameFunctions.SetPartText, where the dialogues' side menu writes its title: SideMenuRepository (game 1.03.3)
+        public const int SideMenuStatusTitle = 0x973295; // GameFunctions.SetPartText, the side menu's second title field (game 1.03.3)
+        public const int SideMenuTitleLookup = 0x973241; // GameFunctions.FindWindowPart, where the side menu looks its title up, under the same clip as our summary field (game 1.03.3)
+        public const int ListWindowUpdate = 0x973729; // GameFunctions.UpdateListWindow, in the update of the dialogues' side menu (CSEventListDialog): ScreenHost (GFX_UI §11)
+        public const int ChooseListRow = 0x7F0F7D; // GameFunctions.ChooseListRow, when the player presses a row (not when the cursor only moves to it): ScreenHost (GFX_UI §11)
+        public const int FeUpdate = 0x7B5DD4; // GameFunctions.FeUpdate, its only direct call (in the menu update): ToastRepository shows toasts from here (game 1.03.3, static read 2026-12-11, MEMORY_MAP §13)
+        public const int RespawnFileWait = 0x5CB5F4; // FileQueueIdle, in the death respawn's first wait (ResLoadEnd); RespawnRepository (game 1.03.3, static read 2026-12-12, MEMORY_MAP §17)
         public const int RespawnWorldWait = 0x5CBB73; // WorldReady, in the death respawn's second wait (StableAllEnd) (MEMORY_MAP §17)
         public const int KillRuneCredit = 0x3DE800; // RuneCredit, in the death credit: the dying character's runes to the local player (MEMORY_MAP §21)
         public const int KillingHit = 0x43C11C; // CharacterOfModule, in the hit function exe+0x43BE60, reached only when a hit with damage and an attacker left the victim at HP <= 0; rbx = the attacker's handle; next it is stored at the victim's +0x198 (MEMORY_MAP §21)

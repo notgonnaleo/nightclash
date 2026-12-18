@@ -41,8 +41,8 @@ public static class ArenaSpectateModule
     /// </summary>
     public static void Start(string who)
     {
-        EventFlagRepository.Set(GameFlags.Arena.FreezeFlag, true);
-        EventFlagRepository.Set(GameFlags.Arena.GhostFlag, true);
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.FreezeFlag, true);
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.GhostFlag, true);
         lastMoveMs = 0;
         watched = null;
         watching = who;
@@ -85,14 +85,14 @@ public static class ArenaSpectateModule
             case Step.OnBench:
                 if (inStep < HideAfterMs)
                     return;
-                EventFlagRepository.Set(GameFlags.Arena.HideFlag, true);
+                EventFlagRepository.UpdateFlag(GameFlags.Arena.HideFlag, true);
                 Enter(Step.Hidden);
                 return;
 
             case Step.Hidden:
                 if (inStep < FollowAfterMs)
                     return;
-                ToastService.Show($"You are out of this round: left / right click watch {watching}");
+                ToastRepository.ShowToast($"You are out of this round: left / right click watch {watching}");
                 Enter(Step.Watching);
                 return;
 
@@ -120,8 +120,8 @@ public static class ArenaSpectateModule
             Log.Info($"[ROUND] watching over ({step})");
         step = Step.Off;
         foreach (uint flag in (uint[])[GameFlags.Arena.HideFlag, GameFlags.Arena.GhostFlag, GameFlags.Arena.FreezeFlag])
-            if (EventFlagRepository.IsOn(flag))
-                EventFlagRepository.Set(flag, false);
+            if (EventFlagRepository.IsFlagOn(flag))
+                EventFlagRepository.UpdateFlag(flag, false);
     }
 
     static void Move(LocalPlayer local, Vector3 to)

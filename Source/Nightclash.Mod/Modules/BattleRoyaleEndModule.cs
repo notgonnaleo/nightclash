@@ -1,12 +1,13 @@
 using System.Diagnostics;
 using Nightclash.Mod.Models;
+using Nightclash.Mod.Services;
 using Nightclash.Shared.ModFlags;
 
 namespace Nightclash.Mod.Modules;
 
 /// <summary>
 /// Battle Royale defeat and victory (re/PROJECT_SCOPE.md §1). During the deathmatch any death of the local player is a
-/// defeat (a rival, the tide, a mob or a fall: Leonardo 2026-12-10): the game's comeback is held (DeathHoldService), so the
+/// defeat (a rival, the tide, a mob or a fall: Leonardo 2026-12-10): the game's comeback is held (RespawnRepository.KeepPlayerDead), so the
 /// player stays dead. Every game counts who is still standing; when the players left are all of one team (MatchTeams; a player
 /// alone is a team of one), or nobody is, the match is decided: the games of that team set the win flag, also the ones whose
 /// player fell before (victory banner, then the expedition's win), every other game the lose flag (failure banner, then the
@@ -51,10 +52,10 @@ public static class BattleRoyaleEndModule
     /// </summary>
     public static bool IsDecided => result is not null;
 
-    public static void Update(Session session)
+    public static void Update(GameSnapshot session)
     {
         List<Player> players = session.Players;
-        DeathHoldService.Update();
+        RespawnRepository.KeepBreakpointArmed();
 
         LocalPlayer? local = session.Local;
         bool inMatch = MatchModeModule.Current == MatchMode.BattleRoyale && local is { IsPlayerAtRoundtable: false };
@@ -103,8 +104,8 @@ public static class BattleRoyaleEndModule
         bool won = standing.Contains(ownSide);
         result = won ? "won" : "lost";
         if (won && !defeated)
-            EventFlagRepository.Set(GameFlags.Arena.ImmortalFlag, true); // the tide must not kill the winner under the banner
-        EventFlagRepository.Set(won ? GameFlags.Arena.WinFlag : GameFlags.Arena.LoseFlag, true);
+            EventFlagRepository.UpdateFlag(GameFlags.Arena.ImmortalFlag, true); // the tide must not kill the winner under the banner
+        EventFlagRepository.UpdateFlag(won ? GameFlags.Arena.WinFlag : GameFlags.Arena.LoseFlag, true);
         Log.Info($"[BR] match decided: this player {result} ({seen.Count + 1} player(s) in the deathmatch, {standing.Count} team(s) standing)");
     }
 
@@ -113,7 +114,7 @@ public static class BattleRoyaleEndModule
         if (defeated)
             return;
 
-        if (!local.IsDead || BattleRoyaleCombatModule.RedowningLocal)
+        if (!local.IsDead || ReviveGuardService.IsPuttingPlayerDownAgain)
         {
             localDeadSince = null;
             return;
@@ -124,7 +125,7 @@ public static class BattleRoyaleEndModule
             return;
 
         defeated = true;
-        bool held = DeathHoldService.SetHold(true);
+        bool held = RespawnRepository.KeepPlayerDead();
         Log.Info($"[BR] local player defeated at ({local.Position.X:F0}, {local.Position.Y:F0}, {local.Position.Z:F0}){(held ? ": held dead until the match is decided" : ", but the hold is off: the game may respawn them")}");
     }
 
@@ -136,9 +137,9 @@ public static class BattleRoyaleEndModule
     static void Reset()
     {
         Log.Info($"[BR] deathmatch over ({result ?? "not decided"}): end rules reset");
-        DeathHoldService.SetHold(false);
+        RespawnRepository.LetPlayerRespawn();
         if (result == "won")
-            EventFlagRepository.Set(GameFlags.Arena.ImmortalFlag, false);
+            EventFlagRepository.UpdateFlag(GameFlags.Arena.ImmortalFlag, false);
         active = false;
         seen.Clear();
         localDeadSince = null;

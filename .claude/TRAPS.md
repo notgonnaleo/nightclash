@@ -39,7 +39,7 @@ Read when you touch the area named in a bullet, or before debugging something od
   seconds: a periodic hitch. Use a call-site hook or a code detour (`CallSitePatcher`) for anything that runs in a match.
   The big passes at a downed or a kill were not the hitch Leonardo felt, though: that one was the toast (next entry).
 - **Show a toast from the menu system's update, never from another per-frame hook (2026-12-11, C# mod).** Called from the
-  instance update hook (`exe+0x637EEE`, `GameThreadService`), every toast (killfeed, matchmaking) hitched the game, with no
+  instance update hook (`exe+0x637EEE`, `GameThread`), every toast (killfeed, matchmaking) hitched the game, with no
   breakpoint left and nothing in the log. Called from the `CSFeMan` update's call (`exe+0x7B5DD4`), as the Rust build did, it
   does not. Port the caller as well as the call (MEMORY_MAP §13, toast row).
 - **Double-check offsets before any write.** On 2026-10-12 a test wrote to `+0x728/+0x72C` instead of `+0x718/+0x71C` by mistake (no lasting effect).
@@ -167,7 +167,7 @@ Read when you touch the area named in a bullet, or before debugging something od
   breakpoint saw 6 of ~300 downed frames on one game and missed most rival hits on the host, while the Rust build's same
   breakpoint caught nearly all. Who clears the debug registers is UNKNOWN (CommenceService also logs threads that "lost it,
   happens all the time"). Anything that must fire every time goes in as a code detour (CallSitePatcher.Detour, used by
-  ReviveGuardService), not a breakpoint.- **The mod's world position changes frame from one expedition to the next** (2026-12-11, C# mod, respawn off the map): physics
+  DownedRepository), not a breakpoint.- **The mod's world position changes frame from one expedition to the next** (2026-12-11, C# mod, respawn off the map): physics
   minus `PlayerIns+0x80` is smooth inside a match but shifted by a multiple of 256 m between matches, so any fixed world point
   (the respawn's `MapCentre`, a boundary, a spot) is wrong in most matches. That is why the "face the map centre" respawn sent a
   player east off the island. Compare with fixed places only in the absolute frame: map id and tile-local position from
@@ -183,5 +183,5 @@ Read when you touch the area named in a bullet, or before debugging something od
   the player inside the circle, so a centre farther away than the radius is wrong.
 - **HP back after a death does not mean the player is back** (2026-12-12): the game keeps the respawned character still (no script, no
   gravity) for usually 2.5-4 s more, over 30 s at some places by the coast: two waits of the respawn event (MEMORY_MAP §17), cut by
-  `RespawnWaitService` for a hawk respawn. Do not time anything from the HP; wait for the player script to ask something (a
+  `RespawnRepository.SkipLoadingWaits` for a hawk respawn. Do not time anything from the HP; wait for the player script to ask something (a
   hawk request is answered in its first frame).

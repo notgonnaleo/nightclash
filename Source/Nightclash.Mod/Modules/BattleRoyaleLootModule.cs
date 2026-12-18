@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using Nightclash.Mod.Models;
+using Nightclash.Mod.Services;
 
 namespace Nightclash.Mod.Modules;
 
@@ -33,7 +34,7 @@ public static class BattleRoyaleLootModule
     static List<(uint ItemId, uint Handle)> droppedStacks = [];
     static int drops;
 
-    public static void Update(Session session)
+    public static void Update(GameSnapshot session)
     {
         LocalPlayer? local = session.Local;
         bool inMatch = MatchModeModule.Current == MatchMode.BattleRoyale && local is { IsPlayerAtRoundtable: false };
@@ -73,7 +74,7 @@ public static class BattleRoyaleLootModule
 
     static void WatchDeath(LocalPlayer local)
     {
-        if (!local.IsDead || BattleRoyaleCombatModule.RedowningLocal)
+        if (!local.IsDead || ReviveGuardService.IsPuttingPlayerDownAgain)
         {
             deadSince = null;
             deathHandled = false;
@@ -101,7 +102,7 @@ public static class BattleRoyaleLootModule
         kitOwed = !BattleRoyaleModule.IsDeathmatch;
         defeatDropped = !kitOwed;
         Log.Info($"[BR] killed by a rival (hit {seconds:F0} s before): dropping the gear{(kitOwed ? ", starting kit after the respawn" : "")}");
-        GameThreadService.Enqueue(() => DropGear(local));
+        GameThread.Enqueue(() => DropGear(local));
     }
 
     /// <summary>
@@ -148,9 +149,13 @@ public static class BattleRoyaleLootModule
                 return;
             }
 
-            (uint map, Vector3 place, ulong result) = ItemDropService.Drop(local, items);
+            if (InventoryRepository.DropItems(local, items) is not { } dropped)
+            {
+                Log.Error("[BR] gear drop failed: no MapItemMan");
+                return;
+            }
             droppedStacks = stacks;
-            Log.Info($"[BR] dropped {items.Count} item(s) at map 0x{map:X} ({place.X:F1}, {place.Y:F1}, {place.Z:F1}) -> {result:X}: {string.Join(", ", items.Select(i => $"{i.ItemId:X}x{i.Count}"))}");
+            Log.Info($"[BR] dropped {items.Count} item(s) at map 0x{dropped.MapId:X} ({dropped.Position.X:F1}, {dropped.Position.Y:F1}, {dropped.Position.Z:F1}) -> {dropped.GameAnswer:X}: {string.Join(", ", items.Select(i => $"{i.ItemId:X}x{i.Count}"))}");
         }
         catch (Exception error)
         {
@@ -173,7 +178,7 @@ public static class BattleRoyaleLootModule
         }
 
         List<(uint ItemId, uint Handle)> stacks = droppedStacks;
-        GameThreadService.Enqueue(() =>
+        GameThread.Enqueue(() =>
         {
             try
             {

@@ -8,7 +8,7 @@ public static class PvpModule
     /// This applies the team types to the players based on the criteria we define at the upper-level.
     /// </summary>
     /// <param name="session"></param>
-    public static void Update(Session session)
+    public static void Update(GameSnapshot session)
     {
         List<Player> players = session.Players;
         LocalPlayer? local = session.Local;

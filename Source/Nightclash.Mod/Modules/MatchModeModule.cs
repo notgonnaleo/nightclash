@@ -15,8 +15,16 @@ public static class MatchModeModule
     public static MatchMode Current { get; private set; } = MatchMode.None;
 
     static bool fragmentToastOff;
+    static bool? fragmentToastApplied; // what was last asked of the game, null = not yet
 
-    public static void Update(Session session)
+    /// <summary>
+    /// The game's "Memory fragment found" toast (its toast row and own text, game 1.03.3): an expedition of ours ends like a
+    /// won or lost one, and the game hands out its reward.
+    /// </summary>
+    const uint MemoryFragmentToastRow = 12200;
+    const int MemoryFragmentToastText = 337970;
+
+    public static void Update(GameSnapshot session)
     {
         List<Player> players = session.Players;
         // Title screen or loading: no local player and the event flags are not there yet. Keep the last mode.
@@ -32,7 +40,7 @@ public static class MatchModeModule
             fragmentToastOff = true;
         else if (session.Local is { IsPlayerAtRoundtable: false })
             fragmentToastOff = false;
-        GameToastsService.SetMemoryFragmentToast(off: fragmentToastOff);
+        UpdateMemoryFragmentToast(off: fragmentToastOff);
 
         if (mode == Current)
             return;
@@ -41,13 +49,24 @@ public static class MatchModeModule
         Current = mode;
     }
 
+    static void UpdateMemoryFragmentToast(bool off)
+    {
+        if (fragmentToastApplied == off)
+            return;
+        if (ToastRepository.UpdateToastShown(MemoryFragmentToastRow, MemoryFragmentToastText, shown: !off))
+            Log.Info($"[TOAST] \"Memory fragment found\" {(off ? "off" : "on")}");
+        else if (fragmentToastApplied is null)
+            Log.Error("[TOAST] \"Memory fragment found\" row not found: that toast stays");
+        fragmentToastApplied = off;
+    }
+
     static MatchMode ReadMode()
     {
-        if (EventFlagRepository.IsOn(GameFlags.MatchMode.Arena))
+        if (EventFlagRepository.IsFlagOn(GameFlags.MatchMode.Arena))
             return MatchMode.Arena;
-        if (EventFlagRepository.IsOn(GameFlags.MatchMode.BattleRoyale))
+        if (EventFlagRepository.IsFlagOn(GameFlags.MatchMode.BattleRoyale))
             return MatchMode.BattleRoyale;
-        if (EventFlagRepository.IsOn(GameFlags.MatchMode.FreeForAll))
+        if (EventFlagRepository.IsFlagOn(GameFlags.MatchMode.FreeForAll))
             return MatchMode.FreeForAll;
         return MatchMode.None;
     }

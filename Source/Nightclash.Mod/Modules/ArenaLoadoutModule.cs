@@ -1,3 +1,5 @@
+using Nightclash.Mod.Models;
+using Nightclash.Mod.Services;
 using Nightclash.Shared.ModFlags;
 
 namespace Nightclash.Mod.Modules;
@@ -12,54 +14,44 @@ namespace Nightclash.Mod.Modules;
 /// </summary>
 public static class ArenaLoadoutModule
 {
-    public const int ArenaLevel = 15;
-
-    const long CaptureEveryMs = 1000;
-
-    static SavedEquipment? kit; // the newest stable Sparring capture of this Roundtable, null = none (the starting kit is used)
-    static SavedEquipment? startingKit; // the first stable capture of this Roundtable: what the Roundtable and the wipe hand out
-    static SavedEquipment? lastCapture;
+    static Loadout? kit; // the newest stable Sparring capture of this Roundtable, null = none (the starting kit is used)
+    static Loadout? startingKit; // the first stable capture of this Roundtable: what the Roundtable and the wipe hand out
+    static Loadout? lastCapture;
     static long lastCaptureMs;
-    static long roundtableWorld; // the Session.WorldId of the Roundtable we capture in, 0 = not in the Roundtable
-    static long applyQueuedAtMs; // when the last apply was queued, 0 = it ran (written by both threads, always Volatile)
-
-    /// <summary>
-    /// An apply waits this long at most for the game thread before nobody waits for it any more.
-    /// </summary>
-    const long ApplyWaitMs = 5000;
-
-    /// <summary>
-    /// The level hold sets the level again at most this often.
-    /// </summary>
-    const long HoldLevelEveryMs = 3000;
-    static uint heldMaxHp; // the max HP the last SetLevel left, 0 = no SetLevel in this match yet (written by both threads)
+    static long roundtableWorld; // the GameSnapshot.WorldId of the Roundtable we capture in, 0 = not in the Roundtable
+    static long kitQueuedAtMs; // when the last kit was queued, 0 = it was given (written by both threads, always Volatile)
+    static uint heldMaxHp; // the max HP level 15 gave in this match, 0 = not given yet (written by both threads)
     static long lastHoldMs;
 
     /// <summary>
-    /// Main loop, while the rounds are played: when the level slipped (not ArenaLevel, or the max HP below what the last
-    /// SetLevel left) it is set again on the game thread, at most every HoldLevelEveryMs, with no heal (a fight may be on).
+    /// Main loop, while the rounds are played: when the level slipped (not 15, or the max HP below what level 15 gave)
+    /// it is set again on the game thread, at most every 3 seconds, with no heal (a fight may be on).
     /// </summary>
-    public static void HoldLevel(LocalPlayer local)
+    public static void KeepArenaLevel(Player local)
     {
+        const int ArenaLevel = 15;
+        const long HoldLevelEveryMs = 3000;
         uint held = Volatile.Read(ref heldMaxHp);
         long now = Environment.TickCount64;
         if (held == 0 || now - lastHoldMs < HoldLevelEveryMs)
             return;
 
-        LocalPlayerData data = local.GetData();
-        uint level = data.Level;
-        uint maxHp = data.MaxHealthPoints;
+        if (local.Stats is not { } stats)
+            return;
+
+        uint level = stats.Level;
+        uint maxHp = stats.MaxHealthPoints;
         if (level == ArenaLevel && maxHp >= held)
             return;
 
         lastHoldMs = now;
         Log.Info($"[ARENA-KIT] level slipped (level {level}, max HP {maxHp}, held {held}): level {ArenaLevel} again");
-        GameThreadService.Enqueue(() =>
+        GameThread.Enqueue(() =>
         {
             try
             {
-                data.SetLevel(ArenaLevel);
-                data.SendToOtherPlayers();
+                if (!PlayerRepository.UpdateLevel(local, ArenaLevel) || !PlayerRepository.BroadcastLocalPlayerData())
+                    Log.Error("[ARENA-KIT] level hold failed");
             }
             catch (Exception error)
             {
@@ -69,19 +61,30 @@ public static class ArenaLoadoutModule
     }
 
     /// <summary>
-    /// Out of the rounds: no level hold until the next SetLevel.
+    /// What the player wears right now as a loadout, or null when the inventory is changing right now.
     /// </summary>
-    public static void ForgetLevelHold() => Volatile.Write(ref heldMaxHp, 0);
+    static Loadout? GetCurrentLoadout(Player player)
+    {
+        Inventory? inventory = InventoryRepository.GetPlayerInventory(player);
+        return inventory is null ? null : LoadoutService.GetLoadout(inventory);
+    }
 
     /// <summary>
-    /// An apply is queued and has not run yet (a round should not start before it: the level and the heal come with it).
+    /// Out of the rounds: no level hold until the next SetLevel.
     /// </summary>
-    public static bool ApplyPending
+    public static void StopKeepingArenaLevel() => Volatile.Write(ref heldMaxHp, 0);
+
+    /// <summary>
+    /// The kit is on its way and not given yet (a round should not start before it: the level and the heal come with it).
+    /// After 5 seconds nobody waits for it any more.
+    /// </summary>
+    public static bool IsArenaKitPending
     {
         get
         {
-            long queuedAt = Volatile.Read(ref applyQueuedAtMs);
-            return queuedAt != 0 && Environment.TickCount64 - queuedAt < ApplyWaitMs;
+            const long KitWaitMs = 5000;
+            long queuedAt = Volatile.Read(ref kitQueuedAtMs);
+            return queuedAt != 0 && Environment.TickCount64 - queuedAt < KitWaitMs;
         }
     }
 
@@ -89,9 +92,9 @@ public static class ArenaLoadoutModule
     /// Main loop, every tick. At the Roundtable: capture the equipment every second and keep it as the kit when it is not the
     /// starting kit and did not change since the last capture. Elsewhere the kit stays for the arena.
     /// </summary>
-    public static void Update(Session session)
+    public static void Update(GameSnapshot session)
     {
-        LocalPlayer? local = session.Local;
+        Player? local = session.Local;
         if (local is null || !local.IsPlayerAtRoundtable)
         {
             roundtableWorld = 0;
@@ -109,37 +112,34 @@ public static class ArenaLoadoutModule
             lastCaptureMs = 0;
         }
 
+        const long CaptureEveryMs = 1000;
         long now = Environment.TickCount64;
         if (now - lastCaptureMs < CaptureEveryMs)
             return;
         lastCaptureMs = now;
 
-        SavedEquipment equipment;
-        try
-        {
-            equipment = local.GetData().CaptureEquipment();
-        }
-        catch (Exception error) when (error is InvalidOperationException or InvalidDataException)
+        Loadout? current = GetCurrentLoadout(local);
+        if (current is null)
         {
             lastCapture = null; // an item between two places (the Sparring menu is changing it): read it again next second
             return;
         }
 
-        bool stable = lastCapture is not null && lastCapture.SameAs(equipment);
-        lastCapture = equipment;
-        if (!stable || (kit is not null && kit.SameAs(equipment)))
+        bool stable = lastCapture is not null && LoadoutService.IsSameLoadout(lastCapture, current);
+        lastCapture = current;
+        if (!stable || (kit is not null && LoadoutService.IsSameLoadout(kit, current)))
             return;
 
         if (startingKit is null)
         {
-            startingKit = equipment;
+            startingKit = current;
             Log.Info($"[ARENA-KIT] starting kit of this Roundtable: {startingKit}");
             return;
         }
-        if (startingKit.SameAs(equipment))
+        if (LoadoutService.IsSameLoadout(startingKit, current))
             return; // the starting kit again (also what the Commence wipe leaves): it never replaces a Sparring kit
 
-        kit = equipment;
+        kit = current;
         Log.Info($"[ARENA-KIT] kit captured: {kit}");
     }
 
@@ -148,57 +148,65 @@ public static class ArenaLoadoutModule
     /// other games, then HP / FP and the flasks refilled. With no kit, the weapons the player holds now (the starting kit) are
     /// upgraded. Also between Arena rounds: it gives back the used consumables and undoes any level change.
     /// </summary>
-    public static void QueueApply(LocalPlayer local)
+    public static void GiveArenaKit(Player local)
     {
-        Volatile.Write(ref applyQueuedAtMs, Environment.TickCount64);
-        LocalPlayerData data = local.GetData();
-        SavedEquipment? chosenKit = kit;
-        GameThreadService.Enqueue(() => Apply(local, data, chosenKit));
-        Log.Info($"[ARENA-KIT] apply queued for the game thread ({(chosenKit is null ? "no Sparring kit: the starting weapons" : "the Sparring kit")})");
+        Volatile.Write(ref kitQueuedAtMs, Environment.TickCount64);
+        Loadout? chosenKit = kit;
+        GameThread.Enqueue(() => GiveArenaKitOnGameThread(local, chosenKit));
+        Log.Info($"[ARENA-KIT] kit queued for the game thread ({(chosenKit is null ? "no Sparring kit: the starting weapons" : "the Sparring kit")})");
     }
 
     /// <summary>
-    /// GAME THREAD.
+    /// GAME THREAD. Gives the kit: level 15, the weapons at max upgrade, sent to the other games, then HP / FP and flasks refilled.
     /// </summary>
-    static void Apply(LocalPlayer queuedFor, LocalPlayerData data, SavedEquipment? kit)
+    static void GiveArenaKitOnGameThread(Player queuedFor, Loadout? kit)
     {
+        const int ArenaLevel = 15;
         try
         {
-            // The job can run a little after it was queued: it must still be the same player.
-            LocalPlayer? local = SessionRepository.GetCurrent().Local;
-            if (local is null || !local.IsSame(queuedFor) || !local.GetData().IsSame(data))
+            // The job can run a little after it was queued: it must still be the same character (same Handle).
+            Player? local = GameSnapshotRepository.GetGameSnapshot().Local;
+            if (local is null || local.Handle != queuedFor.Handle)
                 throw new InvalidOperationException("the local player changed before the kit was applied");
 
-            data.SetLevel(ArenaLevel);
-            Volatile.Write(ref heldMaxHp, data.MaxHealthPoints);
+            if (!PlayerRepository.UpdateLevel(local, ArenaLevel))
+                throw new InvalidOperationException("the level could not be set");
 
-            SavedEquipment chosen = kit ?? data.CaptureEquipment();
-            SavedEquipment upgraded = chosen with
+            // The new level changes the max HP: read the player again to hold the new value.
+            uint maxHp = PlayerRepository.GetPlayer(0)?.Stats?.MaxHealthPoints
+                ?? throw new InvalidOperationException("the player could not be read after the level change");
+            Volatile.Write(ref heldMaxHp, maxHp);
+
+            Loadout chosen = kit ?? GetCurrentLoadout(local) ?? throw new InvalidOperationException("the inventory is changing right now");
+            Loadout upgraded = new Loadout
             {
+                Name = chosen.Name,
                 Weapons = chosen.Weapons
                     .Select(weapon => weapon with { ItemId = ParamRepository.GetMaxUpgradeWeaponId(weapon.ItemId) })
                     .ToList(),
+                QuickItems = chosen.QuickItems,
             };
 
-            data.ApplyEquipment(upgraded);
-            SavedEquipment result = data.CaptureEquipment();
-            if (!result.SameAs(upgraded))
-                Log.Error($"[ARENA-KIT] the equipment after the apply differs from the kit: {result}");
+            bool equipped = LoadoutService.EquipLoadout(local, upgraded) &&
+                GetCurrentLoadout(local) is { } result && LoadoutService.IsSameLoadout(result, upgraded);
+            if (!equipped)
+                Log.Error($"[ARENA-KIT] the kit after giving it differs from the kit asked for: {upgraded}");
 
-            data.SendToOtherPlayers();
+            if (!PlayerRepository.BroadcastLocalPlayerData())
+                Log.Error("[ARENA-KIT] the new kit could not be sent to the other games");
 
-            Log.Info($"[ARENA-KIT] applied: level {data.Level}, max HP {data.MaxHealthPoints}, {upgraded}");
+            Log.Info($"[ARENA-KIT] applied: level {ArenaLevel}, max HP {maxHp}, {upgraded}");
         }
         catch (Exception error)
         {
-            Log.Error($"[ARENA-KIT] apply failed: {error}");
+            Log.Error($"[ARENA-KIT] giving the kit failed: {error}");
         }
         finally
         {
-            // Even after a failed apply: a round must never start with the HP the last one left.
-            EventFlagRepository.Set(GameFlags.Arena.HealFlag, true);
-            EventFlagRepository.Set(GameFlags.Arena.RefillFlasksFlag, true);
-            Volatile.Write(ref applyQueuedAtMs, 0);
+            // Even when giving the kit failed: a round must never start with the HP the last one left.
+            EventFlagRepository.UpdateFlag(GameFlags.Arena.HealFlag, true);
+            EventFlagRepository.UpdateFlag(GameFlags.Arena.RefillFlasksFlag, true);
+            Volatile.Write(ref kitQueuedAtMs, 0);
         }
     }
 }

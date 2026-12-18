@@ -1,5 +1,4 @@
 using System.Numerics;
-using Nightclash.GameApi.Game;
 
 namespace Nightclash.GameApi.Models;
 
@@ -24,8 +23,14 @@ public class Character
     /// </summary>
     public int CharacterTypeId { get; init; }
 
+    /// <summary>
+    /// Map the player is in (e.g Raider Remembrance Arena, Limveld, Nightlord Arena..)
+    /// </summary>
     public uint MapId { get; init; }
 
+    /// <summary>
+    /// Player team types (e.g Enemy, Teammate, Indiscriminate..)
+    /// </summary>
     public TeamType Team { get; init; }
 
     /// <summary>
@@ -52,14 +57,4 @@ public class Character
     /// The Handle of the attacker whose hit took the HP to 0.
     /// </summary>
     public ulong? DowningAttacker { get; init; }
-
-    /// <summary>
-    /// The same character in the game, even when the two photos were taken at different times.
-    /// </summary>
-    public bool IsSame(Character other) => Address == other.Address;
-
-    /// <summary>
-    /// One short line for the logs: type, handle, team and HP.
-    /// </summary>
-    public sealed override string ToString() => $"{GetType().Name} 0x{Handle:X} team={Team} hp={HealthPoints}/{MaxHealthPoints}";
 }

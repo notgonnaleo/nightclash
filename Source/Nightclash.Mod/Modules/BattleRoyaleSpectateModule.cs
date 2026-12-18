@@ -6,7 +6,7 @@ namespace Nightclash.Mod.Modules;
 
 /// <summary>
 /// A defeated player watches the rest of the deathmatch (re/PROJECT_SCOPE.md §1, Rust build RW-1): their dead body, held by
-/// DeathHoldService and hidden from the others once the comeback was stopped, is moved onto a living player every tick, so
+/// RespawnRepository.KeepPlayerDead and hidden from the others once the comeback was stopped, is moved onto a living player every tick, so
 /// the follow camera shows them. Left / right mouse click watch the next / previous player; F10 leaves at once (the failure
 /// screen). While a teammate lives only teammates can be watched: a player who is out never tells their team where the rivals
 /// are. Nothing moves before the body is hidden (the others would see it jump) unless the hold never comes in WaitSeconds.
@@ -24,7 +24,7 @@ public static class BattleRoyaleSpectateModule
     static bool leaveWasDown;
     static readonly SpectatorSwitch choice = new();
 
-    public static void Update(Session session)
+    public static void Update(GameSnapshot session)
     {
         List<Player> players = session.Players;
         LocalPlayer? local = session.Local;
@@ -37,7 +37,7 @@ public static class BattleRoyaleSpectateModule
         if (defeatedAt is null)
         {
             defeatedAt = Stopwatch.GetTimestamp();
-            holdsAtDefeat = DeathHoldService.Holds;
+            holdsAtDefeat = RespawnRepository.GetStoppedRespawnCount();
             Log.Info("[BR] spectator: watching the match once the body is hidden; left / right click switch, F10 leaves");
         }
 
@@ -46,14 +46,14 @@ public static class BattleRoyaleSpectateModule
         if (leave && !left)
         {
             left = true;
-            EventFlagRepository.Set(GameFlags.Arena.LoseFlag, true);
+            EventFlagRepository.UpdateFlag(GameFlags.Arena.LoseFlag, true);
             Log.Info("[BR] spectator: F10, the failure screen is asked for");
             return;
         }
-        if (left || !local.IsDead || BattleRoyaleCombatModule.RedowningLocal)
+        if (left || !local.IsDead || ReviveGuardService.IsPuttingPlayerDownAgain)
             return;
 
-        bool hidden = DeathHoldService.Holds > holdsAtDefeat;
+        bool hidden = RespawnRepository.GetStoppedRespawnCount() > holdsAtDefeat;
         if (!hidden && Stopwatch.GetElapsedTime(defeatedAt.Value).TotalSeconds < WaitSeconds)
             return;
 

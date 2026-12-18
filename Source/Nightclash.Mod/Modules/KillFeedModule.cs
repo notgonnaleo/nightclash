@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Nightclash.Mod.Models;
+using Nightclash.Mod.Services;
 using Nightclash.Mod.Network;
 
 namespace Nightclash.Mod.Modules;
@@ -54,7 +55,7 @@ public static class KillFeedModule
     static readonly HashSet<ushort> outOfMatch = [];
     static readonly HashSet<ushort> teammates = [];
 
-    public static void Update(Session session)
+    public static void Update(GameSnapshot session)
     {
         List<Player> players = session.Players;
         LocalPlayer? local = session.Local;
@@ -107,7 +108,7 @@ public static class KillFeedModule
     /// </summary>
     static void WatchDeath(LocalPlayer local, List<Player> players)
     {
-        if (!local.IsDead || BattleRoyaleCombatModule.RedowningLocal)
+        if (!local.IsDead || ReviveGuardService.IsPuttingPlayerDownAgain)
         {
             deadSince = null;
             deathJudged = false;
@@ -178,7 +179,7 @@ public static class KillFeedModule
         };
         shown++;
         lastLine = line;
-        ToastService.Show(line);
+        ToastRepository.ShowToast(line);
     }
 
     static string Who(ushort id)

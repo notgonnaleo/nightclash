@@ -57,6 +57,11 @@ public class Player : Character
     public MapLocation? MapLocation { get; init; }
 
     /// <summary>
+    /// The revive bar and the bleed-out clock while the player is downed or getting up (CombatState 1 or 2); null otherwise.
+    /// </summary>
+    public DownedState? Downed { get; init; }
+
+    /// <summary>
     /// Dead, not downed: HP 0 outside the downed state. HP reaches 0 up to 100 ms before the downed state is set, so a caller
     /// must see this for a moment before calling it a death.
     /// </summary>
@@ -66,7 +71,6 @@ public class Player : Character
     public bool IsPlayerAtRoundtable => MapId == MapIds.Roundtable;
 }
 
-// AKA PlayerData
 public class Stats
 {
     public uint Level { get; init; }
@@ -74,28 +78,6 @@ public class Stats
     public uint MarkerOwnerId { get; init; } // Does it even make sense having this shit here lol
     public uint Runes { get; init; }
     public int Flasks { get; init; }
-}
-
-public class Inventory
-{
-    IEnumerable<Weapon> Weapons = new List<Weapon>();
-    IEnumerable<PouchItem> PouchItems = new List<PouchItem>();
-}
-
-public class Weapon
-{
-    public int ItemId { get; set; }
-    public int HandSlot { get; set; }
-    public int CustomWeaponRow { get; set; }
-    public int Skill { get; set; }
-    public int Spell1 { get; set; }
-    public int Spell2 { get; set; }
-}
-
-public class PouchItem
-{
-    public int ItemId { get; set; }
-    public int Quantity { get; set; }
 }
 
 public class Ultimate

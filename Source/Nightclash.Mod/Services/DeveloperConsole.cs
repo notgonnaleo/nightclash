@@ -31,7 +31,7 @@ internal static partial class DeveloperConsole
     static readonly List<string> history = [];
     static readonly ConsoleCommands commands = new(Print);
     static GameModule? currentGame;
-    static Session session = Session.Empty;
+    static GameSnapshot session = new GameSnapshot();
     static nint owner, panel, header, output, prompt, input;
     static nint panelBrush, outputBrush, inputBrush;
     static nint bodyFont, headerFont, windowInstance;
@@ -78,7 +78,7 @@ internal static partial class DeveloperConsole
                 _ => UltrawideService.Describe(),
             }));
         commands.Register("score", "Print the K/D scoreboard: the count, then what the pause menu's Status page shows", _ =>
-            Print($"{ScoreboardModule.Describe()}\n{StatusScoreboardService.Describe()}"));
+            Print($"{ScoreboardModule.Describe()}\n{StatusPageRepository.Describe()}"));
         commands.Register("killfeed", "Print the killfeed: lines shown, the last one, the names read", _ => Print(KillFeedModule.Describe()));
         commands.Register("net_test", "Send a test message to every other player: net_test <number>", args =>
         {
@@ -196,7 +196,7 @@ internal static partial class DeveloperConsole
 
     static bool echo = true;
 
-    public static void Update(GameModule game, Session snapshot)
+    public static void Update(GameModule game, GameSnapshot snapshot)
     {
         currentGame = game;
         session = snapshot;
@@ -511,7 +511,7 @@ internal static partial class DeveloperConsole
         if (restoreFocus)
             SetForegroundWindow(game);
     }
-    static string BuildText(GameModule game, Session session)
+    static string BuildText(GameModule game, GameSnapshot session)
     {
         List<Player> players = session.Players;
         var text = new StringBuilder();
@@ -525,7 +525,9 @@ internal static partial class DeveloperConsole
         }
         else
         {
-            var (held, members) = GameLobbyRepository.Read();
+            GameLobby? gameLobbyNow = GameLobbyRepository.GetGameLobby();
+            bool held = gameLobbyNow?.IsHeld == true;
+            int members = gameLobbyNow?.MemberCount ?? 0;
             text.AppendLine($"Session: {session.Role}   |   Game lobby: {(held ? members.ToString() : "not held")}");
             text.AppendLine($"Map: 0x{local.MapId:X8}   |   {(local.IsInArena ? "Arena" : local.IsPlayerAtRoundtable ? "Roundtable" : "Expedition")}");
             text.AppendLine(FormatPosition(local));
@@ -558,10 +560,10 @@ internal static partial class DeveloperConsole
     /// </summary>
     static readonly Dictionary<string, ClockTime> ClockPresets = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["day1end"] = new(11, 49, 50),
-        ["circle"] = new(20, 20, 0),
-        ["night"] = new(22, 55, 0),
-        ["end"] = new(23, 58, 30),
+        ["day1end"] = new ClockTime { Hour = 11, Minute = 49, Second = 50 },
+        ["circle"] = new ClockTime { Hour = 20, Minute = 20, Second = 0 },
+        ["night"] = new ClockTime { Hour = 22, Minute = 55, Second = 0 },
+        ["end"] = new ClockTime { Hour = 23, Minute = 58, Second = 30 },
     };
 
     /// <summary>
@@ -570,19 +572,43 @@ internal static partial class DeveloperConsole
     /// </summary>
     static string RunClock(string[] args)
     {
-        PlayAreaClock? clock = NightTideRepository.GetClock();
+        NightTide? clock = NightTideRepository.GetNightTide();
         if (clock is null)
             return "No expedition clock (only in an expedition).";
         if (args.Length == 0)
-            return FormattableString.Invariant($"Clock {clock.Time}   speed {clock.Speed:F1}   radius {clock.Radius:F1} m");
+            return FormattableString.Invariant($"Clock {clock.Time.Text}   speed {clock.ClockSpeed:F1}   radius {clock.CircleRadius:F1} m");
 
-        if (!ClockPresets.TryGetValue(args[0], out ClockTime time) && !ClockTime.TryParse(args[0], out time))
+        if (!ClockPresets.TryGetValue(args[0], out ClockTime time) && !TryParseClockTime(args[0], out time))
             return $"Expected hh:mm, hh:mm:ss or one of {string.Join(", ", ClockPresets.Keys)}.";
-        if (!NightTideRepository.RequestTime(time))
+        if (!NightTideRepository.RequestClockTime(time))
             return "The game has not taken the last time yet.";
 
-        Log.Info($"[CONSOLE] clock {clock.Time} -> {time} asked");
-        return $"Clock {clock.Time} -> {time} asked.";
+        Log.Info($"[CONSOLE] clock {clock.Time.Text} -> {time.Text} asked");
+        return $"Clock {clock.Time.Text} -> {time.Text} asked.";
+    }
+
+    /// <summary>
+    /// A clock time typed in the console: "hh:mm" or "hh:mm:ss".
+    /// </summary>
+    static bool TryParseClockTime(string text, out ClockTime time)
+    {
+        time = default;
+        string[] parts = text.Split(':');
+        if (parts.Length is not (2 or 3))
+            return false;
+
+        int[] values = new int[3];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (!int.TryParse(parts[i], out values[i]))
+                return false;
+        }
+
+        if (values[0] is < 0 or > 23 || values[1] is < 0 or > 59 || values[2] is < 0 or > 59)
+            return false;
+
+        time = new ClockTime { Hour = values[0], Minute = values[1], Second = values[2] };
+        return true;
     }
 
     [StructLayout(LayoutKind.Sequential)]
