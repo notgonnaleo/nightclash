@@ -45,7 +45,7 @@ public static class ModThread
                 }
 
                 // The game as it is this tick: the players, which one is ours, and our role in the online session.
-                session = SessionRepository.GetCurrent(localSteamId);
+                session = SessionRepository.GetCurrent();
                 List<Player> players = session.Players;
 
                 // Who the other players are, for the network thread (it sends and receives the messages between the mods).

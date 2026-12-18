@@ -16,7 +16,7 @@ public sealed class Session
     internal Session(List<Player> players)
     {
         Players = players;
-        Local = players.OfType<LocalPlayer>().FirstOrDefault();
+        Local = players.FirstOrDefault(p => p.IsLocalPlayer);
     }
 
     /// <summary>
@@ -27,7 +27,7 @@ public sealed class Session
     /// <summary>
     /// Our player, null at the title screen and while loading.
     /// </summary>
-    public LocalPlayer? Local { get; }
+    public Player? Local { get; }
 
     /// <summary>
     /// Live. Whether this game hosts the session, joined one, or is in none. Known as soon as the session exists, before the

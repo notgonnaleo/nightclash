@@ -26,4 +26,4 @@ public readonly record struct HandWeapon(int HandSlot, uint ItemId, uint Handle,
 /// </summary>
 /// <param name="PouchSlot">0 to 17 in pouch order.</param>
 /// <param name="InventoryIndex">What RemoveItem takes.</param>
-public readonly record struct PouchItem(int PouchSlot, uint Handle, uint InventoryIndex, uint ItemId, uint Quantity);
+//public readonly record struct PouchItem(int PouchSlot, uint Handle, uint InventoryIndex, uint ItemId, uint Quantity);

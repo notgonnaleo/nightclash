@@ -5,24 +5,70 @@ using Nightclash.GameApi.Models;
 namespace Nightclash.GameApi.Repositories;
 
 /// <summary>
-/// Finds the players in memory and does what Player, LocalPlayer and PlayerData offer. The mod uses those, never this.
+/// Reads the players from memory and changes them in the game. Player is only the data; the mod calls this to act on it.
+/// A write lasts only on this game's own player (slot 0) unless its comment says otherwise: the other players belong to
+/// their own games, which write over what we change here.
 /// </summary>
-internal static class PlayerRepository
+public static class PlayerRepository
 {
-    private const int MaxPlayerSlots = 6; // Today we rely on SeamlessCoop, and it's capped to 6 players, So we also work based on that.
+    /// <summary>
+    /// Get player by in-game session slot.
+    /// </summary>
+    /// <param name="slot"></param>
+    /// <returns></returns>
+    public static Player? GetPlayer(int slot) => GetPlayers().FirstOrDefault(player => player.Slot == slot);
+        
+    /// <summary>
+    /// Get player by SteamID. 
+    /// </summary>
+    /// <param name="steamId"></param>
+    /// <returns></returns>
+    public static Player? GetPlayerBySteamId(ulong steamId) => steamId == 0 ? null : GetPlayers().FirstOrDefault(player => player.SteamId == steamId);
 
     /// <summary>
-    /// False in the menus before the world and in loading screens.
+    /// Where this character's game data (name, level, runes, inventory) is in memory, or 0 while it is not loaded.
     /// </summary>
-    public static bool IsLocalPlayerLoaded()
+    private static nint GetGameDataAddress(nint playerAddress)
     {
-        nint worldCharacterManager = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldChrManSlot);
-        nint entries = worldCharacterManager == 0 ? 0 : GameMemory.Read<nint>(worldCharacterManager + Offsets.WorldCharacterManager.PlayerListEntries);
-        return entries != 0 && GameMemory.Read<nint>(entries) != 0;
+        nint modules = GameMemory.Read<nint>(playerAddress + Offsets.Character.Modules);
+        nint physicsModule = GameMemory.Read<nint>(modules + Offsets.CharacterModule.Physics);
+
+        if (GameMemory.Read<nint>(physicsModule) != GameMemory.ExeBase + Offsets.Executable.PhysicsModuleClassTable)
+        {
+            return 0; // the character is being unloaded: its memory can't be trusted            
+        }
+
+        return GameMemory.Read<nint>(playerAddress + Offsets.Player.GameData);
     }
 
-    public static List<Player> GetPlayers(ulong localSteamId)
+    /// <summary>
+    /// GAME THREAD. Sets the player's level and everything that follows from it (attributes, max HP / FP / stamina).
+    /// Current HP / FP are not refilled. False when the player's data is not loaded.
+    /// </summary>
+    public static unsafe bool UpdateLevel(Player player, int level)
     {
+        nint gameData = GetGameDataAddress(player.Address);
+        if (gameData == 0)
+        {
+            return false;
+        }
+
+        var setLevel = (delegate* unmanaged<nint, int, ulong>)(GameMemory.ExeBase + Offsets.GameFunctions.SetLevel);
+        var recalculateStats = (delegate* unmanaged<nint, ulong>)(GameMemory.ExeBase + Offsets.GameFunctions.RecalculateStats);
+
+        setLevel(gameData, level);
+        GameMemory.Write(gameData + Offsets.PlayerGameData.LevelReached, level);
+        recalculateStats(gameData); // When you update the player level it changes other attributes of the player stats (Damage, Max Hp, Stamina) so we need it to recalculate then.
+        return true;
+    }
+
+    /// <summary>
+    /// Get all players found at the in-game session. 
+    /// </summary>
+    /// <returns></returns>
+    public static List<Player> GetPlayers()
+    {
+        const int MaxPlayerSlots = 6; // Today we rely on SeamlessCoop, and it's capped to 6 players, So we also work based on that.
         var players = new List<Player>();
 
         nint worldCharacterManager = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldChrManSlot);
@@ -56,7 +102,7 @@ internal static class PlayerRepository
 
             try
             {
-                players.Add(GetPlayer(slot, address, gridOrigin, localSteamId));
+                players.Add(GetPlayer(slot, address, gridOrigin));
             }
             catch (InvalidOperationException)
             {
@@ -69,7 +115,16 @@ internal static class PlayerRepository
         return players;
     }
 
-    public static Player GetPlayer(int slot, nint address, Vector3 gridOrigin, ulong localSteamId)
+    /// <summary>
+    /// Get player information using in-game slot position, memory address and grid coords
+    /// work with this only at GameApi level since it rely on touching memory directly.
+    /// </summary>
+    /// <param name="slot"></param>
+    /// <param name="address"></param>
+    /// <param name="gridOrigin"></param>
+    /// <returns></returns>
+    /// <exception cref="InvalidOperationException"></exception>
+    private static Player GetPlayer(int slot, nint address, Vector3 gridOrigin)
     {
         nint classTable = GameMemory.Read<nint>(address);
         
@@ -84,20 +139,16 @@ internal static class PlayerRepository
         // game own network and character memory addresses
         nint session = GameMemory.Read<nint>(address + Offsets.Player.Session);
         
-        ulong gameSessionSteamId = 0;
+        // The game only fills the local player's Steam ID once we are at an expedition: at the Roundtable it is zero.
+        // Other players can have zero too, which means unknown player. The mod finds its own player by slot instead (PlayerService).
+        ulong steamId = 0;
         if(session != 0)
-            gameSessionSteamId = GameMemory.Read<ulong>(session + Offsets.CharacterSession.SteamId);
+            steamId = GameMemory.Read<ulong>(session + Offsets.CharacterSession.SteamId);
 
-        // The game data only fills the local player Steam ID once we are at an expedition, during the Roundtable it's zero.
-        // Since the Steam API knows only our own local account we fill that gap at the start of the game.
-        // FYI: Other players (where Slot is not position zero) can still have Steam ID zero which means unknown player.
-        ulong steamId = gameSessionSteamId;
-        if (steamId == 0 && slot == 0) // This means that everytime the local player Steam ID is zero we will fetch Steam API
-            steamId = localSteamId;
+        // The player's data (name, level, runes) loads after the character: until then GameName and Stats stay null.
+        nint gameData = GetGameDataAddress(address);
 
-        // Slot zero is always this game's own player.
-        Player player = slot == 0 ? new LocalPlayer() : new Player();
-        return player with
+        return new Player
         {
             Slot = slot,
             Address = address, 
@@ -115,180 +166,247 @@ internal static class PlayerRepository
             Position = GameMemory.Read<Vector3>(physicsModule + Offsets.CharacterPhysicsModule.Position) - gridOrigin,
             SteamId = steamId,
             CombatState = GameMemory.Read<byte>(address + Offsets.Player.CombatState),
+            LastAttacker = GetAttackerPlayerHandle(address + Offsets.Character.LastAttacker),
+            DowningAttacker = GetAttackerPlayerHandle(address + Offsets.Character.DowningAttacker),
+            GameName = gameData == 0 ? null : GetGameName(gameData),
+            Stats = gameData == 0 ? null : new Stats
+            {
+                Level = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.Level),
+                MaxHealthPoints = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.MaxHp),
+                MarkerOwnerId = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.MapId),
+                Runes = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.Runes),
+            },
+            Ultimate = GetUltimate(modules),
+            MapLocation = GetMapLocation(address),
         };
     }
 
-    public static void SetTeam(Player player, TeamType team)
+    /// <summary>
+    /// The island tile the player is on and the position inside it (MEMORY_MAP §32), or null when the game has none for them.
+    /// </summary>
+    private static MapLocation? GetMapLocation(nint playerAddress)
     {
-        nint classTable = GameMemory.Read<nint>(player.Address);
-        if (classTable != GameMemory.ExeBase + Offsets.Executable.PlayerClassTable)
-            throw new InvalidOperationException($"slot {player.Slot}: 0x{player.Address:X} is no longer a player, team not written");
+        nint location = GameMemory.Read<nint>(playerAddress + Offsets.Player.MapLocation);
+        if (location == 0)
+        {
+            return null;
+        }
+
+        return new MapLocation
+        {
+            TileMapId = GameMemory.Read<uint>(location + Offsets.CharacterMapLocation.MapId),
+            PositionInTile = GameMemory.Read<Vector3>(location + Offsets.CharacterMapLocation.LocalPosition),
+        };
+    }
+
+    /// <summary>
+    /// Get in-game character save name. 
+    /// </summary>
+    /// <param name="gameData"></param>
+    /// <returns></returns>
+    static string GetGameName(nint gameData)
+    {
+        const int NameUnits = 16;
+
+        var text = new System.Text.StringBuilder(NameUnits);
+        for (int unit = 0; unit < NameUnits; unit++)
+        {
+            char c = (char)GameMemory.Read<ushort>(gameData + Offsets.PlayerGameData.Name + unit * 2);
+            if (c == '\0')
+                break;
+            text.Append(c);
+        }
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// Sets the player's team on this game only: it decides whether this game treats them as a friend or a rival.
+    /// False when the player is no longer in the game.
+    /// </summary>
+    public static bool UpdateTeamType(Player player, TeamType team)
+    {
+        if (GameMemory.Read<nint>(player.Address) != GameMemory.ExeBase + Offsets.Executable.PlayerClassTable)
+        {
+            return false;            
+        }
 
         GameMemory.Write(player.Address + Offsets.Character.Team, team);
+        return true;
     }
 
     /// <summary>
-    /// Moves the local player to a world position, facing a heading (degrees; in this game +90 faces -x).
-    /// Only the local player: other players' positions come from the network and would be overwritten.
-    /// The game can undo a move (TRAPS), so read the position back before trusting it. No heading = the player keeps theirs.
+    /// Adds amount to the player's current HP (negative takes HP away), kept between 0 and the max HP.
+    /// Returns the HP after the change, or null when the player is no longer in the game.
     /// </summary>
-    public static void SetLocalPosition(LocalPlayer local, Vector3 worldPosition, float? yawDegrees)
+    public static uint? UpdateCurrentHealthPoints(Player player, int amount)
     {
-        nint physicsModule = LocalPhysicsModule(local);
+        if (GameMemory.Read<nint>(player.Address) != GameMemory.ExeBase + Offsets.Executable.PlayerClassTable)
+        {
+            return null;
+        }
 
-        // The reverse of GetPlayer: the physics position is the world position plus the grid origin.
-        Vector3 gridOrigin = GameMemory.Read<Vector3>(local.Address + Offsets.Character.GridOrigin);
-        GameMemory.Write(physicsModule + Offsets.CharacterPhysicsModule.Position, worldPosition + gridOrigin);
-
-        if (yawDegrees is { } yaw)
-            WriteYaw(physicsModule, yaw);
-    }
-
-    /// <summary>Turns the local player to a heading (degrees, as in SetLocalPosition) without moving them.</summary>
-    public static void SetLocalYaw(LocalPlayer local, float yawDegrees) =>
-        WriteYaw(LocalPhysicsModule(local), yawDegrees);
-
-    /// <summary>A rotation of yaw degrees about the y axis.</summary>
-    static void WriteYaw(nint physicsModule, float yawDegrees)
-    {
-        float half = yawDegrees * MathF.PI / 360f;
-        GameMemory.Write(physicsModule + Offsets.CharacterPhysicsModule.Orientation, new Quaternion(0f, MathF.Sin(half), 0f, MathF.Cos(half)));
-    }
-
-    /// <summary>The local player's physics module, checked before anything is written to it.</summary>
-    static nint LocalPhysicsModule(LocalPlayer local)
-    {
-        if (GameMemory.Read<nint>(local.Address) != GameMemory.ExeBase + Offsets.Executable.PlayerClassTable)
-            throw new InvalidOperationException($"0x{local.Address:X} is no longer a player, position not written");
-
-        nint modules = GameMemory.Read<nint>(local.Address + Offsets.Character.Modules);
-        nint physicsModule = GameMemory.Read<nint>(modules + Offsets.CharacterModule.Physics);
-        if (GameMemory.Read<nint>(physicsModule) != GameMemory.ExeBase + Offsets.Executable.PhysicsModuleClassTable)
-            throw new InvalidOperationException("physics module layout does not match, position not written");
-
-        return physicsModule;
+        nint data = GameMemory.Read<nint>(GameMemory.Read<nint>(player.Address + Offsets.Character.Modules) + Offsets.CharacterModule.Data);
+        uint now = GameMemory.Read<uint>(data + Offsets.CharacterDataModule.Hp);
+        uint max = GameMemory.Read<uint>(data + Offsets.CharacterDataModule.MaxHp);
+        uint remaining = (uint)Math.Clamp((long)now + amount, 0, max);
+        GameMemory.Write(data + Offsets.CharacterDataModule.Hp, remaining);
+        return remaining;
     }
 
     /// <summary>
-    /// First bytes of SendPlayerData on game 1.03.3 (mov [rsp+8],rbx; push rdi; sub rsp,0x240): a patched game would move it.
+    /// The ultimate art's gauge, read from the character's modules; null when it does not read as a real gauge.
     /// </summary>
-    static readonly byte[] SendPlayerDataSignature = [0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0x48, 0x81, 0xEC, 0x40, 0x02, 0x00];
-
-    /// <summary>
-    /// GAME THREAD. Sets the local player's level and everything that follows from it: the game's SetLevel writes the level
-    /// and the attributes but not the max HP / FP / stamina, so the game's own stat recalculation runs after it; the "level
-    /// reached" is written too, or weapon skills that need a level stay locked. Current HP / FP are not refilled.
-    /// </summary>
-    public static unsafe void SetLevel(nint gameData, int level)
+    private static Ultimate? GetUltimate(nint modules)
     {
-        var setLevel = (delegate* unmanaged<nint, int, ulong>)(GameMemory.ExeBase + Offsets.GameFunctions.SetLevel);
-        var recalculateStats = (delegate* unmanaged<nint, ulong>)(GameMemory.ExeBase + Offsets.GameFunctions.RecalculateStats);
+        const float MaxUltimateNeeded = 1.0e6f; // a full gauge above this is garbage memory, not a real gauge
 
-        setLevel(gameData, level);
-        GameMemory.Write(gameData + Offsets.PlayerGameData.LevelReached, level);
-        recalculateStats(gameData);
-    }
-
-    /// <summary>
-    /// GAME THREAD. Sends the local player's data (equipment, level) to the other games of the session. Our add and equip
-    /// calls never send it, so without this the other players keep drawing our old weapons. Does nothing outside a session.
-    /// </summary>
-    public static unsafe void SendPlayerData()
-    {
-        for (int index = 0; index < SendPlayerDataSignature.Length; index++)
-            if (GameMemory.Read<byte>(GameMemory.ExeBase + Offsets.GameFunctions.SendPlayerData + index) != SendPlayerDataSignature[index])
-                throw new InvalidOperationException("SendPlayerData signature does not match this game build");
-
-        var sendPlayerData = (delegate* unmanaged<byte>)(GameMemory.ExeBase + Offsets.GameFunctions.SendPlayerData);
-        sendPlayerData();
-    }
-
-    /// <summary>
-    /// Writes the local player's current HP (the character data module's field, what the HP bar and the hits use).
-    /// </summary>
-    public static void SetLocalHp(LocalPlayer local, uint hp)
-    {
-        nint characterDataModule = GameMemory.Read<nint>(GameMemory.Read<nint>(local.Address + Offsets.Character.Modules) + Offsets.CharacterModule.Data);
-        GameMemory.Write(characterDataModule + Offsets.CharacterDataModule.Hp, hp);
-    }
-
-    /// <summary>
-    /// Whether the pad and keyboard move the local player and start its actions. Nothing happens when no player is loaded, and
-    /// a player that loads later has its controls.
-    /// </summary>
-    public static void SetLocalControls(bool on)
-    {
-        if (!IsLocalPlayerLoaded())
-            return;
-        nint entries = GameMemory.Read<nint>(GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldChrManSlot) + Offsets.WorldCharacterManager.PlayerListEntries);
-        nint flags = GameMemory.Read<nint>(entries) + Offsets.Character.ControlFlags;
-        const byte Off = Offsets.Character.NoActions | Offsets.Character.NoMovement;
-        byte now = GameMemory.Read<byte>(flags);
-        byte wanted = (byte)(on ? now & ~Off : now | Off);
-        if (wanted != now)
-            GameMemory.Write(flags, wanted);
-    }
-
-    /// <summary>
-    /// Writes the value the game itself uses for "nobody" over the local player's last attacker (MEMORY_MAP §7).
-    /// </summary>
-    public static void ForgetLastAttacker(LocalPlayer local) =>
-        GameMemory.Write(local.Address + Offsets.Character.LastAttacker, ulong.MaxValue);
-
-    /// <summary>
-    /// A charge needed above this is not a real gauge (a guard before any write).
-    /// </summary>
-    const float MaxUltimateNeeded = 1.0e6f;
-
-    /// <summary>
-    /// The player's ultimate art charge now and the charge a full gauge holds; null when it does not read as a real gauge.
-    /// </summary>
-    public static UltimateGauge? GetUltimate(LocalPlayer player)
-    {
-        nint gauges = GameMemory.Read<nint>(GameMemory.Read<nint>(player.Address + Offsets.Character.Modules) + Offsets.CharacterModule.Gauges);
+        nint gauges = GameMemory.Read<nint>(modules + Offsets.CharacterModule.Gauges);
         if (gauges == 0)
             return null;
 
         float charge = GameMemory.Read<float>(gauges + Offsets.CharacterGauges.UltimateCharge);
         float needed = GameMemory.Read<float>(gauges + Offsets.CharacterGauges.UltimateNeeded);
-        bool real = float.IsFinite(needed) && needed > 0 && needed <= MaxUltimateNeeded &&
-                    float.IsFinite(charge) && charge >= 0 && charge <= needed;
-        return real ? new UltimateGauge(gauges, charge, needed) : null;
+        bool real = float.IsFinite(needed) && needed > 0 && needed <= MaxUltimateNeeded && float.IsFinite(charge) && charge >= 0 && charge <= needed;
+        return real ? new Ultimate { ChargeCurrentAmount = charge, ChargeTotalAmountRequired = needed } : null;
     }
 
     /// <summary>
-    /// The player's PlayerGameData (weapons, inventory, pouch). Checks the physics module's class first,
-    /// so a player that is being unloaded is never mistaken for a live one.
+    /// Sets the ultimate art's charge, kept between 0 and a full gauge. Returns the charge written, or null when the player
+    /// is no longer in the game or has no real gauge.
     /// </summary>
-    public static nint GetGameData(Player player)
+    public static float? UpdateUltimateCharge(Player player, float charge)
     {
+        if (GameMemory.Read<nint>(player.Address) != GameMemory.ExeBase + Offsets.Executable.PlayerClassTable)
+        {
+            return null;
+        }
+
+        nint gauges = GameMemory.Read<nint>(GameMemory.Read<nint>(player.Address + Offsets.Character.Modules) + Offsets.CharacterModule.Gauges);
+        if (gauges == 0)
+        {
+            return null;
+        }
+
+        float needed = GameMemory.Read<float>(gauges + Offsets.CharacterGauges.UltimateNeeded);
+        if (!float.IsFinite(needed) || needed <= 0)
+        {
+            return null;
+        }
+
+        float next = Math.Clamp(charge, 0, needed);
+        GameMemory.Write(gauges + Offsets.CharacterGauges.UltimateCharge, next);
+        return next;
+    }
+    
+    /// <summary>
+    /// The attacker's Handle stored in a character field, or null for nobody (the game writes either 0 or ulong.MaxValue).
+    /// </summary>
+    private static ulong? GetAttackerPlayerHandle(nint attackerFieldAddress)
+    {
+        ulong handle = GameMemory.Read<ulong>(attackerFieldAddress);
+        return handle == 0 || handle == ulong.MaxValue ? null : handle;
+    }
+
+    /// <summary>
+    /// Moves the player to a position, in the same meters as Player.Position. False when the player is no longer in the game.
+    /// Only lasts on this game's own player: another player's position comes from their game and is written over.
+    /// The game can undo a move (TRAPS), so read the position back before trusting it.
+    /// </summary>
+    public static bool UpdatePosition(Player player, Vector3 position)
+    {
+        nint physicsModule = GetPhysicsModuleAddress(player);
+        if (physicsModule == 0)
+        {
+            return false;
+        }
+
+        // The reverse of GetPlayer: the game keeps the position plus the grid origin (see the comment on Position there).
+        Vector3 gridOrigin = GameMemory.Read<Vector3>(player.Address + Offsets.Character.GridOrigin);
+        GameMemory.Write(physicsModule + Offsets.CharacterPhysicsModule.Position, position + gridOrigin);
+        return true;
+    }
+
+    /// <summary>
+    /// Turns the player to face a direction, in degrees around the vertical axis (+90 faces -x), without moving them.
+    /// False when the player is no longer in the game. Only lasts on this game's own player, as UpdatePosition.
+    /// </summary>
+    public static bool UpdateFacingAngle(Player player, float degrees)
+    {
+        nint physicsModule = GetPhysicsModuleAddress(player);
+        if (physicsModule == 0)
+        {
+            return false;
+        }
+
+        // The game keeps the facing as a quaternion (a rotation): standing up, it is a turn of "degrees" around the y axis.
+        float half = degrees * MathF.PI / 360f;
+        GameMemory.Write(physicsModule + Offsets.CharacterPhysicsModule.Orientation, new Quaternion(0f, MathF.Sin(half), 0f, MathF.Cos(half)));
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the pad and keyboard can move the player and start its actions (attacks, rolls, items). False freezes them in
+    /// place. Returns false when the player is no longer in the game. Only matters on this game's own player: nobody else's
+    /// character is driven by this game's pad.
+    /// </summary>
+    public static bool UpdateControlsEnabled(Player player, bool enabled)
+    {
+        if (GameMemory.Read<nint>(player.Address) != GameMemory.ExeBase + Offsets.Executable.PlayerClassTable)
+        {
+            return false;
+        }
+
+        // Two bits in one byte of the character: "no actions" and "no movement". Only those two change; the other bits stay.
+        const byte FrozenBits = Offsets.Character.NoActions | Offsets.Character.NoMovement;
+        nint flagsAddress = player.Address + Offsets.Character.ControlFlags;
+        byte now = GameMemory.Read<byte>(flagsAddress);
+        byte wanted = (byte)(enabled ? now & ~FrozenBits : now | FrozenBits);
+        if (wanted != now)
+        {
+            GameMemory.Write(flagsAddress, wanted);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// GAME THREAD. Sends this game's own player data (level, equipment) to the other games of the session, so they draw the
+    /// change. Our changes never send it by themselves. False when the game build does not match (the function is not called).
+    /// </summary>
+    public static unsafe bool BroadcastLocalPlayerData()
+    {
+        // The first bytes of the game's function on 1.03.3: a patched game moves it, and calling a wrong address crashes.
+        byte[] expectedFirstBytes = [0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0x48, 0x81, 0xEC, 0x40, 0x02, 0x00];
+        for (int index = 0; index < expectedFirstBytes.Length; index++)
+        {
+            if (GameMemory.Read<byte>(GameMemory.ExeBase + Offsets.GameFunctions.SendPlayerData + index) != expectedFirstBytes[index])
+            {
+                return false;
+            }
+        }
+
+        ((delegate* unmanaged<byte>)(GameMemory.ExeBase + Offsets.GameFunctions.SendPlayerData))();
+        return true;
+    }
+
+    /// <summary>
+    /// Where the player's physics module is (the part of the character that holds its position and facing), or 0 when the
+    /// player is no longer in the game or the module is not what we expect.
+    /// </summary>
+    private static nint GetPhysicsModuleAddress(Player player)
+    {
+        if (GameMemory.Read<nint>(player.Address) != GameMemory.ExeBase + Offsets.Executable.PlayerClassTable)
+        {
+            return 0;
+        }
+
         nint modules = GameMemory.Read<nint>(player.Address + Offsets.Character.Modules);
         nint physicsModule = GameMemory.Read<nint>(modules + Offsets.CharacterModule.Physics);
         if (GameMemory.Read<nint>(physicsModule) != GameMemory.ExeBase + Offsets.Executable.PhysicsModuleClassTable)
-            throw new InvalidOperationException($"slot {player.Slot}: physics module layout does not match");
+        {
+            return 0;
+        }
 
-        nint gameData = GameMemory.Read<nint>(player.Address + Offsets.Player.GameData);
-        if (gameData == 0)
-            throw new InvalidOperationException($"slot {player.Slot}: player data unavailable");
-
-        return gameData;
-    }
-
-    /// <summary>
-    /// GetGameData without the class check: the body of a player who is dying or coming back.
-    /// </summary>
-    public static nint GetGameDataUnchecked(LocalPlayer player) => GameMemory.Read<nint>(player.Address + Offsets.Player.GameData);
-
-    /// <summary>
-    /// The map id and the tile-local position the game keeps for a character (what an item drop uses; MEMORY_MAP §32), or null
-    /// when the character has none. Unlike Position, this frame is the same in every expedition.
-    /// </summary>
-    public static (uint MapId, Vector3 Local)? GetMapLocation(Player player)
-    {
-        nint location = GameMemory.Read<nint>(player.Address + Offsets.Player.MapLocation);
-        if (location == 0)
-            return null;
-        return (GameMemory.Read<uint>(location + Offsets.CharacterMapLocation.MapId),
-            GameMemory.Read<Vector3>(location + Offsets.CharacterMapLocation.LocalPosition));
+        return physicsModule;
     }
 }

@@ -13,8 +13,7 @@ public static class SessionRepository
     /// <summary>
     /// The session now. The modules get this tick's from the mod thread; a job on the game thread runs later, so it asks for its own.
     /// </summary>
-    /// <param name="localSteamId">Our Steam id, for the Roundtable, where the game does not fill it (0 = leave it unknown).</param>
-    public static Session GetCurrent(ulong localSteamId = 0) => new(PlayerRepository.GetPlayers(localSteamId));
+    public static Session GetCurrent() => new(PlayerRepository.GetPlayers());
 
     internal static long GetWorldId() => GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldChrManSlot);
 
