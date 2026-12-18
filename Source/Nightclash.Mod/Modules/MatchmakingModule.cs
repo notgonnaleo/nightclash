@@ -1316,7 +1316,7 @@ public static partial class MatchmakingModule
         if (!WaitsForReady)
             return NothingToGetReadyFor;
         if (host == ownId)
-            SteamService.SetData(queueLobby, KeyArenaStart, startTag + Cancel);
+            ShareStart(Cancel);
         MissMatch("cancelled by this player", host == ownId ? "You cancelled the match" : "You left the match");
         return null;
     }
@@ -1352,11 +1352,32 @@ public static partial class MatchmakingModule
         if (queueLobby == 0)
             return null;
         if (!isHost)
-            return Tagged(SteamService.GetData(queueLobby, KeyArenaStart)) is (Go or Cancel) and var signal ? signal : null;
+            return StartOf(host) is (Go or Cancel) and var signal ? signal : null;
 
-        return AllHere(now) && (forced || (ownReady && rivals.All(rival => ReadyOf(rival) == Go))) &&
-               SteamService.SetData(queueLobby, KeyArenaStart, startTag + Go) ? Go : null;
+        if (!AllHere(now) || !(forced || (ownReady && rivals.All(rival => ReadyOf(rival) == Go))))
+            return null;
+        ShareStart(Go);
+        return Go;
     }
+
+    /// <summary>
+    /// The host's start goes into its own member data: only the queue lobby's owner can write the lobby's data, and the host of a
+    /// party that joined someone else's queue lobby is not the owner (2026-12-18: Arena Duo, the other three games never saw the
+    /// start). The lobby's data is written too, for the owner: a room's guests still see a Cancel after the host left the room.
+    /// </summary>
+    private static void ShareStart(string signal)
+    {
+        SteamService.SetMemberData(queueLobby, KeyArenaStart, startTag + signal);
+        SteamService.SetData(queueLobby, KeyArenaStart, startTag + signal);
+    }
+
+    /// <summary>
+    /// The host's start without its tag: from its member data, or from the lobby's data when the host owns the lobby.
+    /// </summary>
+    private static string StartOf(ulong player) =>
+        Tagged(SteamService.GetMemberData(queueLobby, player, KeyArenaStart)) is { Length: > 0 } signal
+            ? signal
+            : Tagged(SteamService.GetData(queueLobby, KeyArenaStart));
 
     /// <summary>
     /// A value of this start without its tag, "" when it is from another one.
