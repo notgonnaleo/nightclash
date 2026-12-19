@@ -212,46 +212,6 @@ Out of scope: real Steam lobbies, real lag, shipping an emulator.
 text addresses they found are in `re/MEMORY_MAP.md` §13; the flow is in `MATCHMAKING.md` §3. Left over as polish (not cards yet): the
 live count inside the searching box (UI-1 C3), and messages that never show because the next state arrives first (TESTING §3, FS-UI2 entry).
 
-### MENU-0 — Spike: can we add our own menu options to the game? (Leonardo, 2026-12-01)
-Owner: OPUS (RE), Leonardo looks at screenshots | Status: ready | Depends on: — | Phase: M8 | Issue: [notgonnaleo/nightclash#41](https://github.com/notgonnaleo/nightclash/issues/41)
-Goal: find out which way we can build **our own** menu screens and buttons, so the player flow (mode, Solo / Duo / Trio, private room,
-invite friends) can be reworked to be clean and obvious instead of hiding inside the stock expedition menu. The result is a verdict
-and one working "hello" per route that works, **not** the rework itself.
-Why now: today every option of ours borrows a stock control (Commence, Number of Players, card rows) through hardware breakpoints
-(MEMORY_MAP §13, `game/menuflow.rs`). That does not scale: x86 has only 4 debug registers (`crate::hwbp` slots), the card list shows only rows 0..16,
-18, 100, and players have to be told "Private room in the launcher, invite through Steam, only the leader presses Commence".
-Context: [re/GFX_UI.md](re/GFX_UI.md) (§1 verdict, §4 workflow, §5 the live-value problem, §9 leads), DECISIONS 2026-12-01 "ImGui
-is allowed for players when it is the right tool", `D:\Repos\RogueRing` (MIT; `docs/ARQUITECTURA.md`, `dll/harness/src/overlay.rs`, `dll/ui/`).
-Routes:
-- **A. Native: our button in a GFx menu calls our DLL.** The look is solved (GFX_UI §4: JPEXS round-trips byte-identical, an added
-  element shows). What is missing is behaviour: a button press must reach our code, and our code must write into the movie. Lead
-  (GFX_UI §9): the exe holds Scaleform's `FSCommandHandler` and `ExternalInterface` classes, so an AS3 `fscommand("nrpvp", "…")` in a
-  button of ours may reach a C++ handler we can hook.
-- **B. Our own screen drawn over the game, styled with the game's art (RogueRing's way).** hudhook (DX12) + imgui with the game's font
-  and menu textures; RogueRing replaces every menu of an ELDEN RING run this way and has CPU previews of each screen (no game needed to
-  iterate). We had hudhook in the dev build until R5, so it runs next to SC and me3. Allowed for players (DECISIONS 2026-12-01), but
-  native (A) comes first; B is the route for what A cannot do, and the spike shows how it looks and handles input.
-- **C. Keep borrowing stock controls** (today). Known limits above; no work in this spike.
-Steps (stop at each budget and report):
-1. **A1, static (≤ 1 Opus session, no game):** who builds a `FSCommandHandler` subclass and where it is set on a movie (RTTI → vtable →
-   xrefs); same for `ExternalInterface`. `ffdec-cli -export script` all 328 `menu\*.gfx` and grep for `fscommand` / `ExternalInterface`
-   (does the game itself use either?). Result into GFX_UI §9 with tags.
-2. **A2, lab (≤ 1 Opus session):** if A1 found a handler: add one button to `05_000_title.gfx` (our build already patches it, §8) whose
-   press sends `fscommand("nrpvp", "hello")`; the dev DLL hooks the handler and logs `menu0: fscommand hello`. Then the other way:
-   the DLL sets a text in that same movie (this is GFX-1 on a menu instead of the HUD). If A1 found nothing: try registering our own
-   handler on the movie, same budget.
-3. **B, mock (≤ ½ day, Sonnet, dev feature only):** one "Play" screen (mode, Solo / Duo / Trio, private code, invite) drawn with hudhook
-   + imgui in the game's font and menu art, opened by a console command; controller, mouse and keyboard work and the game ignores input
-   while it is open. Borrow from RogueRing with credit (MIT); never ship the game's extracted art in git (build step, as GFX_UI §8).
-4. Verdict table into GFX_UI §9: route, works?, cost of one more screen, risks (patch updates, SC, input, crashes). Recommendation.
-Deliverables: GFX_UI §9 filled; `scenarios/menu0-fscommand-lab.toml` (A2) and/or a dev console command for B; screenshots in
-`testing-log/`; `tools/gfx/` patch script for the button (pinned source hash, as `title_background.py`).
-Acceptance: A2: the lab scenario on one PC shows `menu0: fscommand hello` after the button press, plus a screenshot with the text the
-DLL wrote. B: screenshot of the mock in game, with controller, mouse and keyboard checked, and Leonardo says whether it looks
-good enough. Spike done = verdict in GFX_UI §9 + testing-log entry; the rework itself gets its own design card after Leonardo picks a route.
-Out of scope: the rework of the player flow, any player-build change, editing `nrsc.dll` or the game's archives.
-Result: (filled in per step)
-
 ### MODE-SCOPE — Mod rules only in the Battle Royale expedition (Leonardo, 2026-11-02, not urgent)
 Owner: OPUS (design) | Status: idea, not scheduled
 The normal expeditions started from the other cards are vanilla in every checked way, except that the hawk crossing at the start (and maybe other rules: free Day 1, PvP team writes, HUD filter) also runs in them although it is meant for Battle Royale. Decide which
@@ -485,7 +445,6 @@ Test routes: **1 PC** = automated scenario (`nro`, one game), **2 inst** = two r
 
 | # | Item | Card | State (2026-11-01) | Still to test |
 |---|---|---|---|---|
-| F1 | Respawn far from all players | RW-7 | Built, unit-tested | Two instances: where each one starts and respawns after a mob death (2 inst), then FS |
 | F2 | Runes shared only inside the own team (solo: himself) | RW-8 | **Built, `mi-rw8-runes` PASS 3/3 (2026-10-28, PR #25)** | Duo / Trio teammate case, a client-side kill, FS photo of both rune counters |
 | F3 | No remote location (map, compass), name tags only on the target | RW-9 | **Built and seen with 2 inst**: map, compass, party bar, name tag, edge arrow, placed map pins with their 3D marker and green beam hidden for rivals (`mi-pin-beam`), pin toast off in every match (UI-5) | Duo/Trio teammates; FS photo |
 | F4 | Enemy difficulty by team size (Solo / Duo / Trio values) | RW-10 | **Accepted: Leonardo found enemy strength balanced (2026-11-01).** Table rewritten on one PC (2 copies, 168 rows) | none beyond FS |
@@ -601,12 +560,13 @@ Acceptance:
    ally, rounds and WIN / LOSE as in Solo. Then Trio.
 
 ### ARENA-FFA — Arena Free-for-All, 3 to 6 players (Leonardo 2026-12-04, first priority; rules PROJECT_SCOPE §Arena 1b, DECISIONS of that date)
-Owner: OPUS | Status: **built (branch `arena-ffa`, unit tests only); not seen in game** | Depends on: ARENA-5 / ARENA-6 (team rounds, spectate)
-Built: NightBossMenuParam row 19 "Free-for-All" (texts 131156 / 131157, sortId 3) listed by the card hook's second step (`arenacard::hook::next_position`, MEMORY_MAP §28 `[HYPOTHESIS]`); `menuflow::decide_ffa`: the card's Commence queues `Mode::Ffa` (Solo / Duo / Trio ignored; Bots On = a "no bots yet" dialog); the machine: lobby kind `ffa`, need 6 / min 3, the countdown only from 3 in the lobby, a party of 3 = need 3 (starts at once, `match_shape` private), a private code = 15 s fill wait, parties up to 3 split into rivals (`ffa_fit`, `ffa_roster`: one roster team per player, sorted by id); a follower takes `arena` from the lobby kind (a latent bug for Arena parties too). `arenarounds::step_ffa`: the round ends when one player stands (Won / a rival won / draw), a beaten player watches the others, the match goes to the first with 2 rounds, the host's overtime verdict carries the winner's roster team (`ffa_wire`). Spawns on a 15 m circle facing the centre (`arenacard::ffa_spawn`, camera flag by yaw). End summary: rounds won per player (`scoreboard::ffa_summary`). Console `mm_queue_ffa`, `br_card` shows `ffa`.
-Acceptance:
-1. **One PC, three instances:** `scenarios/mi-arena-ffa.toml` PASS (written, NOT RUN): the card's row (`br_card` = `ffa yes` on the third card), three singles with one private code start after 15 s (two alone do not), teams 0/1/2 on the circle, spectate, rounds 1-0 / 1-1 / 2-1, WIN / LOSE, back at the Roundtable.
-2. **By eye on one instance:** the card shows third in the expedition list with its texts; Bots On shows the "no bots yet" dialog.
-3. **Real Steam (next session with 3+ players):** a public FFA of 3 (90 s countdown) and a party of 3 (at once); the spawns do not face a wall; the end summary lists everyone.
+Owner: OPUS | Status: **C# built 2026-12-16; acceptance 1 and 2 PASS on three instances (testing-log 2026-12-16-free-for-all); real Steam open** | Depends on: ARENA-5 / ARENA-6 (team rounds, spectate)
+**C# (2026-12-16):** card row 7 (`GameFlags.ExpeditionCards.FreeForAllRow`), Commence on it = `Request.StartFreeForAllSearch` ("Find a Free-for-All Match", text 99100109; Number of Players ignored). Queue `mode=ffa`, `proto` `cs9`: need 6 (`mm_need` 3-6 for a test), from 3 the owner writes `start_at` (Unix ms) 40 s ahead and starts with whoever is there then, at once with 6; a party of 3 has need 3 and starts at once; parties are split into rivals (`QueuePacking.FreeForAll*`, roster = one team per player by Steam id); a party that came in as the lobby closed leaves (not in `roster`). It departs on the Arena card's row (the proven departure; row 7's vanilla expedition is the final Nightlord's), `MatchedMode` = `FreeForAll`. Custom room mode `ffa` ("Free-for-All", everyone alone). `ArenaModule`: spot `place of count` on a 15 m circle round (0, 0, 1.6), facing the centre, camera flag nearest the yaw (new flags 10007516 / 10007517 = yaw 90 / 270, events 99100916 / 99100917; that the camera's 90 / 270 match the teleport's yaw is `[HYPOTHESIS]`), bench 120 m out along the spot's direction. `ArenaRoundModule`: the round ends when one player or nobody stands, rounds counted per Steam id, overtime's end to the most HP % (each game judges by itself, as the team Arena does), toasts `Round 2: Sam won (you 1, Sam 1)` and `Sam wins the match`; out = watch the players still standing. Not ported: the end summary (waits for the K/D UI, Leonardo 2026-12-16), Bots On (no bots in C# yet). `mm_search ffa` searches without Commence.
+Rust (reference, branch `arena-ffa`): NightBossMenuParam row 19 "Free-for-All" (texts 131156 / 131157, sortId 3) listed by the card hook's second step (`arenacard::hook::next_position`, MEMORY_MAP §28 `[HYPOTHESIS]`); `menuflow::decide_ffa`: the card's Commence queues `Mode::Ffa` (Solo / Duo / Trio ignored; Bots On = a "no bots yet" dialog); the machine: lobby kind `ffa`, need 6 / min 3, the countdown only from 3 in the lobby, a party of 3 = need 3 (starts at once, `match_shape` private), a private code = 15 s fill wait, parties up to 3 split into rivals (`ffa_fit`, `ffa_roster`: one roster team per player, sorted by id); a follower takes `arena` from the lobby kind (a latent bug for Arena parties too). `arenarounds::step_ffa`: the round ends when one player stands (Won / a rival won / draw), a beaten player watches the others, the match goes to the first with 2 rounds, the host's overtime verdict carries the winner's roster team (`ffa_wire`). Spawns on a 15 m circle facing the centre (`arenacard::ffa_spawn`, camera flag by yaw). End summary: rounds won per player (`scoreboard::ffa_summary`). Console `mm_queue_ffa`, `br_card` shows `ffa`.
+Acceptance (C#):
+1. **One PC, three instances (`nclab`), game UI only:** each game picks the Free-for-All card (third) and presses "Find a Free-for-All Match"; the toast says "3 players, starting in 40 s"; the match starts by itself after 40 s; the three stand on the circle facing the centre (camera too); beat one: they watch the other two; the last standing wins the round (toast names them); first to 2 rounds: WIN banner for them, LOSE for the others, all back at the Roundtable.
+2. **One PC, three instances, custom room:** Mode = Free-for-All, Ready, the match starts with the room's three players.
+3. **Real Steam (next session with 3+ players):** a public FFA of 3 (40 s countdown) and a party of 3 (at once); the spawns do not face a wall.
 ### ARENA-ULT-DMG — Some ultimates deal no damage to a rival player (Leonardo, 2026-11-17)
 Owner: OPUS | Status: **open: which ultimates is UNKNOWN** (ask Leonardo) | Depends on: nothing
 Static check done (2026-11-17, regulation 1.03.3 + Smithbox 2.2.6 defs and row names, read-only exporter in the scratchpad): the
@@ -686,7 +646,7 @@ Goal: the API runs on Leonardo's Dokploy box and answers `GET /v1/health`, `POST
 Context: CLOUD.md §2 (stack, light setup, SQL migrations), §3 (upload guards, rule 4 on Steam IDs), §4, §5.
 Steps: 1. `cloud/Nightclash.Api` (ASP.NET Core Minimal API, .NET 10 LTS) and `cloud/Nightclash.Api.Tests` (xUnit). 2. Dapper + Npgsql
 on the existing tables (CLOUD §2, code layout). 3. `POST /v1/players`: upsert by `steam_id` (name, install id, version, last seen),
-answer the id. 4. `POST /v1/matches`: find or make the player and the `matches` (by `match_key`), insert the `player_matches` row; the
+answer the id. 4. `POST /v1/matches`: find or make the player and the `matches` (by `match_uuid`), insert the `player_matches` row; the
 same player and match again → 200, no new row. 5. `POST /v1/logs`: `meta` + zip (§3.3 guards), save to `<root>/<yyyy>/<mm>/<code>.zip`
 in a Docker volume, `logs` row, `201 {code}` (a GUID, CLOUD §3.9). 6. Rate limits (`AddRateLimiter`: logs 30 per IP per
 hour, the rest 60 per IP per minute), body limits (JSON 16 KB, logs 8 MB), forwarded headers from Traefik. 7. `BackgroundService`:
@@ -753,7 +713,7 @@ Goal: at the end of every online match each game sends its own summary (`POST /v
 `nrpvp.toml` turns it off.
 Steps (outline): the route is CLOUD-1's; in the mod, the history lines not yet sent
 (CLOUD §8: offset in `history\sent.json`) sent from a background thread (never the game thread) right after the append and again at
-the next start; `match_key` = hash of the queue lobby id; each game sends only its own player's row (CLOUD §4). Bot matches are not sent.
+the next start; `match_uuid` = generated by the host at match start and sent to every game; each game sends only its own player's row (CLOUD §4). Bot matches are not sent.
 Acceptance: unit tests (payload), `mi-arena-rounds` and one BR scenario show `telemetry: match sent` against a local API.
 
 ### CLOUD-4 — Optional accounts (Steam sign-in, Discord link)

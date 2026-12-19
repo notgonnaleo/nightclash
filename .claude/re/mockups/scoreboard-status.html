@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scoreboard mockup: Status page</title>
+<style>
+  html, body { margin: 0; background: #111; overflow: hidden; }
+  #stage {
+    position: absolute; left: 0; top: 0; width: 1905px; height: 1067px;
+    background: url(scoreboard-status-bg.webp) no-repeat 0 0; transform-origin: 0 0;
+    font-family: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+    color: #d9dbe2;
+  }
+  /* hides the game's own player card with an empty part of the same panel */
+  .cover {
+    position: absolute; left: 92px; top: 252px; width: 452px; height: 206px;
+    background: url(scoreboard-status-bg.webp) no-repeat -92px -600px;
+    -webkit-mask-image: radial-gradient(ellipse 60% 70% at 50% 50%, #000 75%, transparent 100%);
+            mask-image: radial-gradient(ellipse 60% 70% at 50% 50%, #000 75%, transparent 100%);
+  }
+  .cover.hard { -webkit-mask-image: none; mask-image: none; left: 99px; top: 258px; width: 438px; height: 195px;
+    background-position: -99px -606px; }
+
+  .head { position: absolute; left: 99px; top: 262px; width: 436px; height: 22px;
+    font-size: 15px; color: #a7adbf; letter-spacing: .5px; }
+  .head .mode { position: absolute; left: 4px; top: 0; }
+  .head .col { position: absolute; top: 0; width: 70px; text-align: center; }
+  .rule { position: absolute; left: 99px; top: 288px; width: 436px; height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(170,185,225,.45) 15%, rgba(170,185,225,.45) 85%, transparent); }
+
+  .row { position: absolute; left: 99px; width: 436px; height: 62px; box-sizing: border-box;
+    background: rgba(18, 24, 40, .42); border: 1px solid rgba(150, 165, 210, .22); }
+  .row.you { background: rgba(60, 75, 120, .30); border: 1.5px solid rgba(170, 185, 235, .85);
+    box-shadow: 0 0 10px rgba(140, 160, 230, .35), inset 0 0 14px rgba(140, 160, 230, .18); }
+  .row .bar { position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: #b5473f; }
+  .row.you .bar { background: #5b8fe0; }
+  .row .face { position: absolute; left: 12px; top: 6px; width: 42px; height: 48px;
+    background: url(scoreboard-status-bg.webp) no-repeat -108px -263px; border: 1px solid rgba(170,185,225,.35); }
+  .row .name { position: absolute; left: 68px; top: 9px; font-size: 19px; color: #e4e6ec; }
+  .row .sub { position: absolute; left: 68px; top: 35px; font-size: 13px; color: #8f96a8; }
+  .row.you .sub { color: #9fb6e6; }
+  .row .num { position: absolute; top: 15px; width: 70px; text-align: center; font-size: 22px; color: #e9eaee; }
+  .row.out { opacity: .5; }
+  .row.out .face { filter: grayscale(1) brightness(.7); }
+  .f2 { filter: sepia(.6) hue-rotate(-20deg); }
+  .f3 { filter: hue-rotate(160deg) saturate(.6); }
+  .f4 { filter: brightness(1.25) contrast(.9); }
+  .f5 { filter: sepia(1) saturate(.5); }
+  .f6 { filter: hue-rotate(260deg); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="cover hard"></div>
+
+  <div class="head">
+    <span class="mode">Free-for-all &nbsp;·&nbsp; 3 of 6 standing</span>
+    <span class="col" style="left:296px">Kills</span>
+    <span class="col" style="left:366px">Deaths</span>
+  </div>
+  <div class="rule"></div>
+
+  <div class="row you" style="top:298px">
+    <div class="bar"></div><div class="face"></div>
+    <div class="name">leo</div><div class="sub">You</div>
+    <div class="num" style="left:296px">3</div><div class="num" style="left:366px">1</div>
+  </div>
+  <div class="row" style="top:368px">
+    <div class="bar"></div><div class="face f2"></div>
+    <div class="name">Player2</div><div class="sub">&nbsp;</div>
+    <div class="num" style="left:296px">2</div><div class="num" style="left:366px">0</div>
+  </div>
+  <div class="row" style="top:438px">
+    <div class="bar"></div><div class="face f3"></div>
+    <div class="name">Player3</div><div class="sub">&nbsp;</div>
+    <div class="num" style="left:296px">1</div><div class="num" style="left:366px">2</div>
+  </div>
+  <div class="row out" style="top:508px">
+    <div class="bar"></div><div class="face f4"></div>
+    <div class="name">Player4</div><div class="sub">Eliminated</div>
+    <div class="num" style="left:296px">1</div><div class="num" style="left:366px">1</div>
+  </div>
+  <div class="row out" style="top:578px">
+    <div class="bar"></div><div class="face f5"></div>
+    <div class="name">Bot 1</div><div class="sub">Eliminated</div>
+    <div class="num" style="left:296px">0</div><div class="num" style="left:366px">1</div>
+  </div>
+  <div class="row out" style="top:648px">
+    <div class="bar"></div><div class="face f6"></div>
+    <div class="name">Player6</div><div class="sub">Left the match</div>
+    <div class="num" style="left:296px">0</div><div class="num" style="left:366px">0</div>
+  </div>
+</div>
+<script>
+  function fit() {
+    var s = Math.min(window.innerWidth / 1905, window.innerHeight / 1067);
+    document.getElementById('stage').style.transform = 'scale(' + s + ')';
+  }
+  window.addEventListener('resize', fit); fit();
+</script>
+</body>
+</html>

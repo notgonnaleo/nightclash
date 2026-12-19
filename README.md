@@ -1,3 +1,5 @@
+> **Development is C# only.** Implement features and fixes in `Source/`. The Rust tree is legacy reference material. Build and run the C# projects without the Rust runtime.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/flame-dark.svg">
