@@ -12,7 +12,7 @@ internal static class MenuArtworkPatch
 
     public static void Apply(string repoRoot, string unpackedDir, string targetPath)
     {
-        var resources = Path.Combine(repoRoot, "resources");
+        var resources = Path.Combine(repoRoot, "Source", "Nightclash.Tools", "Resources");
         var menuOut = Directory.CreateDirectory(Path.Combine(targetPath, "menu")).FullName;
         var menuIn = Path.Combine(unpackedDir, "menu");
         // The title movie places the bitmap at stage X=186 and half scale.
