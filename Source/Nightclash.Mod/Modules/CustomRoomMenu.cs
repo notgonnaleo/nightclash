@@ -45,7 +45,7 @@ public static class CustomRoomMenu
 
     static long busyAtMs; // the last time a screen was open or on its way
 
-    public static void Update(Session session)
+    public static void Update(GameSnapshot session)
     {
         if (session.Local is not { IsPlayerAtRoundtable: true })
         {
@@ -54,12 +54,12 @@ public static class CustomRoomMenu
             return;
         }
 
-        if (EventFlagRepository.IsOn(GameFlags.CustomMatch.OpenRequested))
+        if (EventFlagRepository.IsFlagOn(GameFlags.CustomMatch.OpenRequested) == true)
         {
             // The table waits from the moment its request goes OFF: tell it first that a screen is coming.
             busyAtMs = Environment.TickCount64;
             SetFlag(GameFlags.CustomMatch.MenuOpen, true);
-            EventFlagRepository.Set(GameFlags.CustomMatch.OpenRequested, false);
+            EventFlagRepository.UpdateFlag(GameFlags.CustomMatch.OpenRequested, false);
             OpenFirst();
         }
 
@@ -77,13 +77,13 @@ public static class CustomRoomMenu
     /// </summary>
     static void OnTableRow(uint flag, string row, Func<string?> act)
     {
-        if (!EventFlagRepository.IsOn(flag))
+        if (EventFlagRepository.IsFlagOn(flag) != true)
             return;
         Log.Info($"[ROOM] table: {row}");
         if (act() is { } refused)
-            ToastService.Show(refused);
+            ToastRepository.ShowToast(refused);
         TellTable(); // before the answer: the menu may open again at once, with the new rows
-        EventFlagRepository.Set(flag, false);
+        EventFlagRepository.UpdateFlag(flag, false);
     }
 
     // ---- The way in ----
@@ -93,7 +93,7 @@ public static class CustomRoomMenu
         if (CustomRoomModule.Current is not null)
             OpenRoom();
         else if (CustomRoomModule.IsBusy)
-            ToastService.Show("Getting into a room...");
+            ToastRepository.ShowToast("Getting into a room...");
         else
             Show(new Menu("CUSTOM MATCHES")
             {
@@ -107,7 +107,7 @@ public static class CustomRoomMenu
     {
         fromList = false;
         if (CustomRoomModule.Create(isPrivate) is { } refused)
-            ToastService.Show(refused);
+            ToastRepository.ShowToast(refused);
     }
 
     // ---- The list of public rooms ----
@@ -118,7 +118,7 @@ public static class CustomRoomMenu
         if (CustomRoomModule.Search(OpenList) is { } refused)
         {
             searching = false;
-            ToastService.Show(refused);
+            ToastRepository.ShowToast(refused);
         }
     }
 
@@ -175,7 +175,7 @@ public static class CustomRoomMenu
     {
         fromList = true;
         if (CustomRoomModule.Join(room.Lobby) is { } refused)
-            ToastService.Show(refused);
+            ToastRepository.ShowToast(refused);
     }
 
     // ---- The room ----
@@ -219,7 +219,7 @@ public static class CustomRoomMenu
             return;
         if (CustomRoomModule.IsPlaying)
         {
-            ToastService.Show("The match is starting");
+            ToastRepository.ShowToast("The match is starting");
             return;
         }
 
@@ -340,7 +340,7 @@ public static class CustomRoomMenu
     static void Leave()
     {
         if (CustomRoomModule.Leave() is { } refused)
-            ToastService.Show(refused);
+            ToastRepository.ShowToast(refused);
     }
 
     static void BackToRoom(string? refused)
@@ -392,8 +392,8 @@ public static class CustomRoomMenu
     static void SetFlag(uint flag, bool on)
     {
         // Read, not remembered: a save can hold a flag ON from a game that was closed at a bad moment.
-        if (EventFlagRepository.IsOn(flag) != on)
-            EventFlagRepository.Set(flag, on);
+        if (EventFlagRepository.IsFlagOn(flag) != on)
+            EventFlagRepository.UpdateFlag(flag, on);
     }
 
     static string Short(string name) => name.Length <= RowNameLength ? name : name[..(RowNameLength - 1)] + "…";

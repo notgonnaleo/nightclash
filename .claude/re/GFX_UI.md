@@ -133,7 +133,7 @@ The question: can a button **we** add to a menu run our code, so we can build ou
 
 ## 10. The code side: how a screen is found, filled and opened (2026-12-13)
 
-Answers §5 route 1 and part of §9. Everything here is `[VERIFIED: static, Ghidra, exe 1.3.3.0]` unless tagged. **Only the text call is used by the mod** (`RoundtableMenuTitleService`,
+Answers §5 route 1 and part of §9. Everything here is `[VERIFIED: static, Ghidra, exe 1.3.3.0]` unless tagged. **Only the text call is used by the mod** (`SideMenuRepository`,
 since 2026-12-10: it swaps the side menu's title for NIGHTCLASH while the game writes it; no test entry records the result); nothing else was called from our DLL yet. Every window class and every layout with its named parts: [UI_CATALOG.md](UI_CATALOG.md) (58 KB: search it, do not read it whole).
 
 | What | Where | Notes |
@@ -167,7 +167,7 @@ writes. `[VERIFIED: static, Ghidra + capstone, exe 1.3.3.0]` and
 | What | Where | Notes |
 |---|---|---|
 | The window | `CS::CSEventListDialog` (vtable `exe+0x2C544C0`, 0x2D70 bytes), a `CommandSelectDialog` | Its scene (what parts are searched from) is at **`window+0x120`**; our parts are in the clip `Base` |
-| Our layout instead of the game's | the call at `exe+0x7F06DA` -> `exe+0x810430(out, context, {i32, u8, wchar* file name}*, window factory)` | Every list window goes through it. The name is swapped only while `MenuRepository.Open` runs. The game **keeps the pointer** (`job+0x60`), so a name is never freed |
+| Our layout instead of the game's | the call at `exe+0x7F06DA` -> `exe+0x810430(out, context, {i32, u8, wchar* file name}*, window factory)` | Every list window goes through it. The name is swapped only while `MenuRepository.OpenChoiceList` runs. The game **keeps the pointer** (`job+0x60`), so a name is never freed |
 | When it is safe to write | the call at `exe+0x973729` -> `exe+0x7F1190(window, float seconds, arg)`, in this class's per-frame update (slot 15, `exe+0x973720`) | Inside the window's own update it cannot be gone |
 | **Load it first** | `exe+0xEB87D0([exe+0x3C299C8], {i32 0xB, i32 0, wchar* name}*)` starts loading `menu/<name>.gfx`, once per name; `exe+0xEB8630(same)` = loaded | The game's file opener (`CSScaleformFileOpener`, `exe+0xEB8CA0`) reads **only** from the cache `GfxFileCap` fills (slot `exe+0x3C23B88`, lookup `exe+0xE2F540`), never from disk. The game asks for its own layouts this way (`exe+0x875E80`, `exe+0x875EF0`) |
 | Short lists | `exe+0x865960` takes `03_070_UseWarpItem1` for one row, `03_071_UseWarpItem2` for two, `03_000_ShopTop` for the rest | A one-row menu closed by itself after 29 ms in the Roundtable `[VERIFIED: in game 2026-12-13]`, most likely because that file is not loaded there `[HYPOTHESIS]`. The mod always gives `03_000_ShopTop` to a plain `Menu`, and a one-row menu then stays open `[VERIFIED: in game 2026-12-13]` |

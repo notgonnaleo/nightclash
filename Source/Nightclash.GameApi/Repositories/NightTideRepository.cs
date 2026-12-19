@@ -5,38 +5,41 @@ using Nightclash.GameApi.Models;
 namespace Nightclash.GameApi.Repositories;
 
 /// <summary>
-/// Reads and sets the expedition's day clock (WorldPlayAreaManager, MEMORY_MAP §16). Nothing is patched: the clock speed is a
-/// field the game multiplies the frame time by, and a new time goes through the game's own set-time mailbox, which the game
-/// reads every frame, applies with its own setter and, on the host, sends to the other players.
+/// Reads and sets the expedition's Night's Tide: the day clock and the circle (WorldPlayAreaManager, MEMORY_MAP §16). Nothing is
+/// patched: the clock speed is a value the game multiplies the frame time by, and a new time goes through the game's own
+/// set-time request, which the game reads every frame, applies with its own setter and, on the host, sends to the other players.
 /// </summary>
 public static class NightTideRepository
 {
-    const int HourShift = 34, MinuteShift = 39, SecondShift = 45;
-    const ulong HourMask = 0x1F, MinuteMask = 0x3F, SecondMask = 0x3F;
-    const int EmptyMailbox = -1;
-    const float MapTileSize = 256f;
-
-    static nint GetManager() => GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldPlayAreaManager);
+    /// <summary>
+    /// The set-time request holds this while no time is waiting (GetNightTide and RequestClockTime).
+    /// </summary>
+    private const int EmptyMailbox = -1;
 
     /// <summary>
-    /// The clock, or null outside an expedition (no manager, or a manager with no clock yet).
+    /// The clock and the circle's radius, or null outside an expedition (no manager, or a manager with no clock yet).
     /// </summary>
-    public static PlayAreaClock? GetClock()
+    public static NightTide? GetNightTide()
     {
+        const int HourShift = 34, MinuteShift = 39, SecondShift = 45;
+        const ulong HourMask = 0x1F, MinuteMask = 0x3F, SecondMask = 0x3F;
+
         nint manager = GetManager();
         if (manager == 0 || GameMemory.Read<ulong>(manager + Offsets.PlayArea.ClockValue) == 0)
             return null;
 
         ulong packed = GameMemory.Read<ulong>(manager + Offsets.PlayArea.Clock);
-        return new PlayAreaClock
+        return new NightTide
         {
-            Time = new ClockTime(
-                (int)((packed >> HourShift) & HourMask),
-                (int)((packed >> MinuteShift) & MinuteMask),
-                (int)((packed >> SecondShift) & SecondMask)),
-            Speed = GameMemory.Read<float>(manager + Offsets.PlayArea.Speed),
-            Radius = GameMemory.Read<float>(manager + Offsets.PlayArea.Radius),
-            MailboxFree = GameMemory.Read<int>(manager + Offsets.PlayArea.SetHour) == EmptyMailbox,
+            Time = new ClockTime
+            {
+                Hour = (int)((packed >> HourShift) & HourMask),
+                Minute = (int)((packed >> MinuteShift) & MinuteMask),
+                Second = (int)((packed >> SecondShift) & SecondMask),
+            },
+            ClockSpeed = GameMemory.Read<float>(manager + Offsets.PlayArea.Speed),
+            CircleRadius = GameMemory.Read<float>(manager + Offsets.PlayArea.Radius),
+            CanRequestTime = GameMemory.Read<int>(manager + Offsets.PlayArea.SetHour) == EmptyMailbox,
         };
     }
 
@@ -63,55 +66,50 @@ public static class NightTideRepository
 
         int stage = GameMemory.Read<byte>(manager + Offsets.PlayArea.Stage);
         if (stage is not (1 or 2))
-            return new TideCircle(centre, radius, centre, radius);
+            return new TideCircle { Centre = centre, Radius = radius, EndCentre = centre, EndRadius = radius };
 
-        // The game moves the centre and the radius together from the previous record to this one, so the radius tells how much
+        // The game moves the centre and the radius together from the previous stage to this one, so the radius tells how much
         // of the way is left.
-        var (from, fromRadius) = ReadStage(manager, stage - 1);
-        var (to, toRadius) = ReadStage(manager, stage);
-        float left = fromRadius > toRadius ? Math.Clamp((radius - toRadius) / (fromRadius - toRadius), 0, 1) : 0;
-        return new TideCircle(centre, radius, centre + (to - from) * left, toRadius);
+        StageRecord from = ReadStage(manager, stage - 1);
+        StageRecord to = ReadStage(manager, stage);
+        float left = from.Radius > to.Radius ? Math.Clamp((radius - to.Radius) / (from.Radius - to.Radius), 0, 1) : 0;
+        return new TideCircle { Centre = centre, Radius = radius, EndCentre = centre + (to.Centre - from.Centre) * left, EndRadius = to.Radius };
     }
 
     /// <summary>
-    /// One stage record: its centre (only the difference between two of them means something here) and its radius.
+    /// Sets how fast the day clock runs (game seconds per real second). False outside an expedition.
     /// </summary>
-    static (Vector2 Centre, float Radius) ReadStage(nint manager, int stage)
-    {
-        nint record = manager + Offsets.PlayArea.StageRecords + stage * Offsets.PlayArea.StageRecordSize;
-        var centre = new Vector2(
-            GameMemory.Read<byte>(record + Offsets.PlayArea.StageTileX) * MapTileSize + GameMemory.Read<float>(record + Offsets.PlayArea.StageX),
-            GameMemory.Read<byte>(record + Offsets.PlayArea.StageTileZ) * MapTileSize + GameMemory.Read<float>(record + Offsets.PlayArea.StageZ));
-        return (centre, GameMemory.Read<float>(record + Offsets.PlayArea.StageRadius));
-    }
-
-    public static void SetSpeed(float speed)
-    {
-        nint manager = GetManager();
-        if (manager != 0)
-            GameMemory.Write(manager + Offsets.PlayArea.Speed, speed);
-    }
-
-    /// <summary>
-    /// Shrinks the final circle to `radius`: the Day 2 final stage record and its copy. The game computes the live radius from
-    /// them every frame (while the night clock holds at 23:59:59 it reads the record plus 0.025 m), so the tide follows
-    /// (MEMORY_MAP §16). Which of the two it reads is not known: both are written.
-    /// </summary>
-    public static void SetFinalRadius(float radius)
+    public static bool UpdateClockSpeed(float speed)
     {
         nint manager = GetManager();
         if (manager == 0)
-            return;
+            return false;
+
+        GameMemory.Write(manager + Offsets.PlayArea.Speed, speed);
+        return true;
+    }
+
+    /// <summary>
+    /// Shrinks the final circle to `radius`: the Day 2 final stage and its copy. The game computes the live radius from them every
+    /// frame (while the night clock holds at 23:59:59 it reads the stage plus 0.025 m), so the tide follows (MEMORY_MAP §16).
+    /// Which of the two it reads is not known: both are written. False outside an expedition.
+    /// </summary>
+    public static bool UpdateFinalCircleRadius(float radius)
+    {
+        nint manager = GetManager();
+        if (manager == 0)
+            return false;
 
         GameMemory.Write(manager + Offsets.PlayArea.DayTwoFinalRadius, radius);
         GameMemory.Write(manager + Offsets.PlayArea.CopyFinalRadius, radius);
+        return true;
     }
 
     /// <summary>
     /// Asks the game to set the clock to `time` on its next frame. False when there is no clock or the last request is still
-    /// waiting. The hour goes last: the game takes the mailbox only once all three are valid.
+    /// waiting. The hour goes last: the game takes the request only once all three are valid.
     /// </summary>
-    public static bool RequestTime(ClockTime time)
+    public static bool RequestClockTime(ClockTime time)
     {
         nint manager = GetManager();
         if (manager == 0 || GameMemory.Read<int>(manager + Offsets.PlayArea.SetHour) != EmptyMailbox)
@@ -121,5 +119,23 @@ public static class NightTideRepository
         GameMemory.Write(manager + Offsets.PlayArea.SetMinute, time.Minute);
         GameMemory.Write(manager + Offsets.PlayArea.SetHour, time.Hour);
         return true;
+    }
+
+    private static nint GetManager() => GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldPlayAreaManager);
+
+    /// <summary>
+    /// One stage of the circle: its centre (only the difference between two of them means something here) and its radius.
+    /// </summary>
+    private readonly record struct StageRecord(Vector2 Centre, float Radius);
+
+    private static StageRecord ReadStage(nint manager, int stage)
+    {
+        const float MapTileSize = 256f;
+
+        nint record = manager + Offsets.PlayArea.StageRecords + stage * Offsets.PlayArea.StageRecordSize;
+        var centre = new Vector2(
+            GameMemory.Read<byte>(record + Offsets.PlayArea.StageTileX) * MapTileSize + GameMemory.Read<float>(record + Offsets.PlayArea.StageX),
+            GameMemory.Read<byte>(record + Offsets.PlayArea.StageTileZ) * MapTileSize + GameMemory.Read<float>(record + Offsets.PlayArea.StageZ));
+        return new StageRecord(centre, GameMemory.Read<float>(record + Offsets.PlayArea.StageRadius));
     }
 }

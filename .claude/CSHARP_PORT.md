@@ -41,7 +41,7 @@ Source/Nightclash.Shared/    ids both the mod and the game-data builder need
 - `Session.Players` / `Session.Local` are a photo of the tick. Values that change inside a tick are live and say so in their
   comment (`Local.Downed`, `LastAttacker`, `GetData()`, `Session.Role`).
 - What only works on our own player is on `LocalPlayer`, so using it on a rival does not compile.
-- A job for the game thread runs later: it asks `SessionRepository.GetCurrent()` again and compares with `IsSame`.
+- A job for the game thread runs later: it asks `GameSnapshotRepository.GetGameSnapshot()` again and compares with `IsSame`.
 - Nothing public in GameApi exposes an address (`nint`). A new game value = an offset in `Game/Offsets.cs` (with its MEMORY_MAP
   section) + a property or method on the model; then the module uses it.
 

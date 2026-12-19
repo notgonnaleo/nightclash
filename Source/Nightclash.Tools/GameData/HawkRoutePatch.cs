@@ -9,7 +9,7 @@ namespace Nightclash.Tools.GameData;
 /// <summary>
 /// The Battle Royale hawk crossing line (re/PROJECT_SCOPE.md §2): every start-hawk route of Limveld
 /// (map\mapstudio\m60_00_00_99.msb.dcx) gets the same three points, so every player's start ride flies one straight diagonal
-/// across the map. The mod (HawkRideService) turns the start ride into a tree-hawk ride that cruises this route and lets the
+/// across the map. The mod (HawkRideRepository) turns the start ride into a tree-hawk ride that cruises this route and lets the
 /// player leave it anywhere. In-place float edits: the file keeps its size. The file is shared by every expedition, so the
 /// vanilla cards fly this line too (as in the Rust build).
 /// Each start route is an MSB event of type 25 named 出撃ルート ("sortie route"); the ones marked 不使用 ("unused") are left.

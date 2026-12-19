@@ -226,7 +226,7 @@ public static unsafe partial class SteamService
         *(int*)(callback + 12) = callbackId;
 
         // On the game thread, where Steam's callbacks are pumped.
-        GameThreadService.Enqueue(() =>
+        GameThread.Enqueue(() =>
         {
             SteamAPI_RegisterCallback(callback, callbackId);
             bool registered = (*(byte*)(callback + 8) & 1) != 0; // k_ECallbackFlagsRegistered

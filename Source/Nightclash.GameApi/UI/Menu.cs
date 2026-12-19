@@ -1,5 +1,4 @@
 using System.Collections;
-using Nightclash.GameApi.Services;
 using Nightclash.Shared;
 
 namespace Nightclash.GameApi.UI;
@@ -32,7 +31,7 @@ public class Menu(string title) : IEnumerable<Button>
     /// <summary>
     /// Open, or waiting to be opened.
     /// </summary>
-    public bool IsOpen => MenuService.IsOpen(this);
+    public bool IsOpen => MenuHost.IsOpen(this);
 
     public void Add(Button button)
     {
@@ -45,12 +44,12 @@ public class Menu(string title) : IEnumerable<Button>
     /// Mod thread. Asks for the menu: it opens as soon as no other window of the game is open. Another menu of the mod is
     /// closed first. If the game stays busy for a few seconds it gives up and Cancelled runs.
     /// </summary>
-    public void Open() => MenuService.Open(this, [.. rows]);
+    public void Open() => MenuHost.Open(this, [.. rows]);
 
     /// <summary>
     /// Mod thread. Closes it, or stops waiting for it. Neither a row nor Cancelled runs. Nothing happens when it is not open.
     /// </summary>
-    public void Close() => MenuService.Close(this);
+    public void Close() => MenuHost.Close(this);
 
     public IEnumerator<Button> GetEnumerator() => rows.GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();

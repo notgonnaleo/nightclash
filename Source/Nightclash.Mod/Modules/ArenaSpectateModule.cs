@@ -41,8 +41,8 @@ public static class ArenaSpectateModule
     /// </summary>
     public static void Start(string who)
     {
-        EventFlagRepository.Set(GameFlags.Arena.FreezeFlag, true);
-        EventFlagRepository.Set(GameFlags.Arena.GhostFlag, true);
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.FreezeFlag, true);
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.GhostFlag, true);
         lastMoveMs = 0;
         watched = null;
         watching = who;
@@ -54,7 +54,7 @@ public static class ArenaSpectateModule
     /// Every tick while it is on. `standing`: the teammates still in the round; `team`: all of them, so that the camera stays on the
     /// last one watched when the round ends.
     /// </summary>
-    public static void Update(LocalPlayer local, List<Player> team, List<Player> standing)
+    public static void Update(Player local, List<Player> team, List<Player> standing)
     {
         long now = Environment.TickCount64;
         long inStep = now - stepSinceMs;
@@ -85,14 +85,14 @@ public static class ArenaSpectateModule
             case Step.OnBench:
                 if (inStep < HideAfterMs)
                     return;
-                EventFlagRepository.Set(GameFlags.Arena.HideFlag, true);
+                EventFlagRepository.UpdateFlag(GameFlags.Arena.HideFlag, true);
                 Enter(Step.Hidden);
                 return;
 
             case Step.Hidden:
                 if (inStep < FollowAfterMs)
                     return;
-                ToastService.Show($"You are out of this round: left / right click watch {watching}");
+                ToastRepository.ShowToast($"You are out of this round: left / right click watch {watching}");
                 Enter(Step.Watching);
                 return;
 
@@ -120,20 +120,14 @@ public static class ArenaSpectateModule
             Log.Info($"[ROUND] watching over ({step})");
         step = Step.Off;
         foreach (uint flag in (uint[])[GameFlags.Arena.HideFlag, GameFlags.Arena.GhostFlag, GameFlags.Arena.FreezeFlag])
-            if (EventFlagRepository.IsOn(flag))
-                EventFlagRepository.Set(flag, false);
+            if (EventFlagRepository.IsFlagOn(flag) == true)
+                EventFlagRepository.UpdateFlag(flag, false);
     }
 
-    static void Move(LocalPlayer local, Vector3 to)
+    private static void Move(Player local, Vector3 to)
     {
-        try
-        {
-            local.Teleport(to, null);
-        }
-        catch (InvalidOperationException)
-        {
-            // the character is being rebuilt: next time
-        }
+        // False while the character is being rebuilt: next time.
+        PlayerRepository.UpdatePosition(local, to);
     }
 
     static void Enter(Step next)

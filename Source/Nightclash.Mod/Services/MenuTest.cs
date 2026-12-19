@@ -72,5 +72,5 @@ internal static class MenuTest
         closing.Open();
     }
 
-    static void Say(string line) => ToastService.Show($"[menu_test] {line}");
+    static void Say(string line) => ToastRepository.ShowToast($"[menu_test] {line}");
 }

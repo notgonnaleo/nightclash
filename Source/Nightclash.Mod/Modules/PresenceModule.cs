@@ -12,20 +12,20 @@ namespace Nightclash.Mod.Modules;
 /// </summary>
 public static class PresenceModule
 {
-    const long MinGapMs = 5_000;
-    const long NameRetryMs = 5_000;
+    private const long MinGapMs = 5_000;
+    private const long NameRetryMs = 5_000;
 
-    static ulong steamId;
-    static string name = "";
-    static long nameAskedAtMs = -NameRetryMs;
+    private static ulong steamId;
+    private static string name = "";
+    private static long nameAskedAtMs = -NameRetryMs;
 
     // The last heartbeat sent, and when the next one is due.
-    static (PresenceState State, GameMode? Mode, int? TeamSize, string Name)? last;
-    static long lastAtMs = -MinGapMs;
-    static long nextAtMs;
-    static long intervalMs = 120_000; // the server's next_s; written by the answer, on another thread
+    private static (PresenceState State, GameMode? Mode, int? TeamSize, string Name)? last;
+    private static long lastAtMs = -MinGapMs;
+    private static long nextAtMs;
+    private static long intervalMs = 120_000; // the server's next_s; written by the answer, on another thread
 
-    public static void Update(Session session)
+    public static void Update(GameSnapshot snapshot)
     {
         if (!ApiClient.IsOn)
             return;
@@ -38,7 +38,7 @@ public static class PresenceModule
             name = SteamService.GetName(steamId);
         }
 
-        (PresenceState state, GameMode? mode, int? teamSize) = Read(session);
+        (PresenceState state, GameMode? mode, int? teamSize) = Read(snapshot);
         (PresenceState State, GameMode? Mode, int? TeamSize, string Name) beat = (state, mode, mode is null ? null : teamSize, name);
         bool changed = beat != last;
         if (!(changed && now - lastAtMs >= MinGapMs) && now < nextAtMs)
@@ -65,19 +65,19 @@ public static class PresenceModule
     /// <summary>
     /// What the game is doing, from the modules that know it. The order matters: a room's match is the matchmaking's.
     /// </summary>
-    static (PresenceState State, GameMode? Mode, int? TeamSize) Read(Session session)
+    private static (PresenceState State, GameMode? Mode, int? TeamSize) Read(GameSnapshot snapshot)
     {
         if (MatchmakingModule.Activity is { } activity)
             return (activity.Matched ? PresenceState.InMatch : PresenceState.Searching, ToGameMode(activity.Mode), activity.TeamSize);
         // An expedition on one of our cards that no queue or room started (a Seamless Co-op party made by hand).
-        if (session.Local is { IsPlayerAtRoundtable: false } && MatchModeModule.Current != MatchMode.None)
+        if (snapshot.Local is { IsPlayerAtRoundtable: false } && MatchModeModule.Current != MatchMode.None)
             return (PresenceState.InMatch, ToGameMode(MatchModeModule.Current), null);
         if (CustomRoomModule.Current is { } room)
             return (PresenceState.InRoom, ToGameMode(room.Mode.Match), room.Mode.TeamPlaces ?? Math.Max(1, room.Size / room.Mode.TeamCount));
         return (PresenceState.Menu, null, null);
     }
 
-    static GameMode? ToGameMode(MatchMode mode) => mode switch
+    private static GameMode? ToGameMode(MatchMode mode) => mode switch
     {
         MatchMode.BattleRoyale => GameMode.BattleRoyale,
         MatchMode.Arena => GameMode.Arena,

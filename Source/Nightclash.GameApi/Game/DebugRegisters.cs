@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Nightclash.GameApi.Game;
 
 /// <summary>
-/// Keeps one hardware execute breakpoint (a debug register slot, DR1 to DR3) on every thread of the game. GameThreadService
+/// Keeps one hardware execute breakpoint (a debug register slot, DR1 to DR3) on every thread of the game. GameThread
 /// owns DR0; the other slots are left alone. A thread that starts later gets it on the next Apply. Each user keeps its own
 /// vectored exception handler that answers only for its own address.
 /// Every Apply reads every thread again: a thread can lose the breakpoint after we set it (the game thread returning from an

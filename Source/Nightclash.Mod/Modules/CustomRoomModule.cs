@@ -84,7 +84,7 @@ public static class CustomRoomModule
     static long searchAtMs;
     static Action<IReadOnlyList<RoomListing>>? onSearched;
 
-    static LocalPlayer? local;
+    private static Player? local;
     static bool atMainMenu; // the player quit to it and has not loaded a character since
 
     /// <summary>
@@ -116,9 +116,9 @@ public static class CustomRoomModule
     /// </summary>
     internal static string LastNews { get; private set; } = "";
 
-    public static void Update(Session session)
+    public static void Update(GameSnapshot snapshot)
     {
-        local = session.Local;
+        local = snapshot.Local;
         if (local is not null)
             atMainMenu = false;
         if (ownId == 0)
@@ -415,7 +415,9 @@ public static class CustomRoomModule
     {
         if (!MatchmakingModule.SeamlessIsLoaded)
             return "Custom matches need Seamless Co-op";
-        (bool held, int members) = GameLobbyRepository.Read();
+        GameLobby? gameLobbyNow = GameLobbyRepository.GetGameLobby();
+        bool held = gameLobbyNow?.IsHeld == true;
+        int members = gameLobbyNow?.MemberCount ?? 0;
         // The party of this room's last match is no other party: the next match goes on in it.
         return held && members > 1 && !(partyHeld && IsOwner) ? "Leave your Seamless Co-op party first" : null;
     }
@@ -896,7 +898,7 @@ public static class CustomRoomModule
     static void Tell(string news)
     {
         LastNews = news;
-        ToastService.Show(news);
+        ToastRepository.ShowToast(news);
     }
 
     internal static string TeamName(int team) => $"Team {(char)('A' + team)}";

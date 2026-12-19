@@ -6,7 +6,7 @@ namespace Nightclash.Mod.Modules;
 /// Battle Royale enemy strength (re/PROJECT_SCOPE.md, Battle Royale, Leonardo 2026-12-10: the strength of a one-player expedition, and
 /// weaker still). A Battle Royale session has 2 to 6 players, so vanilla would make every enemy as strong as for a 2- or
 /// 3-player team. While a match runs every enemy gets its one-player stats, with EnemyHpPercent of that HP, whatever the session
-/// size (EnemyScalingService says how). Vanilla expeditions and the Arena keep vanilla scaling.
+/// size (EnemyScalingRepository says how). Vanilla expeditions and the Arena keep vanilla scaling.
 /// [HYPOTHESIS] enemies spawned before the mode is known (the first second at the start point) keep vanilla scaling.
 /// Leonardo's comparison runs check it (hits to kill an enemy, mob and boss).
 /// </summary>
@@ -17,21 +17,21 @@ public static class BattleRoyaleDifficultyModule
     /// </summary>
     public static int EnemyHpPercent { get; set; } = 75;
 
-    public static void Update(Session session)
+    public static void Update(GameSnapshot snapshot)
     {
-        LocalPlayer? local = session.Local;
+        Player? local = snapshot.Local;
         if (local is null)
             return; // loading: keep whatever is applied
 
         bool want = MatchModeModule.Current == MatchMode.BattleRoyale && !local.IsPlayerAtRoundtable;
-        if (want && EnemyScalingService.AppliedPercent != EnemyHpPercent)
-            EnemyScalingService.Apply(EnemyHpPercent);
-        else if (!want && EnemyScalingService.AppliedPercent is not null)
-            EnemyScalingService.Restore();
+        if (want && EnemyScalingRepository.GetEnemyHpPercent() != EnemyHpPercent)
+            EnemyScalingRepository.UpdateEnemyHpPercent(EnemyHpPercent);
+        else if (!want && EnemyScalingRepository.GetEnemyHpPercent() is not null)
+            EnemyScalingRepository.RestoreVanillaEnemyScaling();
     }
 
     /// <summary>
     /// Console `br`: the difficulty state.
     /// </summary>
-    public static string Describe() => EnemyScalingService.AppliedPercent is { } percent ? $"enemies one-player x {percent}% HP" : "enemy scaling vanilla";
+    public static string Describe() => EnemyScalingRepository.GetEnemyHpPercent() is { } percent ? $"enemies one-player x {percent}% HP" : "enemy scaling vanilla";
 }

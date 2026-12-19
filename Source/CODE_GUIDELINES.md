@@ -1,0 +1,59 @@
+# Code guidelines (C#)
+
+The rules Leonardo set for the GameApi and the Mod. New code follows them; old code follows them when it is touched.
+
+## Where code goes
+
+1. **GameApi = what the game can do.** Reading and changing the game, calling its functions, its hooks. No rule of our mod.
+2. **Mod = our rules.** When, for whom and why something happens is decided in a Mod service or module. Mod words (kills,
+   loadouts, rivals...) never go on a GameApi model.
+3. **Repositories hold the methods.** Named `GetX` (read) and `UpdateX` (change), or a name that says what happens in the game
+   (`ShowToast`, `DropItems`, `StartHawkRide`).
+4. **A split, when a game-thread hook needs a rule.** The hook must answer the game in that same call, so the repository holds
+   the hook and the Mod gives it the rule as a callback or a value it keeps up to date (`DownedRepository` + `ReviveGuardService`,
+   `SideMenuRepository` + `SideMenuTitleService`).
+5. **Addresses live in `Game/Offsets.cs`**, each with a comment naming the game version and the MEMORY_MAP / GFX_UI section.
+
+## Models
+
+6. **Models are data only:** properties, no methods. A computed property (`TotalSeconds => ...`) is fine.
+7. **Always the traditional form:** a property per field, `{ get; init; }` (with `required` when there is no sensible default),
+   each with its own `/// <summary>`. **Never the inline form** (`record Foo(int A, int B)`), also not for records or private
+   helper types.
+
+   ```csharp
+   public readonly record struct ClockTime
+   {
+       /// <summary>
+       /// The hour, 7 to 23.
+       /// </summary>
+       public required int Hour { get; init; }
+       ...
+   }
+   ```
+
+8. **`class` by default.** A `record` only when values are compared (a list compared with the last one, a dictionary key); a
+   `struct` only when it must not allocate (asked on the game thread every frame) or the game reads / writes it in place
+   (with `[StructLayout(LayoutKind.Sequential)]`, fields in the game's order).
+9. **One file per model class**, in `Models/`.
+10. **No `nint` visible to the Mod.** A game address stays `internal` (`Character.Address`).
+
+## Methods
+
+11. **Null or false instead of exceptions.** A read that fails gives null, a change that fails gives false, and the log says
+    why. Only startup install methods throw (ModThread catches it and turns that one feature off).
+12. **Game functions run on the game thread** (`GameThread.Enqueue`, or inside a hook) and are checked first by their first bytes
+    (`HasKnownGameFunctions`). Methods that must run there say `GAME THREAD` in their summary.
+13. **A hook never throws** into the game's code, never takes a lock and allocates as little as it can.
+
+## Naming and comments
+
+14. **Names say what happens in the game.** No vague names (`Apply`, `Set`, `Capture`, `Handle`, `Process`).
+15. **One word per thing, the one the code already uses.** The weapons in the hands plus the items in the quick-item slots are a
+    **loadout** (`Loadout`), never a "kit", also for the starting one or the one given in the Arena (`startingLoadout`,
+    `GiveArenaLoadout`).
+16. **Comments use game terms, not memory terms:** "the toast's text", not "the u32 at +0x0".
+17. **Constants live inside the function that uses them.** Only a constant shared by several functions stays at class level,
+    with a comment.
+18. **Write `private` explicitly** on private members.
+19. **English only** in code, comments and docs. No mention of the old Rust code.

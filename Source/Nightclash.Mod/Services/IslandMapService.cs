@@ -62,18 +62,18 @@ public static class IslandMapService
             unknownSince = null;
             return;
         }
-        if (local.GetMapLocation() is not { } location)
+        if (local.MapLocation is not { } location)
         {
             Problem("no map location for the local player");
             return;
         }
 
         LogStillUnknown(local, location);
-        if (!IsIslandSmallTile(location.MapId, out int tileX, out int tileZ))
+        if (!IsIslandSmallTile(location.TileMapId, out int tileX, out int tileZ))
             return;
 
-        var absolute = new Vector3((tileX - TileXOrigin) * TileSize + location.Local.X, location.Local.Y,
-            (tileZ - TileZOrigin) * TileSize + location.Local.Z);
+        var absolute = new Vector3((tileX - TileXOrigin) * TileSize + location.PositionInTile.X, location.PositionInTile.Y,
+            (tileZ - TileZOrigin) * TileSize + location.PositionInTile.Z);
         Vector3 raw = local.Position - absolute;
         // Always a whole number of tiles (MEMORY_MAP §32); rounding keeps one value while the reads move a little.
         var shift = new Vector3(MathF.Round(raw.X / TileSize) * TileSize, 0, MathF.Round(raw.Z / TileSize) * TileSize);
@@ -91,7 +91,7 @@ public static class IslandMapService
         }
         if (++candidateReads >= ShiftReadsToAgree)
         {
-            Log.Info($"[ISLAND] frame shift ({shift.X:F0}, {shift.Z:F0}) from tile m60_{tileX}_{tileZ} local ({location.Local.X:F1}, {location.Local.Z:F1}), position ({local.Position.X:F1}, {local.Position.Z:F1}); off a whole tile by {off:F2} m");
+            Log.Info($"[ISLAND] frame shift ({shift.X:F0}, {shift.Z:F0}) from tile m60_{tileX}_{tileZ} local ({location.PositionInTile.X:F1}, {location.PositionInTile.Z:F1}), position ({local.Position.X:F1}, {local.Position.Z:F1}); off a whole tile by {off:F2} m");
             frameShift = shift;
             candidateShift = null;
         }
@@ -140,8 +140,8 @@ public static class IslandMapService
     {
         if (grid is null)
             return $"island map: {loadError}";
-        string location = local is not null && local.GetMapLocation() is { } l
-            ? $"map location 0x{l.MapId:X8} local ({l.Local.X:F1}, {l.Local.Y:F1}, {l.Local.Z:F1})"
+        string location = local?.MapLocation is { } l
+            ? $"map location 0x{l.TileMapId:X8} local ({l.PositionInTile.X:F1}, {l.PositionInTile.Y:F1}, {l.PositionInTile.Z:F1})"
             : "no map location";
         if (frameShift is not { } shift || local is null)
             return $"island map: frame shift unknown, {location}";
@@ -172,7 +172,7 @@ public static class IslandMapService
         return (byte)(mapId >> 24) == IslandArea && last % 10 == 0 && grid!.HasTile(tileX, tileZ);
     }
 
-    static void LogStillUnknown(Player local, (uint MapId, Vector3 Local) location)
+    private static void LogStillUnknown(Player local, MapLocation location)
     {
         if (frameShift is not null)
         {
@@ -187,7 +187,7 @@ public static class IslandMapService
         if (unknownLogged || Stopwatch.GetElapsedTime(unknownSince.Value).TotalSeconds < UnknownSeconds)
             return;
         unknownLogged = true;
-        Log.Info($"[ISLAND] frame shift still unknown after {UnknownSeconds:F0} s: map location 0x{location.MapId:X8} local ({location.Local.X:F1}, {location.Local.Y:F1}, {location.Local.Z:F1}), position ({local.Position.X:F1}, {local.Position.Y:F1}, {local.Position.Z:F1})");
+        Log.Info($"[ISLAND] frame shift still unknown after {UnknownSeconds:F0} s: map location 0x{location.TileMapId:X8} local ({location.PositionInTile.X:F1}, {location.PositionInTile.Y:F1}, {location.PositionInTile.Z:F1}), position ({local.Position.X:F1}, {local.Position.Y:F1}, {local.Position.Z:F1})");
     }
 
     static void Problem(string why)

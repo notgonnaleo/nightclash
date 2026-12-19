@@ -4,7 +4,7 @@ namespace Nightclash.Mod.Modules;
 
 /// <summary>
 /// The K/D scoreboard (Battle Royale, Arena, Free-for-All; SCOREBOARD.md). Counts what the killfeed accepts, so the feed and the
-/// board never disagree, and shows it in the pause menu's Status page (StatusScoreboardService). Every game receives every
+/// board never disagree, and shows it in the pause menu's Status page (StatusPageRepository). Every game receives every
 /// event, so every game counts the whole table by itself.
 /// - Kill: the rival named in a "killed" event (Arena: who took the player out of a round). Downs count nothing.
 /// - Death: any death of the player: a rival's kill, a mob, a fall, the tide (SCOREBOARD §3; Arena: each round lost to a rival).
@@ -26,9 +26,9 @@ public static class ScoreboardModule
             scores[id] = scores.GetValueOrDefault(id) with { Kills = scores.GetValueOrDefault(id).Kills + 1 };
     }
 
-    public static void Update(Session session)
+    public static void Update(GameSnapshot snapshot)
     {
-        LocalPlayer? local = session.Local;
+        Player? local = snapshot.Local;
         bool inMatch = (MatchModeModule.Current == MatchMode.BattleRoyale || MatchModeModule.Current.IsArena())
             && local is { IsPlayerAtRoundtable: false };
         if (!inMatch)
@@ -39,12 +39,12 @@ public static class ScoreboardModule
                 scores.Clear();
             }
             active = false;
-            StatusScoreboardService.Publish(false, 0, []);
+            StatusPageRepository.UpdateStatusRows(false, 0, []);
             return;
         }
         active = true;
 
-        StatusScoreRow[] rows = [.. session.Players.Select(player =>
+        StatusPageRow[] rows = [.. snapshot.Players.Select(player =>
         {
             ushort id = ShortId(player.SessionId);
             (int kills, int deaths) = scores.GetValueOrDefault(id);
@@ -52,9 +52,18 @@ public static class ScoreboardModule
                 : MatchTeams.IsTeammate(player) ? "Teammate"
                 : KillFeedModule.IsOut(id) ? "Eliminated"
                 : "";
-            return new StatusScoreRow(player.Handle, kills, deaths, note, IsRival: !player.IsLocalPlayer && !MatchTeams.IsTeammate(player));
+            return new StatusPageRow
+            {
+                Handle = player.Handle,
+                KillsText = kills.ToString(),
+                KillsLabel = kills == 1 ? "kill" : "kills",
+                DeathsText = deaths.ToString(),
+                DeathsLabel = deaths == 1 ? "death" : "deaths",
+                Note = note,
+                HideDetails = !player.IsLocalPlayer && !MatchTeams.IsTeammate(player),
+            };
         })];
-        StatusScoreboardService.Publish(true, local!.Handle, rows);
+        StatusPageRepository.UpdateStatusRows(true, local!.Handle, rows);
     }
 
     static ushort ShortId(ulong sessionId) => (ushort)(sessionId >> 32);
