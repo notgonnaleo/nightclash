@@ -37,7 +37,16 @@ internal static class Offsets
         public const int MapItemManager = 0x3C10B68; // "MapItemMan": items lying on the ground (MEMORY_MAP §22, §24)
         public const int ScriptEnvironment = 0x3C1D3D8; // the object behind the action scripts' env(id) calls (MEMORY_MAP §14)
         public const int TitleSteps = 0x39AFD40; // the main menu's step table, entries of {function, name} (MEMORY_MAP §34)
+        public const int GameMan = 0x3C13258; // "GameMan": among others, which save slot is loaded (MEMORY_MAP §36, game 1.03.3)
 
+    }
+
+    /// <summary>
+    /// "GameMan" in the game (MEMORY_MAP §36, game 1.03.3). Read by SaveRepository.
+    /// </summary>
+    public static class GameMan
+    {
+        public const int SaveSlot = 0xA70; // i32, the loaded character's save slot 0 to 9, -1 = none
     }
 
     /// <summary>

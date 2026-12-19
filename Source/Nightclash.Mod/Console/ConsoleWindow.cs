@@ -1,18 +1,19 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text;
-using Nightclash.Mod.Modules;
-using Nightclash.Mod.Network;
+using Nightclash.Mod.Services;
 
-namespace Nightclash.Mod.Services;
+namespace Nightclash.Mod.Console;
 
-/// <summary>Interactive Win32 developer console owned by the game window.</summary>
-internal static partial class DeveloperConsole
+/// <summary>
+/// The console's window: a Win32 panel owned by the game window (output, input line, history, scroll, Tab completion).
+/// It knows no command: a typed line goes to DeveloperConsole.Commands.
+/// </summary>
+internal static partial class ConsoleWindow
 {
     const int ToggleKey = 0xC0; // OEM grave/tilde on a US layout
-    const int MaxLines = 500;
-    const int MaxHistory = 64;
+    internal const int MaxLines = 500;
+    internal const int MaxHistory = 64;
     const int MaxInput = 2048;
     const uint KeyDown = 0x0100;
     const uint CloseMessage = 0x0010;
@@ -29,9 +30,6 @@ internal static partial class DeveloperConsole
 
     static readonly Queue<string> scrollback = new();
     static readonly List<string> history = [];
-    static readonly ConsoleCommands commands = new(Print);
-    static GameModule? currentGame;
-    static GameSnapshot currentSnapshot = new GameSnapshot();
     static nint owner, panel, header, output, prompt, input;
     static nint panelBrush, outputBrush, inputBrush;
     static nint bodyFont, headerFont, windowInstance;
@@ -41,177 +39,15 @@ internal static partial class DeveloperConsole
     static int historyIndex;
     static string draft = "";
 
-    static DeveloperConsole()
-    {
-        commands.Register("help", "List commands and controls", args =>
-        {
-            string prefix = args.FirstOrDefault() ?? "";
-            Print("COMMANDS");
-            commands.ListCommands(prefix);
-            Print("\nVARIABLES");
-            commands.ListVariables(prefix);
-            Print("\nKEYBOARD\nGrave / F8   Toggle     Esc   Close     Enter      Run\nUp / Down    History    Tab   Complete  PgUp/PgDn  Scroll");
-        });
-        commands.Register("cmdlist", "List commands matching an optional prefix", args => commands.ListCommands(args.FirstOrDefault() ?? ""));
-        commands.Register("cvarlist", "List variables matching an optional prefix", args => commands.ListVariables(args.FirstOrDefault() ?? ""));
-        commands.Register("alias", "List aliases or define alias name \"command; command\"", commands.Alias);
-        commands.Register("wait", "Resume the command buffer on the next console update", _ => { });
-        commands.Register("echo", "Print text", args => Print(string.Join(' ', args)));
-        commands.Register("clear", "Clear console output", _ => { scrollback.Clear(); dirty = true; });
-        commands.Register("hideconsole", "Return keyboard focus to the game", _ => Close());
-        commands.Register("status", "Print player, session, matchmaking, and Arena state", _ =>
-        {
-            if (currentGame is { } game)
-                Print(BuildText(game, currentSnapshot));
-        });
-        commands.Register("pos", "Print local map and world coordinates, and where the player is on the island's walkable grid", _ =>
-        {
-            Player? local = currentSnapshot.Local;
-            Print(local is null ? "Local player unavailable." : $"{FormatPosition(local)}\n{IslandMapService.Describe(local)}");
-        });
-        commands.Register("kill", "Kill a player at once with the game's own forced death: kill [slot] (0 = this game's player, the default)", args =>
-        {
-            int slot = args.Length == 1 && int.TryParse(args[0], out int typed) ? typed : 0;
-            // A game function: it must run on the game thread, or the game crashes.
-            GameThread.Enqueue(() =>
-            {
-                if (PlayerRepository.GetPlayer(slot) is { } player)
-                    PlayerRepository.KillPlayer(player);
-            });
-        });
-        commands.Register("net", "Print the messages between the mods: own Steam id, players heard, counters", _ => Print(MessageBus.Describe()));
-        commands.Register("api", "Print our API's state: on or off, answered / failed, next try, the last heartbeat", _ =>
-            Print($"{Api.ApiClient.Describe()}\n{PresenceModule.Describe()}"));
-        commands.Register("ultrawide", "Print the ultrawide fix (no 16:9 black bars), or set it: ultrawide on | off", args =>
-            Print(args.FirstOrDefault() switch
-            {
-                "on" => UltrawideService.Set(on: true),
-                "off" => UltrawideService.Set(on: false),
-                _ => UltrawideService.Describe(),
-            }));
-        commands.Register("score", "Print the K/D scoreboard: the count, then what the pause menu's Status page shows", _ =>
-            Print($"{ScoreboardModule.Describe()}\n{StatusPageRepository.Describe()}"));
-        commands.Register("killfeed", "Print the killfeed: lines shown, the last one, the names read", _ => Print(KillFeedModule.Describe()));
-        commands.Register("net_test", "Send a test message to every other player: net_test <number>", args =>
-        {
-            if (args.Length != 1 || !uint.TryParse(args[0], out uint number))
-            {
-                Print("Usage: net_test <number>");
-                return;
-            }
-            Print(MessageBus.Publish(MessageBus.Topics.Test, 1, number)
-                ? $"Queued {number}: the other games log \"[NET] test message\" (net shows the sends)."
-                : "Not sent: the network queue is full (see net).");
-        });
-        commands.Register("menu_test", "Open a test menu in the game's own window (closes the console)", _ =>
-        {
-            Close(); // the game only reads the keyboard while its window has the focus
-            MenuTest.OpenAfterConsole();
-        });
-        commands.Register("screen_test", "Open a made-up match room with the mod's own layout (closes the console)", _ =>
-        {
-            Close();
-            ScreenTest.OpenAfterConsole();
-        });
-        RoomCommands.Register(commands, Print);
-        commands.Register("logs", "Print recent Nightclash log messages", _ =>
-        {
-            foreach (string line in Log.Recent())
-                Print(line);
-        });
-
-        commands.Register("clock", "Print the expedition clock, or set it: clock hh:mm[:ss] | day1end | circle | night | end", args =>
-        {
-            if (currentGame is { } game)
-                Print(RunClock(args));
-        });
-        commands.Register("br", "Print the Battle Royale rules' state", _ =>
-        {
-            if (currentGame is { } game)
-                Print($"{BattleRoyaleModule.Describe()}, {BattleRoyaleRespawnModule.Describe()}, {BattleRoyaleEndModule.Describe()}, {BattleRoyaleDifficultyModule.Describe()}, {BattleRoyaleCombatModule.Describe()}, {BattleRoyaleLootModule.Describe()}, {BattleRoyaleSpectateModule.Describe()}");
-        });
-        commands.Register("mm_search", "Search as Commence on a card does, or stop: mm_search br | arena | ffa [1 | 2 | 3 players per team]", args =>
-        {
-            if (args.Length is < 1 or > 2 || args[0] is not ("br" or "arena" or "ffa") ||
-                (args.Length == 2 && args[1] is not ("1" or "2" or "3")))
-            {
-                Print("Usage: mm_search br | arena | ffa [1 | 2 | 3]");
-                return;
-            }
-            MatchmakingModule.SearchFromConsole(args[0], args.Length == 2 ? int.Parse(args[1]) : 1);
-        });
-        commands.RegisterVariable("mm_need",() => MatchmakingModule.NeedOverride.ToString(), value =>
-        {
-            // Players per queue match for a test on a few instances (0 = two teams: 2 Solo, 4 Duo, 6 Trio). Every game must use the
-            // same value: it is part of the queue's search filter. Takes effect on the next search. In a Free-for-All it is the most
-            // players (3 to 6), with which the match starts at once.
-            if (!int.TryParse(value, out int players) || players is < 0 or > 6 || players == 1)
-                return false;
-            MatchmakingModule.NeedOverride = players;
-            return true;
-        });
-        commands.RegisterVariable("br_enemy_hp",() => BattleRoyaleDifficultyModule.EnemyHpPercent.ToString(), value =>
-        {
-            if (!int.TryParse(value, out int percent) || percent is < 10 or > 300)
-                return false;
-            BattleRoyaleDifficultyModule.EnemyHpPercent = percent;
-            return true;
-        });
-        commands.RegisterVariable("br_hawk_secs", () => BattleRoyaleRespawnModule.RideHoldSeconds.ToString(), value =>
-        {
-            if (!int.TryParse(value, out int seconds) || seconds < 0)
-                return false;
-            BattleRoyaleRespawnModule.RideHoldSeconds = seconds;
-            return true;
-        });
-        commands.RegisterVariable("br_day1_secs", () => BattleRoyaleModule.Day1Seconds.ToString(), value =>
-        {
-            if (!int.TryParse(value, out int seconds) || seconds < 0)
-                return false;
-            BattleRoyaleModule.Day1Seconds = seconds;
-            return true;
-        });
-        commands.RegisterVariable("br_day2_secs", () => BattleRoyaleModule.Day2Seconds.ToString(), value =>
-        {
-            if (!int.TryParse(value, out int seconds) || seconds < 0)
-                return false;
-            BattleRoyaleModule.Day2Seconds = seconds;
-            return true;
-        });
-        commands.RegisterVariable("br_dm_hold_secs", () => BattleRoyaleModule.DeathmatchHoldSeconds.ToString(), value =>
-        {
-            if (!int.TryParse(value, out int seconds) || seconds < 0)
-                return false;
-            BattleRoyaleModule.DeathmatchHoldSeconds = seconds;
-            return true;
-        });
-        commands.RegisterVariable("br_dm_close_secs", () => BattleRoyaleModule.DeathmatchCloseSeconds.ToString(), value =>
-        {
-            if (!int.TryParse(value, out int seconds) || seconds < 0)
-                return false;
-            BattleRoyaleModule.DeathmatchCloseSeconds = seconds;
-            return true;
-        });
-        commands.RegisterVariable("con_history", () => MaxHistory.ToString(), _ => false);
-        commands.RegisterVariable("con_lines", () => MaxLines.ToString(), _ => false);
-        commands.RegisterVariable("con_echo", () => echo ? "1" : "0", value =>
-        {
-            if (value is not ("0" or "1"))
-                return false;
-            echo = value == "1";
-            return true;
-        });
-        Print("Nightclash console. Type help for commands.");
-    }
-
     internal static nint DisplayWindow => panel != 0 ? panel : KeyboardService.FocusedWindow();
 
-    static bool echo = true;
+    /// <summary>
+    /// Whether a typed line is printed back (`] line`), the con_echo variable.
+    /// </summary>
+    internal static bool Echo = true;
 
-    public static void Update(GameModule game, GameSnapshot snapshot)
+    public static void Update()
     {
-        currentGame = game;
-        currentSnapshot = snapshot;
         nint focused = KeyboardService.FocusedWindow();
         bool down = KeyboardService.IsPhysicallyDown(ToggleKey) || KeyboardService.IsPhysicallyDown(KeyboardService.F8);
         bool toggle = down && !toggleWasDown && focused != 0;
@@ -236,7 +72,7 @@ internal static partial class DeveloperConsole
         if (closeRequested)
             Close();
 
-        commands.Execute();
+        DeveloperConsole.Commands.Execute();
         if (panel != 0 && dirty)
         {
             bool following = SendMessage(output, 0x00CE, 0, 0).ToInt64() + visibleLines >= lastLineCount;
@@ -292,9 +128,9 @@ internal static partial class DeveloperConsole
                             history.RemoveAt(0);
                         history.Add(value);
                     }
-                    if (echo)
+                    if (Echo)
                         Print($"] {value}");
-                    commands.Enqueue(value);
+                    DeveloperConsole.Commands.Enqueue(value);
                 }
                 historyIndex = history.Count;
                 draft = "";
@@ -316,7 +152,7 @@ internal static partial class DeveloperConsole
                 value = ReadInput().TrimStart();
                 if (value.Any(char.IsWhiteSpace))
                     return true;
-                string[] matches = commands.Complete(value);
+                string[] matches = DeveloperConsole.Commands.Complete(value);
                 if (matches.Length == 1)
                     SetInput(matches[0] + " ");
                 else if (matches.Length > 1)
@@ -346,7 +182,7 @@ internal static partial class DeveloperConsole
         SendMessage(input, 0x00B1, value.Length, value.Length);
     }
 
-    static void Print(string text)
+    internal static void Print(string text)
     {
         foreach (string line in text.TrimEnd('\r', '\n').Split('\n'))
         {
@@ -416,7 +252,7 @@ internal static partial class DeveloperConsole
         dirty = true;
         ShowWindow(panel, 5);
         Focus();
-        commands.Enqueue("status");
+        DeveloperConsole.Commands.Enqueue("status");
     }
 
     static unsafe void RegisterPanelClass()
@@ -523,104 +359,11 @@ internal static partial class DeveloperConsole
         if (restoreFocus)
             SetForegroundWindow(game);
     }
-    static string BuildText(GameModule game, GameSnapshot snapshot)
+
+    internal static void Clear()
     {
-        List<Player> players = snapshot.Players;
-        var text = new StringBuilder();
-        text.AppendLine($"Nightclash   |   Game {game.FileVersion}");
-        text.AppendLine($"Mode: {MatchModeModule.Current}   |   Commence: {CommenceService.CurrentPhase}");
-
-        Player? local = snapshot.Local;
-        if (local is null)
-        {
-            text.AppendLine("Local player unavailable (menu or loading)");
-        }
-        else
-        {
-            GameLobby? gameLobbyNow = GameLobbyRepository.GetGameLobby();
-            bool held = gameLobbyNow?.IsHeld == true;
-            int members = gameLobbyNow?.MemberCount ?? 0;
-            text.AppendLine($"Session: {snapshot.Role}   |   Game lobby: {(held ? members.ToString() : "not held")}");
-            text.AppendLine($"Map: 0x{local.MapId:X8}   |   {(local.IsInArena ? "Arena" : local.IsPlayerAtRoundtable ? "Roundtable" : "Expedition")}");
-            text.AppendLine(FormatPosition(local));
-            if (local.IsPlayerAtRoundtable)
-                text.AppendLine($"Loadouts: {LoadoutModule.DebugStatus}");
-        }
-
-        var (queue, gameLobby) = MatchmakingModule.DebugLobbies;
-        text.AppendLine($"Matchmaking: {MatchmakingModule.DebugStatus}");
-        if (queue != 0 || gameLobby != 0)
-            text.AppendLine($"Steam lobbies   Queue {queue}   Game {gameLobby}");
-        text.AppendLine($"Arena entry: {ArenaModule.DebugStatus}   |   Round: {ArenaRoundModule.DebugStatus}");
-
-        text.Append($"Players: {players.Count}");
-        foreach (Player player in players)
-        {
-            text.AppendLine();
-            text.Append($"  Slot {player.Slot}{(player.IsLocalPlayer ? " (you)" : "")}   {player.Team}   HP {player.HealthPoints}/{player.MaxHealthPoints}");
-        }
-
-        return text.ToString();
-    }
-
-    static string FormatPosition(Player local) =>
-        FormattableString.Invariant($"Map 0x{local.MapId:X8}   X {local.Position.X:F3}   Y {local.Position.Y:F3}   Z {local.Position.Z:F3}");
-
-    /// <summary>
-    /// Named clock times (PlayAreaCreateCommonParam row 0: first circle 12:30, final circle 20:24 to 24:00; the night events
-    /// start at 23:59, MEMORY_MAP §16). day1end is just before the Battle Royale's end of the free Day 1 (11:50).
-    /// </summary>
-    static readonly Dictionary<string, ClockTime> ClockPresets = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["day1end"] = new ClockTime { Hour = 11, Minute = 49, Second = 50 },
-        ["circle"] = new ClockTime { Hour = 20, Minute = 20, Second = 0 },
-        ["night"] = new ClockTime { Hour = 22, Minute = 55, Second = 0 },
-        ["end"] = new ClockTime { Hour = 23, Minute = 58, Second = 30 },
-    };
-
-    /// <summary>
-    /// Console `clock`: print the clock, or ask the game for another time. In a session only the host's time is sent to the
-    /// others, so set it on the host.
-    /// </summary>
-    static string RunClock(string[] args)
-    {
-        NightTide? clock = NightTideRepository.GetNightTide();
-        if (clock is null)
-            return "No expedition clock (only in an expedition).";
-        if (args.Length == 0)
-            return FormattableString.Invariant($"Clock {clock.Time.Text}   speed {clock.ClockSpeed:F1}   radius {clock.CircleRadius:F1} m");
-
-        if (!ClockPresets.TryGetValue(args[0], out ClockTime time) && !TryParseClockTime(args[0], out time))
-            return $"Expected hh:mm, hh:mm:ss or one of {string.Join(", ", ClockPresets.Keys)}.";
-        if (!NightTideRepository.RequestClockTime(time))
-            return "The game has not taken the last time yet.";
-
-        Log.Info($"[CONSOLE] clock {clock.Time.Text} -> {time.Text} asked");
-        return $"Clock {clock.Time.Text} -> {time.Text} asked.";
-    }
-
-    /// <summary>
-    /// A clock time typed in the console: "hh:mm" or "hh:mm:ss".
-    /// </summary>
-    static bool TryParseClockTime(string text, out ClockTime time)
-    {
-        time = default;
-        string[] parts = text.Split(':');
-        if (parts.Length is not (2 or 3))
-            return false;
-
-        int[] values = new int[3];
-        for (int i = 0; i < parts.Length; i++)
-        {
-            if (!int.TryParse(parts[i], out values[i]))
-                return false;
-        }
-
-        if (values[0] is < 0 or > 23 || values[1] is < 0 or > 59 || values[2] is < 0 or > 59)
-            return false;
-
-        time = new ClockTime { Hour = values[0], Minute = values[1], Second = values[2] };
-        return true;
+        scrollback.Clear();
+        dirty = true;
     }
 
     [StructLayout(LayoutKind.Sequential)]

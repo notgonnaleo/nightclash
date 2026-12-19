@@ -57,3 +57,11 @@ The rules Leonardo set for the GameApi and the Mod. New code follows them; old c
     with a comment.
 18. **Write `private` explicitly** on private members.
 19. **English only** in code, comments and docs. No mention of the old Rust code.
+
+## Code style
+
+20. **Plain null checks.** Write `x != null` or `x is not null` and read the value into a variable first. No property patterns (`x is { } y`,
+    `x is { Flag: false }`) and no tuple assignments (`(a, b) = (1, 2)`): one plain assignment per line. Use them only when they are
+    really needed, when the plain form cannot do it.
+21. **`if` and `else` always in the traditional form:** braces on their own lines, even around a single line.
+22. **No useless whitespace:** one space between words, no extra spaces to line up columns (in C# and in SQL).

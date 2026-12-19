@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Nightclash.GameApi.UI;
+using Nightclash.Mod.Console;
 using Nightclash.Mod.Modules;
 using Nightclash.Mod.Network;
 using Nightclash.Mod.Services;

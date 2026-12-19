@@ -10,7 +10,7 @@ public static class StatsEndpoints
     // and team size (null = none or not known: the menu, the Rust mod); the totals are sums of these groups, so they always agree.
     const string BreakdownSql = """
         SELECT state, mode, team_size, count(*)
-        FROM players
+        FROM player_presence
         WHERE heartbeat_at > now() - make_interval(secs => @OnlineSeconds)
         GROUP BY state, mode, team_size
         ORDER BY state, mode, team_size
@@ -34,7 +34,7 @@ public static class StatsEndpoints
             .Select(r => new StatsGroup
             {
                 State = (PresenceState?)r.State,
-                Mode = (GameMode?)r.Mode,
+                Mode = (MatchMode?)r.Mode,
                 TeamSize = r.TeamSize,
                 Count = r.Count,
             })

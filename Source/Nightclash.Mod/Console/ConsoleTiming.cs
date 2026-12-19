@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace Nightclash.Mod.Services;
+namespace Nightclash.Mod.Console;
 
 internal static unsafe partial class ConsoleTiming
 {

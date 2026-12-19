@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Nightclash.Mod.Services;
+namespace Nightclash.Mod.Console;
 
 internal sealed class ConsoleCommands(Action<string> print)
 {

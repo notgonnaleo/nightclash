@@ -1,14 +1,15 @@
 # Database (Postgres)
 
-One file per table in `tables/`, for the `nightclash` database on the Lightsail box. Run them in number order (later tables point
+One file per table in `tables/`, for the `nightclash` database on the Lightsail box. Run them in this order (later tables point
 at earlier ones) as the `nightclash` user:
 
 | File | Table |
 |---|---|
-| `tables/1_players.sql` | `players` |
-| `tables/2_matches.sql` | `matches` |
-| `tables/3_player_matches.sql` | `player_matches` |
-| `tables/4_logs.sql` | `logs` |
+| `tables/players.sql` | `players` |
+| `tables/matches.sql` | `matches` |
+| `tables/player_matches.sql` | `player_matches` |
+| `tables/player_characters.sql` | `player_characters` |
+| `tables/player_presence.sql` | `player_presence` |
 
 ## Changes to apply on the server
 
@@ -17,3 +18,6 @@ Each file is the table's current shape. When a file changes, run the matching `A
 | Date | Change | Run |
 |---|---|---|
 | 2026-12-16 | `players`: the heartbeat's mode and team size | `ALTER TABLE players ADD COLUMN mode smallint, ADD COLUMN team_size smallint;` |
+| 2026-12-19 | `players`: `name` becomes `steam_personaname` | `ALTER TABLE players RENAME COLUMN name TO steam_personaname;` |
+| 2026-12-19 | New tables `player_characters`, then `player_presence` | Run `tables/player_characters.sql`, then `tables/player_presence.sql` |
+| 2026-12-19 | `player_characters`: new column `save_slot`, 0 for the characters made before it | `ALTER TABLE player_characters ADD COLUMN save_slot smallint NOT NULL DEFAULT 0; ALTER TABLE player_characters ALTER COLUMN save_slot DROP DEFAULT;` |

@@ -809,3 +809,10 @@ Used by `MainMenuRepository`. Without it the two look alike: no player loaded. N
 | "Memory fragment found" toast | UserDispLogParam row 12200, text CL_MenuText 337970 (first field). A negative text skips the toast | `[VERIFIED: regulation.bin read with SoulsFormats]`; the skip as for rows 6120 / 6130 `[VERIFIED: RivalHudService]`; for this row not run in the game yet |
 | "Team disbanded" | MessageBoxParamDialog row 506050 (the param holds only the text id), CL_Dialogues 506050. A message box, not a toast | `[VERIFIED: regulation.bin and CL_Dialogues]`; what the game does with a negative text there is UNKNOWN |
 
+
+## 36. Which save slot is loaded (2026-12-19, exe 1.3.3.0)
+
+| What | Where | Evidence |
+|---|---|---|
+| The save file's character slots | `NR0000.co2` (and `.sl2`) is a BND4 with 14 entries: `USER_DATA000`..`USER_DATA009` = the 10 character slots (1 MiB each), `USER_DATA010`..`013` = system data. Each entry is encrypted (entropy 7.95/8) | `[VERIFIED: header of a copy of Leonardo's .co2]` |
+| The loaded slot | `[[exe+0x3C13258] + 0xA70]` i32: 0..9, -1 = none. `exe+0x3C13258` is `GameMan` | `[VERIFIED: live, 2026-12-19, testing-log 2026-12-19-save-slot: one number per character, kept after another slot was deleted]`; `[VERIFIED: static, Ghidra]`: getter `exe+0x6AD5A0`, setters `exe+0x6B0110` and `exe+0x6B1640`; the save call `exe+0x6B20E0(slot)` takes -1 as "this value" and only slots `< 10`; `STEP_PlayGame` (`exe+0xC4ADF0`) copies it to `[[GameDataMan+0xA0]+0x1200]` when `>= 0`. Read by console `save_slot` |

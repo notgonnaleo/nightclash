@@ -6,7 +6,7 @@ namespace Nightclash.Shared.Models;
 public sealed record StatsGroup
 {
     public PresenceState? State { get; init; }
-    public GameMode? Mode { get; init; }
+    public MatchMode? Mode { get; init; }
     public int? TeamSize { get; init; }
     public required long Count { get; init; }
 }
