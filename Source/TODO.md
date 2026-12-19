@@ -125,36 +125,20 @@ Every module: `LocalPlayer` -> `Player`, `session` variables -> `snapshot` while
   double death in Battle Royale (section 5)
 - [ ] Weapon names: tables 11 / 426 come from the msgbnd file ids (the rule MEMORY_MAP §13 verified for menu texts); first read in game confirms them (with the `give` command, which does not exist yet)
 
-## 5. Double death in Battle Royale (parked 2026-12-18)
+## 5. Double death in Battle Royale (parked 2026-12-19: rare, release first)
 
 **Bug (log 2026-12-18 17:57, instance 2):** HP hit 0 about 1.3 s before the game set the downed state. The death watchers (`IsDead` = HP 0
 and not downed, held 0.8 s) took it for a death: the gear dropped, the kill feed said "killed"; the real death 6 s later dropped the same
-weapon again. In a session HP 0 only downs a player and death comes when the bleed-out ends (MEMORY_MAP §6), but a fall into a death
-zone kills at once with no down (`IsDirectDeath` in `c0000.hks`, `archive/research/M5-8-death.md`; Leonardo: a cliff jump is an instant death).
-So "a death needs a down first" would miss falls: we want the game's own death signal instead of a timer.
+weapon again. Seen once.
 
-**Candidates (already in our notes, to confirm):**
-- The death handler `exe+0x5C2770`: builds the comeback and picks the "YOU DIED" text (MEMORY_MAP §17). It is the callback of the
-  game's Lua event 4006 "death restart" (2026-12-19 Ghidra). If that event fires once per death of the local player whatever the cause,
-  that is the signal. Best as a readable value it writes; a code detour otherwise (not a debug register: each apply costs 20-45 ms,
-  `[PERF]` lines).
-- ~~`exe+0x3D45A0(chr)`~~: not "is dead", it is the game's "no death" flag (MEMORY_MAP §17, 2026-12-19 Ghidra).
-- `PlayerIns+0x1F4`: bit 0 is set by the death `exe+0x3CE6D0` (force death and a remote copy's death); do the down's bleed-out end and
-  a fall go through it too? (bit 0x40 = respawn begun, about 4.5 s after death: too late for the drop.)
-
-**Steps:**
-- [x] `PlayerRepository.KillPlayer(Player)`: the game's force death, to cause an instant death on demand; console `kill [slot]`
-- [ ] Leonardo: `kill` standing, `kill` while downed, `kill` in a 2-instance Battle Royale (one death, one drop at most, the respawn starts)
-- [ ] Ghidra (headless, read-only): what `exe+0x5C2770` writes, whether the bleed-out end in `exe+0x674EB0` and a fall reach
-  `exe+0x3CE6D0`; find which value flips once at every death and never during a down
-- [ ] Dev-only console command `death_trace`, port of the Rust `game/deathtrace.rs`: one log line per change of HP, `+0x710`, `+0x1F4`,
-  `+0x1F9` and the candidates found above
-- [ ] Leonardo, 2 instances, Battle Royale (~10 min): a rival kills you (down, then bleed-out), jump off a cliff, die to an enemy, a
-  deathmatch defeat; then send the two logs
-- [ ] Add the signal to the GameApi (`Player` property filled by `PlayerRepository`); one Mod service owns "the local player died"; the four
-  watchers (`BattleRoyaleLootModule`, `KillFeedModule`, `BattleRoyaleRespawnModule`, `BattleRoyaleEndModule`) use it instead of their
-  own 0.8 s timers
-- [ ] Re-test: the same four deaths, each logs one death and one drop at most
+**What we know now (MEMORY_MAP §17):**
+- A death needs no down first: a cliff fall kills at once (i1 log 2026-12-19 01:46), so "a death comes after a down" is not a fix.
+- The game's "dead" flag `[[PlayerIns+0x60]+0xC8]+0x24` bit 0 never lights during a down, but only about 6 s after the death (the
+  start of the comeback): as `IsDead` it fixed the bug and made the kill feed and the drop 6 s late, so it was taken back.
+- Still to try: `PlayerIns+0x1F4` bit 0 (set by the death `exe+0x3CE6D0` at once; does a bleed-out or a fall set it?), or the cheap
+  fix: a death counts again only after HP was above 0 (cost: a teammate's revive after the false death comes too late for the drop).
+- Tool for the next try: console `kill [slot]` (`PlayerRepository.KillPlayer`): SpEffect 102130 + the game's force death = an instant
+  death with no down, as a cliff fall [VERIFIED 2026-12-19]. Only this game's own player.
 
 ## Open points (decide when we get there)
 

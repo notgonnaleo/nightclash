@@ -146,6 +146,8 @@ internal static class Offsets
         public const int SetLevel = 0x209E20; // (PlayerGameData*, level): writes the level and the attributes, not max HP / FP
         public const int RecalculateStats = 0x20DCD0; // (PlayerGameData*): max HP / FP / stamina from the attributes
         public const int ForceDeath = 0x601410; // GAME THREAD. (PlayerIns*, u8 runes): event 2004[4]; 0 sets PlayerIns+0x1F4 |= 6 first, then the death exe+0x3CE6D0 (MEMORY_MAP §17)
+        public const int AddSpEffect = 0x609F40; // GAME THREAD. (character*, i32 SpEffect id) -> bool: event 2004[8] (MEMORY_MAP §17)
+        public const int RemoveSpEffect = 0x601210; // GAME THREAD. (character*, i32 SpEffect id) -> bool: event 2004[21] (MEMORY_MAP §17)
         public const int SendPlayerData = 0xDE20E0; // (): sends the local PlayerGameData to the session, what the other games draw
         public const int ClearChoices = 0x85FBE0; // GAME THREAD. (choice list): removes every row (MEMORY_MAP §33)
         public const int AddChoice = 0x85FAA0; // GAME THREAD. (choice list, 16-byte row*): copies the row in and sets the result to -1 (MEMORY_MAP §33)

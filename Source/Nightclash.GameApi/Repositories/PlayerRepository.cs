@@ -79,33 +79,51 @@ public static class PlayerRepository
     }
 
     /// <summary>
-    /// GAME THREAD. Kills the player at once: the game's own "force character death" (what the event command 2004[4] runs),
-    /// the same death a remote player's copy gets when its owner's game says it died. It sets HP to 0 and starts the death
-    /// itself, so we expect no downed state (not seen in game yet).
-    /// Only a real death on this game's own player: on another player's copy it dies on this screen only, the owner's game
-    /// decides. Does nothing when the character cannot die right now (the game's own "no death" flag).
-    /// False when the player is no longer in the game or the game build does not match (the function is not called).
+    /// GAME THREAD. Kills the player at once, with no downed state, as a fall off a cliff does: the player gets SpEffect 102130
+    /// ("die at once": the player script then skips the down and ends one already running, archive/research/M5-8-death.md),
+    /// then the game's own "force character death" (event command 2004[4]) takes HP to 0. The SpEffect is taken off again
+    /// about 2 s later, or every later 0 HP would kill at once too. Only works on this game's own player: another player's HP
+    /// belongs to their game. False when the player is no longer in the game or the game build does not match (nothing is called).
     /// </summary>
     public static unsafe bool KillPlayer(Player player)
     {
-        if (GetPhysicsModuleAddress(player) == 0)
+        // The first bytes of the three game functions on 1.03.3: a patched game moves them, and calling a wrong address crashes.
+        if (GetPhysicsModuleAddress(player) == 0
+            || !HasExpectedBytes(Offsets.GameFunctions.ForceDeath, [0x48, 0x85, 0xC9, 0x74, 0x12, 0x84, 0xD2, 0x75, 0x07, 0x80, 0x89, 0xF4])
+            || !HasExpectedBytes(Offsets.GameFunctions.AddSpEffect, [0x48, 0x89, 0x74, 0x24, 0x18, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x8B, 0xF2])
+            || !HasExpectedBytes(Offsets.GameFunctions.RemoveSpEffect, [0x48, 0x89, 0x5C, 0x24, 0x18, 0x56, 0x48, 0x83, 0xEC, 0x20, 0x8B, 0xF2]))
         {
             return false;
         }
 
-        // The first bytes of the game's function on 1.03.3: a patched game moves it, and calling a wrong address crashes.
-        byte[] expectedFirstBytes = [0x48, 0x85, 0xC9, 0x74, 0x12, 0x84, 0xD2, 0x75, 0x07, 0x80, 0x89, 0xF4, 0x01, 0x00, 0x00, 0x06];
-        for (int index = 0; index < expectedFirstBytes.Length; index++)
+        const int InstantDeathSpEffect = 102130;
+        const byte NormalDeath = 1; // 0 would also mark the death "no runes" on the character
+        const int MillisecondsBeforeRemoving = 2000; // the player script has long decided by then
+
+        ((delegate* unmanaged<nint, int, byte>)(GameMemory.ExeBase + Offsets.GameFunctions.AddSpEffect))(player.Address, InstantDeathSpEffect);
+        ((delegate* unmanaged<nint, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.ForceDeath))(player.Address, NormalDeath);
+
+        // The removal goes back to the game thread, and only if the player is still in the game then.
+        Task.Delay(MillisecondsBeforeRemoving).ContinueWith(_ => GameThread.Enqueue(() =>
         {
-            if (GameMemory.Read<byte>(GameMemory.ExeBase + Offsets.GameFunctions.ForceDeath + index) != expectedFirstBytes[index])
+            if (GetPhysicsModuleAddress(player) != 0)
+                ((delegate* unmanaged<nint, int, byte>)(GameMemory.ExeBase + Offsets.GameFunctions.RemoveSpEffect))(player.Address, InstantDeathSpEffect);
+        }));
+        return true;
+    }
+
+    /// <summary>
+    /// True when the game function starts with these bytes (the code we know, not another build).
+    /// </summary>
+    private static bool HasExpectedBytes(int function, byte[] bytes)
+    {
+        for (int index = 0; index < bytes.Length; index++)
+        {
+            if (GameMemory.Read<byte>(GameMemory.ExeBase + function + index) != bytes[index])
             {
                 return false;
             }
         }
-
-        // 1 = the death counts as a normal one (0 also marks it "no runes" on the character).
-        const byte NormalDeath = 1;
-        ((delegate* unmanaged<nint, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.ForceDeath))(player.Address, NormalDeath);
         return true;
     }
 
