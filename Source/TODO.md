@@ -134,16 +134,19 @@ zone kills at once with no down (`IsDirectDeath` in `c0000.hks`, `archive/resear
 So "a death needs a down first" would miss falls: we want the game's own death signal instead of a timer.
 
 **Candidates (already in our notes, to confirm):**
-- The death handler `exe+0x5C2770`: builds the comeback and picks the "YOU DIED" text (MEMORY_MAP §17). If the game calls it once per
-  death of the local player whatever the cause, that is the signal. Best as a readable value it writes; a code detour otherwise (not a
-  debug register: each apply costs 20-45 ms, `[PERF]` lines).
-- `exe+0x3D45A0(chr)`: used next to HP <= 0 for the menu's life state 3 (MEMORY_MAP §19 "Menu life state"): may be the game's own "is dead".
-- `PlayerIns+0x1F4`: bit 0 is set by the force-death path `exe+0x3CE6D0`; does the normal death set it too? (bit 0x40 = respawn begun,
-  about 4.5 s after death: too late for the drop.)
+- The death handler `exe+0x5C2770`: builds the comeback and picks the "YOU DIED" text (MEMORY_MAP §17). It is the callback of the
+  game's Lua event 4006 "death restart" (2026-12-19 Ghidra). If that event fires once per death of the local player whatever the cause,
+  that is the signal. Best as a readable value it writes; a code detour otherwise (not a debug register: each apply costs 20-45 ms,
+  `[PERF]` lines).
+- ~~`exe+0x3D45A0(chr)`~~: not "is dead", it is the game's "no death" flag (MEMORY_MAP §17, 2026-12-19 Ghidra).
+- `PlayerIns+0x1F4`: bit 0 is set by the death `exe+0x3CE6D0` (force death and a remote copy's death); do the down's bleed-out end and
+  a fall go through it too? (bit 0x40 = respawn begun, about 4.5 s after death: too late for the drop.)
 
 **Steps:**
-- [ ] Ghidra (headless, read-only): decompile `exe+0x5C2770` (who calls it, for which character, what it writes), `exe+0x3D45A0`,
-  `exe+0x3CE6D0` and the bleed-out end in `exe+0x674EB0`; find which value flips once at every death and never during a down
+- [x] `PlayerRepository.KillPlayer(Player)`: the game's force death, to cause an instant death on demand; console `kill [slot]`
+- [ ] Leonardo: `kill` standing, `kill` while downed, `kill` in a 2-instance Battle Royale (one death, one drop at most, the respawn starts)
+- [ ] Ghidra (headless, read-only): what `exe+0x5C2770` writes, whether the bleed-out end in `exe+0x674EB0` and a fall reach
+  `exe+0x3CE6D0`; find which value flips once at every death and never during a down
 - [ ] Dev-only console command `death_trace`, port of the Rust `game/deathtrace.rs`: one log line per change of HP, `+0x710`, `+0x1F4`,
   `+0x1F9` and the candidates found above
 - [ ] Leonardo, 2 instances, Battle Royale (~10 min): a rival kills you (down, then bleed-out), jump off a cliff, die to an enemy, a

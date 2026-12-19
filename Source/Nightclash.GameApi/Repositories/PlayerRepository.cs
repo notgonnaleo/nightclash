@@ -79,6 +79,37 @@ public static class PlayerRepository
     }
 
     /// <summary>
+    /// GAME THREAD. Kills the player at once: the game's own "force character death" (what the event command 2004[4] runs),
+    /// the same death a remote player's copy gets when its owner's game says it died. It sets HP to 0 and starts the death
+    /// itself, so we expect no downed state (not seen in game yet).
+    /// Only a real death on this game's own player: on another player's copy it dies on this screen only, the owner's game
+    /// decides. Does nothing when the character cannot die right now (the game's own "no death" flag).
+    /// False when the player is no longer in the game or the game build does not match (the function is not called).
+    /// </summary>
+    public static unsafe bool KillPlayer(Player player)
+    {
+        if (GetPhysicsModuleAddress(player) == 0)
+        {
+            return false;
+        }
+
+        // The first bytes of the game's function on 1.03.3: a patched game moves it, and calling a wrong address crashes.
+        byte[] expectedFirstBytes = [0x48, 0x85, 0xC9, 0x74, 0x12, 0x84, 0xD2, 0x75, 0x07, 0x80, 0x89, 0xF4, 0x01, 0x00, 0x00, 0x06];
+        for (int index = 0; index < expectedFirstBytes.Length; index++)
+        {
+            if (GameMemory.Read<byte>(GameMemory.ExeBase + Offsets.GameFunctions.ForceDeath + index) != expectedFirstBytes[index])
+            {
+                return false;
+            }
+        }
+
+        // 1 = the death counts as a normal one (0 also marks it "no runes" on the character).
+        const byte NormalDeath = 1;
+        ((delegate* unmanaged<nint, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.ForceDeath))(player.Address, NormalDeath);
+        return true;
+    }
+
+    /// <summary>
     /// Get all players found at the in-game session. 
     /// </summary>
     /// <returns></returns>

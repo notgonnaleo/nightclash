@@ -69,6 +69,16 @@ internal static partial class DeveloperConsole
             Player? local = currentSnapshot.Local;
             Print(local is null ? "Local player unavailable." : $"{FormatPosition(local)}\n{IslandMapService.Describe(local)}");
         });
+        commands.Register("kill", "Kill a player at once with the game's own forced death: kill [slot] (0 = this game's player, the default)", args =>
+        {
+            int slot = args.Length == 1 && int.TryParse(args[0], out int typed) ? typed : 0;
+            // A game function: it must run on the game thread, or the game crashes.
+            GameThread.Enqueue(() =>
+            {
+                if (PlayerRepository.GetPlayer(slot) is { } player)
+                    PlayerRepository.KillPlayer(player);
+            });
+        });
         commands.Register("net", "Print the messages between the mods: own Steam id, players heard, counters", _ => Print(MessageBus.Describe()));
         commands.Register("ultrawide", "Print the ultrawide fix (no 16:9 black bars), or set it: ultrawide on | off", args =>
             Print(args.FirstOrDefault() switch
