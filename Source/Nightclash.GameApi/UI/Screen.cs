@@ -1,5 +1,4 @@
 using Nightclash.GameApi.Repositories;
-using Nightclash.GameApi.Services;
 using Nightclash.Shared;
 
 namespace Nightclash.GameApi.UI;
@@ -18,7 +17,7 @@ public sealed class Screen : Menu
     /// <summary>
     /// The longest text AskText takes.
     /// </summary>
-    public const int MaxTyped = TextInputRepository.MaxLength;
+    public const int MaxTyped = TextInputRepository.MaxTypedLength;
 
     /// <summary>
     /// A question AskText made. `Shown`: the typing box is open.

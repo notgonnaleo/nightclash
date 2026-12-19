@@ -1,46 +1,28 @@
-using Nightclash.GameApi.Game;
-
 namespace Nightclash.GameApi.Models;
 
 /// <summary>
-/// What the game counts while the local player is downed (MEMORY_MAP §6). Everything here is live: a get asks the game again
-/// and a set writes at once, because these values change several times in one tick.
+/// What the game counts while a player lies downed (MEMORY_MAP §6): the revive bar their teammates' hits empty, and the
+/// clock that kills them when it runs out.
 /// </summary>
-public sealed class DownedState
+public class DownedState
 {
-    readonly nint player;
-
-    internal DownedState(nint player) => this.player = player;
+    /// <summary>
+    /// What is left of the revive bar. Hits empty it, and at 0 the player gets up.
+    /// </summary>
+    public float ReviveBar { get; init; }
 
     /// <summary>
-    /// What is left to fill of the revive bar. Hits empty it and at 0 the player gets up.
+    /// Seconds left before the downed player dies.
     /// </summary>
-    public float ReviveBar
-    {
-        get => GameMemory.Read<float>(player + Offsets.Player.ReviveBar);
-        set => GameMemory.Write(player + Offsets.Player.ReviveBar, value);
-    }
+    public float BleedOutClock { get; init; }
 
     /// <summary>
-    /// Seconds left before the player dies.
+    /// A hit sets it to about 3.5 seconds; the bleed-out clock stands still while it is above 0.
     /// </summary>
-    public float BleedOutClock
-    {
-        get => GameMemory.Read<float>(player + Offsets.Player.BleedOutClock);
-        set => GameMemory.Write(player + Offsets.Player.BleedOutClock, value);
-    }
+    public float BleedOutPause { get; init; }
 
     /// <summary>
-    /// A hit sets it to about 3.5 s; the bleed-out clock is frozen while it is above 0.
+    /// The Handle of the player whose hit emptied the revive bar; null = nobody.
     /// </summary>
-    public float BleedOutPause
-    {
-        get => GameMemory.Read<float>(player + Offsets.Player.BleedOutPause);
-        set => GameMemory.Write(player + Offsets.Player.BleedOutPause, value);
-    }
-
-    /// <summary>
-    /// The Handle of the player whose hit emptied the revive bar (0 or ulong.MaxValue: nobody).
-    /// </summary>
-    public ulong Reviver => GameMemory.Read<ulong>(player + Offsets.Player.Reviver);
+    public ulong? RevivedBy { get; init; }
 }

@@ -1,14 +1,12 @@
 using System.Numerics;
-using Nightclash.GameApi.Game;
 
 namespace Nightclash.GameApi.Models;
 
 /// <summary>
 /// Any character of the game, player or enemy ("CS::ChrIns"; CS::PlayerIns and CS::EnemyIns are built on top of it and add
 /// their own fields from 0x5A0 on). The { get; init; } values are a photo taken when the character was read.
-/// LastAttacker and DowningAttacker are live: each access asks the game again.
 /// </summary>
-public abstract record Character
+public class Character
 {
     /// <summary>
     /// Memory address where the character is allocated. Internal on purpose: only this project knows about memory.
@@ -25,8 +23,14 @@ public abstract record Character
     /// </summary>
     public int CharacterTypeId { get; init; }
 
+    /// <summary>
+    /// Map the player is in (e.g Raider Remembrance Arena, Limveld, Nightlord Arena..)
+    /// </summary>
     public uint MapId { get; init; }
 
+    /// <summary>
+    /// Player team types (e.g Enemy, Teammate, Indiscriminate..)
+    /// </summary>
     public TeamType Team { get; init; }
 
     /// <summary>
@@ -45,23 +49,12 @@ public abstract record Character
     public Vector3 Position { get; init; }
 
     /// <summary>
-    /// Live. The Handle of whoever hit this character last (0 or ulong.MaxValue: nobody). Only valid on the victim's own game
-    /// (MEMORY_MAP §7).
+    /// The Handle of whoever hit this character last. Only valid on the victim's own game (MEMORY_MAP §7).
     /// </summary>
-    public ulong LastAttacker => GameMemory.Read<ulong>(Address + Offsets.Character.LastAttacker);
+    public ulong? LastAttacker { get; init; }
 
     /// <summary>
-    /// Live. The Handle of the attacker whose hit took the HP to 0 (0 or ulong.MaxValue: nobody).
+    /// The Handle of the attacker whose hit took the HP to 0.
     /// </summary>
-    public ulong DowningAttacker => GameMemory.Read<ulong>(Address + Offsets.Character.DowningAttacker);
-
-    /// <summary>
-    /// The same character in the game, even when the two photos were taken at different times.
-    /// </summary>
-    public bool IsSame(Character other) => Address == other.Address;
-
-    /// <summary>
-    /// Written by hand: the one C# generates for a record would read the live values too.
-    /// </summary>
-    public sealed override string ToString() => $"{GetType().Name} 0x{Handle:X} team={Team} hp={HealthPoints}/{MaxHealthPoints}";
+    public ulong? DowningAttacker { get; init; }
 }

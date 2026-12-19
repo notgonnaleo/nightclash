@@ -225,7 +225,7 @@ changed nothing]`. `exe+0xA9ABE0` fills the right panel from the selected item t
   (65; `Nightclash.Shared.StatusScoreboardLayout`: kills, deaths, their labels, a note under the name); compact rows (74 px apart
   instead of 236, frame / highlight / portrait / colour bar scaled to 65 px) and the two equipment grids under the rows moved off
   screen (list clip 110, depths 52 and 141), in and out of a match `[HYPOTHESIS: geometry checked in a JPEXS render, not yet in game]`.
-- `StatusScoreboardService` (GameApi): the call at `exe+0xA99E9F` goes to its hook (lets the game fill the row, then writes kills /
+- `StatusPageRepository` (GameApi): the call at `exe+0xA99E9F` goes to its hook (lets the game fill the row, then writes kills /
   deaths / note through the Level part, hides the level, "Lv." and platform id); the two lookups answer with the local player when the
   row is a rival.
 - `ScoreboardModule` (Mod): counts every event the killfeed accepts (a kill to the killer, a death to the victim; a death with no rival hit

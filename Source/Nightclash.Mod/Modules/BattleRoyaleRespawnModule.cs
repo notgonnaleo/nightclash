@@ -9,7 +9,7 @@ namespace Nightclash.Mod.Modules;
 /// <summary>
 /// Battle Royale respawn on a hawk (re/PROJECT_SCOPE.md §1, §6): before the deathmatch every death is the vanilla death and
 /// the game respawns the player at its own point, near their runes. The mod asks for a hawk ride at once and cuts the game's
-/// waits (RespawnWaitService), which would keep the respawned character still for seconds; the ride starts in the first frame
+/// waits (RespawnRepository.SkipLoadingWaits), which would keep the respawned character still for seconds; the ride starts in the first frame
 /// the game lets them go, and the mod lifts them RespawnLift metres. The screen is black from the respawn until the hawk
 /// carries them: the player never sees the respawn, only their flight (Leonardo 2026-12-12). The hawk drops them after
 /// RideHoldSeconds (the vanilla tree-hawk buttons drop them earlier). A downed player revived by an ally never died: no hawk.
@@ -126,11 +126,11 @@ public static class BattleRoyaleRespawnModule
     static bool caught;
     static int respawns;
 
-    public static void Update(Session session)
+    public static void Update(GameSnapshot snapshot)
     {
-        LocalPlayer? local = session.Local;
+        Player? local = snapshot.Local;
         bool inMatch = MatchModeModule.Current == MatchMode.BattleRoyale && local is { IsPlayerAtRoundtable: false };
-        HawkRideService.Update(local, crossingWanted: inMatch);
+        HawkRideRepository.UpdateHawkRides(local, crossingWanted: inMatch);
 
         if (!inMatch || (BattleRoyaleModule.IsDeathmatch && step is Step.None or Step.Dead or Step.Riding))
         {
@@ -168,9 +168,9 @@ public static class BattleRoyaleRespawnModule
         }
     }
 
-    static void WatchForDeath(LocalPlayer local)
+    private static void WatchForDeath(Player local)
     {
-        if (!local.IsDead || BattleRoyaleCombatModule.RedowningLocal)
+        if (!local.IsDead || ReviveGuardService.IsPuttingPlayerDownAgain)
         {
             deadSince = null;
             return;
@@ -189,7 +189,7 @@ public static class BattleRoyaleRespawnModule
     /// <summary>
     /// The game respawned the player: black screen, face where the circle closes (or the island's middle) and ask for the hawk.
     /// </summary>
-    static void StartRespawn(LocalPlayer local)
+    private static void StartRespawn(Player local)
     {
         respawns++;
         groundTarget = local.Position;
@@ -220,15 +220,15 @@ public static class BattleRoyaleRespawnModule
             ? "the island's middle"
             : $"where the circle closes ({target.X:F0}, {target.Y:F0}) to {circle.EndRadius:F0} m, {HorizontalDistance(groundTarget, target):F0} m away{(landAhead ? "" : ", no land past it")}; " +
               $"circle now ({circle.Centre.X:F0}, {circle.Centre.Y:F0}), radius {circle.Radius:F0}, {HorizontalDistance(groundTarget, circle.Centre):F0} m away";
-        local.SetYaw(liftYaw);
-        ridesSeen = HawkRideService.RidesStarted;
-        if (!HawkRideService.RequestRide(local, RideHoldSeconds))
+        PlayerRepository.UpdateFacingAngle(local, liftYaw);
+        ridesSeen = HawkRideRepository.RidesStarted;
+        if (!HawkRideRepository.StartHawkRide(local, RideHoldSeconds))
         {
             StayOnGround();
             return;
         }
-        RespawnWaitService.Cut();
-        EventFlagRepository.Set(GameFlags.Arena.InvincibleFlag, true);
+        RespawnRepository.SkipLoadingWaits();
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.InvincibleFlag, true);
         ScreenBlack();
         Enter(Step.Waking);
     }
@@ -236,22 +236,22 @@ public static class BattleRoyaleRespawnModule
     /// <summary>
     /// Until the game lets the character go: the script then starts the ride in its first frame, and the player is lifted.
     /// </summary>
-    static void UpdateWaking(LocalPlayer local)
+    private static void UpdateWaking(Player local)
     {
-        if (HawkRideService.RidesStarted == ridesSeen)
+        if (HawkRideRepository.RidesStarted == ridesSeen)
         {
             if (Seconds(stepSince) < NoRideSeconds)
                 return;
-            Log.Error($"[BR] respawn {respawns}: no ride after {NoRideSeconds:F0} s ({RespawnWaitService.DescribeCut()})");
-            RespawnWaitService.Restore();
-            HawkRideService.CancelRequest();
+            Log.Error($"[BR] respawn {respawns}: no ride after {NoRideSeconds:F0} s ({RespawnRepository.DescribeSkippedWaits()})");
+            RespawnRepository.WaitForLoadingAgain();
+            HawkRideRepository.CancelHawkRide();
             ScreenBack(local, "no hawk");
             StayOnGround();
             return;
         }
 
-        RespawnWaitService.Restore();
-        Log.Info($"[BR] respawn {respawns}: the game let the player go after {Seconds(stepSince):F1} s ({RespawnWaitService.DescribeCut()}), lifting {RespawnLift:F0} m up to ({liftTarget.X:F0}, {liftTarget.Y:F0}, {liftTarget.Z:F0}), facing {aim} (yaw {liftYaw:F0})");
+        RespawnRepository.WaitForLoadingAgain();
+        Log.Info($"[BR] respawn {respawns}: the game let the player go after {Seconds(stepSince):F1} s ({RespawnRepository.DescribeSkippedWaits()}), lifting {RespawnLift:F0} m up to ({liftTarget.X:F0}, {liftTarget.Y:F0}, {liftTarget.Z:F0}), facing {aim} (yaw {liftYaw:F0})");
         moveTries = 0;
         caught = false;
         Move(local);
@@ -261,7 +261,7 @@ public static class BattleRoyaleRespawnModule
     /// <summary>
     /// After the lift: move again if the game undid it, and fade back in once the hawk carries the player (or at the limit).
     /// </summary>
-    static void UpdateLifted(LocalPlayer local)
+    private static void UpdateLifted(Player local)
     {
         WatchDropPoint(local);
         bool up = local.Position.Y > liftTarget.Y - RespawnLift / 2;
@@ -276,14 +276,14 @@ public static class BattleRoyaleRespawnModule
             return;
 
         ScreenBack(local, caught ? "on the hawk" : "the hawk does not carry them yet");
-        EventFlagRepository.Set(GameFlags.Arena.InvincibleFlag, false);
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.InvincibleFlag, false);
         Enter(Step.Riding);
     }
 
     /// <summary>
     /// The screen is back on the hawk: a player it never carried goes back to the ground; the log says where the ride ended.
     /// </summary>
-    static void UpdateRiding(LocalPlayer local)
+    private static void UpdateRiding(Player local)
     {
         Vector3 position = local.Position;
         WatchDropPoint(local);
@@ -291,13 +291,14 @@ public static class BattleRoyaleRespawnModule
         if (!caught && Seconds(stepSince) >= HangingSeconds && MathF.Abs(position.Y - liftTarget.Y) < CaughtMetres)
         {
             Log.Error($"[BR] respawn {respawns}: still hanging at ({position.X:F0}, {position.Y:F0}, {position.Z:F0}): back to the ground");
-            local.Teleport(groundTarget + new Vector3(0, 1, 0), liftYaw);
-            HawkRideService.DropNow("the hawk never carried the player");
+            PlayerRepository.UpdatePosition(local, groundTarget + new Vector3(0, 1, 0));
+            PlayerRepository.UpdateFacingAngle(local, liftYaw);
+            HawkRideRepository.DropFromHawk("the hawk never carried the player");
             StayOnGround();
             return;
         }
 
-        bool landed = Seconds(stepSince) > 2 && !HawkRideService.RideHeld && IslandMapService.IsOnWalkableGround(position, GroundSlack);
+        bool landed = Seconds(stepSince) > 2 && !HawkRideRepository.RideHeld && IslandMapService.IsOnWalkableGround(position, GroundSlack);
         if (!landed && Seconds(stepSince) < RidingLimitSeconds && local.HealthPoints > 0)
             return;
 
@@ -308,21 +309,21 @@ public static class BattleRoyaleRespawnModule
     /// <summary>
     /// Ends the ride where the circle closes, when going on could carry the player out of the circle or off the island.
     /// </summary>
-    static void WatchDropPoint(LocalPlayer local)
+    private static void WatchDropPoint(Player local)
     {
-        if (dropPoint is not { } point || !HawkRideService.RideHeld)
+        if (dropPoint is not { } point || !HawkRideRepository.RideHeld)
             return;
 
         if (letGoAtOnce)
         {
             if (step == Step.Riding)
-                HawkRideService.DropNow($"respawned inside the last circle, {HorizontalDistance(local.Position, point):F0} m from its centre", letGo: true);
+                HawkRideRepository.DropFromHawk($"respawned inside the last circle, {HorizontalDistance(local.Position, point):F0} m from its centre", letGo: true);
             return;
         }
 
         reachedDropPoint |= HorizontalDistance(local.Position, point) <= DropGlideMetres;
         if (reachedDropPoint && step == Step.Riding && Seconds(stepSince) >= MinFlightSeconds)
-            HawkRideService.DropNow($"{HorizontalDistance(local.Position, point):F0} m from where the circle closes");
+            HawkRideRepository.DropFromHawk($"{HorizontalDistance(local.Position, point):F0} m from where the circle closes");
     }
 
     /// <summary>
@@ -345,21 +346,21 @@ public static class BattleRoyaleRespawnModule
         return true;
     }
 
-    static float SidewaysFromLift(LocalPlayer local) => HorizontalDistance(local.Position, new Vector2(liftTarget.X, liftTarget.Z));
+    private static float SidewaysFromLift(Player local) => HorizontalDistance(local.Position, new Vector2(liftTarget.X, liftTarget.Z));
 
     static float HorizontalDistance(Vector3 from, Vector2 to) => Vector2.Distance(new Vector2(from.X, from.Z), to);
 
     static void ScreenBlack()
     {
-        EventFlagRepository.Set(GameFlags.Arena.BlackScreenFlag, true);
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.BlackScreenFlag, true);
         blackSince = Stopwatch.GetTimestamp();
         dark = true;
     }
 
-    static void ScreenBack(LocalPlayer local, string how)
+    private static void ScreenBack(Player local, string how)
     {
         dark = false;
-        EventFlagRepository.Set(GameFlags.Arena.FadeInFlag, true);
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.FadeInFlag, true);
         Log.Info($"[BR] respawn {respawns}: screen back after {Seconds(blackSince):F1} s of black, player at y {local.Position.Y:F0}, {how}");
     }
 
@@ -368,7 +369,7 @@ public static class BattleRoyaleRespawnModule
     /// </summary>
     static void StayOnGround()
     {
-        EventFlagRepository.Set(GameFlags.Arena.InvincibleFlag, true);
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.InvincibleFlag, true);
         safeSince = Stopwatch.GetTimestamp();
         Log.Info($"[BR] respawn {respawns}: on the ground, invincible for {NoHawkSafeSeconds:F0} s");
         Enter(Step.None);
@@ -377,14 +378,15 @@ public static class BattleRoyaleRespawnModule
     static void EndSafeTime()
     {
         safeSince = null;
-        EventFlagRepository.Set(GameFlags.Arena.InvincibleFlag, false);
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.InvincibleFlag, false);
     }
 
-    static void Move(LocalPlayer local)
+    private static void Move(Player local)
     {
         moveTries++;
         lastMove = Stopwatch.GetTimestamp();
-        local.Teleport(liftTarget, liftYaw);
+        PlayerRepository.UpdatePosition(local, liftTarget);
+        PlayerRepository.UpdateFacingAngle(local, liftYaw);
     }
 
     /// <summary>
@@ -406,12 +408,12 @@ public static class BattleRoyaleRespawnModule
     {
         // Never leave the screen black, the player invincible or a hawk waiting for the next match.
         if (dark)
-            EventFlagRepository.Set(GameFlags.Arena.FadeInFlag, true);
+            EventFlagRepository.UpdateFlag(GameFlags.Arena.FadeInFlag, true);
         dark = false;
         if (step is Step.Waking or Step.Lifted)
-            EventFlagRepository.Set(GameFlags.Arena.InvincibleFlag, false);
-        HawkRideService.CancelRequest();
-        RespawnWaitService.Restore();
+            EventFlagRepository.UpdateFlag(GameFlags.Arena.InvincibleFlag, false);
+        HawkRideRepository.CancelHawkRide();
+        RespawnRepository.WaitForLoadingAgain();
         if (safeSince is not null)
             EndSafeTime();
         active = false;

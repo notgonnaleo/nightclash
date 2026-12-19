@@ -2,4 +2,3 @@
 global using Nightclash.GameApi;
 global using Nightclash.GameApi.Models;
 global using Nightclash.GameApi.Repositories;
-global using Nightclash.GameApi.Services;
