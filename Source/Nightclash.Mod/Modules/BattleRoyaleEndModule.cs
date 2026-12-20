@@ -36,6 +36,7 @@ public static class BattleRoyaleEndModule
         public long LastSeen;
         public long? DeadSince;
         public ulong Side;
+        public ulong SteamId;
     }
 
     static bool active;
@@ -77,6 +78,8 @@ public static class BattleRoyaleEndModule
             if (!seen.TryGetValue(player.SessionId, out Seen? entry))
                 seen[player.SessionId] = entry = new Seen();
             entry.Side = MatchTeams.SideOf(player);
+            if (player.SteamId != 0)
+                entry.SteamId = player.SteamId;
             entry.LastSeen = now;
             entry.DeadSince = player.IsDead ? entry.DeadSince ?? now : null;
         }
@@ -103,6 +106,10 @@ public static class BattleRoyaleEndModule
 
         bool won = standing.Contains(ownSide);
         result = won ? "won" : "lost";
+        List<ulong> winners = [.. seen.Values.Where(entry => standing.Contains(entry.Side)).Select(entry => entry.SteamId)];
+        if (won)
+            winners.Add(SteamService.GetLocalInstanceSteamId());
+        MatchReportModule.AddMatchEvent(MatchEventType.MatchEnded, null, null, winners, null);
         if (won && !defeated)
             EventFlagRepository.UpdateFlag(GameFlags.Arena.ImmortalFlag, true); // the tide must not kill the winner under the banner
         EventFlagRepository.UpdateFlag(won ? GameFlags.Arena.WinFlag : GameFlags.Arena.LoseFlag, true);

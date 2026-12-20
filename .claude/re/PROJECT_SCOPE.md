@@ -153,12 +153,14 @@ A short PvP duel mode with no expedition: players land straight in a Nightlord's
   reset, a short countdown before the fight. **One ultimate (Ultimate Art) per round** (Leonardo, 2026-11-17; replaces "only in the
   last round"): every round starts with the gauge full, and once used it does not charge again until the next round.
 - **Ultimates hurt a rival like any enemy** (Leonardo, 2026-11-17): today some do not (TASKS ARENA-ULT-DMG).
+- **A round ends with a real death (Leonardo, 2026-12-20; replaces the 1 HP end):** a player who goes down or dies is out of the
+  round; nobody revives in the Arena, so a down ends at once. The game's own respawn brings the dead player back for the next round.
 - **Round time limit: 3 minutes**, to be tuned in testing. At the limit the side with more HP (sum in teams) wins the round
   `[the HP tiebreak is the agent's proposal, not objected to]`. Built (ARENA-3, 2026-11-09): HP in percent of each player's
   maximum; within 0.5 % it is a draw, nobody scores and the round is played again `[agent's choice]`; the host judges and sends the
   verdict so both games agree.
   **Overtime (Leonardo, 2026-11-17, DECISIONS):** at the limit the round goes on for up to 60 s while both players lose 2 % of their
-  max HP per second; the first at 1 HP loses; after that the HP % rule above decides. The round's seconds left show in the rune
+  max HP per second; the first to die loses; after that the HP % rule above decides. The round's seconds left show in the rune
   counter, with a "One minute left!" message.
 - **No item drops (Leonardo, 2026-11-09):** a down or a lost match never drops a player's items (the Battle Royale defeat drop,
   RW-3, stays off in Arena; today the Arena match skips the BR rules that ask for it, `features/br_match`).

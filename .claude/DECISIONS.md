@@ -470,3 +470,13 @@ Replaces "Respawn far is back" (2026-12-10).
   own row framed, eliminated rows dimmed; no new tab and no new button (no free pad button; Start also opens while defeated). The
   same page stops showing rivals' level and equipment. Approved mockup: `re/mockups/scoreboard-status.html`. Replaces the 2026-11-07
   choice of the blinking centre message on menu open (SCOREBOARD §10).
+- 2026-12-16 (Leonardo): **our API is a plug-in layer, never a need.** If the server is down or the project is dropped, everyone
+  still plays the same: the mod only writes to it, from its own thread, with a timeout and a growing wait after failures; nothing in
+  the game or the launcher waits for it or reads from it. CLOUD.md §3 rule 0. The heartbeat now counts players per state (menu,
+  searching, in a room, in a match), mode and team size (CLOUD.md §9).
+
+## 2026-12-20 — Arena rounds end with a real death (Leonardo)
+- A round no longer stops a player at 1 HP: a player who goes down or dies is out of the round. Nobody revives in the Arena, a teammate
+  neither: a down ends at once (the mod runs the bleed-out out). The dead player comes back through the game's own respawn, then goes to
+  their spawn with the next round. The overtime drains to 0 HP. Why: `killed` means the same in the Battle Royale and the Arena
+  (one `combat_events` table, CLOUD.md), and other round-based games end a round with a death.

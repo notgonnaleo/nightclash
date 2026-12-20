@@ -1,13 +1,20 @@
 /target/
+/Rust/target/
 /dist/
+/Rust/dist/
 *.log
 __pycache__/
 *.out
 /runs/
+/Rust/runs/
 /tools/regulation/bin/
+/Rust/tools/regulation/bin/
 /tools/regulation/obj/
+/Rust/tools/regulation/obj/
 /build.local.psd1
+/Rust/build.local.psd1
 /tools/local/
+/Rust/tools/local/
 
 # Local drop folder (friend-session logs, extracted game art); never commit game assets
 .claude/experiments/

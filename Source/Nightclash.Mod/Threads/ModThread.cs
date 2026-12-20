@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Nightclash.GameApi.UI;
+using Nightclash.Mod.Console;
 using Nightclash.Mod.Modules;
 using Nightclash.Mod.Network;
 using Nightclash.Mod.Services;
@@ -70,6 +71,8 @@ public static class ModThread
                 RivalHudModule.Update(session);
                 CustomRoomModule.Update(session);
                 MatchmakingModule.Update(session);
+                PresenceModule.Update(session);
+                MatchReportModule.Update(session);
                 ToastRepository.UpdateWaitingToasts();
                 MenuHost.UpdateMenus();
                 CustomRoomMenu.Update(session);

@@ -1,7 +1,8 @@
 using Nightclash.Mod.Models;
 using Nightclash.Mod.Modules;
+using Nightclash.Mod.Services;
 
-namespace Nightclash.Mod.Services;
+namespace Nightclash.Mod.Console;
 
 /// <summary>
 /// The console commands of custom matches (CustomRoomModule). What happens later (entered, left, removed) comes as toasts;

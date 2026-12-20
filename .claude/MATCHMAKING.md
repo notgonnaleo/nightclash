@@ -54,7 +54,7 @@ C# mod, step 8 and 9 (2026-12-14): a game counts everybody as there from the Ste
 **never from the session role** (TRAPS). 2 s later each game writes `arena_ready=go`, the host `arena_start=go`, and every game marks itself ready.
 Custom match rooms use the same steps, with the players pressing Ready first (CUSTOM_MATCHES §5).
 
-C# mod, Duo / Trio (2026-12-15, not yet seen in game): Number of Players picks the queue (`mode` = `battleroyale-N` / `arena-N`, `proto` `cs9` since the Free-for-All),
+C# mod, Duo / Trio (2026-12-15, not yet seen in game): Number of Players picks the queue (`mode` = `battleroyale-N` / `arena-N`, `proto` = the mod's version since 2026-12-20, in the queue and in rooms),
 2 teams per match (2 / 4 / 6 players; dev console `mm_need <n>` for a test, the same on every game). A party's host publishes its search as member data
 `nrpvp_q` = `queue lobby;queue;team size;need` on the party's Seamless Co-op lobby and the members follow; each member writes its ticket (`party`, `size`)
 on the queue lobby; the owner packs with `QueuePacking` (the §4 packing, `fit`, `bounce`) and writes the teams into `roster` (`id,id;id,id`). The host of
@@ -93,7 +93,7 @@ after the second Commence. The Commence paths are in `re/MEMORY_MAP.md` §13.
 | `merge_to` | owner | lobby id this one dissolves into (step 3) |
 | `fit` | owner | MM-FILL: the biggest party size (0..=team size) the lobby can still take and still pack into teams; rewritten when the tickets change. Missing on a fresh lobby = team size. Not a search filter: a searcher reads it from the candidate and skips a lobby with `fit` < its party size |
 | `bounce` | owner | MM-FILL: party ids whose tickets no longer pack (two parties joined at once); those parties leave and search again. `none` once nobody is bounced. The highest party id goes first; the owner's own party never |
-| `host`, `roster`, `state=go` | owner | host Steam id; `id:party:team` entries (`team` is 0-based, from the packing); the match is on |
+| `host`, `roster`, `state=go:<match id>` | owner | host Steam id; `id:party:team` entries (`team` is 0-based, from the packing); the match is on, with a GUID the owner draws for our API (C#, since 2026-12-20) |
 | `sc_lobby`, `present`, `invited` | host | the SC lobby to join; `n/N` in it; who was invited |
 | member `nrpvp_party`, `nrpvp_size` | each member | party leader and size (Duo/Squad tickets; size 1 for a lone player, or a pair in Squad) |
 | member `nrpvp_pid` (on **Seamless Co-op's** lobby) | each member | MM-FILL part B: the player's own session id (`ChrIns+0x78`, decimal), written while MATCH READY and cleared when the match ends. Every game maps `pid -> roster team` through the members' Steam ids and uses it in the match instead of chunking sorted ids; a partial map keeps players it does not know yet **neutral** (never rivals; log `teams (roster map k/n, others neutral)`), an empty one = the old chunking. The ids are local at the Roundtable (every game is `0x6001…`, re/MEMORY_MAP) and shared only in the expedition, so two members with the same id = no map; in the expedition each game republishes and the map is complete ~1–4 s after the load `[VERIFIED: mi-duo-fill 2026-11-08]` |
