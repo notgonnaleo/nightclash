@@ -71,7 +71,9 @@ public static partial class MatchmakingModule
     const string KeyStartAt = "start_at"; // Free-for-All: when the match starts with whoever is there (Unix ms, UTC), "" = not yet
     const string KeyParty = "party", KeySize = "size"; // member data: the ticket (party leader, party size)
     const string KeyPartyQueue = "nrpvp_q"; // the party host's member data on the party's own lobby: "queue lobby;queue;team size;need"
-    const string Proto = "cs9", Go = "go", Here = "here", Cancel = "cancel";
+    const string Go = "go", Here = "here", Cancel = "cancel";
+    // The mod's version: only games of the same version find each other's queue lobbies.
+    static readonly string Proto = ApiBuild.ModVersion;
     static string QueueMode => queue switch
     {
         Queue.BattleRoyale => $"battleroyale-{teamSize}",
@@ -130,6 +132,18 @@ public static partial class MatchmakingModule
     internal static (ulong Queue, ulong Game) DebugLobbies => (queueLobby, gameLobby);
 
     /// <summary>
+    /// The id of the last match this game was matched into, the same in every game of it: drawn by whoever started the match (the
+    /// queue lobby's owner, the room's owner) and written into the lobby's state with the start. Null when the start held no
+    /// readable id. Only for our API (CLOUD.md): no rule reads it.
+    /// </summary>
+    public static Guid? MatchGuid { get; private set; }
+
+    /// <summary>
+    /// The Steam lobby the last match this game was matched into started from: the queue's lobby, or the room's.
+    /// </summary>
+    public static ulong MatchLobbyId { get; private set; }
+
+    /// <summary>
     /// The mode of the match this game departed for, None outside of one.
     /// </summary>
     public static MatchMode MatchedMode =>
@@ -146,6 +160,16 @@ public static partial class MatchmakingModule
     /// closes meanwhile.
     /// </summary>
     internal static RoomTeams? Teams => InMatch ? teams : null;
+
+    /// <summary>
+    /// The match this game is in was started by a custom match room (false: by the queue).
+    /// </summary>
+    internal static bool FromRoom => fromRoom;
+
+    /// <summary>
+    /// How many players the match this game was matched into has, this one included.
+    /// </summary>
+    internal static int MatchedPlayerCount => rivals.Length + 1;
 
     /// <summary>
     /// Neither searching nor in a match: a custom match room can open.
@@ -673,7 +697,7 @@ public static partial class MatchmakingModule
     /// <summary>
     /// The custom match room `room` starts a match of `mode`. Every game of the room calls it with the same `tag`, new for each start.
     /// </summary>
-    internal static void StartFromRoom(ulong room, ulong hostId, RoomTeams matchTeams, MatchMode mode, string tag)
+    internal static void StartFromRoom(ulong room, ulong hostId, RoomTeams matchTeams, MatchMode mode, string tag, Guid? matchGuid)
     {
         if (!IsIdle)
         {
@@ -699,7 +723,7 @@ public static partial class MatchmakingModule
         enteredLobbies.Clear();
         if (kept == 0 && GameLobbyRepository.GetGameLobby()?.IsHeld == true)
             LeaveGameLobby("left over from before this room's match");
-        EnterMatched(hostId, [.. matchTeams.Players], Environment.TickCount64);
+        EnterMatched(hostId, [.. matchTeams.Players], Environment.TickCount64, matchGuid);
         if (kept != 0)
         {
             gameLobby = kept;
@@ -809,8 +833,18 @@ public static partial class MatchmakingModule
             SteamService.SetMemberData(queueLobby, KeySize, partySize.ToString());
         }
 
-        if (SteamService.GetData(queueLobby, KeyState) == Go)
+        string state = SteamService.GetData(queueLobby, KeyState);
+        if (state.StartsWith(Go + ":", StringComparison.Ordinal))
         {
+            Guid? matchGuid = null;
+            if (Guid.TryParse(state.Substring(Go.Length + 1), out Guid parsed))
+            {
+                matchGuid = parsed;
+            }
+            else
+            {
+                Log.Info($"[MATCHMAKING] the queue lobby's start holds no match id ({state}): this match is not sent to our API");
+            }
             ulong.TryParse(SteamService.GetData(queueLobby, KeyHost), out ulong hostId);
             string roster = SteamService.GetData(queueLobby, KeyRoster);
             // A Free-for-All starts with whoever is there: a party that came in as the owner closed the lobby is not in the match.
@@ -824,7 +858,7 @@ public static partial class MatchmakingModule
             }
             if (teamSize > 1 || queue == Queue.FreeForAll)
                 teams = RoomTeams.Parse(roster);
-            EnterMatched(hostId, teams is null ? members : [.. teams.Players], now);
+            EnterMatched(hostId, teams is null ? members : [.. teams.Players], now, matchGuid);
             return;
         }
         if (queue == Queue.FreeForAll)
@@ -909,9 +943,11 @@ public static partial class MatchmakingModule
         SteamService.SetJoinable(queueLobby, false);
         SteamService.SetData(queueLobby, KeyHost, hostId.ToString());
         SteamService.SetData(queueLobby, KeyRoster, teams?.ToString() ?? string.Join(",", members));
-        SteamService.SetData(queueLobby, KeyState, Go);
+        // The match id goes in the same value as the start, so no game ever sees the start without it.
+        Guid matchGuid = Guid.NewGuid();
+        SteamService.SetData(queueLobby, KeyState, $"{Go}:{matchGuid}");
         Log.Info($"[MATCHMAKING] owner: the match is on, host {hostId}, roster {teams?.ToString() ?? string.Join(",", members)}");
-        EnterMatched(hostId, teams is null ? members : [.. teams.Players], now);
+        EnterMatched(hostId, teams is null ? members : [.. teams.Players], now, matchGuid);
     }
 
     /// <summary>
@@ -1057,10 +1093,12 @@ public static partial class MatchmakingModule
         Log.Info($"[MATCHMAKING] joining the queue lobby {lobby} ({why})");
     }
 
-    static void EnterMatched(ulong hostId, List<ulong> members, long now)
+    static void EnterMatched(ulong hostId, List<ulong> members, long now, Guid? matchGuid)
     {
         step = Step.Matched;
         host = hostId;
+        MatchGuid = matchGuid;
+        MatchLobbyId = queueLobby;
         rivals = [.. members.Where(id => id != ownId)];
         matchedAtMs = meetingSinceMs = now;
         gatheredTold = missingTold = forced = false;
@@ -1078,7 +1116,7 @@ public static partial class MatchmakingModule
                 partyLobby = 0;
             }
         }
-        Log.Info($"[MATCHMAKING] MATCH READY: {QueueName}, host {host} ({(host == ownId ? "this game" : "another")}), others {string.Join(", ", rivals)}");
+        Log.Info($"[MATCHMAKING] MATCH READY: {QueueName}, host {host} ({(host == ownId ? "this game" : "another")}), others {string.Join(", ", rivals)}, match id {(MatchGuid != null ? MatchGuid.ToString() : "none")}");
         ToastRepository.ShowToast(fromRoom ? "Meeting at the owner's Roundtable..."
             : queue != Queue.Arena || rivals.Length > 1 ? "Players found! Starting the match..." : "Opponent found! Starting the match...");
     }

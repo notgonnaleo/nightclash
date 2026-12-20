@@ -183,7 +183,7 @@ Steam lets **only the owner** write lobby data, and each member write only their
 | `size` | `2` to `6` |
 | `host` | Owner's Steam id when the room was made |
 | `name` | Owner's name, for the list (a search cannot read the members) |
-| `state` | `waiting`, or `start:<round>:<teams>` from Start until the owner is back. A room is closed when its Steam owner is no longer `host` |
+| `state` | `waiting`, or `start:<round>:<teams>:<match id>` from Start until the owner is back (the match id is a GUID the owner draws at Start, for our API only). A room is closed when its Steam owner is no longer `host` |
 | `teams` | `<id>,<id>;<id>` (team A; team B; ...; in Solo one player each) |
 | `removed` | Ids the owner took out: they cannot come back |
 | `denied` | Ids inside without a valid invite (private room): their game leaves; a good invite lets them in later |

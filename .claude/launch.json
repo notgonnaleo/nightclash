@@ -12,6 +12,12 @@
       "runtimeExecutable": "C:\\Users\\Leonardo\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
       "runtimeArgs": ["-I", "-m", "http.server", "8766", "--bind", "127.0.0.1", "--directory", "docs"],
       "port": 8766
+    },
+    {
+      "name": "api-server",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "Source/Nightclash.Server", "--launch-profile", "http"],
+      "port": 5126
     }
   ]
 }

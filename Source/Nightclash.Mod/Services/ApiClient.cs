@@ -33,6 +33,28 @@ public static class ApiClient
         }
     }
 
+    /// <summary>
+    /// Sends `body` as JSON to a route that answers with no body. False when the API is off or the request failed (the failure is logged).
+    /// </summary>
+    public static async Task<bool> Post<TRequest>(string route, TRequest body)
+    {
+        if (http is null)
+        {
+            return false;
+        }
+        try
+        {
+            using HttpResponseMessage response = await http.PostAsJsonAsync(route, body, Json<TRequest>());
+            response.EnsureSuccessStatusCode();
+            return true;
+        }
+        catch (Exception e)
+        {
+            Log.Info($"[API] {route} failed: {e.Message}");
+            return false;
+        }
+    }
+
     // The JSON of a type listed in ApiJson (NativeAOT has no reflection).
     static JsonTypeInfo<T> Json<T>() => (JsonTypeInfo<T>)ApiJson.Default.GetTypeInfo(typeof(T))!;
 

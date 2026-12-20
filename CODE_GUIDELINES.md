@@ -51,7 +51,9 @@ The rules Leonardo set for the GameApi and the Mod. New code follows them; old c
 14. **Names say what happens in the game.** No vague names (`Apply`, `Set`, `Capture`, `Handle`, `Process`).
 15. **One word per thing, the one the code already uses.** The weapons in the hands plus the items in the quick-item slots are a
     **loadout** (`Loadout`), never a "kit", also for the starting one or the one given in the Arena (`startingLoadout`,
-    `GiveArenaLoadout`).
+    `GiveArenaLoadout`). What sort of thing something is, is its **type**, never its "kind": the SQL column `type`, the JSON
+    field `type`, the C# enum `<Thing>Type` and property `Type` (`combat_events.type`, `CombatEventType`). An old `Kind` is
+    renamed when its file is touched.
 16. **Comments use game terms, not memory terms:** "the toast's text", not "the u32 at +0x0".
 17. **Constants live inside the function that uses them.** Only a constant shared by several functions stays at class level,
     with a comment.

@@ -12,4 +12,5 @@ namespace Nightclash.Mod.Services;
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(PresenceRequest))]
 [JsonSerializable(typeof(PresenceResponse))]
+[JsonSerializable(typeof(MatchRequest))]
 internal sealed partial class ApiJson : JsonSerializerContext;

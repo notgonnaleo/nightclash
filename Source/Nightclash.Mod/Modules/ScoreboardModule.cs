@@ -66,6 +66,11 @@ public static class ScoreboardModule
         StatusPageRepository.UpdateStatusRows(true, local!.Handle, rows);
     }
 
+    /// <summary>
+    /// A player's kills and deaths in this match (zero before the first one, and outside a match).
+    /// </summary>
+    public static (int Kills, int Deaths) GetScore(ulong sessionId) => scores.GetValueOrDefault(ShortId(sessionId));
+
     static ushort ShortId(ulong sessionId) => (ushort)(sessionId >> 32);
 
     /// <summary>

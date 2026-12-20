@@ -23,9 +23,11 @@ public static class CustomRoomModule
     const string KeyTag = "nrpvp", KeyProto = "proto", KeyAccess = "access", KeyMode = "mode", KeyState = "state";
     const string KeyHost = "host", KeyName = "name", KeyTeams = "teams", KeyRemoved = "removed", KeyDenied = "denied", KeySize = "size";
     const string KeyAlive = "alive"; // the owner's sign of life, Steam's clock in seconds; the others write theirs as member data
-    const string Tag = "room", Proto = "room5", Public = "public", Private = "private", Waiting = "waiting";
+    const string Tag = "room", Public = "public", Private = "private", Waiting = "waiting";
+    // The mod's version: a game of another version cannot enter the room.
+    static readonly string Proto = ApiBuild.ModVersion;
     const string FullNews = "This room is full";
-    const string StartState = "start:"; // a state: "start:<round>:<teams>", one value so that a game never sees half of a start
+    const string StartState = "start:"; // a state: "start:<round>:<teams>:<match id>", one value so that a game never sees half of a start
 
     // Member data. `token`: the invite this player came with. `invite`: the one this player invites others with.
     // `playing`: not empty from the start of a match until this player is back from it.
@@ -218,8 +220,9 @@ public static class CustomRoomModule
 
         // Nobody enters from here on, and the room is out of the list.
         SteamService.SetJoinable(lobby, false);
-        SteamService.SetData(lobby, KeyState, $"{StartState}{round}:{teams}");
-        BeginMatch(round, teams);
+        Guid matchGuid = Guid.NewGuid();
+        SteamService.SetData(lobby, KeyState, $"{StartState}{round}:{teams}:{matchGuid}");
+        BeginMatch(round, teams, matchGuid);
         return null;
     }
 
@@ -676,14 +679,24 @@ public static class CustomRoomModule
         if (!state.StartsWith(StartState, StringComparison.Ordinal))
             return;
         string[] parts = state.Split(':');
-        if (parts.Length != 3 || !int.TryParse(parts[1], out int started) || started <= playedRound)
+        if (parts.Length != 4 || !int.TryParse(parts[1], out int started) || started <= playedRound)
             return;
         RoomTeams matchTeams = RoomTeams.Parse(parts[2]);
+        // A start without a readable id still plays: only our API goes without this match.
+        Guid? matchGuid = null;
+        if (Guid.TryParse(parts[3], out Guid parsed))
+        {
+            matchGuid = parsed;
+        }
+        else
+        {
+            Log.Info($"[ROOM] the start of round {started} holds no match id ({parts[3]}): this match is not sent to our API");
+        }
         if (matchTeams.Has(ownId))
-            BeginMatch(started, matchTeams);
+            BeginMatch(started, matchTeams, matchGuid);
     }
 
-    static void BeginMatch(int started, RoomTeams matchTeams)
+    static void BeginMatch(int started, RoomTeams matchTeams, Guid? matchGuid)
     {
         playedRound = started;
         playing = true;
@@ -691,7 +704,7 @@ public static class CustomRoomModule
         SteamService.SetMemberData(lobby, KeyPlaying, "1");
         RoomMode mode = Mode();
         Log.Info($"[ROOM] match of round {started} starts: {mode.Name}, teams {matchTeams}");
-        MatchmakingModule.StartFromRoom(lobby, host, matchTeams, mode.Match, $"{started}:");
+        MatchmakingModule.StartFromRoom(lobby, host, matchTeams, mode.Match, $"{started}:", matchGuid);
     }
 
     /// <summary>

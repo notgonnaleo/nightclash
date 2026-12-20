@@ -75,7 +75,7 @@ public static class KillFeedModule
         teammates.UnionWith(players.Where(MatchTeams.IsTeammate).Select(player => ShortId(player.SessionId)));
         if (battleRoyale)
         {
-            // In the Arena nobody goes down or dies (the round ends at 1 HP): ArenaRoundModule reports the round's loss.
+            // In the Arena ArenaRoundModule reports the fall that takes the local player out of the round.
             WatchDown(local, players);
             WatchDeath(local, players);
         }
@@ -129,7 +129,7 @@ public static class KillFeedModule
     }
 
     /// <summary>
-    /// Arena: a rival's hit took the local player out of the round (their HP stopped at 1): "rival killed local" on every game.
+    /// Arena: a rival's hit took the local player out of the round (down or dead): "rival killed local" on every game.
     /// `killer` is null when it is not known which rival it was.
     /// </summary>
     public static void ReportArenaKill(Player local, Player? killer) =>
@@ -154,6 +154,13 @@ public static class KillFeedModule
         bool queued = MessageBus.Publish(MessageBus.Topics.KillFeed, key, value);
         Log.Info($"[KILLFEED] reporting {kill.Kind}: victim 0x{kill.Victim:X4}, killer {(kill.Killer is { } k ? $"0x{k:X4}" : "unknown")}{(queued ? "" : " (not sent: the network queue is full)")}");
         Show(kill);
+        CombatEventType type = kill.Kind switch
+        {
+            Kind.Downed => CombatEventType.Downed,
+            Kind.Killed => CombatEventType.Killed,
+            _ => CombatEventType.Died,
+        };
+        MatchReportModule.AddCombatEvent(type, kill.Killer);
     }
 
     static void Show(KillEvent kill)
