@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/flame-dark.svg">
-    <img src="docs/brand/flame-light.svg" alt="Flame icon" width="140">
+    <img src="Rust/docs/brand/flame-light.svg" alt="Flame icon" width="140">
   </picture>
 </p>
 
