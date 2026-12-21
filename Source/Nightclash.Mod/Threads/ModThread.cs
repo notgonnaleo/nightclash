@@ -73,6 +73,8 @@ public static class ModThread
                 MatchmakingModule.Update(session);
                 PresenceModule.Update(session);
                 MatchReportModule.Update(session);
+                PlayerEventsModule.Update();
+                LoadoutBackupModule.Update();
                 ToastRepository.UpdateWaitingToasts();
                 MenuHost.UpdateMenus();
                 CustomRoomMenu.Update(session);

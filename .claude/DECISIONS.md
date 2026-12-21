@@ -486,3 +486,17 @@ Replaces "Respawn far is back" (2026-12-10).
 - Same day, after the second test: nobody may see another player stand up or heal. Between rounds every game keeps its screen black
   until every player is up and healed on their spawn. A player who goes down while a teammate fights on watches from the down (the
   downed body goes to the bench, hidden); if that body cannot be moved, they stand up first, as before (Leonardo: "the safe path").
+
+## 2026-12-21 — The Arena loadout is the saved slot put on last, not what the player wears (Leonardo)
+- An Arena match gives the saved loadout the player put on last at the Roundtable (Load, or a save of the current weapons), read from
+  loadouts.json. What the player wears no longer counts: weapons taken at the Sparring Grounds and never saved in a slot stay behind,
+  and changing the weapons after a load keeps that slot. With no slot put on since the game started, the player keeps the starting
+  weapons and is told so. Why: the old rule guessed which captured weapons were the Nightfarer's starting ones, and guessed wrong when
+  the game opened with a loadout still on (2026-12-20 with Samuel: the expedition start's starting weapons replaced slot 4). Leonardo
+  expects a player to pick their loadout before the match; a later step can put that choice on its own screen (pick the character,
+  then the loadout).
+- Same day: Commence on the Arena or Free-for-All card asks for the loadout first (Leonardo). With saved loadouts the search waits;
+  once the expedition menu is closed a list shows every saved loadout and "Starting weapons", and the pick starts the search
+  (backing out starts none). While searching, a Load at the Roundtable changes the choice. Once a match is found the loadout is
+  locked until it ends. The Battle Royale card, custom rooms and party members who follow their host are not asked (rooms: not
+  decided yet).

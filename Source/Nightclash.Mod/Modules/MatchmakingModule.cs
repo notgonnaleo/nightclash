@@ -1,3 +1,4 @@
+using Nightclash.GameApi.UI;
 using System.Runtime.InteropServices;
 using Nightclash.Mod.Models;
 using Nightclash.Mod.Services;
@@ -308,18 +309,19 @@ public static partial class MatchmakingModule
         switch (CommenceService.TakeRequest())
         {
             case CommenceService.Request.StartSearch:
-                StartSearch(local, Queue.Arena, CommenceService.RequestedTeamSize);
+                AskArenaLoadout(local, Queue.Arena, CommenceService.RequestedTeamSize);
                 break;
             case CommenceService.Request.StartBattleRoyaleSearch:
                 StartSearch(local, Queue.BattleRoyale, CommenceService.RequestedTeamSize);
                 break;
             case CommenceService.Request.StartFreeForAllSearch:
-                StartSearch(local, Queue.FreeForAll, 1);
+                AskArenaLoadout(local, Queue.FreeForAll, 1);
                 break;
             case CommenceService.Request.StopSearch:
                 StopByPlayer();
                 break;
         }
+        UpdateArenaLoadoutChoice(local);
         if (consoleSearch is { } console)
         {
             consoleSearch = null;
@@ -379,6 +381,7 @@ public static partial class MatchmakingModule
         PublishPartyQueue();
         UpdateSearchMessage(now, step == Step.Searching && local is { IsPlayerAtRoundtable: true });
 
+        CommenceService.AsksArenaLoadout = LoadoutModule.HasSavedLoadouts;
         CommenceService.CurrentPhase = step switch
         {
             Step.Searching => CommenceService.Phase.Searching,
@@ -526,9 +529,126 @@ public static partial class MatchmakingModule
         ignoredLobby = ticketLobby = 0;
         lastFit = lastBounce = publishedQueue = lastStartAt = "";
         Log.Info($"[MATCHMAKING] searching ({QueueMode}, {need} players, party {partyLeader} of {partySize}, party lobby {partyLobby})");
+        var activity = Activity;
+        if (activity != null)
+        {
+            PlayerEventsModule.AddPlayerEvent(PlayerEventType.QueueStarted, activity.Value.Mode, activity.Value.TeamSize, partySize);
+        }
     }
 
     static (Queue, int)? consoleSearch;
+    /// <summary>
+    /// Waiting for the loadout list: the expedition menu (and the Commence line over it) is still open. A moment after the press the
+    /// mod closes the game's windows itself, as a dialogue's ForceCloseMenu does, so the list opens without the player backing out.
+    /// While it still cannot open, the log says why every 3 seconds.
+    /// </summary>
+    static void UpdateLoadoutWindowsClosed()
+    {
+        const long CloseAfterMs = 400; // the Commence line opens over the menu right after the press: close both after it
+        const long LogEveryMs = 3000;
+        long now = Environment.TickCount64;
+        if (!loadoutWindowsClosed && now - loadoutAskedAtMs >= CloseAfterMs)
+        {
+            loadoutWindowsClosed = true;
+            Log.Info($"[MATCHMAKING] closing the game's windows for the Arena loadout list ({Menu.GetWindowState()})");
+            GameThread.Enqueue(Menu.CloseGameWindows);
+        }
+        if (now - loadoutWaitLoggedMs >= LogEveryMs)
+        {
+            loadoutWaitLoggedMs = now;
+            Log.Info($"[MATCHMAKING] the Arena loadout list waits for the game's windows ({Menu.GetWindowState()})");
+        }
+    }
+
+    /// <summary>
+    /// Tells the table's talk that the loadout list waits (ArenaChoiceWaiting): with it ON the talk ends once the expedition menu
+    /// closes, instead of showing the table's menu again over the place the list needs.
+    /// </summary>
+    static void UpdateLoadoutWaitFlag(bool on)
+    {
+        if (loadoutWaitFlagOn == on)
+        {
+            return;
+        }
+        loadoutWaitFlagOn = on;
+        EventFlagRepository.UpdateFlag(GameFlags.Loadout.ArenaChoiceWaiting, on);
+    }
+
+    static (Queue, int)? loadoutSearch; // Commence on an Arena card: the search that starts once the loadout is picked
+    static Menu? loadoutMenu;
+    static bool loadoutPicked;
+    static long loadoutAskedAtMs;
+    static bool loadoutWindowsClosed; // the expedition menu was closed for the list
+    static long loadoutWaitLoggedMs;
+    static bool loadoutWaitFlagOn = true; // turned OFF on the first tick: a flag left ON by an earlier run would end the table's talk
+
+    /// <summary>
+    /// Commence on the Arena or Free-for-All card: with saved loadouts, the search waits for the player to pick one (or the starting
+    /// weapons) in our list, which opens once the expedition menu is closed. With none, it starts at once.
+    /// </summary>
+    static void AskArenaLoadout(Player? local, Queue from, int size)
+    {
+        if (!LoadoutModule.HasSavedLoadouts)
+        {
+            StartSearch(local, from, size);
+            return;
+        }
+        loadoutMenu?.Close();
+        loadoutMenu = null;
+        loadoutPicked = false;
+        loadoutAskedAtMs = loadoutWaitLoggedMs = Environment.TickCount64;
+        loadoutWindowsClosed = false;
+        loadoutSearch = (from, size);
+        UpdateLoadoutWaitFlag(true);
+        Log.Info($"[MATCHMAKING] Commence ({from}, {size} per team): the search waits for the Arena loadout choice");
+    }
+
+    /// <summary>
+    /// Main loop: opens the loadout list as soon as no window of the game is open, and starts the search once a row is picked.
+    /// Backing out, leaving the Roundtable or a room starting drops the search.
+    /// </summary>
+    static void UpdateArenaLoadoutChoice(Player? local)
+    {
+        if (loadoutSearch == null)
+        {
+            UpdateLoadoutWaitFlag(false);
+            return;
+        }
+        (Queue, int) search = loadoutSearch.Value;
+        if (loadoutPicked)
+        {
+            loadoutSearch = null;
+            loadoutMenu = null;
+            StartSearch(local, search.Item1, search.Item2);
+            return;
+        }
+        if (local == null || !local.IsPlayerAtRoundtable || step != Step.Idle || CustomRoomModule.IsBusy)
+        {
+            loadoutMenu?.Close();
+            loadoutMenu = null;
+            loadoutSearch = null;
+            Log.Info("[MATCHMAKING] the Arena loadout choice was dropped (left the Roundtable, or another search or room)");
+            return;
+        }
+        if (loadoutMenu != null)
+        {
+            return;
+        }
+        if (!Menu.CanOpenNow)
+        {
+            UpdateLoadoutWindowsClosed();
+            return;
+        }
+        Log.Info($"[MATCHMAKING] the Arena loadout list opens ({Environment.TickCount64 - loadoutAskedAtMs} ms after Commence)");
+        loadoutMenu = LoadoutModule.GetArenaLoadoutMenu(() => loadoutPicked = true, () =>
+        {
+            loadoutMenu = null;
+            loadoutSearch = null;
+            Log.Info("[MATCHMAKING] the Arena loadout choice was cancelled: no search");
+            ToastRepository.ShowToast("Search not started");
+        });
+        loadoutMenu.Open();
+    }
 
     /// <summary>
     /// Console mm_search: what Commence does on a card ("arena", "br" or "ffa": search, or stop a search), for when Commence cannot
@@ -761,6 +881,10 @@ public static partial class MatchmakingModule
 
     static void StopSearch(string why)
     {
+        if (step == Step.Searching)
+        {
+            PlayerEventsModule.AddPlayerEvent(PlayerEventType.QueueStopped, waitSeconds: WaitedSeconds());
+        }
         LeaveQueueLobby();
         pendingCall = 0;
         pendingKind = Call.None;
@@ -1085,6 +1209,11 @@ public static partial class MatchmakingModule
         }
     }
 
+    /// <summary>
+    /// Seconds since the search started.
+    /// </summary>
+    static int WaitedSeconds() => (int)((Environment.TickCount64 - searchStartedAtMs) / 1000);
+
     static void Join(ulong lobby, string why)
     {
         joinTarget = lobby;
@@ -1095,6 +1224,14 @@ public static partial class MatchmakingModule
 
     static void EnterMatched(ulong hostId, List<ulong> members, long now, Guid? matchGuid)
     {
+        if (!fromRoom && step == Step.Searching)
+        {
+            var activity = Activity;
+            if (activity != null)
+            {
+                PlayerEventsModule.AddPlayerEvent(PlayerEventType.QueueMatched, activity.Value.Mode, activity.Value.TeamSize, waitSeconds: WaitedSeconds());
+            }
+        }
         step = Step.Matched;
         host = hostId;
         MatchGuid = matchGuid;

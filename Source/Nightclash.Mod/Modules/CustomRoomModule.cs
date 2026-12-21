@@ -377,9 +377,17 @@ public static class CustomRoomModule
 
         string text = $"{InvitePrefix}{lobby},{ownInvite}";
         if (friend != 0)
-            return SteamService.InviteToGame(friend, text) ? null : "Steam did not send the invite: is this player your friend?";
+        {
+            if (!SteamService.InviteToGame(friend, text))
+            {
+                return "Steam did not send the invite: is this player your friend?";
+            }
+            PlayerEventsModule.AddPlayerEvent(PlayerEventType.InviteSent);
+            return null;
+        }
         SteamService.OpenInviteWindow(text);
         Log.Info("[ROOM] Steam's invite window opened");
+        PlayerEventsModule.AddPlayerEvent(PlayerEventType.InviteSent);
         return null;
     }
 
@@ -460,6 +468,7 @@ public static class CustomRoomModule
         SteamService.SetData(lobby, KeyState, Waiting);
         EnterRoom(ownId);
         Log.Info($"[ROOM] room {lobby} created");
+        PlayerEventsModule.AddPlayerEvent(PlayerEventType.RoomCreated, isPublic: !createPrivate);
         Tell($"{(createPrivate ? "Private" : "Public")} room created");
     }
 
@@ -507,6 +516,7 @@ public static class CustomRoomModule
         SteamService.SetMemberData(lobby, KeyPlaying, ""); // Steam may still have it from a game that closed in a match
         EnterRoom(maker);
         Log.Info($"[ROOM] in room {lobby}, made by {maker}");
+        PlayerEventsModule.AddPlayerEvent(PlayerEventType.RoomJoined);
         Tell($"You entered {NameOf(maker)}'s room");
     }
 
@@ -547,6 +557,7 @@ public static class CustomRoomModule
     {
         SteamService.LeaveLobby(lobby);
         Log.Info($"[ROOM] left room {lobby}");
+        PlayerEventsModule.AddPlayerEvent(PlayerEventType.RoomLeft);
         if (partyHeld)
             MatchmakingModule.LeaveGameLobby("the room is closed");
         partyHeld = false;
@@ -869,6 +880,7 @@ public static class CustomRoomModule
                 continue;
             }
             Log.Info($"[ROOM] Steam invite to room {room} accepted");
+            PlayerEventsModule.AddPlayerEvent(PlayerEventType.InviteAccepted);
             pendingInvite = (room, parts[1]);
             pendingInviteTold = false;
         }

@@ -1,4 +1,5 @@
 using System.Collections;
+using Nightclash.GameApi.Repositories;
 using Nightclash.Shared;
 
 namespace Nightclash.GameApi.UI;
@@ -32,6 +33,21 @@ public class Menu(string title) : IEnumerable<Button>
     /// Open, or waiting to be opened.
     /// </summary>
     public bool IsOpen => MenuHost.IsOpen(this);
+
+    /// <summary>
+    /// Any thread: the player is in the world and no window of the game is open or on its way, so a menu asked now opens at once.
+    /// </summary>
+    public static bool CanOpenNow => MenuRepository.CanOpenWindow();
+
+    /// <summary>
+    /// For the log: what keeps a menu from opening now.
+    /// </summary>
+    public static string GetWindowState() => MenuRepository.GetWindowState();
+
+    /// <summary>
+    /// GAME THREAD. Closes every window the game has open (what a dialogue's ForceCloseMenu runs), so a menu of the mod can open.
+    /// </summary>
+    public static void CloseGameWindows() => MenuRepository.CloseAllWindows();
 
     public void Add(Button button)
     {

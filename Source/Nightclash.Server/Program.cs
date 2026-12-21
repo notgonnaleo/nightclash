@@ -3,6 +3,7 @@ using Dapper;
 using Microsoft.AspNetCore.HttpOverrides;
 using Nightclash.Server;
 using Nightclash.Server.Features.Matches;
+using Nightclash.Server.Features.Players;
 using Nightclash.Server.Features.Presence;
 using Nightclash.Server.Features.Stats;
 using Npgsql;
@@ -48,5 +49,6 @@ app.MapGet("/", () => "Hello World!");
 app.MapPresence();
 app.MapStats();
 app.MapMatches();
+app.MapPlayerEvents();
 
 app.Run();

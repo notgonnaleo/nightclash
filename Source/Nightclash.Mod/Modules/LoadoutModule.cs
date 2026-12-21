@@ -1,3 +1,4 @@
+using Nightclash.GameApi.UI;
 using System.Diagnostics;
 using Nightclash.Mod.Models;
 using Nightclash.Mod.Repositories;
@@ -25,6 +26,120 @@ public static class LoadoutModule
     static PendingName? pendingName;
     static int equippedSlot = -1;
     static long nextEquipmentCheck;
+    static int arenaSlot = -1; // the slot the Arena gives: picked at Commence or put on last (-1 = none). Changing the weapons afterwards keeps it.
+    static bool arenaLocked; // a match was found: the Arena loadout of this match is lockedArenaLoadout, whatever happens until it ends
+    static Loadout? lockedArenaLoadout;
+    static int lockedArenaSlot = -1;
+
+    /// <summary>
+    /// The slot an Arena match gives (1 to 10), null when none (the starting weapons).
+    /// </summary>
+    public static int? ArenaSlot
+    {
+        get
+        {
+            int slot = arenaLocked ? lockedArenaSlot : arenaSlot;
+            return slot >= 0 ? slot + 1 : null;
+        }
+    }
+
+    /// <summary>
+    /// Any thread: the player has at least one saved loadout (so Commence on an Arena card asks which one).
+    /// </summary>
+    public static bool HasSavedLoadouts
+    {
+        get
+        {
+            Loadout?[]? saved = slots;
+            return saved != null && saved.Any(slot => slot != null);
+        }
+    }
+
+    /// <summary>
+    /// The saved loadout an Arena match gives, as loadouts.json holds it. Once a match is found it is the one of that moment until
+    /// the match ends. Null when none (the starting weapons).
+    /// </summary>
+    public static Loadout? GetArenaLoadout()
+    {
+        if (arenaLocked)
+        {
+            return lockedArenaLoadout;
+        }
+        Loadout?[]? saved = slots;
+        if (arenaSlot < 0 || saved == null)
+        {
+            return null;
+        }
+        return saved[arenaSlot];
+    }
+
+    /// <summary>
+    /// The list Commence on an Arena card opens before the search: every saved loadout, then the starting weapons. A row sets the
+    /// Arena slot and runs `picked`; backing out runs `cancelled`.
+    /// </summary>
+    public static Menu GetArenaLoadoutMenu(Action picked, Action cancelled)
+    {
+        const string CurrentMark = "  ·  current";
+        var menu = new Menu("CHOOSE YOUR ARENA LOADOUT") { Cancelled = cancelled };
+        Loadout?[] saved = slots ?? [];
+        for (int slot = 0; slot < saved.Length; slot++)
+        {
+            Loadout? loadout = saved[slot];
+            if (loadout == null)
+            {
+                continue;
+            }
+            int chosen = slot;
+            string name = string.IsNullOrWhiteSpace(loadout.Name) ? $"Loadout {slot + 1}" : loadout.Name;
+            menu.Add(new Button($"{slot + 1}. {name}{(slot == arenaSlot ? CurrentMark : "")}", () =>
+            {
+                UpdateArenaSlot(chosen);
+                picked();
+            }));
+        }
+        menu.Add(new Button($"Starting weapons{(arenaSlot < 0 ? CurrentMark : "")}", () =>
+        {
+            UpdateArenaSlot(-1);
+            picked();
+        }));
+        return menu;
+    }
+
+    static void UpdateArenaSlot(int slot)
+    {
+        arenaSlot = slot;
+        Log.Info($"[LOADOUT] Arena loadout: {(slot < 0 ? "the starting weapons" : $"slot {slot + 1}")}");
+    }
+
+    /// <summary>
+    /// Every tick: a found match locks the Arena loadout until the match ends (the expedition start swaps the weapons, and nothing
+    /// done during the departure changes this match's loadout).
+    /// </summary>
+    static void UpdateArenaLock()
+    {
+        var activity = MatchmakingModule.Activity;
+        bool matched = activity != null && activity.Value.Matched;
+        if (matched == arenaLocked)
+        {
+            return;
+        }
+        lockedArenaLoadout = matched ? GetArenaLoadout() : null;
+        lockedArenaSlot = matched && lockedArenaLoadout != null ? arenaSlot : -1;
+        arenaLocked = matched;
+        if (matched)
+        {
+            Log.Info($"[LOADOUT] match found: Arena loadout locked ({(lockedArenaSlot < 0 ? "the starting weapons" : $"slot {lockedArenaSlot + 1}")})");
+        }
+    }
+
+    /// <summary>
+    /// Searching for an Arena or Free-for-All match (not found yet): a load now changes the Arena loadout of that match.
+    /// </summary>
+    static bool IsSearchingArena()
+    {
+        var activity = MatchmakingModule.Activity;
+        return activity != null && !activity.Value.Matched && activity.Value.Mode != MatchMode.BattleRoyale;
+    }
 
     enum Operation { Create, Equip, Rename, Update, Delete, Review }
 
@@ -59,6 +174,7 @@ public static class LoadoutModule
 
     public static void Update(GameSnapshot session)
     {
+        UpdateArenaLock();
         Player? local = session.Local;
         if (local is null || !local.IsPlayerAtRoundtable)
         {
@@ -86,6 +202,7 @@ public static class LoadoutModule
             try
             {
                 slots = LoadoutRepository.ReadAll(SlotCount);
+                LoadoutBackupModule.UpdateBackup(slots);
             }
             catch
             {
@@ -212,7 +329,7 @@ public static class LoadoutModule
         if (status == LoadSucceeded)
         {
             SetEquipped(pendingLoad.Slot);
-            ToastRepository.ShowToast("Loadout equipped.");
+            ToastRepository.ShowToast(IsSearchingArena() ? "Loadout equipped: your Arena match uses it." : "Loadout equipped.");
         }
         EventFlagRepository.UpdateFlag(status == LoadSucceeded ? GameFlags.Loadout.RequestSucceeded : GameFlags.Loadout.RequestFailed, true);
         pendingLoad = null;
@@ -234,6 +351,10 @@ public static class LoadoutModule
 
     static void SetEquipped(int slot)
     {
+        if (slot >= 0)
+        {
+            arenaSlot = slot; // put on: the Arena's slot from now on (taking it off by a change of weapons does not undo this)
+        }
         if (equippedSlot == slot)
             return;
 
@@ -374,11 +495,21 @@ public static class LoadoutModule
         {
             LoadoutRepository.WriteAll(updated);
             slots = updated;
+            LoadoutBackupModule.UpdateBackup(updated);
         }
         if (equipped)
+        {
             equippedSlot = slot;
+            arenaSlot = slot;
+        }
         else if (loadout is null && equippedSlot == slot)
+        {
             equippedSlot = -1;
+        }
+        if (loadout is null && arenaSlot == slot)
+        {
+            arenaSlot = -1;
+        }
         menuPublished = false;
         PublishMenu(updated);
         EventFlagRepository.UpdateFlag(GameFlags.Loadout.RequestSucceeded, true);
@@ -443,6 +574,7 @@ public static class LoadoutModule
 
             Volatile.Write(ref request.Status, LoadSucceeded);
             Log.Info("[LOADOUT] load done");
+            PlayerEventsModule.AddPlayerEvent(PlayerEventType.LoadoutLoaded, slot: request.Slot + 1);
         }
         catch (Exception error)
         {

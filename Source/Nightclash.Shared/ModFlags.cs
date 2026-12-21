@@ -170,6 +170,7 @@ public static class GameFlags
         public const uint LibrarySideMenu = 10007836;
         public const uint NameRequestActive = 10007837;
         public const uint RequestCancelled = 10007838;
+        public const uint ArenaChoiceWaiting = 10007839; // mod -> dialogue: Commence on an Arena card waits for the loadout list: the table's talk ends when the expedition menu closes
         public const uint FirstEquippedSlot = 10007880;
         public const uint FirstReviewRequest = 10007890;
         public const uint FirstCreateRequest = 10007840;

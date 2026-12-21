@@ -1,5 +1,6 @@
 using Nightclash.Tools.GameData;
 using Flags = Nightclash.Shared.ModFlags.GameFlags.CustomMatch;
+using LoadoutFlags = Nightclash.Shared.ModFlags.GameFlags.Loadout;
 
 namespace Nightclash.Tools.Dialogues;
 
@@ -54,6 +55,8 @@ internal static class RoundtableShortcuts
         // does nothing: its confirm button is the table's own button too.
         // While a custom match waits for its players the menu starts with Ready, so two presses at the table are enough, and the
         // rows that start something else are gone. In a room Open room takes Commence's place: matches start from the room.
+        // Commence on an Arena card with saved loadouts: the mod closes the expedition menu and the talk ends there (no table menu
+        // again), so the mod's loadout list can open.
         return LoadoutDialogue.ClearTitleOnClose(source.Replace(stockCall, "call = t600001000_x900(flag1)")) + "\n" + $$"""
             def t600001000_x900(flag1=_):
                 if GetEventFlag({{Flags.MenuOpen}}):
@@ -94,6 +97,8 @@ internal static class RoundtableShortcuts
                         return 0
                     elif GetTalkListEntryResult() == 3:
                         assert t600001000_x4()
+                        if GetEventFlag({{LoadoutFlags.ArenaChoiceWaiting}}):
+                            return 0
                     elif GetTalkListEntryResult() == 4:
                         ClearTalkActionState()
                         OpenChangeCharacterMenu()

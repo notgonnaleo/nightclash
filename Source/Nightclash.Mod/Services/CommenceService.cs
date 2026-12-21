@@ -44,6 +44,11 @@ public static class CommenceService
     public static volatile int PartySize = 1;
 
     /// <summary>
+    /// The player has saved loadouts, so Commence on an Arena card asks which one before the search (MatchmakingModule writes it).
+    /// </summary>
+    public static volatile bool AsksArenaLoadout;
+
+    /// <summary>
     /// The team size of the last search request: 1 Solo, 2 Duo, 3 Trio (Matchmaking Settings > Number of Players).
     /// </summary>
     public static int RequestedTeamSize => Volatile.Read(ref requestedTeamSize);
@@ -78,6 +83,7 @@ public static class CommenceService
     ];
     private const string FreeForAllSearchingText = "Free-for-All (3 to 6 players): searching for players.\nYour party joins as rivals; Number of Players does not apply.\nTo stop, press Stop Searching.";
     private const string StoppedText = "Stopped searching.";
+    private const string ChooseLoadoutText = "Leave this menu to choose your Arena loadout.\nThe search starts once you pick one.";
     private const string MatchedText = "Match found.\nThe match starts by itself.";
     private const string InRoomText = "You are in a custom match room.\nLeave it to search for a match.";
     private const string PartyMemberText = "Your party's host searches for the whole party.\nYou join the search when the host starts it.";
@@ -143,7 +149,7 @@ public static class CommenceService
             case Phase.Idle when card == FreeForAllCardRow:
                 // Everyone alone: Number of Players does not apply, a party of any size searches as rivals.
                 Interlocked.Exchange(ref pendingRequest, (int)Request.StartFreeForAllSearch);
-                return FreeForAllSearchingText;
+                return AsksArenaLoadout ? ChooseLoadoutText : FreeForAllSearchingText;
 
             case Phase.Idle when partySize is 2 or 3:
             {
@@ -178,6 +184,10 @@ public static class CommenceService
         Request request = card == BattleRoyaleCardRow ? Request.StartBattleRoyaleSearch : Request.StartSearch;
         Volatile.Write(ref requestedTeamSize, teamSize);
         Interlocked.Exchange(ref pendingRequest, (int)request);
+        if (card != BattleRoyaleCardRow && AsksArenaLoadout)
+        {
+            return ChooseLoadoutText; // MatchmakingModule asks the loadout first, the search starts after
+        }
         return (card == BattleRoyaleCardRow ? BattleRoyaleSearchingTexts : ArenaSearchingTexts)[teamSize - 1];
     }
 

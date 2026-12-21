@@ -5,20 +5,14 @@ using Nightclash.Shared.ModFlags;
 namespace Nightclash.Mod.Modules;
 
 /// <summary>
-/// The Arena loadout: what the player holds at the Roundtable (hand weapons with their skills and spells, pouch goods) is given back
-/// in the arena, every weapon at the highest upgrade its rarity allows, at level 15 with HP / FP full.
-/// The expedition start wipes the Sparring items while the player still stands at the Roundtable and hands out the Nightfarer's
-/// starting loadout again, the same one the Roundtable gave on arrival. So the first capture of each Roundtable is the starting loadout,
-/// and the Sparring loadout is the newest capture that differs from it and stayed the same for two captures in a row (so a capture in the
-/// middle of a change never counts).
+/// The Arena loadout: the saved loadout the player put on last at the Roundtable (LoadoutModule.GetArenaLoadout, from loadouts.json)
+/// is given in the arena, every weapon at the highest upgrade its rarity allows, at level 15 with HP / FP full. What the player wears
+/// does not count (Leonardo 2026-12-21): weapons taken at the Sparring Grounds and never saved in a slot stay behind. With no slot put
+/// on, the player keeps what the expedition start handed out (the Nightfarer's starting weapons), upgraded the same way, and is told.
 /// </summary>
 public static class ArenaLoadoutModule
 {
-    static Loadout? sparringLoadout; // the newest stable Sparring capture of this Roundtable, null = none (the starting loadout is used)
-    static Loadout? startingLoadout; // the first stable capture of this Roundtable: what the Roundtable and the wipe hand out
-    static Loadout? lastCapture;
-    static long lastCaptureMs;
-    static long roundtableWorld; // the GameSnapshot.WorldId of the Roundtable we capture in, 0 = not in the Roundtable
+    static bool noLoadoutTold; // the "no loadout" line was shown this match
     static long loadoutQueuedAtMs; // when the last loadout was queued, 0 = it was given (written by both threads, always Volatile)
     static uint heldMaxHp; // the max HP level 15 gave in this match, 0 = not given yet (written by both threads)
     static long lastHoldMs;
@@ -89,71 +83,39 @@ public static class ArenaLoadoutModule
     }
 
     /// <summary>
-    /// Main loop, every tick. At the Roundtable: capture the equipment every second and keep it as the Sparring loadout when it is not the
-    /// starting loadout and did not change since the last capture. Elsewhere the loadout stays for the arena.
+    /// Main loop, every tick: back at the Roundtable the next match tells again when no loadout was put on.
     /// </summary>
     public static void Update(GameSnapshot session)
     {
         Player? local = session.Local;
-        if (local is null || !local.IsPlayerAtRoundtable)
+        if (local != null && local.IsPlayerAtRoundtable)
         {
-            roundtableWorld = 0;
-            return;
+            noLoadoutTold = false;
         }
-
-        // A new Roundtable (the game started, or back from an expedition): build the next loadout from scratch.
-        long world = session.WorldId;
-        if (world != roundtableWorld)
-        {
-            roundtableWorld = world;
-            sparringLoadout = null;
-            startingLoadout = null;
-            lastCapture = null;
-            lastCaptureMs = 0;
-        }
-
-        const long CaptureEveryMs = 1000;
-        long now = Environment.TickCount64;
-        if (now - lastCaptureMs < CaptureEveryMs)
-            return;
-        lastCaptureMs = now;
-
-        Loadout? current = GetCurrentLoadout(local);
-        if (current is null)
-        {
-            lastCapture = null; // an item between two places (the Sparring menu is changing it): read it again next second
-            return;
-        }
-
-        bool stable = lastCapture is not null && LoadoutService.IsSameLoadout(lastCapture, current);
-        lastCapture = current;
-        if (!stable || (sparringLoadout is not null && LoadoutService.IsSameLoadout(sparringLoadout, current)))
-            return;
-
-        if (startingLoadout is null)
-        {
-            startingLoadout = current;
-            Log.Info($"[ARENA-LOADOUT] starting loadout of this Roundtable: {LoadoutService.Describe(startingLoadout)}");
-            return;
-        }
-        if (LoadoutService.IsSameLoadout(startingLoadout, current))
-            return; // the starting loadout again (also what the Commence wipe leaves): it never replaces a Sparring loadout
-
-        sparringLoadout = current;
-        Log.Info($"[ARENA-LOADOUT] Sparring loadout captured: {LoadoutService.Describe(sparringLoadout)}");
     }
 
     /// <summary>
     /// The player stands in the arena: on the game thread, level 15, the loadout at max upgrade, the new equipment sent to the
-    /// other games, then HP / FP and the flasks refilled. With no Sparring loadout, the weapons the player holds now (the starting loadout) are
-    /// upgraded. Also between Arena rounds: it gives back the used consumables and undoes any level change.
+    /// other games, then HP / FP and the flasks refilled. With no loadout put on, the weapons the player holds now (the starting
+    /// weapons) are upgraded. Also between Arena rounds: it gives back the used consumables and undoes any level change.
     /// </summary>
     public static void GiveArenaLoadout(Player local)
     {
         Volatile.Write(ref loadoutQueuedAtMs, Environment.TickCount64);
-        Loadout? chosenLoadout = sparringLoadout;
+        Loadout? chosenLoadout = LoadoutModule.GetArenaLoadout();
         GameThread.Enqueue(() => GiveArenaLoadoutOnGameThread(local, chosenLoadout));
-        Log.Info($"[ARENA-LOADOUT] loadout queued for the game thread ({(chosenLoadout is null ? "no Sparring loadout: the starting weapons" : "the Sparring loadout")})");
+        if (chosenLoadout != null)
+        {
+            Log.Info($"[ARENA-LOADOUT] loadout queued for the game thread (slot {LoadoutModule.ArenaSlot}: {LoadoutService.Describe(chosenLoadout)})");
+            return;
+        }
+
+        Log.Info("[ARENA-LOADOUT] loadout queued for the game thread (no loadout put on: the starting weapons)");
+        if (!noLoadoutTold)
+        {
+            ToastRepository.ShowToast("No loadout chosen: starting weapons. Load one at the Roundtable.");
+            noLoadoutTold = true;
+        }
     }
 
     /// <summary>

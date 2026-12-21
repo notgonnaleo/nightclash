@@ -17,7 +17,7 @@ Brief descriptions of each mode’s rules and basic structure.
 | ID | Mode | Description |
 |---|---|---|
 | `MODE-01` | **Battle Royale** | Explore Limveld, fight PvE enemies, and gather equipment before competing against rival players or teams. The last surviving player or team wins. |
-| `MODE-02` | **Arena** | Fight in the Nightlord arena in Solo (1v1), Duo (2v2), Trio (3v3) or Free-for-All (3 to 6 players), with a loadout chosen at the Sparring Grounds. The first player or team to win two rounds takes the match. |
+| `MODE-02` | **Arena** | Fight in the Nightlord arena in Solo (1v1), Duo (2v2), Trio (3v3) or Free-for-All (3 to 6 players), with a saved loadout chosen at the Roundtable. The first player or team to win two rounds takes the match. |
 
 **Arena is in design (started 2026-11-08, before the Battle Royale release and the launcher are finished).** Battle Royale is the
 built and tested mode. The code should be decoupled enough that a new mode is an assembly of existing modules.
@@ -142,9 +142,11 @@ A short PvP duel mode with no expedition: players land straight in a Nightlord's
 - **Bots:** an offline option to play against a bot, at least in 1v1 (Duo / Trio with bots is not needed for now).
 - **Place:** a Nightlord's arena (the final boss fight of an expedition), no expedition phase, no Day 1 / Day 2. Which one: below.
 - **Spawn:** the players (teams) start facing each other at a medium to long distance, never next to each other.
-- **Loadout from the Sparring Grounds:** in the Roundtable's training area, the **Sparring Equipment** lets a player take any weapon
-  and talisman. The player builds the loadout there; when an Arena match starts, they enter with that loadout.
-- **No loadout chosen:** the player enters with the Nightfarer's default weapon, at legendary tier.
+- **Loadout = a saved slot (Leonardo, 2026-12-21; replaces "what the player holds after the Sparring Grounds"):** the player builds
+  weapons at the Sparring Equipment, saves them in a loadout slot and puts it on (Load); an Arena match gives the slot put on last.
+  Weapons never saved in a slot do not come along. Commence on an Arena card asks which saved loadout (or the starting weapons)
+  before the search starts; the choice is locked once the match is found.
+- **No loadout chosen:** the player enters with the Nightfarer's default weapon, at legendary tier, and is told so.
 - **Upgrade:** every weapon a player brings is at its **maximum upgrade level**.
 - **Level:** every player is always **level 15**.
 - **Match:** best of 3 (the first player or team to win two rounds wins). Replaces "win three rounds" of the first draft.

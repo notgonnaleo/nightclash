@@ -13,4 +13,6 @@ namespace Nightclash.Mod.Services;
 [JsonSerializable(typeof(PresenceRequest))]
 [JsonSerializable(typeof(PresenceResponse))]
 [JsonSerializable(typeof(MatchRequest))]
+[JsonSerializable(typeof(PlayerEventsRequest))]
+[JsonSerializable(typeof(LoadoutsRequest))]
 internal sealed partial class ApiJson : JsonSerializerContext;

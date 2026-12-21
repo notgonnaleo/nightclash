@@ -174,6 +174,16 @@ internal static unsafe class MenuRepository
         return entries != 0 && GameMemory.Read<nint>(entries) != 0;
     }
 
+    /// <summary>
+    /// For the log: what CanOpenWindow reads (the player in the world, the open-window bits, the window job).
+    /// </summary>
+    public static string GetWindowState()
+    {
+        nint controller = GetMenuController();
+        nint job = controller == 0 ? 0 : GameMemory.Read<nint>(controller + Offsets.MenuController.WindowJob);
+        return $"in world {IsPlayerInWorld()}, open windows 0x{GetOpenWindows():X}, window job 0x{job:X}";
+    }
+
     private static nint GetMenuManager() => GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.MenuManager);
 
     private static nint GetMenuController()
