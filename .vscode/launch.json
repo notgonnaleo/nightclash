@@ -5,14 +5,14 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "C# Nightclash.Mod",
+            "name": "Nightclash.Mod",
             "type": "cppvsdbg",
             "request": "attach",
             "program": "Z:\\SteamLibrary\\steamapps\\common\\ELDEN RING NIGHTREIGN\\Game\\nightreign.exe",
             "preLaunchTask": "Nightclash.Mod: Launch"
         },
         {
-            "name": "C# Nightclash.Mod (Without Attach)",
+            "name": "Nightclash.Mod (Without Attach)",
             "type": "cppvsdbg",
             "request": "launch",
             "noDebug": true,
@@ -21,6 +21,16 @@
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "preLaunchTask": "Nightclash.Mod: Release Build"
+        },
+        {
+            // The players' launcher (Avalonia).
+            "name": "Nightclash.Launcher",
+            "type": "coreclr",
+            "request": "launch",
+            "program": "${workspaceFolder}/Source/Nightclash.Launcher/bin/Debug/net10.0/Nightclash.Launcher.dll",
+            "cwd": "${workspaceFolder}",
+            "console": "internalConsole",
+            "preLaunchTask": "Nightclash.Launcher: Build"
         },
         {
             // Opens a cmd window with the Nightclash Lab prompt (nclab>): start 2, add 2, stop all, ... (.claude/LAB.md).
@@ -44,7 +54,7 @@
             "preLaunchTask": "Nightclash.Tools: Build"
         },
         {
-            "name": "C#: Nightclash.Server [http]",
+            "name": "Nightclash.Server",
             "type": "dotnet",
             "request": "launch",
             "projectPath": "${workspaceFolder}\\Source\\Nightclash.Server\\Nightclash.Server.csproj",

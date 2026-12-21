@@ -4,11 +4,16 @@
 
 - [ ] Database: character_events
 - [ ] Database: player_loadouts
-- [ ] Rework the launcher (with the option that sends the logs to POST /v1/logs)
+- [ ] Rework the launcher
 - [ ] Test: the "Arena loadout" row in an Arena room
 
 ## Next
 
+- [ ] Launcher, after the rework: "Send logs" button (POST /v1/logs), shows the code for Discord, deletes the log once the server confirms, keeps only the last 10 unsent
+- [ ] Launcher, after the rework: crash reports. Windows saves the .dmp (WER LocalDumps key, admin once at install), the launcher reads the game's exit code and sends the .dmp with the log, with the player's OK given once
+  - The dump must be smaller: today 62 MB, 15 MB zipped, the server takes 8 MB
+  - The known crash on quit (0xC0000374) is sent without a warning to the player
+  - Keep the mod's native .pdb of every release
 - [ ] Key log data to the database
 - [ ] Bots
 - [ ] Closed releases

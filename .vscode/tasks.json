@@ -21,6 +21,15 @@
             "problemMatcher": "$msCompile"
         },
 
+        // Builds the launcher (used by the "Nightclash.Launcher" launch profile).
+        {
+            "label": "Nightclash.Launcher: Build",
+            "type": "process",
+            "command": "dotnet",
+            "args": ["build", "${workspaceFolder}/Source/Nightclash.Launcher"],
+            "problemMatcher": "$msCompile"
+        },
+
         // Builds Nightclash Lab (used by the "Nightclash Lab (nclab)" launch profile).
         {
             "label": "Nightclash.Lab: Build",

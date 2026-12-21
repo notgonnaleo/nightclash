@@ -1,0 +1,42 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Nightclash.Launcher.Pages.MainPage">
+
+    <Grid RowDefinitions="*,112">
+        <Grid ColumnDefinitions="*,360" ColumnSpacing="40" Margin="64,26,40,0">
+            <StackPanel VerticalAlignment="Center" Margin="0,0,0,20">
+                <TextBlock Classes="label" Text="━━  ELDEN RING NIGHTREIGN" />
+                <TextBlock Classes="title" Text="NIGHTCLASH" Margin="0,10,0,-8" />
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,26,0,0">
+                    <Border Classes="chip"><TextBlock Text="◆  BATTLE ROYALE" /></Border>
+                    <Border Classes="chip"><TextBlock Text="◆  ARENA" /></Border>
+                    <Border Classes="chip"><TextBlock Text="◆  FREE-FOR-ALL" /></Border>
+                </StackPanel>
+            </StackPanel>
+
+            <Border Grid.Column="1" Classes="panel" Height="420" VerticalAlignment="Center">
+                <Grid RowDefinitions="2,46,*">
+                    <Border Background="{StaticResource PanelTopLineBrush}" />
+                    <Border Grid.Row="1" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="20,0">
+                        <TextBlock Classes="label" Text="PATCH NOTES" />
+                    </Border>
+                    <ScrollViewer Grid.Row="2">
+                        <TextBlock x:Name="PatchNotes" Classes="body" Margin="20,18" Text="No patch notes yet." />
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="1" Classes="dock">
+            <Grid ColumnDefinitions="*,Auto" Margin="64,0,40,0">
+                <StackPanel VerticalAlignment="Center" Spacing="4">
+                    <TextBlock x:Name="StatusText" FontSize="13.5" Text="◆  Not connected to the game yet" />
+                    <TextBlock x:Name="StatusDetail" Classes="hint" Margin="18,0,0,0" Text="Play comes in the next step." />
+                </StackPanel>
+                <Button x:Name="PlayButton" Grid.Column="1" Classes="play" IsEnabled="False">
+                    <TextBlock Text="PLAY" LetterSpacing="8" Margin="8,0,0,0" />
+                </Button>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>
