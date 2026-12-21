@@ -15,16 +15,22 @@ public static class PlayerEventsModule
     private static readonly ConcurrentQueue<PlayerEvent> waiting = new();
     private static long lastSentAtMs;
     private static bool sending;
+    // The character loaded now (the main loop writes it, both threads read it): every event says which character did it.
+    private static volatile string? characterName;
+    private static volatile int saveSlot = -1;
 
     /// <summary>
-    /// Something this game's player did. Only the fields of its type are given (PlayerEvent).
+    /// Something this game's player did. Only the fields of its type are given (PlayerEvent). With no character loaded it is not
+    /// kept (every event belongs to a character).
     /// </summary>
     public static void AddPlayerEvent(PlayerEventType type, MatchMode? mode = null, int? teamSize = null, int? partySize = null,
         bool? isPublic = null, int? waitSeconds = null, int? slot = null)
     {
         const int WaitingMax = 200;
 
-        if (waiting.Count >= WaitingMax)
+        string? name = characterName;
+        int slotOfSave = saveSlot;
+        if (waiting.Count >= WaitingMax || name == null || slotOfSave < 0)
         {
             return;
         }
@@ -32,6 +38,8 @@ public static class PlayerEventsModule
         waiting.Enqueue(new PlayerEvent
         {
             Type = type,
+            SaveSlot = slotOfSave,
+            CharacterName = name,
             Mode = mode,
             TeamSize = teamSize,
             PartySize = partySize,
@@ -42,10 +50,23 @@ public static class PlayerEventsModule
         });
     }
 
-    public static async void Update()
+    public static async void Update(GameSnapshot session)
     {
         const long IntervalMs = 60_000;
         const int BatchMax = 50;
+
+        int? slotNow = SaveRepository.GetSaveSlot();
+        string? nameNow = session.Local != null ? session.Local.GameName : null;
+        if (slotNow != null && !string.IsNullOrEmpty(nameNow))
+        {
+            characterName = nameNow;
+            saveSlot = slotNow.Value;
+        }
+        else
+        {
+            characterName = null;
+            saveSlot = -1;
+        }
 
         long now = Environment.TickCount64;
         if (sending || waiting.IsEmpty || now - lastSentAtMs < IntervalMs)

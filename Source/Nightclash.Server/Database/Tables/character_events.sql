@@ -1,6 +1,6 @@
-CREATE TABLE player_events (
+CREATE TABLE character_events (
     id bigserial PRIMARY KEY,
-    player_id bigint NOT NULL REFERENCES players (id),
+    character_id bigint NOT NULL REFERENCES player_characters (id),
     type smallint NOT NULL,
     match_id bigint REFERENCES matches (id),
     data jsonb,

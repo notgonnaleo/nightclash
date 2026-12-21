@@ -4,7 +4,7 @@ using Nightclash.Shared.Models;
 namespace Nightclash.Server.Features.Players;
 
 /// <summary>
-/// The data column of a player_events row: the fields its type sets.
+/// The data column of a character_events row: the fields its type sets.
 /// </summary>
 public sealed class PlayerEventData
 {

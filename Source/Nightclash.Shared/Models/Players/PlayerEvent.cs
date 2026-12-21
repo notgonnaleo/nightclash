@@ -1,11 +1,15 @@
 namespace Nightclash.Shared.Models;
 
 /// <summary>
-/// Something the sending game's own player did (a player_events row). Only the fields of its type are set.
+/// Something the sending game's own player did (a character_events row). Only the fields of its type are set.
 /// </summary>
 public sealed class PlayerEvent
 {
     public required PlayerEventType Type { get; init; }
+    /// <summary>The save slot (0 to 9) of the character the player had loaded.</summary>
+    public required int SaveSlot { get; init; }
+    /// <summary>That character's name.</summary>
+    public required string CharacterName { get; init; }
     /// <summary>queue_started, queue_matched: the queue's mode.</summary>
     public MatchMode? Mode { get; init; }
     /// <summary>queue_started, queue_matched: players per team (1 solo, 2 duo, 3 trio).</summary>

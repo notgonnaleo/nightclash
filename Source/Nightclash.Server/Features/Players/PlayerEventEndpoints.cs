@@ -32,10 +32,12 @@ public static class PlayerEventEndpoints
         const int PartySizeMax = 3;
         const int WaitSecondsMax = 86400;
         const int SlotMax = 10;
+        const int SaveSlotMax = 9;
+        const int CharacterNameMaxLength = 64;
 
         const string EventSql = """
-            INSERT INTO player_events (player_id, type, data, occurred_at)
-            VALUES (@PlayerId, @Type, @Data::jsonb, @OccurredAt)
+            INSERT INTO character_events (character_id, type, data, occurred_at)
+            VALUES (@CharacterId, @Type, @Data::jsonb, @OccurredAt)
             """;
 
         string? bad = WhyBadPlayer(body.SteamId, body.GameName, body.ModVersion);
@@ -54,6 +56,16 @@ public static class PlayerEventEndpoints
             if (!Enum.IsDefined(playerEvent.Type))
             {
                 return Results.BadRequest(new { error = "bad events.type" });
+            }
+
+            if (playerEvent.SaveSlot < 0 || playerEvent.SaveSlot > SaveSlotMax)
+            {
+                return Results.BadRequest(new { error = "bad events.save_slot" });
+            }
+
+            if (playerEvent.CharacterName.Length == 0 || playerEvent.CharacterName.Length > CharacterNameMaxLength)
+            {
+                return Results.BadRequest(new { error = "bad events.character_name" });
             }
 
             if (playerEvent.Mode != null && (playerEvent.Mode == MatchMode.None || !Enum.IsDefined(playerEvent.Mode.Value)))
@@ -88,6 +100,7 @@ public static class PlayerEventEndpoints
         long playerId = await PlayerRepository.UpdatePlayer(conn, transaction, body.SteamId, body.GameName, body.ModVersion, ct);
         foreach (PlayerEvent playerEvent in body.Events)
         {
+            long characterId = await PlayerRepository.UpdateCharacter(conn, transaction, playerId, playerEvent.SaveSlot, playerEvent.CharacterName, ct);
             var data = new PlayerEventData
             {
                 Mode = playerEvent.Mode,
@@ -103,7 +116,7 @@ public static class PlayerEventEndpoints
                 EventSql,
                 new
                 {
-                    PlayerId = playerId,
+                    CharacterId = characterId,
                     Type = (short)playerEvent.Type,
                     Data = json == "{}" ? null : json,
                     OccurredAt = playerEvent.OccurredAt.ToUniversalTime(),

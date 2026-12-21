@@ -2,7 +2,7 @@
 
 ## Now
 
-- [ ] Database: player_events
+- [ ] Database: character_events
 - [ ] Database: player_loadouts
 - [ ] The game sends its log file to the server
 - [ ] Rework the launcher
