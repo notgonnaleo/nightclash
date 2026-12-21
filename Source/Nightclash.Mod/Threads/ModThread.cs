@@ -85,8 +85,7 @@ public static class ModThread
                     ? "players: none"
                     : $"players: {players.Count}\n" + string.Join("\n", players.Select(p =>
                         $" sid={p.SessionId} steamid={p.SteamId} slot={p.Slot} local={p.IsLocalPlayer} team={p.Team} type={p.CharacterTypeId} " +
-                        $"hp={p.HealthPoints}/{p.MaxHealthPoints} " +
-                        $"pos=({p.Position.X:F0}, {p.Position.Y:F0}, {p.Position.Z:F0})"));
+                        $"hp={p.HealthPoints}/{p.MaxHealthPoints}"));
 
                 // Player is a class: compared by its logged text, not by reference (a new list of players comes every tick).
                 if (summary != lastPlayersSummary)
@@ -166,6 +165,7 @@ public static class ModThread
             Log.Init(Environment.GetFolderPath(Environment.SpecialFolder.Desktop));
             Log.Error($"could not find the DLL folder, logging to the Desktop: {ex.Message}");
         }
+        Log.Info(SystemInfoService.GetSystemInfo());
 
         // Find where the nightreign.exe's address is allocated at the memory.
         GameModule game;
