@@ -637,7 +637,7 @@ what a second real client shows (research tools: console `memscan`, `peek`; find
 
 Order (Leonardo, 2026-12-03): CLOUD-1 (the API: registering, match submit, log submit on the server) → CLOUD-2 (Send logs in the
 launcher) → CLOUD-3a / CLOUD-3 (the mod sends matches) → CLOUD-5 (heartbeat, "N online") → CLOUD-4. CLOUD-3a needs no server and can go
-any time. One PR at a time. Tables: [`database/tables/`](../database/README.md) (one file per table) (`players`, `matches`, `player_matches`, `logs`; Leonardo applies it).
+any time. One PR at a time. Tables: [`database/tables/`](../database/README.md) (one file per table) (`players`, `matches`, `player_matches`, `log_files`; Leonardo applies it).
 
 ### CLOUD-1 — The API: registering, match submit, log submit
 Owner: OPUS design → SONNET/implementer → OPUS review; HUMAN deploys | Status: todo (`database/tables/` ready) | Phase: now
@@ -647,8 +647,8 @@ Context: CLOUD.md §2 (stack, light setup, SQL migrations), §3 (upload guards, 
 Steps: 1. `cloud/Nightclash.Api` (ASP.NET Core Minimal API, .NET 10 LTS) and `cloud/Nightclash.Api.Tests` (xUnit). 2. Dapper + Npgsql
 on the existing tables (CLOUD §2, code layout). 3. `POST /v1/players`: upsert by `steam_id` (name, install id, version, last seen),
 answer the id. 4. `POST /v1/matches`: find or make the player and the `matches` (by `match_uuid`), insert the `player_matches` row; the
-same player and match again → 200, no new row. 5. `POST /v1/logs`: `meta` + zip (§3.3 guards), save to `<root>/<yyyy>/<mm>/<code>.zip`
-in a Docker volume, `logs` row, `201 {code}` (a GUID, CLOUD §3.9). 6. Rate limits (`AddRateLimiter`: logs 30 per IP per
+same player and match again → 200, no new row. 5. `POST /v1/logs`: `meta` + zip (§3.3 guards), save to `<root>/<yyyy>/<mm>/<steam_id>-<code>.zip`
+in a Docker volume, `log_files` row, `201 {code}` (a GUID, CLOUD §3.9). 6. Rate limits (`AddRateLimiter`: logs 30 per IP per
 hour, the rest 60 per IP per minute), body limits (JSON 16 KB, logs 8 MB), forwarded headers from Traefik. 7. `BackgroundService`:
 delete log files and rows older than 30 days, daily. 8. `cloud/Dockerfile` (128 MB notes of §2), `cloud/README.md` (run locally,
 deploy in Dokploy, env vars, volume). 9. CI job `dotnet test` with a Postgres service container that applies `database/tables/*.sql` (in number order) first.

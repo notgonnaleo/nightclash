@@ -63,6 +63,16 @@ public static class CustomRoomMenu
             OpenFirst();
         }
 
+        if (EventFlagRepository.IsFlagOn(GameFlags.CustomMatch.LoadoutPressed) == true)
+        {
+            // The same handshake as OpenRequested: the table waits while the list is open, then shows its menu with the new choice.
+            busyAtMs = Environment.TickCount64;
+            SetFlag(GameFlags.CustomMatch.MenuOpen, true);
+            EventFlagRepository.UpdateFlag(GameFlags.CustomMatch.LoadoutPressed, false);
+            Log.Info("[ROOM] table: Arena loadout");
+            Show(LoadoutModule.GetArenaLoadoutMenu(() => { }, () => { }));
+        }
+
         OnTableRow(GameFlags.CustomMatch.ReadyPressed, "Ready", MatchmakingModule.ToggleReady);
         OnTableRow(GameFlags.CustomMatch.ForcePressed, "Force start", MatchmakingModule.ForceStart);
         OnTableRow(GameFlags.CustomMatch.LeavePressed, "Cancel match / Leave room", CustomRoomModule.LeaveMatch);
@@ -387,6 +397,8 @@ public static class CustomRoomMenu
         SetFlag(GameFlags.CustomMatch.IsReady, MatchmakingModule.WaitsForReady && MatchmakingModule.IsReady);
         SetFlag(GameFlags.CustomMatch.IsOwner, MatchmakingModule.WaitsForReady && CustomRoomModule.IsOwner);
         SetFlag(GameFlags.CustomMatch.InRoom, CustomRoomModule.IsBusy);
+        CustomRoom? room = CustomRoomModule.Current;
+        SetFlag(GameFlags.CustomMatch.InArenaRoom, room != null && room.Mode.Match != MatchMode.BattleRoyale);
     }
 
     static void SetFlag(uint flag, bool on)

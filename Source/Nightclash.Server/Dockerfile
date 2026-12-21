@@ -5,6 +5,9 @@ EXPOSE 5295
 ENV ASPNETCORE_URLS=http://+:5295
 ENV DOTNET_gcServer=0
 
+# The uploads (env var Blobs__Directory=/app/blobs): mount a volume here. A new volume takes this folder's owner, so the app user can write.
+RUN mkdir -p /app/blobs && chown app:app /app/blobs
+
 USER app
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG configuration=Release

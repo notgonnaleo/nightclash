@@ -4,9 +4,8 @@
 
 - [ ] Database: character_events
 - [ ] Database: player_loadouts
-- [ ] The game sends its log file to the server
-- [ ] Rework the launcher
-- [ ] Decide: custom rooms ask for the loadout too (on join or on ready)?
+- [ ] Rework the launcher (with the option that sends the logs to POST /v1/logs)
+- [ ] Test: the "Arena loadout" row in an Arena room
 
 ## Next
 
@@ -25,4 +24,5 @@
 - [x] Arena: real death, down held and stood up under a black screen, downed spectator
 - [x] Arena: "YOU DIED" and "RIVAL FELLED" banners (Banner enum), "Near death" toast off
 - [x] Arena: nobody revives a downed player (the Battle Royale revive guard)
+- [x] Server: POST /v1/logs (zip checks, kept 30 days)
 - [x] Arena: the loadout is a saved slot, picked in a list at Commence (or the starting weapons)

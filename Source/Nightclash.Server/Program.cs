@@ -2,6 +2,7 @@ using System.Text.Json;
 using Dapper;
 using Microsoft.AspNetCore.HttpOverrides;
 using Nightclash.Server;
+using Nightclash.Server.Features.Logs;
 using Nightclash.Server.Features.Matches;
 using Nightclash.Server.Features.Players;
 using Nightclash.Server.Features.Presence;
@@ -37,6 +38,7 @@ if (!string.IsNullOrEmpty(proxyNetwork))
     });
 }
 builder.Services.AddRateLimit();
+builder.Services.AddHostedService<LogCleanupService>();
 
 var app = builder.Build();
 
@@ -50,5 +52,6 @@ app.MapPresence();
 app.MapStats();
 app.MapMatches();
 app.MapPlayerEvents();
+app.MapLogs();
 
 app.Run();

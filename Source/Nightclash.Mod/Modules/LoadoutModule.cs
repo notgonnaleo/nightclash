@@ -30,6 +30,7 @@ public static class LoadoutModule
     static bool arenaLocked; // a match was found: the Arena loadout of this match is lockedArenaLoadout, whatever happens until it ends
     static Loadout? lockedArenaLoadout;
     static int lockedArenaSlot = -1;
+    static string? publishedArenaRow; // the text last written into the table's "Arena loadout" row
 
     /// <summary>
     /// The slot an Arena match gives (1 to 10), null when none (the starting weapons).
@@ -105,6 +106,35 @@ public static class LoadoutModule
         return menu;
     }
 
+    /// <summary>
+    /// The Arena choice in words: "2. Bleed build", or "Starting weapons".
+    /// </summary>
+    static string GetArenaChoiceText(int slot, Loadout? loadout)
+    {
+        if (slot < 0 || loadout == null)
+        {
+            return LoadoutMenuText.StartingWeaponsName;
+        }
+        string name = string.IsNullOrWhiteSpace(loadout.Name) ? LoadoutMenuText.DefaultName : loadout.Name.Trim();
+        return $"{slot + 1}. {name}";
+    }
+
+    /// <summary>
+    /// Writes the current Arena choice into the table's "Arena loadout" row (shown in Arena and Free-for-All rooms), when it changed.
+    /// </summary>
+    static void PublishArenaRow()
+    {
+        string label = LoadoutMenuText.ArenaRowLabel(GetArenaChoiceText(arenaSlot, GetArenaLoadout()));
+        if (label == publishedArenaRow)
+        {
+            return;
+        }
+        if (TextRepository.UpdateText(TalkTextCategory, LoadoutMenuText.ArenaRowId, LoadoutMenuText.ArenaRowPrefix, label))
+        {
+            publishedArenaRow = label;
+        }
+    }
+
     static void UpdateArenaSlot(int slot)
     {
         arenaSlot = slot;
@@ -129,6 +159,10 @@ public static class LoadoutModule
         if (matched)
         {
             Log.Info($"[LOADOUT] match found: Arena loadout locked ({(lockedArenaSlot < 0 ? "the starting weapons" : $"slot {lockedArenaSlot + 1}")})");
+            if (activity != null && activity.Value.Mode != MatchMode.BattleRoyale)
+            {
+                ToastRepository.ShowToast($"Arena loadout: {GetArenaChoiceText(lockedArenaSlot, lockedArenaLoadout)}");
+            }
         }
     }
 
@@ -194,6 +228,7 @@ public static class LoadoutModule
             roundtableWorld = world;
             equippedSlot = -1;
             menuPublished = false;
+            publishedArenaRow = null;
             Log.Info("[LOADOUT] Roundtable detected");
         }
 
@@ -213,6 +248,7 @@ public static class LoadoutModule
 
         CheckEquipped(local, slots);
         PublishMenu(slots);
+        PublishArenaRow();
         ReplyWhenLoadDone();
         ReplyWhenNameDone(local);
         HandleOneRequest(local, world, slots!);

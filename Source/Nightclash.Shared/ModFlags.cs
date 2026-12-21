@@ -202,6 +202,11 @@ public static class GameFlags
         // Mod -> dialogue: this player is in a room. Open room takes Commence's place at the table: with the room's party held, the
         // game's own Commence would start a party expedition outside the room.
         public const uint InRoom = 10007958;
+
+        // The table's "Arena loadout" row: shown in an Arena or Free-for-All room (mod -> dialogue); pressed (dialogue -> mod, the mod
+        // turns it OFF and opens the loadout list, MenuOpen ON while it is open).
+        public const uint InArenaRoom = 10007959;
+        public const uint LoadoutPressed = 10007960;
     }
 }
 

@@ -500,3 +500,10 @@ Replaces "Respawn far is back" (2026-12-10).
   (backing out starts none). While searching, a Load at the Roundtable changes the choice. Once a match is found the loadout is
   locked until it ends. The Battle Royale card, custom rooms and party members who follow their host are not asked (rooms: not
   decided yet).
+- Same day: custom rooms (Arena and Free-for-All) choose the loadout on a row of its own at the table, "Arena loadout: <choice>",
+  not at Ready (Leonardo, after Claude proposed asking at Ready): Ready stays one press and the choice can change at any time. The row
+  shows the current choice; a toast says which loadout a match uses when it starts.
+- 2026-12-21: server and web app settings come from user secrets (local) and env vars (Dokploy), not `appsettings*.json` (Leonardo;
+  rule: CODE_GUIDELINES 23). Uploads use the volume model of his other API (CLOUD §2, "Log files").
+- 2026-12-21: the table `logs` becomes `log_files` (id, file name, path, size, created, uploaded), with no player or match id
+  (Leonardo): a log is the player's whole game session, not one match. The file name starts with the Steam ID.

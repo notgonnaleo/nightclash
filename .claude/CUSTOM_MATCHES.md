@@ -117,6 +117,12 @@ In a room the first row is **Open room** (the room screen at once), in Commence'
 party the game's own Commence never reaches our check, so it started a plain party expedition outside the room `[VERIFIED: two instances
 2026-12-14, 22:32]`. Matches start from the room; to search the queue, leave the room first.
 
+In an Arena or Free-for-All room (flag 10007959, mod -> dialogue) the menu also has **Arena loadout: <choice>** (Leonardo, 2026-12-21),
+before and during the wait for players: the mod writes the current choice into the row's text ("2. Bleed build" or "Starting
+weapons"). Pressing it (flag 10007960) opens the same loadout list as Commence on an Arena card; the table waits while it is open
+(10007951) and then shows its menu again. Ready stays one press. The choice locks when the match starts, and a toast then says
+which loadout the match uses.
+
 While a started match waits for its players the same menu changes (flag 10007952; pressed rows reach the mod as flags 10007955..10007957):
 
 | Row | Who |

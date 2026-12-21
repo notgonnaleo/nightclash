@@ -17,6 +17,7 @@ internal static class RoundtableShortcuts
     const int CancelMatch = 99101108;
     const int LeaveRoom = 99101109;
     const int OpenRoom = 99101110;
+    const int ArenaLoadout = Nightclash.Shared.LoadoutMenuText.ArenaRowId;
 
     public static readonly TextFilePatch Texts = new()
     {
@@ -34,6 +35,7 @@ internal static class RoundtableShortcuts
             [CancelMatch] = "Cancel match",
             [LeaveRoom] = "Leave room",
             [OpenRoom] = "Open room",
+            [ArenaLoadout] = Nightclash.Shared.LoadoutMenuText.ArenaRowLabel(Nightclash.Shared.LoadoutMenuText.StartingWeaponsName),
         },
     };
 
@@ -57,6 +59,8 @@ internal static class RoundtableShortcuts
         // rows that start something else are gone. In a room Open room takes Commence's place: matches start from the room.
         // Commence on an Arena card with saved loadouts: the mod closes the expedition menu and the talk ends there (no table menu
         // again), so the mod's loadout list can open.
+        // In an Arena or Free-for-All room the "Arena loadout" row (its text written by the mod: the current choice) opens the same
+        // list; the table waits while it is open and then shows its menu again, with the new choice.
         return LoadoutDialogue.ClearTitleOnClose(source.Replace(stockCall, "call = t600001000_x900(flag1)")) + "\n" + $$"""
             def t600001000_x900(flag1=_):
                 if GetEventFlag({{Flags.MenuOpen}}):
@@ -74,6 +78,7 @@ internal static class RoundtableShortcuts
                     AddTalkListDataAltIf(GetEventFlag({{Flags.MatchWaiting}}) and not GetEventFlag({{Flags.IsReady}}), 1, {{Ready}}, -1, 1, False)
                     AddTalkListDataAltIf(GetEventFlag({{Flags.MatchWaiting}}) and GetEventFlag({{Flags.IsReady}}), 1, {{CancelReady}}, -1, 1, False)
                     AddTalkListDataAltIf(GetEventFlag({{Flags.MatchWaiting}}) and GetEventFlag({{Flags.IsOwner}}), 2, {{ForceStart}}, -1, 2, False)
+                    AddTalkListDataAltIf(GetEventFlag({{Flags.InRoom}}) and GetEventFlag({{Flags.InArenaRoom}}), 9, {{ArenaLoadout}}, -1, 9, False)
                     AddTalkListDataAltIf(not GetEventFlag({{Flags.MatchWaiting}}) and not GetEventFlag({{Flags.InRoom}}), 3, {{Expedition}}, -1, 3, False)
                     AddTalkListDataAltIf(not GetEventFlag({{Flags.MatchWaiting}}) and GetEventFlag({{Flags.InRoom}}), 7, {{OpenRoom}}, -1, 7, False)
                     AddTalkListDataAlt(4, {{Character}}, -1, 4, False)
@@ -110,8 +115,17 @@ internal static class RoundtableShortcuts
                         assert t600001000_x951()
                     elif GetTalkListEntryResult() == 7:
                         assert t600001000_x952()
+                    elif GetTalkListEntryResult() == 9:
+                        assert t600001000_x956()
                     else:
                         return 0
+
+            def t600001000_x956():
+                SetEventFlag({{Flags.LoadoutPressed}}, FlagState.On)
+                assert not GetEventFlag({{Flags.LoadoutPressed}}) or GetCurrentStateElapsedTime() > 3
+                SetEventFlag({{Flags.LoadoutPressed}}, FlagState.Off)
+                assert not GetEventFlag({{Flags.MenuOpen}})
+                return 0
 
             def t600001000_x952():
                 SetEventFlag({{Flags.OpenRequested}}, FlagState.On)
