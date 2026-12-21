@@ -14,10 +14,9 @@ public static class ArenaEvents
     const int LocalPlayerEntity = 10000;
 
     /// <summary>
-    /// The Nightlord maps end an expedition with these: the banner (TextEffectParam), then the result flag
+    /// The Nightlord maps end an expedition with the banner (Banner.Victory or Banner.Defeat), then the result flag
     /// (7000 = expedition won, 7001 = failed), which brings the result screen and the way back to the Roundtable.
     /// </summary>
-    const int VictoryBanner = 4000, FailureBanner = 4010;
     const uint ExpeditionWonFlag = 7000, ExpeditionLostFlag = 7001;
     const float BannerSeconds = 10.0f;
 
@@ -56,6 +55,9 @@ public static class ArenaEvents
                 WhenFlagOn(ModEventIds.Arena.CameraYaw270Event, GameFlags.Arena.CameraYaw270Flag, SetCameraAngle(5.0f, 270.0f)),
                 WhenFlagOn(ModEventIds.Arena.HealEvent, GameFlags.Arena.HealFlag, RecoverPlayer()),
                 WhenFlagOn(ModEventIds.Arena.RefillFlasksEvent, GameFlags.Arena.RefillFlasksFlag, RefillFlasks()),
+                // A player down in a round: "YOU DIED" on their own screen; a player still up on the side that won the round: "RIVAL FELLED".
+                WhenFlagOn(ModEventIds.Arena.DeathBannerEvent, GameFlags.Arena.DeathBannerFlag, ShowBanner(Banner.YouDied)),
+                WhenFlagOn(ModEventIds.Arena.RoundWonBannerEvent, GameFlags.Arena.RoundWonBannerFlag, ShowBanner(Banner.RivalFelled)),
 
                 // Immortal (whole match) and invincible (between rounds) while the mod holds the flag ON.
                 WhileFlagOn(ModEventIds.Arena.ImmortalEvent, GameFlags.Arena.ImmortalFlag,
@@ -72,8 +74,8 @@ public static class ArenaEvents
                     on: [SetCharacterEnabled(LocalPlayerEntity, on: false)], off: [SetCharacterEnabled(LocalPlayerEntity, on: true)]),
 
                 // The match ending of this game: frozen, the banner, then the return to the Roundtable.
-                MatchEnding(ModEventIds.Arena.WinEvent, GameFlags.Arena.WinFlag, VictoryBanner, ExpeditionWonFlag),
-                MatchEnding(ModEventIds.Arena.LoseEvent, GameFlags.Arena.LoseFlag, FailureBanner, ExpeditionLostFlag),
+                MatchEnding(ModEventIds.Arena.WinEvent, GameFlags.Arena.WinFlag, Banner.Victory, ExpeditionWonFlag),
+                MatchEnding(ModEventIds.Arena.LoseEvent, GameFlags.Arena.LoseFlag, Banner.Defeat, ExpeditionLostFlag),
 
                 // Tells the mod which of our cards this expedition came from: once a second, the flag of the target card ON, the others OFF.
                 // Every game of the session runs it, so guests know the mode too (they never see the host's card list).
@@ -190,7 +192,7 @@ public static class ArenaEvents
     /// An event of this game only: waits for `flag`, freezes the player with the screen clear, shows the banner, and after
     /// BannerSeconds goes back to the Roundtable directly or ends the expedition with `resultFlag`.
     /// </summary>
-    static EMEVD.Event MatchEnding(long eventId, uint flag, int banner, uint resultFlag) =>
+    static EMEVD.Event MatchEnding(long eventId, uint flag, Banner banner, uint resultFlag) =>
         NewEvent(eventId,
             NetworkSyncOff(),
             WaitForFlagOn(flag),

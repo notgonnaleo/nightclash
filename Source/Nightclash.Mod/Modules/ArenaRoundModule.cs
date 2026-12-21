@@ -7,24 +7,25 @@ namespace Nightclash.Mod.Modules;
 /// <summary>
 /// The rounds of an Arena match between two teams of any size (MatchTeams), first to RoundsToWin. Every game runs the same rules
 /// on what it sees and acts only on its own player and screen, so all the games agree without talking:
-/// - A player who goes down or dies (HP 0) is out until the next round, whatever happens to their HP after that. Nobody is revived
-///   in the Arena: a down ends at once (the bleed-out runs out), and the game brings the dead player back with its own respawn
-///   (its loading waits cut). The round ends when every player of a
+/// - A player who goes down (HP 0) is out until the next round, whatever happens to their HP after that. Nobody dies in the
+///   Arena: the down is held (the bleed-out stands still) and their own game stands them up again, as a revive would: under the
+///   black screen at the round's end, or a moment after the fall when nobody of theirs fights on. A player who dies anyway comes
+///   back with the game's own respawn (its loading waits cut). The round ends when every player of a
 ///   team is out: the local team = round lost, the rivals = round won, both at once = a draw (nobody scores, the round is played
 ///   again). The verdict waits VerdictAfterMs, so that two last hits at nearly the same time are a draw in every game, also in the
 ///   one that saw its own player fall first. It only counts once everyone was seen above 1 HP in this round.
-/// - Out while a teammate fights on: once the game has brought them back, the player watches them (ArenaSpectateModule).
+/// - Out while a teammate fights on: the player watches them from the down (ArenaSpectateModule), so nobody sees them stand up.
+///   A downed body that cannot be moved to the bench stands up where it is and watches from there.
 /// - A player who leaves counts for nothing after GoneMs: the team plays on without them. A match with no rival left is won.
 /// - A round lasts RoundLimitMs ("One minute left!" a minute before). Then the overtime: for up to OvertimeMs each game drains
-///   its own player's HP (OvertimeDrainPerSecond of the maximum), so the first team dead loses; none by then = the team with
+///   its own player's HP (OvertimeDrainPerSecond of the maximum), so the first team down loses; none by then = the team with
 ///   more HP wins, the average of its players in percent of their maximum (closer than DrawWithin = a draw).
 /// - The rune counter shows the round's seconds left (the real rune count comes back when the match is over).
 /// - One ultimate per round: every round starts with the gauge full; once used it does not charge again until the next round.
 /// - The level stays at 15 while the rounds are played (ArenaLoadoutModule.KeepArenaLevel).
-/// - Between rounds the screen goes black (the player frozen), a dead player waits for the game's respawn, the player goes back to
-///   its spawn, the loadout is applied again
-///   (level 15, the used consumables back, HP / FP / flasks full) and the screen comes back. The next round starts once the
-///   loadout is applied.
+/// - Between rounds the screen goes black (the player frozen), a player who is out waits until they are up again, the player goes back to
+///   its spawn, the loadout is applied again (level 15, the used consumables back, HP / FP / flasks full) and the screen comes back
+///   once every other player is up and healed too (ArenaModule): nobody sees another stand up or heal. The next round starts then.
 /// - From the moment a team is out until InvincibleAfterStartMs into the next round the player takes no damage (InvincibleFlag), so an
 ///   attack thrown at the end of a round cannot land in the next; after the last round it stays through the ending. The flag
 ///   is only ever ON in that window and never longer than MaxInvincibleMs: every tick checks it and turns it OFF otherwise.
@@ -80,10 +81,16 @@ public static class ArenaRoundModule
     const float UltimateFullWithin = 0.999f;
 
     /// <summary>
-    /// From the end of a round: the screen goes black, then the player goes back to its spawn.
+    /// From the end of a round: everyone sees the result (the banners, the fallen player on the ground) for BlackScreenAfterMs, then
+    /// the screen goes black on every game, then the player goes back to its spawn.
     /// </summary>
-    const long BlackScreenAfterMs = 1000;
-    const long ReturnToSpawnAfterMs = 2500;
+    const long BlackScreenAfterMs = 5000;
+    const long ReturnToSpawnAfterMs = 6500;
+
+    /// <summary>
+    /// A player who goes down while a teammate fights on sees "YOU DIED" this long before they start watching that teammate.
+    /// </summary>
+    const long DeathBannerMs = 2500;
 
     /// <summary>
     /// The invincibility between rounds ends this long after the next round starts (the screen is back by then), and is
@@ -157,8 +164,15 @@ public static class ArenaRoundModule
 
     static readonly Dictionary<ulong, Fighter> fighters = [];
     static bool localOut;
-    static bool localBack; // out, and the game's respawn brought them back since
-    static bool respawnLateLogged;
+    static long localOutAtMs;
+    static bool localBack; // out, and up again since (stood up, or the game's respawn after a death)
+    static bool backLateLogged;
+    static long localDownSinceMs; // the local player is down since, 0 = not down
+    static long localZeroSinceMs; // HP 0 outside a down since, 0 = not: a death once it lasts
+    static bool standUpFailed; // the stand-up did not work: the down runs out and the game's respawn brings them back
+    static long standUpAskedMs; // the stand-up was asked since, 0 = not yet
+    static bool guardingRevives; // ReviveGuardService is on for the local player
+    static bool downSpectateFailed; // the downed body did not reach the bench this round: they stand up first, then watch
     static bool rivalsCame; // since the match started
     static long fightSinceMs; // when this round started (the screen came back)
     static long teamOutSinceMs; // a team is out and the verdict waits, 0 = both teams fight
@@ -197,6 +211,9 @@ public static class ArenaRoundModule
             {
                 TurnOff(GameFlags.Arena.ImmortalFlag, "immortal");
                 TurnOff(GameFlags.Arena.InvincibleFlag, "invincible");
+                TurnOff(GameFlags.Arena.DeathBannerFlag, "death banner");
+                TurnOff(GameFlags.Arena.RoundWonBannerFlag, "round won banner");
+                StopGuardingRevives();
             }
             invincibleSinceMs = invincibleUntilMs = 0;
             readySinceMs = 0;
@@ -244,13 +261,15 @@ public static class ArenaRoundModule
             case Step.Fighting:
                 Watch(rivals, team, now);
                 Fight(local, rivals, now);
-                UpdateLocalOut(local);
+                UpdateLocalOut(local, now);
+                GuardRevives(local, rivals);
                 if (localOut)
                     Spectate(local, freeForAll ? rivals : team);
                 break;
 
             case Step.RoundOver:
-                UpdateLocalOut(local);
+                UpdateLocalOut(local, now);
+                GuardRevives(local, rivals);
                 if (ArenaSpectateModule.IsOn)
                     Spectate(local, freeForAll ? rivals : team);
                 if (!screenBlack && now - roundOverAtMs >= BlackScreenAfterMs)
@@ -260,14 +279,18 @@ public static class ArenaRoundModule
                 }
                 if (localOut && !localBack)
                 {
-                    WaitForRespawn(now);
+                    if (screenBlack && ArenaSpectateModule.IsOn)
+                    {
+                        ArenaSpectateModule.Stop(); // a downed watcher stands up under the black screen
+                    }
+                    WaitUntilBack(now);
                     break;
                 }
                 if (now - roundOverAtMs >= ReturnToSpawnAfterMs)
                 {
                     if (localOut)
                     {
-                        // The game's respawn may have brought its own screen back: black again before the move.
+                        // A stand-up or the game's respawn may have brought the screen back: black again before the move.
                         EventFlagRepository.UpdateFlag(GameFlags.Arena.BlackScreenFlag, true);
                     }
                     ArenaSpectateModule.Stop();
@@ -351,11 +374,20 @@ public static class ArenaRoundModule
         List<Player> standing = [.. team.Where(player => fighters.TryGetValue(player.SessionId, out Fighter? fighter) && !fighter.IsOut)];
         if (!ArenaSpectateModule.IsOn)
         {
-            if (step != Step.Fighting || standing.Count == 0 || !localBack)
+            bool downed = local.CombatState == 1 && !downSpectateFailed;
+            long now = Environment.TickCount64;
+            if (step != Step.Fighting || standing.Count == 0 || (!localBack && !downed) || now - localOutAtMs < DeathBannerMs)
                 return;
             ArenaSpectateModule.Start(freeForAll ? "the players still standing" : "your team");
         }
         ArenaSpectateModule.Update(local, team, standing);
+
+        if (ArenaSpectateModule.IsStuck && !localBack && !downSpectateFailed)
+        {
+            downSpectateFailed = true;
+            ArenaSpectateModule.Stop();
+            Log.Info("[ROUND] the downed body did not reach the bench: the player stands up first, then watches");
+        }
     }
 
     /// <summary>
@@ -389,7 +421,9 @@ public static class ArenaRoundModule
         if (!localOut && local.HealthPoints <= BeatenHp)
         {
             localOut = true;
-            Log.Info($"[ROUND] the local player is out of the round ({(local.CombatState == 1 ? "down: the bleed-out ends now" : "dead")})");
+            localOutAtMs = now;
+            EventFlagRepository.UpdateFlag(GameFlags.Arena.DeathBannerFlag, true);
+            Log.Info("[ROUND] the local player is out of the round: YOU DIED");
             // The killfeed: the loser's game reports it, as in a Battle Royale. Who the overtime takes out is no kill.
             if (!overtime)
                 KillFeedModule.ReportArenaKill(local, KillerOf(local, rivals));
@@ -446,7 +480,7 @@ public static class ArenaRoundModule
             return;
         }
 
-        // Drain this game's own player down to 0 HP: they die and are out.
+        // Drain this game's own player down to 0 HP: they go down and are out.
         long elapsed = now - lastDrainMs;
         if (localOut || elapsed < DrainEveryMs)
             return;
@@ -459,46 +493,126 @@ public static class ArenaRoundModule
     static float HealthLeft(Fighter fighter) => fighter.IsOut ? 0f : fighter.Health;
 
     /// <summary>
-    /// The local player is out: a down ends at once (nobody revives in the Arena), and once the game's respawn has brought the
-    /// dead player back its loading waits are cut, so the round change does not wait for them.
+    /// The local player is out: a down is held (the bleed-out stands still). While they watch from the down nothing else happens;
+    /// otherwise, from StandUpAfterMs after the fall, this game stands them up the way a revive does (the revive bar at 0). A stand-up
+    /// that does not work in StandUpGiveUpMs lets the down run out: the game's respawn then brings them back (its loading waits cut).
+    /// Any later down of an out player is held and stood up the same way.
     /// </summary>
-    private static void UpdateLocalOut(Player local)
+    private static void UpdateLocalOut(Player local, long now)
     {
+        const long StandUpAfterMs = 3000; // the fall and "YOU DIED" play first
+        const long StandUpGiveUpMs = 6000;
+        const float HoldSeconds = 1f; // the bleed-out stands still this long, set again every tick
         const float BleedOutNow = 0.05f; // 0 might not count as running out
+        const long DeathAfterMs = 800; // HP 0 outside a down this long = a death (a down follows HP 0 within 100 ms)
 
-        if (!localOut || localBack)
+        if (!localOut)
         {
             return;
         }
 
         if (local.CombatState == 1)
         {
-            DownedRepository.UpdateBleedOutPause(local, 0f);
-            DownedRepository.UpdateBleedOutClock(local, BleedOutNow);
+            localZeroSinceMs = 0;
+            if (localDownSinceMs == 0)
+            {
+                localDownSinceMs = now;
+            }
+
+            if (standUpFailed || (standUpAskedMs != 0 && now - standUpAskedMs >= StandUpGiveUpMs))
+            {
+                if (!standUpFailed)
+                {
+                    standUpFailed = true;
+                    Log.Error($"[ROUND] the local player did not stand up in {StandUpGiveUpMs / 1000} s: the down runs out, the game's respawn brings them back");
+                }
+                DownedRepository.UpdateBleedOutPause(local, 0f);
+                DownedRepository.UpdateBleedOutClock(local, BleedOutNow);
+                return;
+            }
+
+            DownedRepository.UpdateBleedOutPause(local, HoldSeconds);
+            // During the round only when the downed body could not go to the bench; at the round's end only under the black screen.
+            if (!ArenaSpectateModule.IsOn && now - localDownSinceMs >= StandUpAfterMs && (step == Step.Fighting || screenBlack))
+            {
+                if (standUpAskedMs == 0)
+                {
+                    standUpAskedMs = now;
+                }
+                StopGuardingRevives(); // the guard would stop this stand-up too: with no reviver the game names the last attacker
+                DownedRepository.UpdateReviveBar(local, 0f);
+            }
+            return;
+        }
+        localDownSinceMs = 0;
+        standUpAskedMs = 0;
+
+        if (local.HealthPoints == 0)
+        {
+            if (localZeroSinceMs == 0)
+            {
+                localZeroSinceMs = now;
+            }
             return;
         }
 
-        if (local.HealthPoints > 0 && local.CombatState == 0)
+        bool died = localZeroSinceMs != 0 && now - localZeroSinceMs >= DeathAfterMs;
+        localZeroSinceMs = 0;
+        if (localBack || local.CombatState != 0)
         {
-            localBack = true;
+            return; // already back, or still getting up (state 2)
+        }
+
+        localBack = true;
+        if (died)
+        {
             RespawnRepository.SkipLoadingWaits();
             Log.Info("[ROUND] the game's respawn brought the local player back: its loading waits are cut");
+        }
+        else
+        {
+            Log.Info("[ROUND] the local player stood up");
         }
     }
 
     /// <summary>
-    /// The round is over and the local player is still dead: the move back to the spawn waits for the game's respawn.
+    /// Every tick of a round: nobody revives the local player, as in a Battle Royale match without a teammate (ReviveGuardService:
+    /// a rival's hit on a downed player is the game's rescue). Revives are not part of the Arena, so a teammate does not revive
+    /// either. Off once this game stands the player up itself.
     /// </summary>
-    private static void WaitForRespawn(long now)
+    private static void GuardRevives(Player local, List<Player> rivals)
+    {
+        if (standUpAskedMs != 0 || localBack)
+        {
+            StopGuardingRevives();
+            return;
+        }
+        ReviveGuardService.GuardDownedPlayer(local, [.. rivals.Select(rival => rival.Handle)], hasTeammate: false);
+        guardingRevives = true;
+    }
+
+    private static void StopGuardingRevives()
+    {
+        if (guardingRevives)
+        {
+            ReviveGuardService.StopGuarding();
+            guardingRevives = false;
+        }
+    }
+
+    /// <summary>
+    /// The round is over and the local player is not up yet: the move back to the spawn waits for them.
+    /// </summary>
+    private static void WaitUntilBack(long now)
     {
         const long LateAfterMs = 30000;
 
-        if (respawnLateLogged || now - roundOverAtMs < LateAfterMs)
+        if (backLateLogged || now - roundOverAtMs < LateAfterMs)
         {
             return;
         }
-        respawnLateLogged = true;
-        Log.Error($"[ROUND] the local player is still dead {LateAfterMs / 1000} s after the round ended: no respawn from the game yet");
+        backLateLogged = true;
+        Log.Error($"[ROUND] the local player is still not up {LateAfterMs / 1000} s after the round ended");
     }
 
     /// <summary>
@@ -561,7 +675,8 @@ public static class ArenaRoundModule
 
     static void StartRound(long now)
     {
-        everyoneSeenUp = localOut = localBack = respawnLateLogged = false;
+        everyoneSeenUp = localOut = localBack = backLateLogged = standUpFailed = downSpectateFailed = false;
+        localDownSinceMs = localZeroSinceMs = standUpAskedMs = 0;
         teamOutSinceMs = 0;
         RespawnRepository.WaitForLoadingAgain(); // the cut waits were only for the last respawn
         foreach (Fighter fighter in fighters.Values)
@@ -616,7 +731,13 @@ public static class ArenaRoundModule
         if (outcome != Outcome.Draw)
             roundsDecided++;
         if (outcome == Outcome.Won)
+        {
             localWins++;
+            if (!localOut)
+            {
+                EventFlagRepository.UpdateFlag(GameFlags.Arena.RoundWonBannerFlag, true);
+            }
+        }
         else if (outcome == Outcome.Lost && !freeForAll)
             rivalWins++;
         else if (outcome == Outcome.Lost)

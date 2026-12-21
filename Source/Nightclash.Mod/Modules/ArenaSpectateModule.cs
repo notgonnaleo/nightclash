@@ -7,12 +7,14 @@ namespace Nightclash.Mod.Modules;
 
 /// <summary>
 /// A player beaten in an Arena round while a teammate fights on watches that teammate until the round ends (Leonardo 2026-11-24).
-/// They watch once the game's respawn has brought them back, alive, so their character has to go out of the way:
-/// 1. frozen, with no collision and no gravity, and moved to a bench far out of the arena;
+/// They watch from the down (their downed body), or once up again when that body could not be moved; their character has to go out of the way:
+/// 1. the screen black and the player frozen, with no collision and no gravity, and moved to a bench far out of the arena;
 /// 2. once every other game has drawn them there, hidden: the character is gone on this game, and the others stop getting its
 ///    position, so for them it stays on the bench;
-/// 3. the hidden character follows a living teammate every tick, and the camera with it. Left / right mouse click watch another one.
-/// ArenaRoundModule starts it when the fallen local player is back and stops it before everyone goes back to their spawns. In a Free-for-All
+/// 3. the hidden character follows a living teammate every tick, and the camera with it; once the camera is there the screen comes
+///    back (still frozen). Left / right mouse click watch another one.
+/// So the player never sees their own body dragged to the bench.
+/// ArenaRoundModule starts it when the local player falls and stops it before everyone goes back to their spawns. In a Free-for-All
 /// the player watches the rivals still standing in the same way.
 /// </summary>
 public static class ArenaSpectateModule
@@ -23,16 +25,23 @@ public static class ArenaSpectateModule
     const float OnBenchWithinMeters = 5f;
     const long HideAfterMs = 1500; // the bench position has reached the other games
     const long FollowAfterMs = 700; // the event that hides the character has run
+    const long ScreenBackAfterMs = 300; // the camera has followed the character to the teammate
 
     enum Step { Off, GoingToBench, OnBench, Hidden, Watching, Stuck }
 
     static Step step = Step.Off;
     static long stepSinceMs, lastMoveMs;
     static ulong? watched;
+    static bool screenBack;
     static readonly SpectatorSwitch choice = new();
     static string watching = "your team"; // who the player can watch, as the toast says it
 
     public static bool IsOn => step != Step.Off;
+
+    /// <summary>
+    /// The move to the bench did not hold: no watching from here.
+    /// </summary>
+    public static bool IsStuck => step == Step.Stuck;
 
     internal static string DebugStatus => step.ToString();
 
@@ -41,10 +50,11 @@ public static class ArenaSpectateModule
     /// </summary>
     public static void Start(string who)
     {
-        EventFlagRepository.UpdateFlag(GameFlags.Arena.FreezeFlag, true);
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.BlackScreenFlag, true); // black and frozen
         EventFlagRepository.UpdateFlag(GameFlags.Arena.GhostFlag, true);
         lastMoveMs = 0;
         watched = null;
+        screenBack = false;
         watching = who;
         Enter(Step.GoingToBench);
         Log.Info($"[ROUND] out of this round, {who} fight on: going to the bench, then watching");
@@ -106,6 +116,11 @@ public static class ArenaSpectateModule
                     Log.Info($"[ROUND] watching player {target.SessionId:X}");
                 }
                 Move(local, target.Position);
+                if (!screenBack && inStep >= ScreenBackAfterMs)
+                {
+                    EventFlagRepository.UpdateFlag(GameFlags.Arena.FreezeFlag, true); // the screen back, still frozen
+                    screenBack = true;
+                }
                 return;
         }
     }

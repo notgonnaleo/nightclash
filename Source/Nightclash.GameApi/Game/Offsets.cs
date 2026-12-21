@@ -110,6 +110,16 @@ internal static class Offsets
     }
 
     /// <summary>
+    /// One row of FeTextEffectParam: a banner (the big centre-screen texts such as "YOU DIED"). Row 0 is all "none" values.
+    /// </summary>
+    public static class BannerRow
+    {
+        public const int Effect = 0x00; // which banner style plays (row 0: 0)
+        public const int TextId = 0x04; // a CL_MenuText id (row 0: -1)
+        public const int SoundId = 0x08; // the sound with it (row 0: -1)
+    }
+
+    /// <summary>
     /// Also known as "CSSessionManager".
     /// </summary>
     public static class SessionManager

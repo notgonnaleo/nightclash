@@ -480,3 +480,9 @@ Replaces "Respawn far is back" (2026-12-10).
   neither: a down ends at once (the mod runs the bleed-out out). The dead player comes back through the game's own respawn, then goes to
   their spawn with the next round. The overtime drains to 0 HP. Why: `killed` means the same in the Battle Royale and the Arena
   (one `combat_events` table, CLOUD.md), and other round-based games end a round with a death.
+- Same day, after the first test with Samuel (the dead player came back about 9 s after the winner, whose round had already started):
+  nobody dies in the Arena. A down is held (the bleed-out stands still) and the player's own game stands them up 2 s later, as a revive
+  would; they stay out of the round. Only a stand-up that fails lets the down run out and the game's respawn bring them back.
+- Same day, after the second test: nobody may see another player stand up or heal. Between rounds every game keeps its screen black
+  until every player is up and healed on their spawn. A player who goes down while a teammate fights on watches from the down (the
+  downed body goes to the bench, hidden); if that body cannot be moved, they stand up first, as before (Leonardo: "the safe path").

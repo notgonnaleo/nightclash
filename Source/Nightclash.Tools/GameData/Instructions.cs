@@ -84,7 +84,7 @@ public static class Instructions
     /// <summary>
     /// Shows a big banner on this game's screen (a TextEffectParam row: 4000 victory, 4010 failure, as the Nightlord maps use them).
     /// </summary>
-    public static EMEVD.Instruction ShowBanner(int textEffectId) => Make(2007, 19, textEffectId);
+    public static EMEVD.Instruction ShowBanner(Banner banner) => Make(2007, 19, (int)banner);
 
     public static EMEVD.Instruction ShowBlinkingMessage(int messageId) => Make(2007, 4, messageId);
 

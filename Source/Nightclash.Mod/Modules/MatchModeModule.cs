@@ -14,15 +14,21 @@ public static class MatchModeModule
     /// </summary>
     public static MatchMode Current { get; private set; } = MatchMode.None;
 
-    static bool fragmentToastOff;
-    static bool? fragmentToastApplied; // what was last asked of the game, null = not yet
+    static bool matchToastsOff;
+    static bool? matchToastsApplied; // what was last asked of the game, null = not yet
+    static bool? levelLostBannerApplied; // what was last asked of the game, null = not yet
 
     /// <summary>
-    /// The game's "Memory fragment found" toast (its toast row and own text, game 1.03.3): an expedition of ours ends like a
-    /// won or lost one, and the game hands out its reward.
+    /// The game's toasts that are off in a match of ours (their toast rows and own texts, game 1.03.3):
+    /// - "Memory fragment found": an expedition of ours ends like a won or lost one, and the game hands out its reward;
+    /// - "Near death": the killfeed already says who went down, and the game's toast can still come up at the next round's start.
     /// </summary>
-    const uint MemoryFragmentToastRow = 12200;
-    const int MemoryFragmentToastText = 337970;
+    static readonly (uint Row, int VanillaText, string Name)[] MatchToasts = [(12200, 337970, "Memory fragment found"), (5000, 337500, "Near death")];
+
+    /// <summary>
+    /// The game's "LEVEL LOST" banner (FeTextEffectParam row, game 1.03.3), shown to a player who died: off in an Arena match.
+    /// </summary>
+    const uint LevelLostBannerRow = 3108;
 
     public static void Update(GameSnapshot session)
     {
@@ -37,10 +43,11 @@ public static class MatchModeModule
 
         // Off from a match of ours until the player is in an expedition of the game's own: the toast comes back at the Roundtable.
         if (mode != MatchMode.None)
-            fragmentToastOff = true;
+            matchToastsOff = true;
         else if (session.Local is { IsPlayerAtRoundtable: false })
-            fragmentToastOff = false;
-        UpdateMemoryFragmentToast(off: fragmentToastOff);
+            matchToastsOff = false;
+        UpdateMatchToasts(off: matchToastsOff);
+        UpdateLevelLostBanner(off: mode.IsArena());
 
         if (mode == Current)
             return;
@@ -49,15 +56,37 @@ public static class MatchModeModule
         Current = mode;
     }
 
-    static void UpdateMemoryFragmentToast(bool off)
+    static void UpdateMatchToasts(bool off)
     {
-        if (fragmentToastApplied == off)
+        if (matchToastsApplied == off)
             return;
-        if (ToastRepository.UpdateToastShown(MemoryFragmentToastRow, MemoryFragmentToastText, shown: !off))
-            Log.Info($"[TOAST] \"Memory fragment found\" {(off ? "off" : "on")}");
-        else if (fragmentToastApplied is null)
-            Log.Error("[TOAST] \"Memory fragment found\" row not found: that toast stays");
-        fragmentToastApplied = off;
+        foreach ((uint row, int vanillaText, string name) in MatchToasts)
+        {
+            if (ToastRepository.UpdateToastShown(row, vanillaText, shown: !off))
+            {
+                Log.Info($"[TOAST] \"{name}\" {(off ? "off" : "on")}");
+            }
+            else if (matchToastsApplied is null)
+            {
+                Log.Error($"[TOAST] \"{name}\" row not found: that toast stays");
+            }
+        }
+        matchToastsApplied = off;
+    }
+
+    static void UpdateLevelLostBanner(bool off)
+    {
+        if (levelLostBannerApplied == off)
+            return;
+        if (BannerRepository.UpdateBannerShown(LevelLostBannerRow, shown: !off))
+        {
+            Log.Info($"[TOAST] \"LEVEL LOST\" banner {(off ? "off" : "on")}");
+        }
+        else if (levelLostBannerApplied is null)
+        {
+            Log.Error("[TOAST] \"LEVEL LOST\" banner row not found: that banner stays");
+        }
+        levelLostBannerApplied = off;
     }
 
     static MatchMode ReadMode()

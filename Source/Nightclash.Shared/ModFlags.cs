@@ -105,6 +105,18 @@ public static class GameFlags
         /// </summary>
         public const uint CameraYaw90Flag = 10007516;
         public const uint CameraYaw270Flag = 10007517;
+
+        /// <summary>
+        /// The mod turns it ON when this game's player goes down in an Arena round: the "YOU DIED" banner on this game's screen
+        /// (the event turns it OFF).
+        /// </summary>
+        public const uint DeathBannerFlag = 10007518;
+
+        /// <summary>
+        /// The mod turns it ON when this game's player is still up on the side that won the round: the "RIVAL FELLED" banner on
+        /// this game's screen (the event turns it OFF).
+        /// </summary>
+        public const uint RoundWonBannerFlag = 10007519;
     }
 
     /// <summary>

@@ -23,8 +23,8 @@ public static class MatchReportModule
     private static int playerCount;
     private static DateTimeOffset startedAt;
 
-    // This game's player, taken when the match starts; the score is copied every tick, because the scoreboard empties itself
-    // at the end of the match before this module sees the end.
+    // This game's player, taken when the match starts; the score is taken every tick and only ever grows, because the scoreboard
+    // empties itself at the end of the match before this module sees the end.
     private static ulong steamId;
     private static string? gameName;
     private static int? saveSlot;
@@ -41,15 +41,23 @@ public static class MatchReportModule
     private static readonly Dictionary<ushort, ulong> steamIds = [];
     private static byte lastCombatState;
 
+    // The last match started here: the same match id never starts twice (the way back to the Roundtable can look like a match).
+    private static Guid? lastMatchGuid;
+
     public static void Update(GameSnapshot snapshot)
     {
         Player? local = snapshot.Local;
-        bool inMatchNow = local != null && !local.IsPlayerAtRoundtable && MatchModeModule.Current != MatchMode.None;
+        if (local == null)
+        {
+            return; // a loading screen: the match goes on
+        }
+
+        bool inMatchNow = !local.IsPlayerAtRoundtable && MatchModeModule.Current != MatchMode.None;
         if (inMatchNow && inMatch)
         {
-            CopyScore(local!);
+            GetScore(local);
             GetSteamIds(snapshot.Players);
-            WatchRevive(local!, snapshot.Players);
+            WatchRevive(local, snapshot.Players);
             return;
         }
         if (inMatchNow == inMatch)
@@ -60,7 +68,7 @@ public static class MatchReportModule
 
         if (inMatch)
         {
-            GetMatch(local!);
+            GetMatch(local);
         }
         else
         {
@@ -139,7 +147,13 @@ public static class MatchReportModule
             return;
         }
 
+        if (MatchmakingModule.MatchGuid == lastMatchGuid)
+        {
+            return;
+        }
+
         matchGuid = MatchmakingModule.MatchGuid;
+        lastMatchGuid = matchGuid;
         steamLobbyId = MatchmakingModule.MatchLobbyId;
         mode = activity.Value.Mode;
         origin = MatchmakingModule.FromRoom ? MatchOrigin.Room : MatchOrigin.Queue;
@@ -156,7 +170,7 @@ public static class MatchReportModule
         kills = 0;
         deaths = 0;
         roundsWon = null;
-        CopyScore(local);
+        GetScore(local);
         combatEvents.Clear();
         matchEvents.Clear();
         steamIds.Clear();
@@ -165,12 +179,15 @@ public static class MatchReportModule
         Log.Info($"[MATCH REPORT] match {matchGuid} started: lobby {steamLobbyId}, {mode}, {origin}, team size {teamSize}, {playerCount} players");
     }
 
-    private static void CopyScore(Player local)
+    private static void GetScore(Player local)
     {
         var score = ScoreboardModule.GetScore(local.SessionId);
-        kills = score.Kills;
-        deaths = score.Deaths;
-        roundsWon = mode.IsArena() ? ArenaRoundModule.LocalWins : null;
+        kills = Math.Max(kills, score.Kills);
+        deaths = Math.Max(deaths, score.Deaths);
+        if (mode.IsArena())
+        {
+            roundsWon = Math.Max(roundsWon ?? 0, ArenaRoundModule.LocalWins);
+        }
     }
 
     private static void GetSteamIds(List<Player> players)
@@ -186,12 +203,12 @@ public static class MatchReportModule
 
     /// <summary>
     /// Down (state 1) then getting up (state 2): somebody revived this game's player; state 2 never follows a respawn. The reviver
-    /// is the player whose hits emptied the revive bar.
+    /// is the player whose hits emptied the revive bar. Not in the Arena: there the mod itself stands a downed player up.
     /// </summary>
     private static void WatchRevive(Player local, List<Player> players)
     {
         byte state = local.CombatState;
-        if (lastCombatState == 1 && state == 2)
+        if (lastCombatState == 1 && state == 2 && !mode.IsArena())
         {
             ushort? by = null;
             ulong? reviverHandle = local.Downed != null ? local.Downed.RevivedBy : null;
