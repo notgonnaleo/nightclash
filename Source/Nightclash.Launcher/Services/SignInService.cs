@@ -10,6 +10,7 @@ using Nightclash.Shared.Models;
 
 namespace Nightclash.Launcher.Services;
 
+// For God's sake we need to put more effort on this integration, it works, its safe but it ain't at it greatest shape yet.
 /// <summary>
 /// Signing in with Steam. The player signs in on Steam's own page, in their browser; Steam sends the answer back to this PC, where
 /// the launcher waits for it, and our server checks it with Steam. The launcher never sees a password.
@@ -31,6 +32,7 @@ public static class SignInService
     {
         const string AnswerPath = "/nightclash-sign-in";
 
+        // Remove localhost hardcoded lol
         string site = $"http://localhost:{GetFreePort()}";
         string state = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
 
@@ -119,6 +121,8 @@ public static class SignInService
     /// </summary>
     private static async Task ShowPage(HttpListenerResponse response, bool isSignedIn)
     {
+        // I'm fine with this html injection but maybe later use our own .Web project with a redirect pagfe 
+        // can be way more robust
         string title = isSignedIn ? "You are signed in" : "The sign-in did not work";
         string detail = isSignedIn ? "Close this tab and go back to the launcher." : "Go back to the launcher and try again.";
         string html = $"""

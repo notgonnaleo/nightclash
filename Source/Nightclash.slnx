@@ -1,6 +1,5 @@
 <Solution>
   <Project Path="Nightclash.Bot/Nightclash.Bot.csproj" />
-  <Project Path="Nightclash.Client/Nightclash.Client.csproj" />
   <Project Path="Nightclash.GameApi/Nightclash.GameApi.csproj" />
   <Project Path="Nightclash.Lab/Nightclash.Lab.csproj" />
   <Project Path="Nightclash.Launcher/Nightclash.Launcher.csproj" />
