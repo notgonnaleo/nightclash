@@ -4,6 +4,7 @@
 
 - [ ] Command that builds the beta: Nightclash.zip (mod, game data, me3) and release.json. It sets the version and the API's address, never localhost
 - [ ] Launcher: PLAY starts the game with the mod (me3 and Seamless Co-op)
+  - PLAY refuses to start when Seamless Co-op's `save_file_extension` is `sl2`, and tells the player to set it back to `co2`: with `sl2` the game would write over the Steam save
 - [ ] Launcher: real versions in the dropdown, and SETUP installs the chosen one (today it always installs the stable, and the stable v0.4.7 is the old mod, which this launcher cannot install)
 - [ ] Test the whole path on one PC with the local server: publish, sign in, install, PLAY
 - [ ] Sign the zip: the private key stays on Leonardo's PC, the launcher checks with the public key
