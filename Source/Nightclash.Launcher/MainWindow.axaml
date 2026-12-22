@@ -20,6 +20,10 @@
                 <StackPanel Orientation="Horizontal" Spacing="11" Margin="18,0,0,0" VerticalAlignment="Center">
                     <Image Source="/Assets/crest.png" Width="22" Height="22" />
                     <TextBlock FontSize="10.5" FontWeight="SemiBold" LetterSpacing="2.1" VerticalAlignment="Center"><Run Text="NIGHT" /><Run Text="CLASH" Foreground="{StaticResource GoldBrush}" FontWeight="Bold" /></TextBlock>
+                    <StackPanel x:Name="NavPanel" Orientation="Horizontal" Spacing="22" Margin="26,0,0,0">
+                        <Button x:Name="HomeButton" Classes="nav" Content="HOME" Click="OnHomeClick" />
+                        <Button x:Name="SavesButton" Classes="nav" Content="SAVES" Click="OnSavesClick" />
+                    </StackPanel>
                 </StackPanel>
                 <StackPanel x:Name="AccountPanel" Grid.Column="1" Orientation="Horizontal" Spacing="12" Margin="0,0,16,0" VerticalAlignment="Center">
                     <TextBlock x:Name="AccountText" Classes="account" />

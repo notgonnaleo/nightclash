@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
-using Microsoft.Win32;
 
 namespace Nightclash.Launcher.Repositories;
 
@@ -122,11 +121,10 @@ public static class GameFilesRepository
     /// </summary>
     private static List<string> GetSteamLibraries()
     {
-        const string SteamKey = @"HKEY_CURRENT_USER\Software\Valve\Steam";
         const string LibraryPathPattern = "\"path\"\\s+\"([^\"]+)\"";
 
-        string? steamDirectory = Registry.GetValue(SteamKey, "SteamPath", null) as string;
-        if (string.IsNullOrEmpty(steamDirectory))
+        string? steamDirectory = SteamRepository.GetSteamDirectory();
+        if (steamDirectory == null)
         {
             return [];
         }

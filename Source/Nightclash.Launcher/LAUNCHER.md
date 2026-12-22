@@ -35,3 +35,10 @@ The launcher keeps its own files in `%LOCALAPPDATA%\Nightclash`:
     - The database only stores the token's SHA-256 (`player_sessions`), good for 90 days.
     - Removed on SIGN OUT, which also deletes the session on the server, or when the server answers that the token is not valid any more.
 - `launcher.json`: the launcher's settings (e.g The game folder chosen by hand). Not encrypted, so never put a secret in it.
+
+The saves are the game's own, in `%APPDATA%\Nightreign\<Steam ID>`:
+- `NR0000.co2`: the mod's save, the only one the launcher changes. Always with the game closed.
+- `NR0000.co2.nightclash.bak`: the save before the last change, only one is kept. No button for it: a fuller save manager can come later.
+- `NR0000.sl2`: the normal game's save. The launcher only reads it, to import it. Never write to it.
+- `Assets/starter.sl2`: the all-unlocked character. The setup gives it to a player who has no `.co2` yet; the Saves page adds it to a free slot of an existing one.
+- The Steam account is the last one that signed in to Steam on the PC, not the launcher's sign-in: saves work without our server.

@@ -42,14 +42,33 @@ public partial class MainWindow : Window
     {
         MainPage page = new();
         page.SetupRequested += (_, _) => ShowSetupPage();
-        PageHost.Content = page;
+        ShowPage(page);
     }
 
     private void ShowSetupPage()
     {
         SetupPage page = new();
         page.Closed += (_, _) => ShowMainPage();
+        ShowPage(page);
+    }
+
+    private void ShowPage(UserControl page)
+    {
         PageHost.Content = page;
+        // The setup has its own way out, and nobody should walk away from a running install.
+        NavPanel.IsVisible = page is not SetupPage;
+        HomeButton.Classes.Set("on", page is MainPage);
+        SavesButton.Classes.Set("on", page is SavesPage);
+    }
+
+    private void OnHomeClick(object? sender, RoutedEventArgs e)
+    {
+        ShowMainPage();
+    }
+
+    private void OnSavesClick(object? sender, RoutedEventArgs e)
+    {
+        ShowPage(new SavesPage());
     }
 
     private void ShowAccount(string message = "")

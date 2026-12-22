@@ -195,7 +195,7 @@
         <Setter Property="FontSize" Value="10" />
     </Style>
 
-    <!-- Buttons: "icon" and "link" (title bar), "action" (dark), "action gold" (the main one of a group), "play". -->
+    <!-- Buttons: "icon" and "nav" (title bar), "link" (a small one inside a text or row), "action" (dark), "action gold" (the main one of a group), "play". -->
     <Style Selector="Button.icon">
         <Setter Property="Template" Value="{StaticResource PlainButtonTemplate}" />
         <Setter Property="Width" Value="36" />
@@ -221,6 +221,23 @@
     </Style>
     <Style Selector="Button.link:pointerover">
         <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+
+    <!-- A page in the title bar, gold while it is on screen. -->
+    <Style Selector="Button.nav">
+        <Setter Property="Template" Value="{StaticResource PlainButtonTemplate}" />
+        <Setter Property="Padding" Value="0,8" />
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="{StaticResource FaintBrush}" />
+    </Style>
+    <Style Selector="Button.nav:pointerover">
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.nav.on">
+        <Setter Property="Foreground" Value="{StaticResource GoldBrush}" />
     </Style>
 
     <Style Selector="Button.action">
@@ -263,6 +280,19 @@
     <Style Selector="Button.play:disabled">
         <Setter Property="Background" Value="{StaticResource DisabledBrush}" />
         <Setter Property="Foreground" Value="{StaticResource FaintBrush}" />
+    </Style>
+
+    <!-- A line to type in -->
+    <Style Selector="TextBox.input">
+        <Setter Property="SelectionBrush" Value="{StaticResource GoldBrush}" />
+        <Setter Property="SelectionForegroundBrush" Value="{StaticResource OnGoldBrush}" />
+        <Setter Property="Height" Value="36" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="CornerRadius" Value="2" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Background" Value="{StaticResource ButtonBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource ButtonLineBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
     </Style>
 
     <!-- Progress -->
