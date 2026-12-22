@@ -37,6 +37,8 @@ bld/
 # Source folders, not log output
 !Nightclash.Server/Features/Logs/
 !Nightclash.Shared/Models/Logs/
+!Nightclash.Server/Features/Releases/
+!Nightclash.Shared/Models/Releases/
 
 # Visual Studio 2015/2017 cache/options directory
 .vs/

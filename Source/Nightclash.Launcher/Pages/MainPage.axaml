@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="using:Nightclash.Launcher.Models"
              x:Class="Nightclash.Launcher.Pages.MainPage">
 
     <Grid RowDefinitions="*,112">
@@ -28,13 +29,29 @@
         </Grid>
 
         <Border Grid.Row="1" Classes="dock">
-            <Grid ColumnDefinitions="*,Auto" Margin="64,0,40,0">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="20" Margin="64,0,40,0">
                 <StackPanel VerticalAlignment="Center" Spacing="4">
-                    <TextBlock x:Name="StatusText" FontSize="13.5" Text="◆  Not connected to the game yet" />
-                    <TextBlock x:Name="StatusDetail" Classes="hint" Margin="18,0,0,0" Text="Play comes in the next step." />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock x:Name="StatusMark" Classes="mark" Text="◆" />
+                        <TextBlock x:Name="StatusText" FontSize="13.5" />
+                    </StackPanel>
+                    <TextBlock x:Name="StatusDetail" Classes="hint" Margin="20,0,0,0" MaxLines="2" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <Button x:Name="PlayButton" Grid.Column="1" Classes="play" IsEnabled="False">
-                    <TextBlock Text="PLAY" LetterSpacing="8" Margin="8,0,0,0" />
+                <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+                    <TextBlock Classes="label" Text="VERSION" />
+                    <ComboBox x:Name="VersionPicker" Classes="picker" Width="200">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:ModVersion">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="{Binding Channel}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Number, StringFormat=v{0}}" Foreground="{StaticResource FaintBrush}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </StackPanel>
+                <Button x:Name="PlayButton" Grid.Column="2" Classes="play" Click="OnPlayClick">
+                    <TextBlock x:Name="PlayText" LetterSpacing="8" Margin="8,0,0,0" />
                 </Button>
             </Grid>
         </Border>

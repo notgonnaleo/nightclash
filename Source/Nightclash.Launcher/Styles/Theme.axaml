@@ -3,6 +3,15 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <Styles.Resources>
+        <!-- The accent of the theme's own controls (selection marks): ours, not the player's Windows color -->
+        <Color x:Key="SystemAccentColor">#D6B878</Color>
+        <Color x:Key="SystemAccentColorDark1">#B8975A</Color>
+        <Color x:Key="SystemAccentColorDark2">#9A7D48</Color>
+        <Color x:Key="SystemAccentColorDark3">#7C6438</Color>
+        <Color x:Key="SystemAccentColorLight1">#DEC48C</Color>
+        <Color x:Key="SystemAccentColorLight2">#E6CD92</Color>
+        <Color x:Key="SystemAccentColorLight3">#EFDDB2</Color>
+
         <!-- Fonts -->
         <FontFamily x:Key="DisplayFont">avares://Nightclash.Launcher/Assets/Fonts/CormorantGaramond.ttf#Cormorant Garamond</FontFamily>
         <FontFamily x:Key="BodyFont">avares://Nightclash.Launcher/Assets/Fonts/DMSans.ttf#DM Sans</FontFamily>
@@ -109,6 +118,39 @@
         <Setter Property="TextWrapping" Value="Wrap" />
         <Setter Property="Foreground" Value="{StaticResource FaintBrush}" />
     </Style>
+    <!-- The diamond in front of a state: gold, green when all is well, red on a problem. -->
+    <Style Selector="TextBlock.mark">
+        <Setter Property="FontSize" Value="13.5" />
+        <Setter Property="Foreground" Value="{StaticResource GoldBrush}" />
+    </Style>
+    <Style Selector="TextBlock.mark.good">
+        <Setter Property="Foreground" Value="{StaticResource GoodBrush}" />
+    </Style>
+    <Style Selector="TextBlock.mark.bad">
+        <Setter Property="Foreground" Value="{StaticResource BadBrush}" />
+    </Style>
+    <Style Selector="TextBlock.mark.off">
+        <Setter Property="Foreground" Value="{StaticResource LineBrush}" />
+    </Style>
+    <Style Selector="TextBlock.step">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <!-- What the launcher is doing, red when it went wrong. -->
+    <Style Selector="TextBlock.message">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Foreground" Value="{StaticResource SoftTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.message.bad">
+        <Setter Property="Foreground" Value="{StaticResource BadBrush}" />
+    </Style>
+    <!-- The player in the title bar. -->
+    <Style Selector="TextBlock.account">
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{StaticResource SoftTextBrush}" />
+    </Style>
     <!-- Small capitals over a group, such as PATCH NOTES. -->
     <Style Selector="TextBlock.label">
         <Setter Property="FontSize" Value="10.5" />
@@ -131,6 +173,18 @@
         <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
         <Setter Property="BorderThickness" Value="0,1,0,0" />
     </Style>
+    <!-- The darker column of a panel, and a box with a value inside a panel. -->
+    <Style Selector="Border.side">
+        <Setter Property="Background" Value="{StaticResource DockBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="0,0,1,0" />
+    </Style>
+    <Style Selector="Border.field">
+        <Setter Property="Background" Value="{StaticResource ChipBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="16,14" />
+    </Style>
     <Style Selector="Border.chip">
         <Setter Property="Background" Value="{StaticResource ChipBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
@@ -141,7 +195,7 @@
         <Setter Property="FontSize" Value="10" />
     </Style>
 
-    <!-- Buttons: "icon" (title bar), "action" (dark), "action gold" (the main one of a group), "play". -->
+    <!-- Buttons: "icon" and "link" (title bar), "action" (dark), "action gold" (the main one of a group), "play". -->
     <Style Selector="Button.icon">
         <Setter Property="Template" Value="{StaticResource PlainButtonTemplate}" />
         <Setter Property="Width" Value="36" />
@@ -154,6 +208,19 @@
     </Style>
     <Style Selector="Button.icon:pointerover">
         <Setter Property="Foreground" Value="{StaticResource GoldBrush}" />
+    </Style>
+
+    <Style Selector="Button.link">
+        <Setter Property="Template" Value="{StaticResource PlainButtonTemplate}" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="{StaticResource GoldBrush}" />
+    </Style>
+    <Style Selector="Button.link:pointerover">
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
     </Style>
 
     <Style Selector="Button.action">
@@ -196,5 +263,31 @@
     <Style Selector="Button.play:disabled">
         <Setter Property="Background" Value="{StaticResource DisabledBrush}" />
         <Setter Property="Foreground" Value="{StaticResource FaintBrush}" />
+    </Style>
+
+    <!-- Progress -->
+    <Style Selector="ProgressBar.thin">
+        <Setter Property="Height" Value="4" />
+        <Setter Property="MinHeight" Value="4" />
+        <Setter Property="Foreground" Value="{StaticResource GoldBrush}" />
+        <Setter Property="Background" Value="{StaticResource LineBrush}" />
+    </Style>
+
+    <!-- Dropdown -->
+    <Style Selector="ComboBox.picker">
+        <Setter Property="Height" Value="36" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="CornerRadius" Value="2" />
+        <Setter Property="Background" Value="{StaticResource ButtonBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource ButtonLineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <!-- It sits at the bottom of the window: the list opens upwards. -->
+    <Style Selector="ComboBox.picker /template/ Popup#PART_Popup">
+        <Setter Property="Placement" Value="Top" />
+    </Style>
+    <Style Selector="ComboBox.picker ComboBoxItem">
+        <Setter Property="FontSize" Value="12.5" />
     </Style>
 </Styles>

@@ -74,3 +74,17 @@ The rules Leonardo set for the GameApi and the Mod. New code follows them; old c
     (a folder, a limit): an env var changes without a commit or a new build. `Blobs:Directory` in code is `Blobs__Directory` in
     Dokploy. A missing needed setting fails with a message that names it. `appsettings.json` only keeps what really belongs there
     (framework defaults such as `Logging` and `AllowedHosts`).
+
+## Files on the player's PC (launcher)
+
+24. **What the launcher saves goes to `%LOCALAPPDATA%\Nightclash`.** In code: `Environment.SpecialFolder.LocalApplicationData`.
+
+    | Folder | Use it for | Why |
+    |---|---|---|
+    | `%LOCALAPPDATA%` (Local) | our settings, the sign-in, caches | no admin needed, survives a reinstall, belongs to one Windows user on one PC |
+    | `%APPDATA%` (Roaming) | nothing of ours; the game keeps its saves there | company networks can copy it to other PCs, where our folders and sign-in are wrong |
+    | `Program Files`, the launcher's own folder | only the program itself | can need admin, and an update or reinstall can wipe it |
+    | The game's folder | only the mod's files | an update or reinstall can wipe it |
+
+    A secret there (a token) is encrypted with DPAPI (`ProtectedData`, `CurrentUser`), in its own file, never in a settings file.
+    What each file is: `Source/Nightclash.Launcher/LAUNCHER.md`.

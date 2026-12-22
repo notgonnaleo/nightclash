@@ -2,10 +2,12 @@ using System.Text.Json;
 using Dapper;
 using Microsoft.AspNetCore.HttpOverrides;
 using Nightclash.Server;
+using Nightclash.Server.Features.Auth;
 using Nightclash.Server.Features.Logs;
 using Nightclash.Server.Features.Matches;
 using Nightclash.Server.Features.Players;
 using Nightclash.Server.Features.Presence;
+using Nightclash.Server.Features.Releases;
 using Nightclash.Server.Features.Stats;
 using Npgsql;
 
@@ -53,5 +55,7 @@ app.MapStats();
 app.MapMatches();
 app.MapPlayerEvents();
 app.MapLogs();
+app.MapReleases();
+app.MapAuth();
 
 app.Run();

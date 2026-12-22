@@ -27,7 +27,7 @@
             "name": "Nightclash.Launcher",
             "type": "coreclr",
             "request": "launch",
-            "program": "${workspaceFolder}/Source/Nightclash.Launcher/bin/Debug/net10.0/Nightclash.Launcher.dll",
+            "program": "${workspaceFolder}/Source/Nightclash.Launcher/bin/Debug/net10.0-windows/Nightclash.Launcher.dll",
             "cwd": "${workspaceFolder}",
             "console": "internalConsole",
             "preLaunchTask": "Nightclash.Launcher: Build"

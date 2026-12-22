@@ -1,7 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="using:Nightclash.Launcher.Controls"
-        xmlns:pages="using:Nightclash.Launcher.Pages"
         x:Class="Nightclash.Launcher.MainWindow"
         Title="Nightclash"
         Icon="/Assets/icon.ico"
@@ -17,21 +16,23 @@
             <controls:NightBackdrop x:Name="Backdrop" Grid.RowSpan="2" />
 
             <!-- Title bar: drags the window -->
-            <Grid ColumnDefinitions="*,Auto" Background="Transparent" PointerPressed="OnTitleBarPressed">
+            <Grid ColumnDefinitions="*,Auto,Auto" Background="Transparent" PointerPressed="OnTitleBarPressed">
                 <StackPanel Orientation="Horizontal" Spacing="11" Margin="18,0,0,0" VerticalAlignment="Center">
                     <Image Source="/Assets/crest.png" Width="22" Height="22" />
                     <TextBlock FontSize="10.5" FontWeight="SemiBold" LetterSpacing="2.1" VerticalAlignment="Center"><Run Text="NIGHT" /><Run Text="CLASH" Foreground="{StaticResource GoldBrush}" FontWeight="Bold" /></TextBlock>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0" VerticalAlignment="Center">
+                <StackPanel x:Name="AccountPanel" Grid.Column="1" Orientation="Horizontal" Spacing="12" Margin="0,0,16,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="AccountText" Classes="account" />
+                    <Button x:Name="AccountButton" Classes="link" Click="OnAccountClick" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,8,0" VerticalAlignment="Center">
                     <Button Classes="icon" Content="−" Click="OnMinimizeClick" />
                     <Button Classes="icon" Content="×" Click="OnCloseClick" />
                 </StackPanel>
             </Grid>
 
             <!-- The page on screen -->
-            <ContentControl Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
-                <pages:MainPage />
-            </ContentControl>
+            <ContentControl x:Name="PageHost" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
 
             <Border Grid.RowSpan="2" CornerRadius="8" BorderThickness="1" BorderBrush="{StaticResource WindowLineBrush}" IsHitTestVisible="False" />
         </Grid>

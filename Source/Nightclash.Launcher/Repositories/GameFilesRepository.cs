@@ -1,0 +1,149 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using Microsoft.Win32;
+
+namespace Nightclash.Launcher.Repositories;
+
+/// <summary>
+/// The game's folder on this PC, with Seamless Co-op and Nightclash inside it.
+/// </summary>
+public static class GameFilesRepository
+{
+    /// <summary>
+    /// The folder that holds nightreign.exe: the one the player chose, else the one in a Steam library. Null when there is none.
+    /// </summary>
+    public static string? GetGameDirectory()
+    {
+        string? chosenDirectory = LauncherSettingsRepository.GetSettings().GameDirectory;
+        if (chosenDirectory != null && IsGameDirectory(chosenDirectory))
+        {
+            return chosenDirectory;
+        }
+        return GetSteamGameDirectory();
+    }
+
+    /// <summary>
+    /// True when the folder holds the game itself.
+    /// </summary>
+    public static bool IsGameDirectory(string directory)
+    {
+        return File.Exists(Path.Combine(directory, "nightreign.exe"));
+    }
+
+    private static string? GetSteamGameDirectory()
+    {
+        const string GameSubfolder = @"steamapps\common\ELDEN RING NIGHTREIGN\Game";
+
+        foreach (string library in GetSteamLibraries())
+        {
+            string directory = Path.GetFullPath(Path.Combine(library, GameSubfolder));
+            if (IsGameDirectory(directory))
+            {
+                return directory;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// True when Seamless Co-op is in the game's folder.
+    /// </summary>
+    public static bool IsSeamlessCoopInstalled(string gameDirectory)
+    {
+        return File.Exists(GetSeamlessCoopDll(gameDirectory));
+    }
+
+    /// <summary>
+    /// The SHA-256 of the installed nrsc.dll in hex, which tells its version. Null when it cannot be read.
+    /// </summary>
+    public static string? GetSeamlessCoopHash(string gameDirectory)
+    {
+        try
+        {
+            using FileStream dll = File.OpenRead(GetSeamlessCoopDll(gameDirectory));
+            return Convert.ToHexString(SHA256.HashData(dll));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// True when Nightclash has its folder inside the game's, complete or not.
+    /// </summary>
+    public static bool IsModInstalled(string gameDirectory)
+    {
+        return Directory.Exists(GetModDirectory(gameDirectory));
+    }
+
+    /// <summary>
+    /// The files Nightclash cannot start without that are not on disk.
+    /// </summary>
+    public static List<string> GetMissingModFiles(string gameDirectory)
+    {
+        string[] neededFiles =
+        [
+            "Nightclash.Mod.dll",
+            @"me3\me3.exe",
+            @"gamedata\regulation.bin",
+            @"gamedata\event\m10_00_00_00.emevd.dcx",
+            @"gamedata\map\mapstudio\m60_00_00_99.msb.dcx",
+        ];
+
+        string modDirectory = GetModDirectory(gameDirectory);
+        return neededFiles.Where(file => !File.Exists(Path.Combine(modDirectory, file))).ToList();
+    }
+
+    /// <summary>
+    /// True while the game is open.
+    /// </summary>
+    public static bool IsGameRunning()
+    {
+        return Process.GetProcessesByName("nightreign").Length > 0;
+    }
+
+    /// <summary>
+    /// Nightclash's folder inside the game's.
+    /// </summary>
+    public static string GetModDirectory(string gameDirectory)
+    {
+        return Path.Combine(gameDirectory, "NightreignPvP");
+    }
+
+    private static string GetSeamlessCoopDll(string gameDirectory)
+    {
+        return Path.Combine(gameDirectory, "SeamlessCoop", "nrsc.dll");
+    }
+
+    /// <summary>
+    /// Steam's own folder, then the libraries the player added on other drives.
+    /// </summary>
+    private static List<string> GetSteamLibraries()
+    {
+        const string SteamKey = @"HKEY_CURRENT_USER\Software\Valve\Steam";
+        const string LibraryPathPattern = "\"path\"\\s+\"([^\"]+)\"";
+
+        string? steamDirectory = Registry.GetValue(SteamKey, "SteamPath", null) as string;
+        if (string.IsNullOrEmpty(steamDirectory))
+        {
+            return [];
+        }
+
+        List<string> libraries = [steamDirectory];
+        string librariesFile = Path.Combine(steamDirectory, "steamapps", "libraryfolders.vdf");
+        try
+        {
+            foreach (Match match in Regex.Matches(File.ReadAllText(librariesFile), LibraryPathPattern))
+            {
+                libraries.Add(match.Groups[1].Value.Replace(@"\\", @"\"));
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Steam's list cannot be read: its own folder is still worth a look.
+        }
+        return libraries;
+    }
+}

@@ -22,6 +22,11 @@
 ## Later
 
 - [ ] Arena: hide the "LEVEL LOST" banner (the first try, BannerRepository, did not work)
+- [ ] Dokploy setup for the API, one of the last things (nothing of ours exists there yet, only Sintonia's volume)
+  - Create the volume `nightclash-blobs`, mounted at `/app/blobs` (never Sintonia's `blobs`)
+  - Env vars: `Blobs__Directory=/app/blobs` and `Releases__PublishKey` (a long random key)
+  - Run the pending database changes (Source/Nightclash.Server/Database/README.md)
+  - Set the API's address in the launcher's release build (`NRPVP_API_URL`)
 
 ## Done
 

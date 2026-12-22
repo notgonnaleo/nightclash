@@ -1,0 +1,234 @@
+using System.Data.Common;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using Nightclash.Server.Features.Auth;
+using Nightclash.Server.Services;
+using Nightclash.Shared.Models;
+using Npgsql;
+
+namespace Nightclash.Server.Features.Releases;
+
+/// <summary>
+/// The versions of the mod (CLOUD.md §4): the launcher reads them and downloads the beta, Leonardo publishes them. A stable zip is on
+/// GitHub and we only point at it; a beta zip is on our disk and only leaves it for a player with access.
+/// </summary>
+public static class ReleaseEndpoints
+{
+    public static IEndpointRouteBuilder MapReleases(this IEndpointRouteBuilder app)
+    {
+        const long BodyMaxBytes = 100 * 1024 * 1024;
+
+        app.MapGet("/v1/releases", GetReleases).RequireRateLimiting(RateLimits.PerIp);
+        app.MapGet("/v1/releases/{version}/file", GetReleaseFile).RequireRateLimiting(RateLimits.PerIp);
+        app.MapPost("/v1/releases", PostRelease)
+            .RequireRateLimiting(RateLimits.PerIp)
+            .WithMetadata(new RequestSizeLimitAttribute(BodyMaxBytes));
+        return app;
+    }
+
+    /// <summary>
+    /// The newest stable, and the newest beta when the player has access.
+    /// </summary>
+    private static async Task<List<ModRelease>> GetReleases(HttpRequest request, NpgsqlDataSource db, CancellationToken ct)
+    {
+        await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
+        bool hasBetaAccess = await HasBetaAccess(request, conn, ct);
+        List<ReleaseData> releases = await ReleaseRepository.GetNewestReleases(conn, hasBetaAccess, ct);
+        return releases.Select(GetModRelease).ToList();
+    }
+
+    /// <summary>
+    /// The zip of a beta. A player without access gets the same answer as for a version that does not exist.
+    /// </summary>
+    private static async Task<IResult> GetReleaseFile(string version, HttpRequest request, NpgsqlDataSource db, IConfiguration config,
+        IWebHostEnvironment env, CancellationToken ct)
+    {
+        ReleaseData? release;
+        await using (NpgsqlConnection conn = await db.OpenConnectionAsync(ct))
+        {
+            release = await HasBetaAccess(request, conn, ct) ? await ReleaseRepository.GetRelease(conn, version, ct) : null;
+        }
+        if (release == null || release.FilePath == null)
+        {
+            return Results.NotFound();
+        }
+
+        string fullPath = Path.Combine(BlobStorage.GetDirectory(config, env), release.FilePath);
+        if (!File.Exists(fullPath))
+        {
+            return Results.NotFound();
+        }
+        return Results.File(fullPath, "application/zip", release.FileName);
+    }
+
+    /// <summary>
+    /// Publishes a version: `meta` is its release.json, `file` is the zip of a beta. A stable has no file: its zip is
+    /// the one on our GitHub release of that version. The link is always built here, never taken from the request.
+    /// </summary>
+    private static async Task<IResult> PostRelease(HttpRequest request, NpgsqlDataSource db, IConfiguration config, IWebHostEnvironment env,
+        IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json, CancellationToken ct)
+    {
+        const string RepositoryUrl = "https://github.com/notgonnaleo/nightclash";
+        const string ZipName = "Nightclash.zip";
+
+        if (!HasPublishKey(request, config))
+        {
+            return Results.Unauthorized();
+        }
+        if (!request.HasFormContentType)
+        {
+            return Results.BadRequest(new { error = "not a multipart form" });
+        }
+        IFormCollection form = await request.ReadFormAsync(ct);
+
+        ModRelease? meta;
+        try
+        {
+            meta = JsonSerializer.Deserialize<ModRelease>(form["meta"].ToString(), json.Value.SerializerOptions);
+        }
+        catch (JsonException error)
+        {
+            return Results.BadRequest(new { error = $"bad meta: {error.Message}" });
+        }
+        if (meta == null)
+        {
+            return Results.BadRequest(new { error = "bad meta" });
+        }
+
+        IFormFile? file = form.Files.GetFile("file");
+        string? bad = await GetProblem(meta, file, ct);
+        if (bad != null)
+        {
+            return Results.BadRequest(new { error = bad });
+        }
+
+        // Only we can put a file on our own releases, and the version is already checked: no request can point players anywhere else.
+        string stableUrl = $"{RepositoryUrl}/releases/download/v{meta.Version}/{ZipName}";
+        string? filePath = file != null ? $"releases/{meta.Version}.zip" : null;
+        ReleaseData release = new()
+        {
+            Version = meta.Version,
+            Channel = meta.Channel,
+            Published = meta.Published.ToDateTime(TimeOnly.MinValue),
+            Notes = meta.Notes,
+            FileName = ZipName,
+            FilePath = filePath,
+            Url = file == null ? stableUrl : null,
+            Sha256 = meta.Zip.Sha256,
+            SizeBytes = meta.Zip.Size,
+            SeamlessCoopVersion = meta.SeamlessCoop.Version,
+            SeamlessCoopSha256 = meta.SeamlessCoop.NrscSha256,
+        };
+
+        string directory = BlobStorage.GetDirectory(config, env);
+        await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
+        await using DbTransaction transaction = await conn.BeginTransactionAsync(ct);
+        if (!await ReleaseRepository.AddRelease(conn, transaction, release, ct))
+        {
+            return Results.Conflict(new { error = $"{meta.Version} is already published" });
+        }
+        List<string> oldPaths = await ReleaseRepository.DeleteOldBetas(conn, transaction, ct);
+
+        // The file goes first: a row on the launchers' list always has its zip.
+        if (file != null && filePath != null)
+        {
+            string fullPath = Path.Combine(directory, filePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+            await using FileStream target = File.Create(fullPath);
+            await file.CopyToAsync(target, ct);
+        }
+        await transaction.CommitAsync(ct);
+
+        foreach (string oldPath in oldPaths)
+        {
+            string oldFile = Path.Combine(directory, oldPath);
+            if (File.Exists(oldFile))
+            {
+                File.Delete(oldFile);
+            }
+        }
+        return Results.Json(GetModRelease(release), statusCode: StatusCodes.Status201Created);
+    }
+
+    /// <summary>
+    /// Why this version cannot be published, or null.
+    /// </summary>
+    private static async Task<string?> GetProblem(ModRelease meta, IFormFile? file, CancellationToken ct)
+    {
+        if (!Regex.IsMatch(meta.Version, @"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?\z") || meta.Version.Length > 50)
+        {
+            return "bad meta.version (such as 0.5.0 or 0.5.0-beta.1)";
+        }
+        if (meta.Channel == ReleaseChannel.Stable)
+        {
+            if (file != null)
+            {
+                return "a stable release has no file: its zip is the one on the GitHub release";
+            }
+            return null;
+        }
+        if (meta.Channel != ReleaseChannel.Beta)
+        {
+            return "bad meta.channel";
+        }
+        if (file == null)
+        {
+            return "a beta release needs its file";
+        }
+
+        await using Stream zip = file.OpenReadStream();
+        string sha256 = Convert.ToHexString(await SHA256.HashDataAsync(zip, ct));
+        if (file.Length != meta.Zip.Size || !sha256.Equals(meta.Zip.Sha256, StringComparison.OrdinalIgnoreCase))
+        {
+            return "the file is not the one in meta.zip (size or sha256)";
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The row as the launcher reads it. A zip we keep is downloaded from our own route.
+    /// </summary>
+    private static ModRelease GetModRelease(ReleaseData release)
+    {
+        return new ModRelease
+        {
+            Version = release.Version,
+            Channel = release.Channel,
+            Published = DateOnly.FromDateTime(release.Published),
+            Notes = release.Notes,
+            Zip = new ReleaseFile
+            {
+                Name = release.FileName,
+                Sha256 = release.Sha256,
+                Size = release.SizeBytes,
+                Url = release.Url ?? $"/v1/releases/{release.Version}/file",
+            },
+            SeamlessCoop = new ReleaseSeamlessCoop
+            {
+                Version = release.SeamlessCoopVersion,
+                NrscSha256 = release.SeamlessCoopSha256,
+            },
+        };
+    }
+
+    /// <summary>
+    /// True when the request comes from a signed-in player who may have the beta.
+    /// </summary>
+    private static async Task<bool> HasBetaAccess(HttpRequest request, NpgsqlConnection conn, CancellationToken ct)
+    {
+        PlayerAccount? player = await SessionRepository.GetPlayer(conn, request, ct);
+        return player != null && player.HasBetaAccess;
+    }
+
+    private static bool HasPublishKey(HttpRequest request, IConfiguration config)
+    {
+        string key = config["Releases:PublishKey"]
+            ?? throw new InvalidOperationException("Releases:PublishKey is not set (user secrets locally, env var on the server)");
+        string sentKey = request.Headers["X-Publish-Key"].ToString();
+        return key.Length > 0 && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(sentKey), Encoding.UTF8.GetBytes(key));
+    }
+}

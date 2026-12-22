@@ -1,5 +1,6 @@
 using System.Data;
 using Dapper;
+using Nightclash.Shared.Models;
 
 namespace Nightclash.Server.Features.Players;
 
@@ -27,6 +28,16 @@ public static class PlayerRepository
             new { SteamId = steamId, SteamPersonaName = steamPersonaName, ModVersion = modVersion },
             transaction,
             cancellationToken: ct));
+    }
+
+    /// <summary>
+    /// The player as their own launcher sees them.
+    /// </summary>
+    public static Task<PlayerAccount> GetAccount(IDbConnection conn, IDbTransaction transaction, long playerId, CancellationToken ct)
+    {
+        const string AccountSql = "SELECT steam_id, steam_personaname AS name, has_beta_access FROM players WHERE id = @PlayerId";
+
+        return conn.QuerySingleAsync<PlayerAccount>(new CommandDefinition(AccountSql, new { PlayerId = playerId }, transaction, cancellationToken: ct));
     }
 
     /// <summary>

@@ -507,3 +507,8 @@ Replaces "Respawn far is back" (2026-12-10).
   rule: CODE_GUIDELINES 23). Uploads use the volume model of his other API (CLOUD §2, "Log files").
 - 2026-12-21: the table `logs` becomes `log_files` (id, file name, path, size, created, uploaded), with no player or match id
   (Leonardo): a log is the player's whole game session, not one match. The file name starts with the Steam ID.
+- 2026-12-21: the launcher asks our API which versions exist (Leonardo; details: CLOUD §2 "Releases", §4). Stable zips stay on GitHub,
+  which is also the fallback when the API is down; beta zips are kept on our server, for players with `has_beta_access`. Replaces the
+  R2 bucket idea of 2026-11-08.
+- 2026-12-21: the launcher signs in with Steam through the browser and a localhost address, checked by our server (CLOUD §6). Needed only for
+  what a player gains from (the beta); the mod's own calls still send an unproven Steam ID.
