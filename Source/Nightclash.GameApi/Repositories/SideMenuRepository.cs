@@ -45,7 +45,7 @@ public static unsafe class SideMenuRepository
     private static void OnTitleWritten(nint textField, char* gameTitle)
     {
         var setText = (delegate* unmanaged<nint, char*, void>)(GameMemory.ExeBase + Offsets.GameFunctions.SetPartText);
-        fixed (char* title = getText().Title)
+        fixed (char* title = GetSideMenuText().Title)
             setText(textField, title == null ? gameTitle : title);
     }
 
@@ -59,7 +59,7 @@ public static unsafe class SideMenuRepository
         const int PartSize = 0x60; // the game's part object
 
         var find = (delegate* unmanaged<nint, nint, byte*, nint>)(GameMemory.ExeBase + Offsets.GameFunctions.FindWindowPart);
-        string? summary = getText().Summary;
+        string? summary = GetSideMenuText().Summary;
         if (summary is not null)
         {
             byte* part = stackalloc byte[PartSize];
@@ -78,5 +78,20 @@ public static unsafe class SideMenuRepository
             ((delegate* unmanaged<nint, void>)(GameMemory.ExeBase + Offsets.GameFunctions.ReleaseWindowPart))((nint)part + Offsets.WindowPart.Value);
         }
         return find(parent, storage, partName);
+    }
+
+    /// <summary>
+    /// GAME THREAD: what the Mod wants to show now, or nothing (the game's own texts) when the Mod fails to answer.
+    /// </summary>
+    private static SideMenuText GetSideMenuText()
+    {
+        try
+        {
+            return getText();
+        }
+        catch (Exception)
+        {
+            return default; // never into the game's code
+        }
     }
 }
