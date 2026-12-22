@@ -48,14 +48,14 @@ flowchart LR
     Launcher -->|installs| Mod
     Launcher -->|sign-in, releases| Server[Nightclash.Server]
     Mod -->|online status, matches, loadouts| Server
-    Mod <-->|Steam messages| Others[The other players' mods]
+    Mod <-->|"Steam API (ISteamNetworkingMessages)"| Others[The other players' mods]
     Server --> Database[(PostgreSQL)]
     Bot[Nightclash.Bot] -->|player count| Server
     Bot --> Discord
 ```
 
 - **The game is never edited on disk.** me3 loads Seamless Co-op, our dll and our modified game data when the game starts.
-- **Seamless Co-op keeps the players in the same session.** Our mods only send small messages to each other through Steam, such as kills and rounds.
+- **Seamless Co-op keeps the players in the same session.** Our mods only send small messages to each other, such as the kills for the killfeed, through [ISteamNetworkingMessages](https://partner.steamgames.com/doc/api/ISteamNetworkingMessages), the Steam API that carries data between players. It has nothing to do with the Steam chat.
 - **A match does not depend on our server.** It keeps the history, the releases and the player count. When it is down, players can still play.
 - **The launcher signs in with Steam.** The server confirms every sign-in with Steam and never sees the password, by authenticating to Steam we can then let the player communicate with our own servers.
 
