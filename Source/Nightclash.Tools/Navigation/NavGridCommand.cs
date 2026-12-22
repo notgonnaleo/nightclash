@@ -80,7 +80,7 @@ public static class NavGridCommand
         string gridPath = Path.Combine(repoRoot, "Source", "Nightclash.Mod", "Data", "island.navgrid");
         Directory.CreateDirectory(Path.GetDirectoryName(gridPath)!);
         grid.Write(gridPath);
-        string outDir = Path.Combine(repoRoot, "dist", "navgrid");
+        string outDir = Path.Combine(repoRoot, "Build", "navgrid");
         Directory.CreateDirectory(outDir);
         string picturePath = Path.Combine(outDir, "island.png");
         grid.WritePicture(picturePath);

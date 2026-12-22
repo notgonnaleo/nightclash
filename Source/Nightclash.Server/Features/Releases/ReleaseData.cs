@@ -33,7 +33,7 @@ public sealed class ReleaseData
     public required string FileName { get; init; }
 
     /// <summary>
-    /// The zip inside the blobs folder. Null when it is on GitHub.
+    /// The zip inside the blobs folder. Null when it is on GitHub, or when an old beta's zip was deleted.
     /// </summary>
     public string? FilePath { get; init; }
 

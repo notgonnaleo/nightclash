@@ -19,7 +19,7 @@ You also need [Smithbox](smithbox.md) and the unpacked game files ([Nuxe](nuxe.m
 ```powershell
 dotnet run --project Source/Nightclash.Tools -- gamedata
 ```
-It creates `dist/csharp-gamedata`.
+It creates `Build/gamedata`.
 
 ## Problems
 - **"You must install or update .NET" when you open esdtool yourself:** it was made for .NET 6. Our tool already handles this. To run it by hand on .NET 10, do this first in the same terminal:

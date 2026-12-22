@@ -62,7 +62,7 @@ public static class Stager
     public static string ModDll(string repoRoot) =>
         Path.Combine(repoRoot, "Source", "Nightclash.Mod", "bin", "Release", "net10.0", "win-x64", "publish", "Nightclash.Mod.dll");
 
-    public static string GameData(string repoRoot) => Path.Combine(repoRoot, "dist", "csharp-gamedata");
+    public static string GameData(string repoRoot) => Path.Combine(repoRoot, "Build", "gamedata");
 
     // Seamless Co-op from the instance's own folder, then the mod after it, then the game-data package.
     static string Profile(LabConfig config, string repoRoot, int n) =>

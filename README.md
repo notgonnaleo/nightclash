@@ -6,7 +6,6 @@
 </p>
 
 # NIGHTCLASH
-## Description
 Nightclash is a PVP and PVPVE mod for ELDEN RING NIGHTREIGN with new game modes as Arena and Battle Royale, lobbies up to 6 players including Solo/Duo and Trios setups, it includes it's own matchmaking system, weapons & items loadout manager and custom matches setup for private gaming sessions with friends.
 You can start your gameplay with a fully unlocked game save or import your own steam save and test your relics, weapons and characters build ideas. 
 
@@ -35,6 +34,7 @@ The entire mod relies on ELDEN RING NIGHTREIGN Seamless Coop Mod by LukeYui, you
 ## Architecture
 - Most projects in this repository use the [repository pattern](https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/infrastructure-persistence-layer-design): only the repositories read and change data, and the other layers ask them for it.
 - The code rules are in [CODE_GUIDELINES.md](/CODE_GUIDELINES.md).
+- How we number versions is in [VERSION.md](/VERSION.md).
 
 ### How the project eco-system works
 ```mermaid
@@ -49,14 +49,14 @@ flowchart LR
     Launcher -->|installs| Mod
     Launcher -->|sign-in, releases| Server[Nightclash.Server]
     Mod -->|online status, matches, loadouts| Server
-    Mod <-->|Steam messages| Others[The other players' mods]
+    Mod <-->|"Steam API (ISteamNetworkingMessages)"| Others[The other players' mods]
     Server --> Database[(PostgreSQL)]
     Bot[Nightclash.Bot] -->|player count| Server
     Bot --> Discord
 ```
 
 - **The game is never edited on disk.** me3 loads Seamless Co-op, our dll and our modified game data when the game starts.
-- **Seamless Co-op keeps the players in the same session.** Our mods only send small messages to each other through Steam, such as kills and rounds.
+- **Seamless Co-op keeps the players in the same session.** Our mods only send small messages to each other, such as the kills for the killfeed, through [ISteamNetworkingMessages](https://partner.steamgames.com/doc/api/ISteamNetworkingMessages), the Steam API that carries data between players. It has nothing to do with the Steam chat.
 - **A match does not depend on our server.** It keeps the history, the releases and the player count. When it is down, players can still play.
 - **The launcher signs in with Steam.** The server confirms every sign-in with Steam and never sees the password, by authenticating to Steam we can then let the player communicate with our own servers.
 
