@@ -1,5 +1,3 @@
-using Avalonia.Platform;
-
 namespace Nightclash.Launcher.Repositories;
 
 /// <summary>
@@ -58,17 +56,6 @@ public static class SaveFolderRepository
         {
             File.Delete(newPath);
         }
-    }
-
-    /// <summary>
-    /// The save that comes with the launcher, with everything unlocked. It still has to be given to the player's Steam account.
-    /// </summary>
-    public static byte[] GetUnlockedSave()
-    {
-        using Stream file = AssetLoader.Open(new Uri("avares://Nightclash.Launcher/Assets/starter.sl2"));
-        using MemoryStream save = new();
-        file.CopyTo(save);
-        return save.ToArray();
     }
 
     private static string GetSaveExtension(string gameDirectory)

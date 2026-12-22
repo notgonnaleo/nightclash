@@ -8,7 +8,7 @@
 
             <!-- The steps -->
             <Border Grid.Row="1" Classes="side">
-                <StackPanel Margin="28,36,18,0" Spacing="34">
+                <StackPanel Margin="28,36,18,0" Spacing="30">
                     <Grid ColumnDefinitions="30,*">
                         <TextBlock x:Name="GameMark" Classes="mark" Text="◆" />
                         <StackPanel Grid.Column="1" Spacing="2">
@@ -31,6 +31,13 @@
                         </StackPanel>
                     </Grid>
                     <Grid ColumnDefinitions="30,*">
+                        <TextBlock x:Name="SaveMark" Classes="mark" Text="◆" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Classes="step" Text="Your save" />
+                            <TextBlock Classes="hint" Text="The characters you play with" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="30,*">
                         <TextBlock x:Name="DoneMark" Classes="mark" Text="◆" />
                         <StackPanel Grid.Column="1" Spacing="2">
                             <TextBlock Classes="step" Text="Ready" />
@@ -44,7 +51,7 @@
                 <Panel Margin="40,36,40,0">
                     <!-- 1: the game's folder -->
                     <StackPanel x:Name="GamePanel" Spacing="16">
-                        <TextBlock Classes="label" Text="STEP 1 OF 3" />
+                        <TextBlock Classes="label" Text="STEP 1 OF 4" />
                         <TextBlock Classes="heading" Text="Where is the game?" />
                         <TextBlock Classes="body" Text="Nightclash is installed next to nightreign.exe." />
                         <Border Classes="field">
@@ -59,7 +66,7 @@
 
                     <!-- 2: Seamless Co-op -->
                     <StackPanel x:Name="CoopPanel" Spacing="16">
-                        <TextBlock Classes="label" Text="STEP 2 OF 3" />
+                        <TextBlock Classes="label" Text="STEP 2 OF 4" />
                         <TextBlock Classes="heading" Text="Seamless Co-op" />
                         <TextBlock Classes="body" Text="Nightclash runs on top of Yui's Seamless Co-op. It is a separate mod with its own author, so you get it from its official page." />
                         <Border x:Name="CoopField" Classes="field">
@@ -84,7 +91,7 @@
 
                     <!-- 3: Nightclash -->
                     <StackPanel x:Name="ModPanel" Spacing="16">
-                        <TextBlock Classes="label" Text="STEP 3 OF 3" />
+                        <TextBlock Classes="label" Text="STEP 3 OF 4" />
                         <TextBlock Classes="heading" Text="Install Nightclash" />
                         <Border Classes="field">
                             <StackPanel Spacing="4">
@@ -96,6 +103,39 @@
                             <TextBlock x:Name="ReleaseNotes" Classes="body" Margin="0,0,14,0" />
                         </ScrollViewer>
                         <Button x:Name="RetryButton" Classes="action" Content="TRY AGAIN" Click="OnRetryClick" />
+                    </StackPanel>
+
+                    <!-- 4: the save -->
+                    <StackPanel x:Name="SavePanel" Spacing="16">
+                        <TextBlock Classes="label" Text="STEP 4 OF 4" />
+                        <TextBlock Classes="heading" Text="Choose your save" />
+                        <Border x:Name="SaveField" Classes="field">
+                            <StackPanel Spacing="4">
+                                <TextBlock Classes="step" Text="You already have a Nightclash save" />
+                                <TextBlock x:Name="SaveDetail" Classes="hint" />
+                            </StackPanel>
+                        </Border>
+                        <StackPanel x:Name="SaveChoice" Spacing="12">
+                            <Border Classes="field">
+                                <StackPanel Spacing="4">
+                                    <TextBlock x:Name="SteamSaveText" Classes="step" />
+                                    <TextBlock x:Name="SteamSaveDetail" Classes="hint" />
+                                </StackPanel>
+                            </Border>
+                            <Border Classes="field">
+                                <StackPanel Spacing="10">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Classes="step" Text="Or a save with everything unlocked" />
+                                        <TextBlock Classes="hint" Text="Made by Iron Reich. Download it from its Nexus Mods page, then choose the file here." />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <Button Classes="action" Content="OPEN NEXUS MODS" Click="OnOpenSavePageClick" />
+                                        <Button Classes="action" Content="CHOOSE FILE" Click="OnChooseSaveClick" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <Button Classes="link" Content="START A NEW GAME INSTEAD" Click="OnNewSaveClick" />
+                        </StackPanel>
                     </StackPanel>
 
                     <!-- Done -->

@@ -35,12 +35,12 @@
 
             <TextBlock x:Name="Message" Grid.Row="2" Classes="message" Margin="40,0,40,14" />
 
-            <!-- One of three: the saves to pick from, a new name, or the question before a save is replaced -->
+            <!-- One of four: the saves to pick from, a new name, the unlocked save to download, or the question before a save is replaced -->
             <Border Grid.Row="3" Classes="dock">
                 <Panel Margin="40,0" VerticalAlignment="Center">
                     <Grid x:Name="ActionPanel" ColumnDefinitions="*,Auto">
                         <StackPanel Orientation="Horizontal" Spacing="10">
-                            <Button Classes="action gold" Content="ADD AN ALL-UNLOCKED CHARACTER" Click="OnUnlockedClick" />
+                            <Button Classes="action gold" Content="ADD AN UNLOCKED CHARACTER" Click="OnUnlockedClick" />
                             <Button x:Name="SteamSaveButton" Classes="action" Content="IMPORT MY STEAM SAVE" Click="OnSteamSaveClick" />
                             <Button Classes="action" Content="IMPORT A FILE" Click="OnImportFileClick" />
                         </StackPanel>
@@ -50,6 +50,12 @@
                         <TextBox x:Name="NameInput" Classes="input" />
                         <Button Grid.Column="1" Classes="action" Content="CANCEL" Click="OnCancelClick" />
                         <Button Grid.Column="2" Classes="action gold" Content="SAVE NAME" IsDefault="True" Click="OnSaveNameClick" />
+                    </Grid>
+                    <Grid x:Name="UnlockedPanel" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="10">
+                        <TextBlock Classes="message" Text="Download Iron Reich's save, then choose the file." VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Classes="action" Content="CANCEL" Click="OnCancelClick" />
+                        <Button Grid.Column="2" Classes="action" Content="OPEN NEXUS MODS" Click="OnOpenSavePageClick" />
+                        <Button Grid.Column="3" Classes="action gold" Content="CHOOSE FILE" Click="OnChooseUnlockedClick" />
                     </Grid>
                     <Grid x:Name="ConfirmPanel" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
                         <TextBlock x:Name="ConfirmText" Classes="message" VerticalAlignment="Center" />

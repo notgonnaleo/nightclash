@@ -4,7 +4,7 @@
 ## Features
 - Login with Steam which generates a token access that we uses to authenticate the communication with Nightclash.Server
 - Mod install through wizard steps
-- Out-of-the-box all completed game save (Probably as slot 0 for most of the cases)
+- Setup step to choose the save: a copy of the Steam save, or an all-unlocked one the player downloads from Nexus Mods
 - Steam gamesave import into Nightclash (copies Steam save file to a .sl2 save file for the mod)
 - Save manager (e.g Update character name, Import new saves manually, Review the current characters/saves loaded in the game)
 - Loadout manager (e.g For now only display the loadouts created and shared between characters)
@@ -40,7 +40,7 @@ The saves are the game's own, in `%APPDATA%\Nightreign\<Steam ID>`:
 - `NR0000.co2`: the mod's save, the only one the launcher changes. Always with the game closed.
 - `NR0000.co2.nightclash.bak`: the save before the last change, only one is kept. No button for it: a fuller save manager can come later.
 - `NR0000.sl2`: the normal game's save. The launcher only reads it, to import it. Never write to it.
-- `Assets/starter.sl2`: the all-unlocked character. The setup gives it to a player who has no `.co2` yet; the Saves page adds it to a free slot of an existing one.
+- The all-unlocked save is not ours, so it does not come with the launcher: the player downloads it from its Nexus Mods page and chooses the file. The launcher reads the save inside the `.rar` with the `tar.exe` of Windows. The setup uses it as the first save; the Saves page adds its first character to a free slot.
 - The Steam account is the last one that signed in to Steam on the PC, not the launcher's sign-in: saves work without our server.
 
 In the game's folder, the mod lives in `Game\NightreignPvP`. Uninstalling deletes that folder, with the mod's logs, and nothing else.

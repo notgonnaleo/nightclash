@@ -87,7 +87,7 @@ public partial class MainPage : UserControl
                 break;
             case ModState.Ready:
                 StatusText.Text = "Ready to play";
-                StatusDetail.Text = "";
+                StatusDetail.Text = SaveService.HasSave() ? "" : "You have no save yet. Choose one in Saves, or the game starts a new character.";
                 break;
         }
 

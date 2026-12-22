@@ -82,6 +82,7 @@ public partial class SavesPage : UserControl
     {
         ActionPanel.IsVisible = panel == ActionPanel;
         RenamePanel.IsVisible = panel == RenamePanel;
+        UnlockedPanel.IsVisible = panel == UnlockedPanel;
         ConfirmPanel.IsVisible = panel == ConfirmPanel;
         Message.Text = "";
     }
@@ -102,9 +103,23 @@ public partial class SavesPage : UserControl
         await ChangeSave(() => SaveService.UpdateName(slot, name), "Name saved.");
     }
 
-    private async void OnUnlockedClick(object? sender, RoutedEventArgs e)
+    private void OnUnlockedClick(object? sender, RoutedEventArgs e)
     {
-        await ChangeSave(SaveService.AddUnlockedCharacter, "Character added.");
+        ShowBottomPanel(UnlockedPanel);
+    }
+
+    private void OnOpenSavePageClick(object? sender, RoutedEventArgs e)
+    {
+        SaveService.OpenUnlockedSavePage();
+    }
+
+    private async void OnChooseUnlockedClick(object? sender, RoutedEventArgs e)
+    {
+        string? path = await ChooseSaveFile(this);
+        if (path != null)
+        {
+            await ChangeSave(() => SaveService.AddUnlockedCharacter(path), "Character added.");
+        }
     }
 
     private void OnSteamSaveClick(object? sender, RoutedEventArgs e)
@@ -114,17 +129,26 @@ public partial class SavesPage : UserControl
 
     private async void OnImportFileClick(object? sender, RoutedEventArgs e)
     {
-        IStorageProvider storage = TopLevel.GetTopLevel(this)!.StorageProvider;
-        IReadOnlyList<IStorageFile> files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "Choose a Nightreign save",
-            FileTypeFilter = [new FilePickerFileType("Nightreign save") { Patterns = ["*.sl2", "*.co2", "*.bak"] }],
-        });
-        string? path = files.FirstOrDefault()?.TryGetLocalPath();
+        string? path = await ChooseSaveFile(this);
         if (path != null)
         {
             Ask($"Play with {Path.GetFileName(path)}?", () => SaveService.ImportSave(path));
         }
+    }
+
+    /// <summary>
+    /// Asks the player for a save file, starting in their Downloads. Null when they close the window.
+    /// </summary>
+    public static async Task<string?> ChooseSaveFile(Visual page)
+    {
+        IStorageProvider storage = TopLevel.GetTopLevel(page)!.StorageProvider;
+        IReadOnlyList<IStorageFile> files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Choose a Nightreign save",
+            SuggestedStartLocation = await storage.TryGetWellKnownFolderAsync(WellKnownFolder.Downloads),
+            FileTypeFilter = [new FilePickerFileType("Nightreign save") { Patterns = ["*.sl2", "*.co2", "*.bak", "*.rar", "*.zip", "*.7z"] }],
+        });
+        return files.FirstOrDefault()?.TryGetLocalPath();
     }
 
     private void Ask(string question, Func<Task<string?>> replaceSave)

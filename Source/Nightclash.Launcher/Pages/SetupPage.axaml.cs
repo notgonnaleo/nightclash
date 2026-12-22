@@ -9,12 +9,14 @@ using Nightclash.Shared.Models;
 namespace Nightclash.Launcher.Pages;
 
 /// <summary>
-/// The setup: the game's folder, Seamless Co-op, Nightclash. It opens on the first step that still has something to do.
+/// The setup: the game's folder, Seamless Co-op, Nightclash, the save. It opens on the first step that still has something to do.
 /// </summary>
 public partial class SetupPage : UserControl
 {
     private SetupStep _step = SetupService.GetNextStep();
     private ModRelease? _release;
+    private SaveOverview _saves = new();
+    private List<SaveCharacter> _steamCharacters = [];
     private bool _isLoadingRelease;
     private bool _isInstalling;
 
@@ -32,7 +34,15 @@ public partial class SetupPage : UserControl
     protected override async void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        await LoadSaves();
         await LoadRelease();
+    }
+
+    private async Task LoadSaves()
+    {
+        _saves = await Task.Run(SaveService.GetSaves);
+        _steamCharacters = await Task.Run(SaveService.GetSteamCharacters);
+        ShowStep();
     }
 
     private async Task LoadRelease()
@@ -53,20 +63,25 @@ public partial class SetupPage : UserControl
         GamePanel.IsVisible = _step == SetupStep.GameFolder;
         CoopPanel.IsVisible = _step == SetupStep.SeamlessCoop;
         ModPanel.IsVisible = _step == SetupStep.Nightclash;
+        SavePanel.IsVisible = _step == SetupStep.Save;
         DonePanel.IsVisible = _step == SetupStep.Done;
 
         ShowMark(GameMark, SetupStep.GameFolder, nextStep);
         ShowMark(CoopMark, SetupStep.SeamlessCoop, nextStep);
         ShowMark(ModMark, SetupStep.Nightclash, nextStep);
+        ShowMark(SaveMark, SetupStep.Save, nextStep);
         ShowMark(DoneMark, SetupStep.Done, nextStep);
 
         ShowGameFolder();
         ShowSeamlessCoop(nextStep > SetupStep.SeamlessCoop);
         ShowRelease(nextStep > SetupStep.Nightclash);
+        ShowSaveChoice(nextStep > SetupStep.Save);
 
         bool canInstall = _step == SetupStep.Nightclash && !isStepDone;
-        NextButton.Content = _step == SetupStep.Done ? "DONE" : canInstall ? "INSTALL" : "CONTINUE";
-        NextButton.IsEnabled = !_isInstalling && (_step == SetupStep.Done || isStepDone || (canInstall && _release != null));
+        bool canCopySave = _step == SetupStep.Save && !isStepDone;
+        NextButton.Content = _step == SetupStep.Done ? "DONE" : canInstall ? "INSTALL" : canCopySave ? "COPY MY STEAM SAVE" : "CONTINUE";
+        NextButton.IsEnabled = !_isInstalling
+            && (_step == SetupStep.Done || isStepDone || (canInstall && _release != null) || (canCopySave && _steamCharacters.Count > 0));
         BackButton.IsVisible = _step != SetupStep.GameFolder && _step != SetupStep.Done;
         BackButton.IsEnabled = !_isInstalling;
         CloseButton.IsVisible = _step != SetupStep.Done;
@@ -124,6 +139,25 @@ public partial class SetupPage : UserControl
         }
     }
 
+    private void ShowSaveChoice(bool hasSave)
+    {
+        SaveField.IsVisible = hasSave;
+        SaveDetail.Text = GetNames(_saves.Characters);
+        SaveChoice.IsVisible = !hasSave;
+        SaveChoice.IsEnabled = !_isInstalling;
+
+        bool hasSteamSave = _steamCharacters.Count > 0;
+        SteamSaveText.Text = hasSteamSave ? "Your Steam save" : "No Steam save found";
+        SteamSaveDetail.Text = hasSteamSave
+            ? $"{GetNames(_steamCharacters)}. A copy: the Steam save itself is not changed."
+            : _saves.Account == null ? _saves.Problem : "Use the unlocked save below.";
+    }
+
+    private static string GetNames(IReadOnlyList<SaveCharacter> characters)
+    {
+        return string.Join(", ", characters.Select(character => character.Name));
+    }
+
     /// <summary>
     /// Asks the player for the game's folder. Null when they close the window.
     /// </summary>
@@ -176,6 +210,28 @@ public partial class SetupPage : UserControl
         }
     }
 
+    private void OnOpenSavePageClick(object? sender, RoutedEventArgs e)
+    {
+        SaveService.OpenUnlockedSavePage();
+    }
+
+    private async void OnChooseSaveClick(object? sender, RoutedEventArgs e)
+    {
+        string? path = await SavesPage.ChooseSaveFile(this);
+        if (path != null)
+        {
+            await Install("Copying the save", _ => SaveService.AddUnlockedCharacter(path));
+            await LoadSaves();
+        }
+    }
+
+    private void OnNewSaveClick(object? sender, RoutedEventArgs e)
+    {
+        Message.Text = "";
+        _step = SetupStep.Done;
+        ShowStep();
+    }
+
     private async void OnRetryClick(object? sender, RoutedEventArgs e)
     {
         await LoadRelease();
@@ -194,6 +250,11 @@ public partial class SetupPage : UserControl
         {
             ModRelease release = _release!;
             isInstalled = await Install("Installing Nightclash", progress => SetupService.InstallMod(release, progress));
+        }
+        if (_step == SetupStep.Save && !isInstalled)
+        {
+            isInstalled = await Install("Copying your save", _ => SaveService.ImportSteamSave());
+            await LoadSaves();
         }
         if (isInstalled)
         {

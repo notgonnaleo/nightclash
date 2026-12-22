@@ -26,7 +26,7 @@ public static class SetupService
             case ModState.FilesMissing:
                 return SetupStep.Nightclash;
             default:
-                return SetupStep.Done;
+                return SaveService.HasSave() ? SetupStep.Done : SetupStep.Save;
         }
     }
 
@@ -102,7 +102,7 @@ public static class SetupService
     }
 
     /// <summary>
-    /// Downloads the release and installs it. A player without a save of the mod gets the one with everything unlocked.
+    /// Downloads the release and installs it.
     /// </summary>
     public static async Task<string?> InstallMod(ModRelease release, IProgress<double> progress)
     {
@@ -117,7 +117,6 @@ public static class SetupService
                     throw new IOException("The game was opened during the download. Close it and try again.");
                 }
                 await Task.Run(() => InstallRepository.InstallMod(gameDirectory, zipPath));
-                await SaveService.AddMissingSave();
             });
         }
         finally

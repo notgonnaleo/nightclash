@@ -21,6 +21,11 @@ public enum SetupStep
     Nightclash,
 
     /// <summary>
+    /// Choose the save to play with.
+    /// </summary>
+    Save,
+
+    /// <summary>
     /// Nothing left to do.
     /// </summary>
     Done,

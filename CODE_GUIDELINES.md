@@ -1,8 +1,13 @@
 # Code guidelines (C#)
 
-The rules Leonardo set for the GameApi and the Mod. New code follows them; old code follows them when it is touched.
+The rules for all the code in this repository: design pattern, where code goes, naming and style.
+For more about the part you are working on, see that project's own documentation (e.g. SERVER.md, LAUNCHER.md).
 
-## Where code goes
+## Design
+
+- We use the repository pattern and object-oriented code. Simple models and a clear data access layer make every other layer easier to manage.
+
+## Where code goes (GameApi and Mod)
 
 1. **GameApi = what the game can do.** Reading and changing the game, calling its functions, its hooks. No rule of our mod.
 2. **Mod = our rules.** When, for whom and why something happens is decided in a Mod service or module. Mod words (kills,

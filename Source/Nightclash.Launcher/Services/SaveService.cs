@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Nightclash.Launcher.Models;
 using Nightclash.Launcher.Repositories;
 
@@ -69,31 +70,77 @@ public static class SaveService
     }
 
     /// <summary>
-    /// Adds the character with everything unlocked, in the first free slot. A player without a save gets one with only that character.
+    /// True when the player already has a save of the mod.
     /// </summary>
-    public static Task<string?> AddUnlockedCharacter()
+    public static bool HasSave()
+    {
+        SteamAccount? account = SteamRepository.GetLastAccount();
+        if (account == null)
+        {
+            return false;
+        }
+
+        try
+        {
+            return File.Exists(GetSavePath(account));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return false; // GetSaves tells the player why
+        }
+    }
+
+    /// <summary>
+    /// The characters of the normal game's save, to show before it is copied. Empty when there is none to copy.
+    /// </summary>
+    public static List<SaveCharacter> GetSteamCharacters()
+    {
+        SteamAccount? account = SteamRepository.GetLastAccount();
+        if (account == null)
+        {
+            return [];
+        }
+
+        try
+        {
+            string path = SaveFolderRepository.GetSteamSavePath(account.SteamId);
+            return File.Exists(path) ? SaveFileRepository.GetCharacters(File.ReadAllBytes(path)) : [];
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// Opens the page of the save with everything unlocked in the player's browser. It has its own author, so the player downloads it there.
+    /// </summary>
+    public static void OpenUnlockedSavePage()
+    {
+        const string NexusUrl = "https://www.nexusmods.com/eldenringnightreign/mods/904?tab=files";
+
+        Process.Start(new ProcessStartInfo(NexusUrl) { UseShellExecute = true });
+    }
+
+    /// <summary>
+    /// Adds the character of the save the player downloaded, in the first free slot. A player without a save gets a copy of that one.
+    /// </summary>
+    public static Task<string?> AddUnlockedCharacter(string path)
     {
         return RunChange((account, savePath) =>
         {
-            byte[] unlockedSave = SaveFolderRepository.GetUnlockedSave();
+            byte[] unlockedSave = SaveArchiveRepository.GetSave(path);
+            List<SaveCharacter> characters = SaveFileRepository.GetCharacters(unlockedSave);
+            if (characters.Count == 0)
+            {
+                throw new InvalidDataException("This save has no characters.");
+            }
             if (!File.Exists(savePath))
             {
                 return SaveFileRepository.UpdateOwner(unlockedSave, account.SteamId);
             }
-            return SaveFileRepository.AddCharacter(File.ReadAllBytes(savePath), unlockedSave, 0);
+            return SaveFileRepository.AddCharacter(File.ReadAllBytes(savePath), unlockedSave, characters[0].Slot);
         });
-    }
-
-    /// <summary>
-    /// Gives a player without a save of the mod the one with everything unlocked. A save that exists is never touched.
-    /// </summary>
-    public static async Task AddMissingSave()
-    {
-        SaveOverview saves = await Task.Run(GetSaves);
-        if (!saves.HasSave)
-        {
-            await AddUnlockedCharacter();
-        }
     }
 
     /// <summary>
@@ -168,7 +215,7 @@ public static class SaveService
 
     private static byte[] GetImportedSave(SteamAccount account, string path)
     {
-        byte[] save = File.ReadAllBytes(path);
+        byte[] save = SaveArchiveRepository.GetSave(path);
         return SaveFileRepository.GetOwner(save) == account.SteamId ? save : SaveFileRepository.UpdateOwner(save, account.SteamId);
     }
 }

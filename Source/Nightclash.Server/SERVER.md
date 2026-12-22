@@ -1,18 +1,22 @@
 # Database (Postgres)
 
 One file per table in `tables/`, for the `nightclash` database on the Lightsail box. Run them in this order (later tables point
-at earlier ones) as the `nightclash` user:
+at earlier ones) as the `nightclash` user. A new database needs only these files, not the changes below:
 
 | File | Table |
 |---|---|
 | `tables/players.sql` | `players` |
 | `tables/matches.sql` | `matches` |
-| `tables/player_matches.sql` | `player_matches` |
 | `tables/player_characters.sql` | `player_characters` |
+| `tables/player_matches.sql` | `player_matches` |
 | `tables/player_presence.sql` | `player_presence` |
 | `tables/log_files.sql` | `log_files` |
 | `tables/releases.sql` | `releases` |
 | `tables/player_sessions.sql` | `player_sessions` |
+| `tables/player_loadouts.sql` | `player_loadouts` |
+| `tables/character_events.sql` | `character_events` |
+| `tables/combat_events.sql` | `combat_events` |
+| `tables/match_events.sql` | `match_events` |
 
 ## Changes to apply on the server
 
