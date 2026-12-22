@@ -22,7 +22,7 @@
     - /Pages: The launcher frontend
     - /Repositories: Reads and changes what is on the PC (the game folder, the mod files, later the saves). Services call them, pages never do.
     - /Services: External services (if any), right now pretty sure the only one will be NightclashApiService and stuff that mixes repository access to read .json or PC files
-    - /Models: Models only used at the Nightclash.Launcher.sln
+    - /Models: Models only used at the Nightclash.Launcher.sln. `Models/Mod` are links to the files of Nightclash.Mod, not copies: what the mod writes in `loadouts.json`.
     - /Controls: For now only the backdrop settings.
     - /Components: if ever needed (?)
 * Any other new folder is welcome as long documented why and what it solves, Alot of existing work that lives on .Mod, .Shared or .Server can and should be re-used on this layer aswell to reduce code duplicity.
@@ -44,3 +44,7 @@ The saves are the game's own, in `%APPDATA%\Nightreign\<Steam ID>`:
 - The Steam account is the last one that signed in to Steam on the PC, not the launcher's sign-in: saves work without our server.
 
 In the game's folder, the mod lives in `Game\NightreignPvP`. Uninstalling deletes that folder, with the mod's logs, and nothing else.
+
+The mod's own folder is `%LOCALAPPDATA%\NightreignPvP`. The launcher only reads it:
+- `loadouts.json`: the saved loadouts, one list of up to 10 for all of the player's characters. It holds ids, not names.
+- The names come from `Assets/item-names.json`, made from the game's files by `dotnet run --project Source/Nightclash.Tools -- itemnames`. Run it again when a game patch adds weapons, skills, spells or items; until then a new one shows as "Unknown (id)".

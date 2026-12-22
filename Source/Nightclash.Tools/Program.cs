@@ -6,13 +6,15 @@ using Nightclash.Tools.Navigation;
 // Nightclash.Tools gamedata [--unpacked <folder>] [--esdtool <esdtool.exe>] = builds dist/csharp-gamedata (the me3 package the C# profiles load)
 // Nightclash.Tools param <ParamName> [--unpacked <folder>] = prints the rows of one param of the original regulation.bin (You can see the options of params by using Smithbox)
 // Nightclash.Tools navgrid [--unpacked <folder>] = builds Source/Nightclash.Mod/Data/island.navgrid (the island's walkable cells and heights, from the game's navmeshes) and a picture in dist/navgrid
+// Nightclash.Tools itemnames [--unpacked <folder>] = writes Source/Nightclash.Launcher/Assets/item-names.json (the names the launcher shows for a loadout)
 
 const string Usage =
     "usage: Nightclash.Tools gamedata [--unpacked <unpacked game folder>] [--esdtool <esdtool.exe>]\n" +
     "       Nightclash.Tools param <ParamName> [--unpacked <unpacked game folder>]\n" + // This reads the params inside the regulation.bin. You need a thirdparty tool to see the options probably
-    "       Nightclash.Tools navgrid [--unpacked <unpacked game folder>]";
+    "       Nightclash.Tools navgrid [--unpacked <unpacked game folder>]\n" +
+    "       Nightclash.Tools itemnames [--unpacked <unpacked game folder>]";
 
-if (args.Length == 0 || args[0] is not ("gamedata" or "param" or "navgrid"))
+if (args.Length == 0 || args[0] is not ("gamedata" or "param" or "navgrid" or "itemnames"))
 {
     Console.Error.WriteLine(Usage);
     return 2;
@@ -61,6 +63,8 @@ try
         ParamCommand.Run(unpacked, paramName!);
     else if (command == "navgrid")
         NavGridCommand.Run(repoRoot, unpacked);
+    else if (command == "itemnames")
+        ItemNamesCommand.Run(repoRoot, unpacked);
     else
         GameDataCommand.Run(repoRoot, unpacked, esdTool);
     return 0;

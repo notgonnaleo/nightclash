@@ -60,6 +60,7 @@ public partial class MainWindow : Window
         NavPanel.IsVisible = page is not SetupPage;
         HomeButton.Classes.Set("on", page is MainPage);
         SavesButton.Classes.Set("on", page is SavesPage);
+        LoadoutsButton.Classes.Set("on", page is LoadoutsPage);
         SettingsButton.Classes.Set("on", page is SettingsPage);
     }
 
@@ -71,6 +72,11 @@ public partial class MainWindow : Window
     private void OnSavesClick(object? sender, RoutedEventArgs e)
     {
         ShowPage(new SavesPage());
+    }
+
+    private void OnLoadoutsClick(object? sender, RoutedEventArgs e)
+    {
+        ShowPage(new LoadoutsPage());
     }
 
     private void OnSettingsClick(object? sender, RoutedEventArgs e)

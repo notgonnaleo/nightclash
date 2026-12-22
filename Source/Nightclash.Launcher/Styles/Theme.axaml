@@ -295,6 +295,23 @@
         <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
     </Style>
 
+    <!-- A list in the side column of a panel: the theme marks the chosen row in gold -->
+    <Style Selector="ListBox.choices">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.choices ListBoxItem">
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="Padding" Value="26,11,18,11" />
+        <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="ListBox.choices ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+    </Style>
+    <Style Selector="ListBox.choices ListBoxItem:pointerover TextBlock.step">
+        <Setter Property="Foreground" Value="{StaticResource GoldBrush}" />
+    </Style>
+
     <!-- On or off, without words next to it -->
     <Style Selector="ToggleSwitch.setting">
         <Setter Property="OnContent" Value="" />

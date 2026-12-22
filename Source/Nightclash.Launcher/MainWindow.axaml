@@ -23,6 +23,7 @@
                     <StackPanel x:Name="NavPanel" Orientation="Horizontal" Spacing="22" Margin="26,0,0,0">
                         <Button x:Name="HomeButton" Classes="nav" Content="HOME" Click="OnHomeClick" />
                         <Button x:Name="SavesButton" Classes="nav" Content="SAVES" Click="OnSavesClick" />
+                        <Button x:Name="LoadoutsButton" Classes="nav" Content="LOADOUTS" Click="OnLoadoutsClick" />
                         <Button x:Name="SettingsButton" Classes="nav" Content="SETTINGS" Click="OnSettingsClick" />
                     </StackPanel>
                 </StackPanel>

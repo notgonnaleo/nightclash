@@ -17,6 +17,14 @@
     <AssemblyMetadata Include="NightclashApiUrl" Value="$(NightclashApiUrl)" />
   </ItemGroup>
 
+  <!-- What loadouts.json holds: the mod's own models, so the two never read it differently. -->
+  <ItemGroup>
+    <Compile Include="..\Nightclash.Mod\Models\Loadout.cs" Link="Models\Mod\Loadout.cs" />
+    <Compile Include="..\Nightclash.Mod\Models\LoadoutFile.cs" Link="Models\Mod\LoadoutFile.cs" />
+    <Compile Include="..\Nightclash.Mod\Models\LoadoutQuickItem.cs" Link="Models\Mod\LoadoutQuickItem.cs" />
+    <Compile Include="..\Nightclash.Mod\Models\LoadoutWeapon.cs" Link="Models\Mod\LoadoutWeapon.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.2.2" />
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
