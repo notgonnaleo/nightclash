@@ -6,7 +6,6 @@
 </p>
 
 # NIGHTCLASH
-## Description
 Nightclash is a PVP and PVPVE mod for ELDEN RING NIGHTREIGN with new game modes as Arena and Battle Royale, lobbies up to 6 players including Solo/Duo and Trios setups, it includes it's own matchmaking system, weapons & items loadout manager and custom matches setup for private gaming sessions with friends.
 You can start your gameplay with a fully unlocked game save or import your own steam save and test your relics, weapons and characters build ideas. 
 
