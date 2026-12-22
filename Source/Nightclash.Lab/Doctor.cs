@@ -31,7 +31,7 @@ public static class Doctor
             $"lab folder on the game's drive: {config.Root}", "nclab setup --root <a folder on the game's drive>");
         Line(Emulator.IsKnownGood(Emulator.RepoDll(repoRoot)), $"Steam emulator: {Emulator.RepoDll(repoRoot)}", "get Source/Nightclash.Lab/gbe_fork/steamclient64.dll back from git");
         Line(File.Exists(Stager.ModDll(repoRoot)), "mod built (Release publish)", "nclab start builds it, or: dotnet publish Source/Nightclash.Mod -c Release");
-        Line(Directory.Exists(Stager.GameData(repoRoot)), "game-data package built (dist/csharp-gamedata)", "nclab start builds it, or: dotnet run --project Source/Nightclash.Tools -- gamedata");
+        Line(Directory.Exists(Stager.GameData(repoRoot)), "game-data package built (Build/gamedata)", "nclab start builds it, or: dotnet run --project Source/Nightclash.Tools -- gamedata");
 
         for (int n = 1; n <= Identities.Max; n++)
         {

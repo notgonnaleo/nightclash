@@ -34,6 +34,7 @@ The entire mod relies on ELDEN RING NIGHTREIGN Seamless Coop Mod by LukeYui, you
 ## Architecture
 - Most projects in this repository use the [repository pattern](https://learn.microsoft.com/en-us/dotnet/architecture/microservices/microservice-ddd-cqrs-patterns/infrastructure-persistence-layer-design): only the repositories read and change data, and the other layers ask them for it.
 - The code rules are in [CODE_GUIDELINES.md](/CODE_GUIDELINES.md).
+- How we number versions is in [VERSION.md](/VERSION.md).
 
 ### How the project eco-system works
 ```mermaid

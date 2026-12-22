@@ -39,6 +39,7 @@ bld/
 !Nightclash.Shared/Models/Logs/
 !Nightclash.Server/Features/Releases/
 !Nightclash.Shared/Models/Releases/
+!Nightclash.Tools/Releases/
 
 # Visual Studio 2015/2017 cache/options directory
 .vs/

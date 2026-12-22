@@ -131,7 +131,7 @@ public static class ReleaseEndpoints
         {
             return Results.Conflict(new { error = $"{meta.Version} is already published" });
         }
-        List<string> oldPaths = await ReleaseRepository.DeleteOldBetas(conn, transaction, ct);
+        List<string> oldPaths = await ReleaseRepository.UpdateOldBetas(conn, transaction, ct);
 
         // The file goes first: a row on the launchers' list always has its zip.
         if (file != null && filePath != null)

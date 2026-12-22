@@ -512,3 +512,5 @@ Replaces "Respawn far is back" (2026-12-10).
   R2 bucket idea of 2026-11-08.
 - 2026-12-21: the launcher signs in with Steam through the browser and a localhost address, checked by our server (CLOUD §6). Needed only for
   what a player gains from (the beta); the mod's own calls still send an unproven Steam ID.
+- 2026-12-22: version numbers follow VERSION.md, the C# mod starts at `0.5.0-beta.1` (Leonardo). Every release is a row of `releases`
+  with its patch notes as plain text, one note per line; only the 3 newest betas keep their zip, older rows stay as history.

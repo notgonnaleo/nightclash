@@ -55,21 +55,26 @@ public static class ReleaseRepository
     }
 
     /// <summary>
-    /// Removes all but the newest betas. The paths of the zips that belonged to them.
+    /// Only the newest betas keep their zip: the older ones stay in the table without one. The paths of the zips to delete.
     /// </summary>
-    public static async Task<List<string>> DeleteOldBetas(IDbConnection conn, IDbTransaction transaction, CancellationToken ct)
+    public static async Task<List<string>> UpdateOldBetas(IDbConnection conn, IDbTransaction transaction, CancellationToken ct)
     {
         const int KeptBetas = 3;
 
-        const string DeleteSql = """
-            DELETE FROM releases
-            WHERE channel = @Beta AND id NOT IN (
-                SELECT id FROM releases WHERE channel = @Beta ORDER BY id DESC LIMIT @KeptBetas)
-            RETURNING file_path
+        const string UpdateSql = """
+            UPDATE releases
+            SET file_path = NULL
+            FROM (
+                SELECT id, file_path FROM releases
+                WHERE channel = @Beta AND file_path IS NOT NULL
+                ORDER BY id DESC
+                OFFSET @KeptBetas) AS old
+            WHERE releases.id = old.id
+            RETURNING old.file_path
             """;
 
         IEnumerable<string> paths = await conn.QueryAsync<string>(new CommandDefinition(
-            DeleteSql,
+            UpdateSql,
             new { Beta = (short)ReleaseChannel.Beta, KeptBetas },
             transaction,
             cancellationToken: ct));

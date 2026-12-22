@@ -1,6 +1,8 @@
 /target/
 /Rust/target/
 /dist/
+/Build/
+/Releases/
 /Rust/dist/
 *.log
 __pycache__/

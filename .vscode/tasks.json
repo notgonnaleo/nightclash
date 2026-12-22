@@ -39,7 +39,7 @@
             "problemMatcher": "$msCompile"
         },
 
-        // 2. Build the game-data package dist/csharp-gamedata (loadout dialogue and messages, Arena event scripts).
+        // 2. Build the game-data package Build/gamedata (loadout dialogue and messages, Arena event scripts).
         {
             "label": "Nightclash.Mod: Prepare Game Data",
             "type": "process",

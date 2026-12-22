@@ -7,6 +7,28 @@ The product of a release is **one file, `dist\Nightclash.zip`**. Players drop tw
 `nrpvp_launcher.exe`. They need the game (Steam) and Seamless Co-op v1.1.3 already installed. Nothing else is required: me3 is bundled.
 Never use the Steam Play button with the mod, and never start `start_protected_game.exe` (CLAUDE.md hard rule 2).
 
+## 0. The C# mod's release files
+
+Everything below this section is the old mod's release. For the C# one:
+
+```powershell
+dotnet run --project Source/Nightclash.Tools -- release 0.5.0-beta.1
+```
+
+Or, in VS Code, the profile **Nightclash.Tools: release**, which asks for the version. A version with a `-` is a beta, one without is a
+stable. It builds the game data and the mod from zero and writes `Releases/<version>/`:
+
+| File | What it is |
+|---|---|
+| `Nightclash.zip` | `NightreignPvP\`: the mod's dll, `gamedata\`, `me3\` (0.11.0, checked by hash) and the licenses |
+| `release.json` | version, channel, date, patch notes, the zip's size and SHA-256, the Seamless Co-op version: the `meta` of `POST /v1/releases` |
+| `Nightclash.Mod.pdb` | never sent to players: keep it, it is what reads a crash report of that version |
+
+- Before: write the patch notes in `Source/Nightclash.Mod/PATCH_NOTES.txt`.
+- Once per PC: `dotnet user-secrets set "Release:ApiUrl" "https://<our server>" --project Source/Nightclash.Tools` (on GitHub, the env var
+  `Release__ApiUrl`). The address goes inside the mod; localhost is refused. It never goes in this repository, which is public.
+- It publishes nothing, and it does not touch the F5 build in `bin\Release`.
+
 ## 1. What you need on the build PC (once)
 
 | Thing | Where / version | Check |

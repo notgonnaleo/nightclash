@@ -11,6 +11,5 @@ CREATE TABLE releases (
     size_bytes bigint NOT NULL,
     seamless_coop_version text NOT NULL,
     seamless_coop_sha256 text NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    CHECK ((file_path IS NULL) <> (url IS NULL))
+    created_at timestamptz NOT NULL DEFAULT now()
 );

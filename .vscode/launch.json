@@ -43,7 +43,7 @@
             "preLaunchTask": "Nightclash.Lab: Build"
         },
         {
-            // Builds dist/csharp-gamedata. Breakpoints in Nightclash.Tools work here.
+            // Makes Build/gamedata. Breakpoints in Nightclash.Tools work here.
             "name": "Nightclash.Tools: gamedata",
             "type": "coreclr",
             "request": "launch",
@@ -54,11 +54,29 @@
             "preLaunchTask": "Nightclash.Tools: Build"
         },
         {
+            // Asks for the version and builds the files of a release in Releases/<version>. It publishes nothing.
+            "name": "Nightclash.Tools: release",
+            "type": "coreclr",
+            "request": "launch",
+            "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
+            "args": ["release", "${input:releaseVersion}"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "preLaunchTask": "Nightclash.Tools: Build"
+        },
+        {
             "name": "Nightclash.Server",
             "type": "dotnet",
             "request": "launch",
             "projectPath": "${workspaceFolder}\\Source\\Nightclash.Server\\Nightclash.Server.csproj",
             "launchConfigurationId": "TargetFramework=;http"
+        }
+    ],
+    "inputs": [
+        {
+            "id": "releaseVersion",
+            "type": "promptString",
+            "description": "Version: 0.5.0-beta.1 for a beta, 0.5.0 for a stable"
         }
     ]
 }

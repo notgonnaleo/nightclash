@@ -34,6 +34,7 @@ column says when a doc is worth its tokens.
 | [orchestrator/GUIDE.md](orchestrator/GUIDE.md) | **How to use `nro`**: setup, commands, examples, scenarios, two instances | Testing with `nro` |
 | [orchestrator/README.md](orchestrator/README.md), [CONTRACT.md](orchestrator/CONTRACT.md) | `nro` design, puppet players, safety checks | Understanding `nro` |
 | [RELEASE.md](RELEASE.md) | **How to configure, build and release the player zip**, test with a friend, scale to more players | Releasing |
+| [../VERSION.md](../VERSION.md) | How versions are numbered (betas, stables, tags) and the steps to make one | Choosing a version number |
 | [orchestrator/SCENARIOS.md](orchestrator/SCENARIOS.md) | Catalog of automated one-PC scenarios, how to run, how to add one | **Before changing or adding a feature** (what to re-run, which test to write) |
 | [../README.md](../README.md) | Build, package, install (developers and players) | Releasing |
 

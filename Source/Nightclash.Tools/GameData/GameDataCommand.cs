@@ -6,7 +6,7 @@ using Nightclash.Tools.Texts;
 namespace Nightclash.Tools.GameData;
 
 /// <summary>
-/// Gamedata command is responsible for building the package (dist/csharp-gamedata) that me3 will load into the game.
+/// Gamedata command is responsible for building the package (Build/gamedata) that me3 will load into the game.
 /// </summary>
 public static class GameDataCommand
 {
@@ -14,14 +14,14 @@ public static class GameDataCommand
     public const string DefaultUnpacked = @"Z:\Tools\nr-unpacked\1.03.3";
 
     /// <summary>
-    /// Runs the gamedata packing for the specified path (dist/csharp-gamedata) and requires the actual unpacked game (You need this on your own.)
+    /// Runs the gamedata packing for the specified path (Build/gamedata) and requires the actual unpacked game (You need this on your own.)
     /// </summary>
-    /// <param name="repoRoot">The repository root to path dist/csharp-gamedata.</param>
+    /// <param name="repoRoot">The repository root to path Build/gamedata.</param>
     /// <param name="unpackedDir">The unpacked game folder (DefaultUnpacked unless --unpacked is given).</param>
     /// <param name="esdToolPath">esdtool.exe, for the talk scripts (EsdTool.DefaultPath unless --esdtool is given).</param>
     public static void Run(string repoRoot, string unpackedDir, string esdToolPath)
     {
-        var targetPath = Path.Combine(repoRoot, "dist", "csharp-gamedata");
+        var targetPath = Path.Combine(repoRoot, "Build", "gamedata");
         if (Directory.Exists(targetPath))
         {
             Directory.Delete(targetPath, recursive: true);
