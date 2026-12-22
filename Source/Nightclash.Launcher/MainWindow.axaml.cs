@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     protected override async void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
+        UpdateBackdrop();
         if (NightclashApiService.IsOn)
         {
             _player = await SignInService.GetPlayer();
@@ -59,6 +60,7 @@ public partial class MainWindow : Window
         NavPanel.IsVisible = page is not SetupPage;
         HomeButton.Classes.Set("on", page is MainPage);
         SavesButton.Classes.Set("on", page is SavesPage);
+        SettingsButton.Classes.Set("on", page is SettingsPage);
     }
 
     private void OnHomeClick(object? sender, RoutedEventArgs e)
@@ -69,6 +71,25 @@ public partial class MainWindow : Window
     private void OnSavesClick(object? sender, RoutedEventArgs e)
     {
         ShowPage(new SavesPage());
+    }
+
+    private void OnSettingsClick(object? sender, RoutedEventArgs e)
+    {
+        SettingsPage page = new();
+        page.BackgroundChanged += (_, _) => UpdateBackdrop();
+        ShowPage(page);
+    }
+
+    private void UpdateBackdrop()
+    {
+        if (SettingsService.IsBackgroundAnimated())
+        {
+            Backdrop.Play();
+        }
+        else
+        {
+            Backdrop.Stop();
+        }
     }
 
     private void ShowAccount(string message = "")

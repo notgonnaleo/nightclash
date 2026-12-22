@@ -96,6 +96,29 @@ public static class GameFilesRepository
     }
 
     /// <summary>
+    /// The version of the installed mod, or null when its dll is not there.
+    /// </summary>
+    public static string? GetModVersion(string gameDirectory)
+    {
+        string dll = Path.Combine(GetModDirectory(gameDirectory), "Nightclash.Mod.dll");
+        // The build adds "+" and the commit to the version.
+        return File.Exists(dll) ? FileVersionInfo.GetVersionInfo(dll).ProductVersion?.Split('+')[0] : null;
+    }
+
+    /// <summary>
+    /// The log of the last time the mod ran, or null when there is none. The mod writes one next to its dll at every start.
+    /// </summary>
+    public static string? GetNewestLog(string gameDirectory)
+    {
+        DirectoryInfo modDirectory = new(GetModDirectory(gameDirectory));
+        if (!modDirectory.Exists)
+        {
+            return null;
+        }
+        return modDirectory.EnumerateFiles("nightclash-*.log").MaxBy(file => file.LastWriteTimeUtc)?.FullName;
+    }
+
+    /// <summary>
     /// True while the game is open.
     /// </summary>
     public static bool IsGameRunning()

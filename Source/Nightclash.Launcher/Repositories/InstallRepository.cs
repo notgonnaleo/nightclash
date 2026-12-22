@@ -3,7 +3,7 @@ using System.IO.Compression;
 namespace Nightclash.Launcher.Repositories;
 
 /// <summary>
-/// Puts Seamless Co-op and Nightclash into the game's folder, from their zips. A failed install throws and says why.
+/// Puts Seamless Co-op and Nightclash into the game's folder, from their zips, and takes Nightclash out. A failure throws and says why.
 /// </summary>
 public static class InstallRepository
 {
@@ -14,7 +14,7 @@ public static class InstallRepository
     public static void InstallMod(string gameDirectory, string zipPath)
     {
         string modDirectory = GameFilesRepository.GetModDirectory(gameDirectory);
-        string oldModDirectory = Path.Combine(gameDirectory, ".nightclash-old");
+        string oldModDirectory = GetOldModDirectory(gameDirectory);
         RestoreInterruptedInstall(modDirectory, oldModDirectory);
 
         string unpacked = UnpackZip(gameDirectory, zipPath);
@@ -34,14 +34,7 @@ public static class InstallRepository
             }
 
             CopyPlayerFiles(modDirectory, newModDirectory);
-            try
-            {
-                Directory.Move(modDirectory, oldModDirectory);
-            }
-            catch (IOException error)
-            {
-                throw new IOException("A Nightclash file is in use. Close the game and anything open on its folder, then try again.", error);
-            }
+            MoveModAway(modDirectory, oldModDirectory);
 
             try
             {
@@ -57,6 +50,22 @@ public static class InstallRepository
         finally
         {
             DeleteDirectory(unpacked);
+        }
+    }
+
+    /// <summary>
+    /// Deletes Nightclash's folder, with its logs. Everything else in the game's folder stays, Seamless Co-op too.
+    /// </summary>
+    public static void RemoveMod(string gameDirectory)
+    {
+        string modDirectory = GameFilesRepository.GetModDirectory(gameDirectory);
+        string oldModDirectory = GetOldModDirectory(gameDirectory);
+        DeleteDirectory(oldModDirectory);
+        if (Directory.Exists(modDirectory))
+        {
+            // Moved first: a file in use stops it here, with the mod still complete.
+            MoveModAway(modDirectory, oldModDirectory);
+            DeleteDirectory(oldModDirectory);
         }
     }
 
@@ -114,6 +123,23 @@ public static class InstallRepository
             .OrderByDescending(file => file.LastWriteTimeUtc)
             .Take(NewestZips)
             .FirstOrDefault(file => IsSeamlessCoopZip(file.FullName))?.FullName;
+    }
+
+    private static string GetOldModDirectory(string gameDirectory)
+    {
+        return Path.Combine(gameDirectory, ".nightclash-old");
+    }
+
+    private static void MoveModAway(string modDirectory, string oldModDirectory)
+    {
+        try
+        {
+            Directory.Move(modDirectory, oldModDirectory);
+        }
+        catch (IOException error)
+        {
+            throw new IOException("A Nightclash file is in use. Close the game and anything open on its folder, then try again.", error);
+        }
     }
 
     private static bool IsSeamlessCoopZip(string zipPath)

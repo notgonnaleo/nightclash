@@ -124,14 +124,22 @@ public partial class SetupPage : UserControl
         }
     }
 
-    private async void OnChooseGameClick(object? sender, RoutedEventArgs e)
+    /// <summary>
+    /// Asks the player for the game's folder. Null when they close the window.
+    /// </summary>
+    public static async Task<string?> ChooseGameDirectory(Visual page)
     {
-        IStorageProvider storage = TopLevel.GetTopLevel(this)!.StorageProvider;
+        IStorageProvider storage = TopLevel.GetTopLevel(page)!.StorageProvider;
         IReadOnlyList<IStorageFolder> folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
             Title = "Choose the folder that holds nightreign.exe",
         });
-        string? directory = folders.FirstOrDefault()?.TryGetLocalPath();
+        return folders.FirstOrDefault()?.TryGetLocalPath();
+    }
+
+    private async void OnChooseGameClick(object? sender, RoutedEventArgs e)
+    {
+        string? directory = await ChooseGameDirectory(this);
         if (directory == null)
         {
             return;

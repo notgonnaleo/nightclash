@@ -6,7 +6,7 @@ using Nightclash.Shared.Models;
 namespace Nightclash.Launcher.Services;
 
 /// <summary>
-/// What the setup does: choose the game's folder, install Seamless Co-op and install Nightclash.
+/// What the setup does: choose the game's folder, install Seamless Co-op, install Nightclash and uninstall it.
 /// The installs return null when they worked, else what went wrong in words for the player.
 /// </summary>
 public static class SetupService
@@ -124,6 +124,14 @@ public static class SetupService
         {
             File.Delete(zipPath);
         }
+    }
+
+    /// <summary>
+    /// Deletes Nightclash from the game's folder.
+    /// </summary>
+    public static Task<string?> UninstallMod()
+    {
+        return RunInstall(gameDirectory => Task.Run(() => InstallRepository.RemoveMod(gameDirectory)));
     }
 
     private static async Task<string?> RunInstall(Func<string, Task> install)
