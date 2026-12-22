@@ -111,9 +111,19 @@ public static class SaveFileRepository
     /// </summary>
     public static byte[] UpdateOwner(byte[] save, ulong steamId)
     {
+        const ulong FirstSteamId = 0x0110000100000000;
+        const ulong LastSteamId = 0x01100001FFFFFFFF;
+
+        // An empty owner is all zeros, and replacing it would write over every empty place of the save.
+        ulong owner = GetOwner(save);
+        if (owner < FirstSteamId || owner > LastSteamId)
+        {
+            throw new InvalidDataException("This save has no valid Steam owner.");
+        }
+
         byte[] oldOwner = new byte[8];
         byte[] newOwner = new byte[8];
-        BinaryPrimitives.WriteUInt64LittleEndian(oldOwner, GetOwner(save));
+        BinaryPrimitives.WriteUInt64LittleEndian(oldOwner, owner);
         BinaryPrimitives.WriteUInt64LittleEndian(newOwner, steamId);
 
         byte[] newSave = (byte[])save.Clone();
