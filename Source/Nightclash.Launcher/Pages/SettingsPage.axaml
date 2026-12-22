@@ -1,0 +1,67 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Nightclash.Launcher.Pages.SettingsPage">
+
+    <Border Classes="panel" Width="900" Height="540" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,24">
+        <Grid RowDefinitions="2,*,Auto,68">
+            <Border Background="{StaticResource PanelTopLineBrush}" />
+
+            <StackPanel Grid.Row="1" Margin="40,32,40,0" Spacing="8">
+                <TextBlock Classes="label" Text="SETTINGS" />
+                <TextBlock Classes="heading" Text="Launcher and mod" Margin="0,0,0,8" />
+
+                <Border Classes="field">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="20">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="step" Text="Game folder" />
+                            <TextBlock x:Name="GameText" Classes="hint" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <Button x:Name="OpenGameButton" Grid.Column="1" Classes="link" Content="OPEN" Click="OnOpenGameClick" />
+                        <Button Grid.Column="2" Classes="link" Content="CHANGE" Click="OnChangeGameClick" />
+                    </Grid>
+                </Border>
+                <Border Classes="field">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="step" Text="Animated background" />
+                            <TextBlock Classes="hint" Text="Turn it off to use less of your PC while the launcher is open." />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="BackgroundSwitch" Grid.Column="1" Classes="setting" IsCheckedChanged="OnBackgroundChanged" />
+                    </Grid>
+                </Border>
+                <Border Classes="field">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="step" Text="Logs" />
+                            <TextBlock x:Name="LogText" Classes="hint" />
+                        </StackPanel>
+                        <Button x:Name="ShowLogButton" Grid.Column="1" Classes="link" Content="SHOW NEWEST" Click="OnShowLogClick" />
+                    </Grid>
+                </Border>
+                <Border x:Name="UninstallRow" Classes="field">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="step" Text="Uninstall Nightclash" />
+                            <TextBlock Classes="hint" Text="The game, Seamless Co-op, your saves and your loadouts stay." />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="link" Content="UNINSTALL" Click="OnUninstallClick" />
+                    </Grid>
+                </Border>
+            </StackPanel>
+
+            <TextBlock x:Name="Message" Grid.Row="2" Classes="message" Margin="40,0,40,14" />
+
+            <!-- The versions, or the question before the mod is deleted -->
+            <Border Grid.Row="3" Classes="dock">
+                <Panel Margin="40,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="VersionText" Classes="hint" />
+                    <Grid x:Name="ConfirmPanel" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" IsVisible="False">
+                        <TextBlock Classes="message" VerticalAlignment="Center" Text="Delete Nightclash and its logs from the game's folder?" />
+                        <Button Grid.Column="1" Classes="action" Content="CANCEL" Click="OnCancelClick" />
+                        <Button Grid.Column="2" Classes="action gold" Content="DELETE" Click="OnConfirmClick" />
+                    </Grid>
+                </Panel>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

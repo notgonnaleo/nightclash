@@ -19,6 +19,7 @@ column says when a doc is worth its tokens.
 | [CONSOLE.md](CONSOLE.md) | Developer console design and command table | Adding or using a console command |
 | [re/MEMORY_MAP.md](re/MEMORY_MAP.md) | **Every memory location we found**, behaviour, how it was confirmed | Touching game memory |
 | [re/GFX_UI.md](re/GFX_UI.md) | The game's menu / HUD files (Scaleform GFx): JPEXS workflow, what loads, adding elements, live values | Changing how a menu or the HUD looks |
+| [re/UI_CATALOG.md](re/UI_CATALOG.md) | Generated: the 148 window classes and the 106 layout files with their named parts | Looking for a game UI part to reuse (search it, 58 KB) |
 | [TECHNICAL_NOTES.md](TECHNICAL_NOTES.md) | Version pins, stack, Seamless Co-op facts, non-memory engine facts, ADRs | Version or engine questions |
 | [NETWORKING.md](NETWORKING.md) | Replacing Seamless Co-op: what SC does, game netcode, transport and session options, phased plan, gates | Cross-game data, anything about SC or sessions |
 | [HOST_MIGRATION.md](HOST_MIGRATION.md) | Host migration and player count: findings, design, plan, budgets | Anything about a host leaving or more players |
@@ -26,6 +27,8 @@ column says when a doc is worth its tokens.
 | [BOTS.md](BOTS.md) | AI bots that fill a match: design, plan, open questions (friends + bots) | Anything about bots |
 | [SCOREBOARD.md](SCOREBOARD.md) | K/D scoreboard: counting rules, own numbers in a match, end-of-match summary, UI options, plan | Anything about kills / deaths counts or the end summary |
 | [MATCHMAKING.md](MATCHMAKING.md) | How Steam matchmaking works today: flow, lobby keys, logs, failures | Matchmaking work |
+| [CUSTOM_MATCHES.md](CUSTOM_MATCHES.md) | Custom match rooms: rules, screens, lobby data, failure cases, test | Anything about rooms, invites, the room list |
+| [LAB.md](LAB.md) | Nightclash Lab (`nclab`): 2-6 game instances on one PC, how it works, commands, new-PC setup | Testing with several instances, or setting the lab up on a PC |
 | [TESTING.md](TESTING.md) | Test environment, cases, regression set, Friend Session runbooks (§6) | Planning or judging a test |
 | [testing-log/](testing-log/) | Results log, one entry per run, newest file last (append-only) | Looking up what a past run showed |
 | [orchestrator/GUIDE.md](orchestrator/GUIDE.md) | **How to use `nro`**: setup, commands, examples, scenarios, two instances | Testing with `nro` |

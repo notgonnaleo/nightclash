@@ -172,10 +172,13 @@ interaction, the downed rule) were dropped; their history is in git.
 - **Saved Arena loadouts** (Leonardo, 2026-11-09: wanted later as quality of life, not now: no UI for it). Named builds (weapon ids,
   ashes, consumables) chosen without going back to the Sparring Grounds. A JSON/TOML file next to `nrpvp.toml` is enough (no
   database); needs an in-game picker first (GFX work). Related: restoring the last loadout at the Roundtable after a match.
-- **Downed gauge flicker on a rival hit** (2026-10-12, Leonardo: fine for now). The game applies the hit to the gauge, then the mod puts it
-  back on its next 50 ms pass, on both screens. Ideas, none tested: (a) run only the downed check on a faster pass (5–10 ms); (b) hook the
-  function that applies revive damage and skip it for rivals. (b) would also close the "one hit removes the whole bar" gap and the
-  teams-of-2+ attacker-screen gap (STATUS.md §4).
+- **Invisible while respawning** (Leonardo, 2026-12-10: the best polish, later). The respawned player is already invincible from
+  standing up until on the hawk (C# BattleRoyaleRespawnModule); hiding the body on the other games too would remove the short
+  sighting at the respawn point. Candidate: the Rust Arena's event 99100922 (Change Character Enable State 2004:5 while flag
+  10007522 is ON), never checked on a second game `[HYPOTHESIS]`; it must not break the hawk catch or the camera.
+- **Respawn hawk drop over the void** (2026-12-10): the respawn ride holds 15 s and flies on ~250 m before it drops the player;
+  only its start is above known ground (respawn far). Neither build checks where it drops. Idea: keep the hold while the player
+  is farther than N m from every kept ground place.
 - **Separate team spawns** (F3 before 2026-10-21, replaced by the hawk crossing, §13). Built on `t-028-snapback`, never run: at the
   vanilla drop each game moves its own player `spawn_radius` m from the drop point, one direction per team (`team_spawns = true`).
   Kept only as a fallback if the crossing fails.

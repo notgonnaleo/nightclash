@@ -1,0 +1,105 @@
+using Nightclash.Mod.Models;
+using Nightclash.Shared.ModFlags;
+
+namespace Nightclash.Mod.Modules;
+
+/// <summary>
+/// Knows which mode this expedition is. Our event 99101100 reads the expedition's target card in every game of the session
+/// and keeps one GameFlags.MatchMode flag ON, so the host and the guests get the same answer without reading any menu.
+/// </summary>
+public static class MatchModeModule
+{
+    /// <summary>
+    /// The mode of the last tick. Only meaningful in an expedition: at the Roundtable it can still show the last card.
+    /// </summary>
+    public static MatchMode Current { get; private set; } = MatchMode.None;
+
+    static bool matchToastsOff;
+    static bool? matchToastsApplied; // what was last asked of the game, null = not yet
+    static bool? levelLostBannerApplied; // what was last asked of the game, null = not yet
+
+    /// <summary>
+    /// The game's toasts that are off in a match of ours (their toast rows and own texts, game 1.03.3):
+    /// - "Memory fragment found": an expedition of ours ends like a won or lost one, and the game hands out its reward;
+    /// - "Near death": the killfeed already says who went down, and the game's toast can still come up at the next round's start.
+    /// </summary>
+    static readonly (uint Row, int VanillaText, string Name)[] MatchToasts = [(12200, 337970, "Memory fragment found"), (5000, 337500, "Near death")];
+
+    /// <summary>
+    /// The game's "LEVEL LOST" banner (FeTextEffectParam row, game 1.03.3), shown to a player who died: off in an Arena match.
+    /// </summary>
+    const uint LevelLostBannerRow = 3108;
+
+    public static void Update(GameSnapshot session)
+    {
+        List<Player> players = session.Players;
+        // Title screen or loading: no local player and the event flags are not there yet. Keep the last mode.
+        if (!players.Any(p => p.IsLocalPlayer))
+            return;
+
+        // A match of ours may depart without a card, so the matchmaking says its mode.
+        // An expedition the player started alone gets it from the card event.
+        MatchMode mode = MatchmakingModule.MatchedMode != MatchMode.None ? MatchmakingModule.MatchedMode : ReadMode();
+
+        // Off from a match of ours until the player is in an expedition of the game's own: the toast comes back at the Roundtable.
+        if (mode != MatchMode.None)
+            matchToastsOff = true;
+        else if (session.Local is { IsPlayerAtRoundtable: false })
+            matchToastsOff = false;
+        UpdateMatchToasts(off: matchToastsOff);
+        UpdateLevelLostBanner(off: mode.IsArena());
+
+        if (mode == Current)
+            return;
+
+        Log.Info($"[MATCH] mode {Current} -> {mode}");
+        Current = mode;
+    }
+
+    static void UpdateMatchToasts(bool off)
+    {
+        if (matchToastsApplied == off)
+            return;
+        foreach ((uint row, int vanillaText, string name) in MatchToasts)
+        {
+            if (ToastRepository.UpdateToastShown(row, vanillaText, shown: !off))
+            {
+                Log.Info($"[TOAST] \"{name}\" {(off ? "off" : "on")}");
+            }
+            else if (matchToastsApplied is null)
+            {
+                Log.Error($"[TOAST] \"{name}\" row not found: that toast stays");
+            }
+        }
+        matchToastsApplied = off;
+    }
+
+    static void UpdateLevelLostBanner(bool off)
+    {
+        if (levelLostBannerApplied == off)
+            return;
+        if (BannerRepository.UpdateBannerShown(LevelLostBannerRow, shown: !off))
+        {
+            Log.Info($"[TOAST] \"LEVEL LOST\" banner {(off ? "off" : "on")}");
+        }
+        else if (levelLostBannerApplied is null)
+        {
+            Log.Error("[TOAST] \"LEVEL LOST\" banner row not found: that banner stays");
+        }
+        levelLostBannerApplied = off;
+    }
+
+    static MatchMode ReadMode()
+    {
+        bool? arena = EventFlagRepository.IsFlagOn(GameFlags.MatchMode.Arena);
+        if (arena is null)
+            return Current; // the flags cannot be read this tick (loading): keep the last mode
+        if (arena == true)
+            return MatchMode.Arena;
+        if (EventFlagRepository.IsFlagOn(GameFlags.MatchMode.BattleRoyale) == true)
+            return MatchMode.BattleRoyale;
+        if (EventFlagRepository.IsFlagOn(GameFlags.MatchMode.FreeForAll) == true)
+            return MatchMode.FreeForAll;
+        return MatchMode.None;
+    }
+}

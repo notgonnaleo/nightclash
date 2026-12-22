@@ -8,6 +8,7 @@ Owner doc for build, deploy, test tooling and logs. What the mod does is in STAT
 |---|---|---|
 | a rule or feature that needs our event files (nights, hold/release, Roundtable menu, hawk line), with other players | **Orchestrator `nro`** (offline game through me3, AFK puppet players) | [orchestrator/README.md](orchestrator/README.md) |
 | a quick solo look at something | `scripts\launch.ps1` (SC + dev DLL + game data) and `dist\nrcon.exe` | CONSOLE.md |
+| C# mod: 2 to 6 real games on one PC (queue, rooms, Arena, BR), emulated Steam ids | **`nclab start <n>`** / `nclab add <k>` | [LAB.md](LAB.md) |
 | two real clients on one PC with our event files and our matchmaking (drops, runes, HUD filter, queue); **Steam closed**, emulated Steam ids | **`nro run scenarios\mi-*.toml`** (multi-instance, run by name) | [orchestrator/MULTI-INSTANCE.md](orchestrator/MULTI-INSTANCE.md), [SCENARIOS.md](orchestrator/SCENARIOS.md) |
 | plain rules between two real clients on one PC, no event files (last resort) | Nucleus, **parked** (`scripts\deploy-nucleus.ps1`) | below |
 | real networking: Steam matchmaking, SC host/client, the other screen's view, lag | **Friend session** with the player zip | TESTING.md §6 |
@@ -22,7 +23,8 @@ Owner doc for build, deploy, test tooling and logs. What the mod does is in STAT
 | Build the orchestrator | `cargo build --release -p nro -p nro-mcp` | `target\release\nro.exe`, `nro-mcp.exe` (`.mcp.json` registers the MCP server `nightreign`) |
 | Orchestrator guide | [orchestrator/GUIDE.md](orchestrator/GUIDE.md) | commands, examples, scenarios; release: [RELEASE.md](RELEASE.md) |
 | Orchestrator desk | `target\release\nro.exe desk` in a normal terminal (an agent can start it in the Terminal panel) | needed for keys and screenshots; the PC must be awake, unlocked and (while a scenario runs) untouched: `scripts\keep-display-on.ps1`, `scripts\idle-seconds.ps1`, TRAPS |
-| Run scenarios | `powershell -ExecutionPolicy Bypass -File scripts\regress.ps1 [name ...]` | all `scenarios\*.toml` except `mi-*` by default (those only by name, `scriptsegress.ps1`), one PASS/FAIL line each; reports in `runs\<id>\report.json` (gitignored) |
+| Run scenarios | `powershell -ExecutionPolicy Bypass -File scripts\regress.ps1 [name ...]` | all `scenarios\*.toml` except `mi-*` by default (those only by name, `scripts
+egress.ps1`), one PASS/FAIL line each; reports in `runs\<id>\report.json` (gitignored) |
 | By hand | `nro launch --world`, `nro navigate expedition`, `nro cmd "<console line>"`, `nro puppets 3`, `nro shot name`, `nro log 50 filter`, `nro stop` | `nro` with no argument lists them; default mod build = `dist\` of this checkout |
 | Console of any dev game | `dist\nrcon.exe list / status / players / log 30 / -i N <cmd> / --all <cmd>` | commands: CONSOLE.md §0 |
 | Player zip | `powershell -ExecutionPolicy Bypass -File scripts\package-release.ps1 [-MatchPlayers N] [-TeamSize N]` | `release-zip` skill; builds the player DLL itself |

@@ -1,0 +1,350 @@
+<!-- The launcher's look: every color, font and style. Pages use these and set no color or font of their own. -->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Styles.Resources>
+        <!-- The accent of the theme's own controls (selection marks): ours, not the player's Windows color -->
+        <Color x:Key="SystemAccentColor">#D6B878</Color>
+        <Color x:Key="SystemAccentColorDark1">#B8975A</Color>
+        <Color x:Key="SystemAccentColorDark2">#9A7D48</Color>
+        <Color x:Key="SystemAccentColorDark3">#7C6438</Color>
+        <Color x:Key="SystemAccentColorLight1">#DEC48C</Color>
+        <Color x:Key="SystemAccentColorLight2">#E6CD92</Color>
+        <Color x:Key="SystemAccentColorLight3">#EFDDB2</Color>
+
+        <!-- Fonts -->
+        <FontFamily x:Key="DisplayFont">avares://Nightclash.Launcher/Assets/Fonts/CormorantGaramond.ttf#Cormorant Garamond</FontFamily>
+        <FontFamily x:Key="BodyFont">avares://Nightclash.Launcher/Assets/Fonts/DMSans.ttf#DM Sans</FontFamily>
+
+        <!-- Text -->
+        <SolidColorBrush x:Key="TextBrush" Color="#E9E4D8" />
+        <SolidColorBrush x:Key="SoftTextBrush" Color="#C4C0B7" />
+        <SolidColorBrush x:Key="MutedBrush" Color="#A8A298" />
+        <SolidColorBrush x:Key="FaintBrush" Color="#858177" />
+        <SolidColorBrush x:Key="GoldBrush" Color="#D6B878" />
+        <SolidColorBrush x:Key="OnGoldBrush" Color="#171611" />
+
+        <!-- Surfaces -->
+        <SolidColorBrush x:Key="PanelBrush" Color="#E61A1D22" />
+        <SolidColorBrush x:Key="DockBrush" Color="#E80C0D10" />
+        <SolidColorBrush x:Key="ChipBrush" Color="#99111317" />
+        <SolidColorBrush x:Key="ButtonBrush" Color="#191C21" />
+        <SolidColorBrush x:Key="DisabledBrush" Color="#33332F" />
+
+        <!-- Lines -->
+        <SolidColorBrush x:Key="LineBrush" Color="#3A382F" />
+        <SolidColorBrush x:Key="ButtonLineBrush" Color="#6A6250" />
+        <SolidColorBrush x:Key="WindowLineBrush" Color="#23221D" />
+
+        <!-- Good and bad state -->
+        <SolidColorBrush x:Key="GoodBrush" Color="#9FBF9A" />
+        <SolidColorBrush x:Key="BadBrush" Color="#DB7770" />
+
+        <LinearGradientBrush x:Key="PlayBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+            <GradientStop Offset="0" Color="#E6CD92" />
+            <GradientStop Offset="0.55" Color="#D6B878" />
+            <GradientStop Offset="1" Color="#B8975A" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="PanelTopLineBrush" StartPoint="0%,0%" EndPoint="100%,0%">
+            <GradientStop Offset="0" Color="#00D6B878" />
+            <GradientStop Offset="0.5" Color="#D6B878" />
+            <GradientStop Offset="1" Color="#00D6B878" />
+        </LinearGradientBrush>
+
+        <!-- A plain button: no hover color of the Fluent theme. -->
+        <ControlTemplate x:Key="PlainButtonTemplate" TargetType="Button">
+            <Border Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}"
+                    Padding="{TemplateBinding Padding}">
+                <ContentPresenter Content="{TemplateBinding Content}"
+                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center" />
+            </Border>
+        </ControlTemplate>
+
+        <!-- The PLAY button: two corners cut, 248 x 64. -->
+        <ControlTemplate x:Key="PlayButtonTemplate" TargetType="Button">
+            <Border Background="{TemplateBinding Background}" Clip="M14,0 L248,0 L248,50 L234,64 L0,64 L0,14 Z">
+                <Border Margin="4" BorderBrush="#60171611" BorderThickness="1" Clip="M10,0 L240,0 L240,46 L230,56 L0,56 L0,10 Z">
+                    <ContentPresenter Content="{TemplateBinding Content}"
+                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center" />
+                </Border>
+            </Border>
+        </ControlTemplate>
+    </Styles.Resources>
+
+    <!-- Window -->
+    <Style Selector="Window">
+        <Setter Property="FontFamily" Value="{StaticResource BodyFont}" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+
+    <!-- Texts -->
+    <Style Selector="TextBlock.title">
+        <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+        <Setter Property="FontSize" Value="104" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="LetterSpacing" Value="-4" />
+    </Style>
+    <Style Selector="TextBlock.tagline">
+        <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+        <Setter Property="FontSize" Value="60" />
+        <Setter Property="FontStyle" Value="Italic" />
+        <Setter Property="Foreground" Value="{StaticResource GoldBrush}" />
+    </Style>
+    <Style Selector="TextBlock.heading">
+        <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+        <Setter Property="FontSize" Value="26" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.intro">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="LineHeight" Value="25" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Foreground" Value="{StaticResource SoftTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.body">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+    </Style>
+    <Style Selector="TextBlock.hint">
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Foreground" Value="{StaticResource FaintBrush}" />
+    </Style>
+    <!-- The diamond in front of a state: gold, green when all is well, red on a problem. -->
+    <Style Selector="TextBlock.mark">
+        <Setter Property="FontSize" Value="13.5" />
+        <Setter Property="Foreground" Value="{StaticResource GoldBrush}" />
+    </Style>
+    <Style Selector="TextBlock.mark.good">
+        <Setter Property="Foreground" Value="{StaticResource GoodBrush}" />
+    </Style>
+    <Style Selector="TextBlock.mark.bad">
+        <Setter Property="Foreground" Value="{StaticResource BadBrush}" />
+    </Style>
+    <Style Selector="TextBlock.mark.off">
+        <Setter Property="Foreground" Value="{StaticResource LineBrush}" />
+    </Style>
+    <Style Selector="TextBlock.step">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <!-- What the launcher is doing, red when it went wrong. -->
+    <Style Selector="TextBlock.message">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Foreground" Value="{StaticResource SoftTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.message.bad">
+        <Setter Property="Foreground" Value="{StaticResource BadBrush}" />
+    </Style>
+    <!-- The player in the title bar. -->
+    <Style Selector="TextBlock.account">
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{StaticResource SoftTextBrush}" />
+    </Style>
+    <!-- Small capitals over a group, such as PATCH NOTES. -->
+    <Style Selector="TextBlock.label">
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="LetterSpacing" Value="1.4" />
+        <Setter Property="Foreground" Value="{StaticResource GoldBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Boxes -->
+    <Style Selector="Border.panel">
+        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="3" />
+        <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Border.dock">
+        <Setter Property="Background" Value="{StaticResource DockBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="0,1,0,0" />
+    </Style>
+    <!-- The darker column of a panel, and a box with a value inside a panel. -->
+    <Style Selector="Border.side">
+        <Setter Property="Background" Value="{StaticResource DockBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="0,0,1,0" />
+    </Style>
+    <Style Selector="Border.field">
+        <Setter Property="Background" Value="{StaticResource ChipBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="16,14" />
+    </Style>
+    <Style Selector="Border.chip">
+        <Setter Property="Background" Value="{StaticResource ChipBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="11,5" />
+    </Style>
+    <Style Selector="Border.chip > TextBlock">
+        <Setter Property="FontSize" Value="10" />
+    </Style>
+
+    <!-- Buttons: "icon" and "nav" (title bar), "link" (a small one inside a text or row), "action" (dark), "action gold" (the main one of a group), "play". -->
+    <Style Selector="Button.icon">
+        <Setter Property="Template" Value="{StaticResource PlainButtonTemplate}" />
+        <Setter Property="Width" Value="36" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="FontSize" Value="18" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+    </Style>
+    <Style Selector="Button.icon:pointerover">
+        <Setter Property="Foreground" Value="{StaticResource GoldBrush}" />
+    </Style>
+
+    <Style Selector="Button.link">
+        <Setter Property="Template" Value="{StaticResource PlainButtonTemplate}" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="{StaticResource GoldBrush}" />
+    </Style>
+    <Style Selector="Button.link:pointerover">
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+
+    <!-- A page in the title bar, gold while it is on screen. -->
+    <Style Selector="Button.nav">
+        <Setter Property="Template" Value="{StaticResource PlainButtonTemplate}" />
+        <Setter Property="Padding" Value="0,8" />
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="{StaticResource FaintBrush}" />
+    </Style>
+    <Style Selector="Button.nav:pointerover">
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.nav.on">
+        <Setter Property="Foreground" Value="{StaticResource GoldBrush}" />
+    </Style>
+
+    <Style Selector="Button.action">
+        <Setter Property="Template" Value="{StaticResource PlainButtonTemplate}" />
+        <Setter Property="Height" Value="36" />
+        <Setter Property="Padding" Value="14,0" />
+        <Setter Property="FontSize" Value="10.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="CornerRadius" Value="2" />
+        <Setter Property="Background" Value="{StaticResource ButtonBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource ButtonLineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.action:pointerover">
+        <Setter Property="BorderBrush" Value="{StaticResource GoldBrush}" />
+    </Style>
+    <Style Selector="Button.action.gold">
+        <Setter Property="Background" Value="{StaticResource GoldBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource GoldBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource OnGoldBrush}" />
+    </Style>
+    <Style Selector="Button.action:disabled">
+        <Setter Property="Opacity" Value="0.45" />
+    </Style>
+
+    <Style Selector="Button.play">
+        <Setter Property="Template" Value="{StaticResource PlayButtonTemplate}" />
+        <Setter Property="Width" Value="248" />
+        <Setter Property="Height" Value="64" />
+        <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+        <Setter Property="FontSize" Value="30" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Background" Value="{StaticResource PlayBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource OnGoldBrush}" />
+    </Style>
+    <Style Selector="Button.play:pointerover">
+        <Setter Property="Opacity" Value="0.9" />
+    </Style>
+    <Style Selector="Button.play:disabled">
+        <Setter Property="Background" Value="{StaticResource DisabledBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource FaintBrush}" />
+    </Style>
+
+    <!-- A line to type in -->
+    <Style Selector="TextBox.input">
+        <Setter Property="SelectionBrush" Value="{StaticResource GoldBrush}" />
+        <Setter Property="SelectionForegroundBrush" Value="{StaticResource OnGoldBrush}" />
+        <Setter Property="Height" Value="36" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="CornerRadius" Value="2" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Background" Value="{StaticResource ButtonBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource ButtonLineBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+
+    <!-- A list in the side column of a panel: the theme marks the chosen row in gold -->
+    <Style Selector="ListBox.choices">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.choices ListBoxItem">
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="Padding" Value="26,11,18,11" />
+        <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="ListBox.choices ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+    </Style>
+    <Style Selector="ListBox.choices ListBoxItem:pointerover TextBlock.step">
+        <Setter Property="Foreground" Value="{StaticResource GoldBrush}" />
+    </Style>
+
+    <!-- On or off, without words next to it -->
+    <Style Selector="ToggleSwitch.setting">
+        <Setter Property="OnContent" Value="" />
+        <Setter Property="OffContent" Value="" />
+        <Setter Property="Width" Value="40" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Margin" Value="0,-6" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Progress -->
+    <Style Selector="ProgressBar.thin">
+        <Setter Property="Height" Value="4" />
+        <Setter Property="MinHeight" Value="4" />
+        <Setter Property="Foreground" Value="{StaticResource GoldBrush}" />
+        <Setter Property="Background" Value="{StaticResource LineBrush}" />
+    </Style>
+
+    <!-- Dropdown -->
+    <Style Selector="ComboBox.picker">
+        <Setter Property="Height" Value="36" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="CornerRadius" Value="2" />
+        <Setter Property="Background" Value="{StaticResource ButtonBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource ButtonLineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <!-- It sits at the bottom of the window: the list opens upwards. -->
+    <Style Selector="ComboBox.picker /template/ Popup#PART_Popup">
+        <Setter Property="Placement" Value="Top" />
+    </Style>
+    <Style Selector="ComboBox.picker ComboBoxItem">
+        <Setter Property="FontSize" Value="12.5" />
+    </Style>
+</Styles>

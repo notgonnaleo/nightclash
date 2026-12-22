@@ -1,0 +1,73 @@
+using System.Data.Common;
+using Microsoft.AspNetCore.Mvc;
+using Nightclash.Server.Features.Players;
+using Nightclash.Server.Services;
+using Nightclash.Shared.Models;
+using Npgsql;
+
+namespace Nightclash.Server.Features.Auth;
+
+/// <summary>
+/// Signing in with Steam (CLOUD.md §6): Steam's answer goes in, our own token comes out.
+/// </summary>
+public static class AuthEndpoints
+{
+    public static IEndpointRouteBuilder MapAuth(this IEndpointRouteBuilder app)
+    {
+        const long BodyMaxBytes = 16 * 1024;
+
+        app.MapPost("/v1/auth/steam", PostSteamSignIn)
+            .RequireRateLimiting(RateLimits.PerIp)
+            .WithMetadata(new RequestSizeLimitAttribute(BodyMaxBytes));
+        app.MapGet("/v1/auth/me", GetMe).RequireRateLimiting(RateLimits.PerIp);
+        app.MapDelete("/v1/auth/me", DeleteSession).RequireRateLimiting(RateLimits.PerIp);
+        return app;
+    }
+
+    private static async Task<IResult> PostSteamSignIn(SteamSignInRequest body, HttpResponse response, NpgsqlDataSource db, CancellationToken ct)
+    {
+        long? steamId;
+        try
+        {
+            steamId = await SteamSignInService.GetSteamId(body.Answer, ct);
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException && !ct.IsCancellationRequested)
+        {
+            return Results.Json(new { error = "Steam did not answer" }, statusCode: StatusCodes.Status502BadGateway);
+        }
+        if (steamId == null)
+        {
+            return Results.Json(new { error = "Steam did not confirm this sign-in" }, statusCode: StatusCodes.Status401Unauthorized);
+        }
+
+        await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
+        await using DbTransaction transaction = await conn.BeginTransactionAsync(ct);
+        long playerId = await PlayerRepository.UpdatePlayer(conn, transaction, steamId.Value, null, null, ct);
+        string token = await SessionRepository.AddSession(conn, transaction, playerId, ct);
+        PlayerAccount player = await PlayerRepository.GetAccount(conn, transaction, playerId, ct);
+        await transaction.CommitAsync(ct);
+
+        response.Headers.CacheControl = "no-store";
+        return Results.Ok(new SignInResponse { Token = token, Player = player });
+    }
+
+    /// <summary>
+    /// The signed-in player, or 401 when the token is not good any more.
+    /// </summary>
+    private static async Task<IResult> GetMe(HttpRequest request, NpgsqlDataSource db, CancellationToken ct)
+    {
+        await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
+        PlayerAccount? player = await SessionRepository.GetPlayer(conn, request, ct);
+        return player != null ? Results.Ok(player) : Results.Unauthorized();
+    }
+
+    /// <summary>
+    /// Signs out.
+    /// </summary>
+    private static async Task<IResult> DeleteSession(HttpRequest request, NpgsqlDataSource db, CancellationToken ct)
+    {
+        await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
+        await SessionRepository.DeleteSession(conn, request, ct);
+        return Results.NoContent();
+    }
+}

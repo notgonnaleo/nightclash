@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Like the mod's: a release passes its own with -p:Version=x.y.z. -->
+    <Version>0.0.0-dev</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/icon.ico</ApplicationIcon>
+    <!-- Our API's address, baked in at build time like the mod's (CLOUD.md §9). Empty = releases come from GitHub only. -->
+    <NightclashApiUrl Condition="'$(NightclashApiUrl)' == ''">$(NRPVP_API_URL)</NightclashApiUrl>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Nightclash.Shared\Nightclash.Shared.csproj" />
+    <AssemblyMetadata Include="NightclashApiUrl" Value="$(NightclashApiUrl)" />
+  </ItemGroup>
+
+  <!-- What loadouts.json holds: the mod's own models, so the two never read it differently. -->
+  <ItemGroup>
+    <Compile Include="..\Nightclash.Mod\Models\Loadout.cs" Link="Models\Mod\Loadout.cs" />
+    <Compile Include="..\Nightclash.Mod\Models\LoadoutFile.cs" Link="Models\Mod\LoadoutFile.cs" />
+    <Compile Include="..\Nightclash.Mod\Models\LoadoutQuickItem.cs" Link="Models\Mod\LoadoutQuickItem.cs" />
+    <Compile Include="..\Nightclash.Mod\Models\LoadoutWeapon.cs" Link="Models\Mod\LoadoutWeapon.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent2" Version="12.2.2" />
+    <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3">
+      <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
+      <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets/**" />
+    <None Update="Assets/Fonts/*-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

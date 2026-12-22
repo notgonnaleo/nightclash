@@ -1,0 +1,80 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="using:Nightclash.Launcher.Models"
+             x:Class="Nightclash.Launcher.Pages.LoadoutsPage">
+
+    <UserControl.Resources>
+        <!-- One weapon, with its skill or spells under it -->
+        <DataTemplate x:Key="WeaponTemplate" x:DataType="models:LoadoutItem">
+            <Border Classes="field" Margin="0,0,0,8" MinHeight="64">
+                <StackPanel Spacing="4" VerticalAlignment="Center">
+                    <TextBlock Classes="step" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="hint" Text="{Binding Detail}" IsVisible="{Binding Detail.Length}" />
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Border Classes="panel" Width="900" Height="540" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,24">
+        <Grid RowDefinitions="2,*" ColumnDefinitions="250,*">
+            <Border Grid.ColumnSpan="2" Background="{StaticResource PanelTopLineBrush}" />
+
+            <!-- The slots -->
+            <Border Grid.Row="1" Classes="side">
+                <Grid RowDefinitions="Auto,*" Margin="0,32,0,16" RowSpacing="14">
+                    <TextBlock Classes="label" Text="LOADOUTS" Margin="28,0" />
+                    <ListBox x:Name="LoadoutList" Grid.Row="1" Classes="choices" SelectionChanged="OnLoadoutChanged">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:SavedLoadout">
+                                <Grid ColumnDefinitions="30,*">
+                                    <TextBlock Classes="hint" Text="{Binding Slot, StringFormat={}{0:00}}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Classes="step" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+
+            <!-- What is in the chosen one -->
+            <ScrollViewer x:Name="DetailScroll" Grid.Row="1" Grid.Column="1">
+                <StackPanel Margin="40,32" Spacing="16">
+                    <TextBlock x:Name="NameText" Classes="heading" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                        <StackPanel Spacing="10">
+                            <TextBlock Classes="label" Text="LEFT HAND" />
+                            <ItemsControl x:Name="LeftHandList" ItemTemplate="{StaticResource WeaponTemplate}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="10">
+                            <TextBlock Classes="label" Text="RIGHT HAND" />
+                            <ItemsControl x:Name="RightHandList" ItemTemplate="{StaticResource WeaponTemplate}" />
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel x:Name="QuickItemPanel" Spacing="10">
+                        <TextBlock Classes="label" Text="QUICK ITEMS" />
+                        <ItemsControl x:Name="QuickItemList">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:LoadoutItem">
+                                    <Border Classes="chip" Margin="0,0,8,8">
+                                        <TextBlock><Run Text="{Binding Name}" /><Run Text="  " /><Run Text="{Binding Detail}" Foreground="{StaticResource GoldBrush}" /></TextBlock>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Nothing to show -->
+            <StackPanel x:Name="EmptyPanel" Grid.Row="1" Grid.Column="1" Margin="40,32" Spacing="16">
+                <TextBlock x:Name="EmptyText" Classes="heading" />
+                <TextBlock x:Name="EmptyDetail" Classes="body" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

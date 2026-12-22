@@ -1,0 +1,34 @@
+# Database (Postgres)
+
+One file per table in `tables/`, for the `nightclash` database on the Lightsail box. Run them in this order (later tables point
+at earlier ones) as the `nightclash` user. A new database needs only these files, not the changes below:
+
+| File | Table |
+|---|---|
+| `tables/players.sql` | `players` |
+| `tables/matches.sql` | `matches` |
+| `tables/player_characters.sql` | `player_characters` |
+| `tables/player_matches.sql` | `player_matches` |
+| `tables/player_presence.sql` | `player_presence` |
+| `tables/log_files.sql` | `log_files` |
+| `tables/releases.sql` | `releases` |
+| `tables/player_sessions.sql` | `player_sessions` |
+| `tables/player_loadouts.sql` | `player_loadouts` |
+| `tables/character_events.sql` | `character_events` |
+| `tables/combat_events.sql` | `combat_events` |
+| `tables/match_events.sql` | `match_events` |
+
+## Changes to apply on the server
+
+Each file is the table's current shape. When a file changes, run the matching `ALTER` on the server (as the `nightclash` user):
+
+| Date | Change | Run |
+|---|---|---|
+| 2026-12-16 | `players`: the heartbeat's mode and team size | `ALTER TABLE players ADD COLUMN mode smallint, ADD COLUMN team_size smallint;` |
+| 2026-12-19 | `players`: `name` becomes `steam_personaname` | `ALTER TABLE players RENAME COLUMN name TO steam_personaname;` |
+| 2026-12-19 | New tables `player_characters`, then `player_presence` | Run `tables/player_characters.sql`, then `tables/player_presence.sql` |
+| 2026-12-19 | `player_characters`: new column `save_slot`, 0 for the characters made before it | `ALTER TABLE player_characters ADD COLUMN save_slot smallint NOT NULL DEFAULT 0; ALTER TABLE player_characters ALTER COLUMN save_slot DROP DEFAULT;` |
+| 2026-12-21 | New table `log_files` (the log uploads; replaces `logs`); on the server the volume `nightclash-blobs` mounted at `/app/blobs` and the env var `Blobs__Directory=/app/blobs` | `DROP TABLE IF EXISTS logs;`, then run `tables/log_files.sql` |
+| 2026-12-21 | `players`: who may play the beta | `ALTER TABLE players ADD COLUMN has_beta_access boolean NOT NULL DEFAULT false;` |
+| 2026-12-21 | New table `releases`; on the server the env var `Releases__PublishKey` | Run `tables/releases.sql` |
+| 2026-12-21 | New table `player_sessions` (the Steam sign-in) | Run `tables/player_sessions.sql` |

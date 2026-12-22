@@ -2,9 +2,12 @@
 
 Read when you touch the area named in a bullet, or before debugging something odd. One owner doc for traps; add new ones here (date + what + the rule), not in STATUS.
 
+- **A lab game writes its own display settings into the shared GraphicsConfig.xml (2026-12-15).** With the file set to a 960x540 LOW window before both started, instance 2 (Steam id …439) came up fullscreen and on quit wrote a 3440x1440 borderless, MAX file (18:09:24, the same second as its save). Where it got those values is UNKNOWN (`[HYPOTHESIS]` they ride in that id's save, which was once broken and replaced, `backup-439-broken-20261209`). `nclab` now writes the lab settings before every instance; if one still opens fullscreen, set Window in that instance's own menu once. A stale backup (the old scripts kept one from 2026-12-07) puts old settings back: the lab's backup is `GraphicsConfig.xml.before-lab`, taken from the file as it is at the first `start`.
 - **ESDLang's `esdtool.exe` asks for .NET 6 (2026-12-04).** `build-gamedata.ps1` stops at the saved-loadouts step with "You must install or update .NET to run this application" on a PC with only .NET 8 / 10. Set `$env:DOTNET_ROLL_FORWARD = 'Major'` in the shell before the build: esdtool then runs on .NET 8 and the whole package builds. The esdtool path is `Z:\Tools\ESDLang-0.5.1\esdtool-v0.5.1\esdtool.exe` (pass `-EsdTool`).
 - **A foreign loader in the game folder kills `nro` instances at launch (2026-11-06).** At 15:46 something put `winmm.dll` (the same loader as the Nucleus handler's) and a `dlllist.txt` naming `OnlineFix64.dll` (absent) into the real game folder; `nro` stages the loose files, and instance 1 exited with code 0 about 15 s after launch ("P-module failed: alive=false, 0 modules"). Moved to `Z:/nrpvp-backup/game-folder-2026-11-06/`, the next run was fine. On a launch that dies at once, list the game folder for files newer than the game's own before blaming the build.
 - **"The game window is not in front" with no screensaver (2026-11-05):** the Windows search flyout (`SearchHost`) held the foreground and two `mi-duo-party` runs aborted at the title. Look at the foreground process before blaming the build; a person may be using the PC.
+- **Do not wait for the session role before marking ready (2026-12-14).** At the Roundtable it stays None until everybody is ready, so the mod waited for the players'
+  own Commence and its automatic ready came too late to matter. Count the players instead (MATCHMAKING §3, C# note).
 - **Commence is not one path (2026-11-05).** `exe+0x9EEBE0` runs only without a party; in a party the press goes to `exe+0x9ED090` (MEMORY_MAP §13), so a trace on the first shows nothing there. And `menu+0x1338` / `+0x10C4` told our card only on the save they were measured on: a Commence on the card on another save was a normal expedition ("Matchmaking failed"). Read the target list instead. Any test of the menu flow must set Number of Players itself: the ring byte in the save was Trio, which refuses the queue with no party (`queue_br` does).
 - **An item in the list is chosen by F, not by the cursor (2026-11-05):** `Up` moves the highlight; the target list changes only on F, and the next F is Commence. `br_card` reads the list, so it says `no` while the highlight is already on our card.
 - **`read_ptr` refuses the end of a `vector<i32>` (2026-11-05):** it asks for 8-byte alignment; read such a pair with `read_u64`.
@@ -30,6 +33,15 @@ Read when you touch the area named in a bullet, or before debugging something od
 - **Player ids change between the lobby and the expedition** (run 21: joiners were `0x6003`/`0x6004` in the lobby, `0x6002`/`0x6003` in
   the expedition). Teams are only meaningful once the expedition has loaded; do not decide or show teams from lobby ids.
 - **Addresses change every launch and every area load.** A value found by the scanner is only good for that run; the mod must reach it through the player object (see `re/MEMORY_MAP.md`). A scanner left watching a fixed address after a restart is looking at the wrong memory: stop it.
+- **A hardware breakpoint costs a hitch every time it is set (2026-12-11, C# mod).** Setting a debug register means suspending
+  every thread of the game (~130) and listing them first (`Process.Threads`, a system-wide snapshot): 11-31 ms per pass, 200-330 ms
+  on a busy moment (`[PERF]` log). The game also clears the registers all the time, so a breakpoint must be re-set every few
+  seconds: a periodic hitch. Use a call-site hook or a code detour (`CallSitePatcher`) for anything that runs in a match.
+  The big passes at a downed or a kill were not the hitch Leonardo felt, though: that one was the toast (next entry).
+- **Show a toast from the menu system's update, never from another per-frame hook (2026-12-11, C# mod).** Called from the
+  instance update hook (`exe+0x637EEE`, `GameThread`), every toast (killfeed, matchmaking) hitched the game, with no
+  breakpoint left and nothing in the log. Called from the `CSFeMan` update's call (`exe+0x7B5DD4`), as the Rust build did, it
+  does not. Port the caller as well as the call (MEMORY_MAP §13, toast row).
 - **Double-check offsets before any write.** On 2026-10-12 a test wrote to `+0x728/+0x72C` instead of `+0x718/+0x71C` by mistake (no lasting effect).
 - **Setting health to 0 does not kill** in a multiplayer session; it downs. Death is the bleed-out clock reaching 0.
 - **Elden Ring layouts are hints only.** Several were wrong in Nightreign (list in `re/MEMORY_MAP.md` §9).
@@ -77,6 +89,7 @@ Read when you touch the area named in a bullet, or before debugging something od
 - **`DllMain` detach cannot unload the mod** (2026-10-24 review): `DLL_PROCESS_DETACH` only sets the hwbp stop flag; the arming thread clears the debug registers of every thread and ends; vectored handlers are never removed on purpose (a handler gone while a register still points at its address turns the next hit into a game crash). It does not explain the 0xC0000374 quit crash.
 - **One PC, one game at a time** (2026-10-24): two sessions running `regress.ps1` together abort each other (one shared pipe `nro-desk`, keys land in the wrong window). Check `tasklist` for `nightreign.exe` / `nro.exe` first. A worktree has no `dist/gamedata`: run `scripts/build-gamedata.ps1` there (a missing `common.emevd.dcx` shows as "only 0 of 3 puppets").
 - **An Arena reset move can lose the race with the fade-in** (2026-11-25): a player frozen mid-attack at the round end has a tilted rotation; `tp` refuses it until forced after `PLACE_FORCE_AFTER_MS` (1 s), the same gap as reset -> fade-in, so the player jumped to its spawn in sight after "fight!" (7.4 m and 33.8 m in the 2v2). The fade-in now waits for the written move (`arenarounds::PLACE_WAIT_MS`). Look for `spawn move failed (force false)` followed by the `-> spawn` line after `fight!`.
+- **Standing in the arena does not mean its events run** (2026-12-13): after a slow load the player object is there, but the world stays stopped for some seconds and flags set by the mod only pile up. Black screen and fade-in were then taken in the same frame, the black one ran last (events run from the highest id to the lowest, MEMORY_MAP §27) and one player was blind and frozen for all of round 1. Before asking for something that depends on an earlier flag, check that the event turned that flag OFF.
 - **A written move can be undone by the game** (2026-11-26, v0.4.3 Trio vs bots): a bot's (or a player's) move is one write of the physics position; the write lands (`bots: bot ... put at`), but the game can put the old position back, sometimes. An ally reset from its park stayed there for all of round 2 (`put at (0, 3, -120) from (-13, -2, -120)` at the next park) and the fade-in waited the old 30 s `RIVAL_WAIT_MS` while the enemy bots hit the frozen player. Never trust a move without reading the position back: behind the black screen bots and LOCAL are checked against their spawns and moved again every second (ARENA-SPAWN, `bots ... m off its spawn behind the black screen; put back` / `LOCAL is ... m off its spawn`). Why the game undoes it is UNKNOWN (a race with the physics step, or the bot still falling at its park: y -2 under the park's 3).
 - **A four-instance `mi-*` run can queue an instance still loading** (2026-11-25): `mm_queue_arena_duo` on instance 4 was REFUSED (`load into the Roundtable first`), the queue stayed 3/4 and the scenario aborted after 120 s. The games stay up (`keep`): send the queue command to that instance again and drive the rest with `nro cmd`.
 - **`build-gamedata.ps1` empties `dist\gamedata` first, then needs .NET 6 for ESDLang** (2026-11-24): this PC has only .NET 8 / 10, so the saved-loadouts step failed ("You must install or update .NET") after the folder was already rebuilt without `script	alk`. Run it with `$env:DOTNET_ROLL_FORWARD = 'Major'` (esdtool then runs on .NET 8) and `-EsdTool 'Z:\Tools\ESDLang-0.5.1\esdtool-v0.5.1\esdtool.exe'` (it is one folder deeper than the default); a good build ends with `23 file(s)`.
@@ -99,7 +112,9 @@ Read when you touch the area named in a bullet, or before debugging something od
 - **The last-attacker field is not cleared by the Night's Tide** (2026-11-07, Leonardo's match): `PlayerIns+0x1A0` / `+0x198` keep the
   handle of the last enemy that hit LOCAL, so the tide's hits read as "mob" hits and a tide death after a fight was judged a mob death
   (vanilla respawn, a death loop in the final circle). The tide is told by the rain SpEffect 99810 / 99811 on LOCAL instead
-  (`World::local_in_tide`; `tide-defeat`). Never judge "no attacker" from that field alone.
+  (`World::local_in_tide`; `tide-defeat`). Never judge "no attacker" from that field alone. Same with a **rival's** handle, also after
+  a respawn (C#, 2026-12-13: a tide death one life later was reported as the rival's kill and dropped the gear): the C# mod now writes
+  all-ones there once it has read a rival's hit (`LocalPlayer.ForgetLastAttacker`).
 - **Each menu screen draws its own key guide** (2026-11-07): editing `menu/01_930_keyguide.gfx` changes nothing in the pause menu; the
   Equipment screen's bar is in `02_013_equip.gfx` (50 menu files hold a `KeyGuide`). Find the screen's own file first (re/GFX_UI.md).
 - **Backslashes in a scenario's TOML strings** (2026-11-07): `"dist\gamedata"` in a basic string is an escape error and the run stops
@@ -148,3 +163,25 @@ Read when you touch the area named in a bullet, or before debugging something od
   strings, so rustfmt wanted two wrapped calls on one line; `cargo fmt --all --check` failed the first release build on `main`
   and no release was published. There is no CI on pull requests: after any bulk edit run the README's "Checks before a
   commit" (fmt, both clippy runs, tests) before the PR, and update `releases/notes.txt` before merging into `main`.
+- **C# build: a hardware breakpoint does not stay on the game thread** (2026-12-10, Battle Royale revive test): the revive-hit
+  breakpoint saw 6 of ~300 downed frames on one game and missed most rival hits on the host, while the Rust build's same
+  breakpoint caught nearly all. Who clears the debug registers is UNKNOWN (CommenceService also logs threads that "lost it,
+  happens all the time"). Anything that must fire every time goes in as a code detour (CallSitePatcher.Detour, used by
+  DownedRepository), not a breakpoint.- **The mod's world position changes frame from one expedition to the next** (2026-12-11, C# mod, respawn off the map): physics
+  minus `PlayerIns+0x80` is smooth inside a match but shifted by a multiple of 256 m between matches, so any fixed world point
+  (the respawn's `MapCentre`, a boundary, a spot) is wrong in most matches. That is why the "face the map centre" respawn sent a
+  player east off the island. Compare with fixed places only in the absolute frame: map id and tile-local position from
+  `[PlayerIns+0x5F0]+0x5C / +0x50` (MEMORY_MAP §32).
+- **The map location (`[PlayerIns+0x5F0]`) is old while the player flies** (2026-12-12): the game does not update it on a hawk or right
+  after a teleport. Check it against the player (whole tiles apart, same height) before using it.
+- **An event that undoes a state must not restart into "wait for the flag ON"** (2026-12-12): the mod turns flags OFF at any moment, so
+  the OFF can fall between the check and the wait, and the undo never runs. A respawned player stayed invincible for the rest of the
+  match (testing-log 2026-12-12, run 7). Undo first, then wait (`ArenaEvents.WhileFlagOn`). Signs of a stuck invincibility: the tide
+  takes nothing, and a fatal fall stops at HP 1.
+- **The circle's centre is in the physics frame, our Position is not** (2026-12-12): take LOCAL's origin (`+0x80`) off it, as for
+  the players. Around a teleport (a respawn) the origin jumps: use a read from before it. A quick check: the game always respawns
+  the player inside the circle, so a centre farther away than the radius is wrong.
+- **HP back after a death does not mean the player is back** (2026-12-12): the game keeps the respawned character still (no script, no
+  gravity) for usually 2.5-4 s more, over 30 s at some places by the coast: two waits of the respawn event (MEMORY_MAP §17), cut by
+  `RespawnRepository.SkipLoadingWaits` for a hawk respawn. Do not time anything from the HP; wait for the player script to ask something (a
+  hawk request is answered in its first frame).
