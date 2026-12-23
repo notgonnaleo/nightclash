@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:models="using:Nightclash.Launcher.Models"
+             xmlns:models="using:Nightclash.Shared.Models"
              x:Class="Nightclash.Launcher.Pages.MainPage">
 
     <Grid RowDefinitions="*,112">
@@ -37,14 +37,15 @@
                     </StackPanel>
                     <TextBlock x:Name="StatusDetail" Classes="hint" Margin="20,0,0,0" MaxLines="2" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+                <!-- Only for a player with beta access. -->
+                <StackPanel x:Name="VersionPanel" Grid.Column="1" Spacing="6" VerticalAlignment="Center" IsVisible="False">
                     <TextBlock Classes="label" Text="VERSION" />
-                    <ComboBox x:Name="VersionPicker" Classes="picker" Width="200">
+                    <ComboBox x:Name="VersionPicker" Classes="picker" Width="200" SelectionChanged="OnVersionChanged">
                         <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="models:ModVersion">
+                            <DataTemplate x:DataType="models:ModRelease">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <TextBlock Text="{Binding Channel}" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding Number, StringFormat=v{0}}" Foreground="{StaticResource FaintBrush}" />
+                                    <TextBlock Text="{Binding Version, StringFormat=v{0}}" Foreground="{StaticResource FaintBrush}" />
                                 </StackPanel>
                             </DataTemplate>
                         </ComboBox.ItemTemplate>

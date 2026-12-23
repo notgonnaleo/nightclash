@@ -144,7 +144,10 @@ public static class GameFilesRepository
         return IsOldModDirectory(GetModDirectory(gameDirectory));
     }
 
-    private static bool IsOldModDirectory(string modDirectory)
+    /// <summary>
+    /// True when the folder is the one of a release up to v0.4.x.
+    /// </summary>
+    public static bool IsOldModDirectory(string modDirectory)
     {
         return Path.GetFileName(modDirectory) == OldModDirectoryName;
     }

@@ -25,32 +25,44 @@ public static class InstallRepository
             // The folder keeps the name it has in the zip.
             string newModDirectory = GameFilesRepository.GetModDirectory(unpacked);
             string modDirectory = Path.Combine(gameDirectory, Path.GetFileName(newModDirectory));
-            string oldModDirectory = GetOldModDirectory(modDirectory);
-            RestoreInterruptedInstall(modDirectory, oldModDirectory);
-            if (!Directory.Exists(modDirectory))
-            {
-                Directory.Move(newModDirectory, modDirectory);
-                return;
-            }
+            string previousModDirectory = GameFilesRepository.GetModDirectory(gameDirectory);
+            ReplaceMod(newModDirectory, modDirectory);
 
-            CopyPlayerFiles(modDirectory, newModDirectory);
-            MoveModAway(modDirectory, oldModDirectory);
-
-            try
+            // Back from a beta to v0.4.x: the launcher plays the newer folder, so it cannot stay.
+            if (GameFilesRepository.IsOldModDirectory(modDirectory) && !GameFilesRepository.IsOldModDirectory(previousModDirectory))
             {
-                Directory.Move(newModDirectory, modDirectory);
+                DeleteDirectory(previousModDirectory);
             }
-            catch
-            {
-                Directory.Move(oldModDirectory, modDirectory);
-                throw;
-            }
-            DeleteDirectory(oldModDirectory);
         }
         finally
         {
             DeleteDirectory(unpacked);
         }
+    }
+
+    private static void ReplaceMod(string newModDirectory, string modDirectory)
+    {
+        string oldModDirectory = GetOldModDirectory(modDirectory);
+        RestoreInterruptedInstall(modDirectory, oldModDirectory);
+        if (!Directory.Exists(modDirectory))
+        {
+            Directory.Move(newModDirectory, modDirectory);
+            return;
+        }
+
+        CopyPlayerFiles(modDirectory, newModDirectory);
+        MoveModAway(modDirectory, oldModDirectory);
+
+        try
+        {
+            Directory.Move(newModDirectory, modDirectory);
+        }
+        catch
+        {
+            Directory.Move(oldModDirectory, modDirectory);
+            throw;
+        }
+        DeleteDirectory(oldModDirectory);
     }
 
     /// <summary>

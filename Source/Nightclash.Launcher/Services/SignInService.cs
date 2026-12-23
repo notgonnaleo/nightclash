@@ -32,7 +32,6 @@ public static class SignInService
     {
         const string AnswerPath = "/nightclash-sign-in";
 
-        // Remove localhost hardcoded lol
         string site = $"http://localhost:{GetFreePort()}";
         string state = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
 

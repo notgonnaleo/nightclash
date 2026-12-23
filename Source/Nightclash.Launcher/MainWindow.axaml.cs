@@ -42,14 +42,14 @@ public partial class MainWindow : Window
     private void ShowMainPage()
     {
         MainPage page = new();
-        page.SetupRequested += (_, _) => ShowSetupPage();
+        page.SetupRequested += (_, release) => ShowSetupPage(release);
         page.StartingChanged += (_, isStarting) => NavPanel.IsVisible = !isStarting;
         ShowPage(page);
     }
 
-    private void ShowSetupPage()
+    private void ShowSetupPage(ModRelease? release)
     {
-        SetupPage page = new();
+        SetupPage page = new(release);
         page.Closed += (_, _) => ShowMainPage();
         ShowPage(page);
     }
@@ -133,6 +133,7 @@ public partial class MainWindow : Window
             _player = null;
             ShowAccount();
             await SignInService.SignOut();
+            await LoadVersions();
         }
         else
         {
@@ -155,6 +156,18 @@ public partial class MainWindow : Window
         if (!wasGivenUp)
         {
             Activate();
+        }
+        if (_player != null)
+        {
+            await LoadVersions();
+        }
+    }
+
+    private async Task LoadVersions()
+    {
+        if (PageHost.Content is MainPage page)
+        {
+            await page.LoadVersions();
         }
     }
 

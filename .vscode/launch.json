@@ -34,7 +34,7 @@
         },
         {
             // Opens a cmd window with the Nightclash Lab prompt (nclab>): start 2, add 2, stop all, ... (.claude/LAB.md).
-            "name": "Nightclash Lab (nclab)",
+            "name": "Nightclash.Lab",
             "type": "coreclr",
             "request": "launch",
             "program": "${workspaceFolder}/Source/Nightclash.Lab/bin/Debug/net10.0-windows/nclab.dll",

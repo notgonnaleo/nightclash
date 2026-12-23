@@ -1,23 +1,63 @@
-using Nightclash.Launcher.Models;
+using Nightclash.Launcher.Repositories;
 using Nightclash.Shared.Models;
 
 namespace Nightclash.Launcher.Services;
 
 /// <summary>
-/// The versions of the mod this player can play.
+/// Which version of the mod this player should have.
 /// </summary>
 public static class VersionService
 {
     /// <summary>
-    /// The newest stable version. Empty when it cannot be reached.
+    /// True when the player may choose: our server only sends a beta to a player with beta access.
     /// </summary>
-    public static async Task<List<ModVersion>> GetVersions()
+    public static bool CanChoose(List<ModRelease> releases)
     {
-        ModRelease? stable = await ReleaseService.GetLatestRelease();
-        if (stable == null)
+        return releases.Any(release => release.Channel == ReleaseChannel.Beta);
+    }
+
+    /// <summary>
+    /// The release to show first: the beta to a player who has one installed, else the stable. Null when the player stays with what is
+    /// installed: there is no release to be reached, or nothing newer for a player who cannot choose.
+    /// </summary>
+    public static ModRelease? GetDefaultRelease(List<ModRelease> releases)
+    {
+        string? installedVersion = GetInstalledVersion();
+        ModRelease? stable = releases.FirstOrDefault(release => release.Channel == ReleaseChannel.Stable);
+        if (CanChoose(releases))
         {
-            return [];
+            bool hasBeta = installedVersion != null && installedVersion.Contains("-beta.");
+            return hasBeta || stable == null ? releases.First(release => release.Channel == ReleaseChannel.Beta) : stable;
         }
-        return [new ModVersion { Channel = stable.Channel, Number = stable.Version }];
+        if (stable == null || installedVersion == null)
+        {
+            return stable;
+        }
+        return GetVersionNumber(stable.Version) >= GetVersionNumber(installedVersion) ? stable : null;
+    }
+
+    /// <summary>
+    /// True when the release is not the installed one.
+    /// </summary>
+    public static bool NeedsInstall(ModRelease? release)
+    {
+        return release != null && release.Version != GetInstalledVersion();
+    }
+
+    /// <summary>
+    /// The version of the installed mod, or null.
+    /// </summary>
+    public static string? GetInstalledVersion()
+    {
+        string? gameDirectory = GameFilesRepository.GetGameDirectory();
+        return gameDirectory != null ? GameFilesRepository.GetModVersion(gameDirectory) : null;
+    }
+
+    /// <summary>
+    /// The numbers of a version, to compare them: 0.5.0 for "0.5.0-beta.1".
+    /// </summary>
+    public static Version GetVersionNumber(string version)
+    {
+        return Version.Parse(version.Split('-')[0]);
     }
 }
