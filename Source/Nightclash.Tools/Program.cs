@@ -13,6 +13,7 @@ using Nightclash.Tools.Releases;
 // Nightclash.Tools build-release <version | --beta | --stable> [--unpacked <folder>] [--esdtool <esdtool.exe>] [--me3 <folder>] = builds the files of a release in Releases/<version> (Nightclash.zip and release.json); --beta and --stable take the next number from our server; needs the same settings as upload-beta
 // Nightclash.Tools build-launcher <version | --beta | --stable> = builds the files of a launcher release in Releases/launcher/<version> (Nightclash-Launcher.exe and release.json); the same settings as build-release
 // Nightclash.Tools upload-beta [version] = uploads the beta in Releases/<version> to our server, or the last one built; needs the settings Server:NightclashApiUrl, Admin:User and Admin:Password
+// Nightclash.Tools upload-launcher [version] = the same for the launcher's beta in Releases/launcher/<version>
 
 const string Usage =
     "usage: Nightclash.Tools gamedata [--unpacked <unpacked game folder>] [--esdtool <esdtool.exe>]\n" +
@@ -21,9 +22,10 @@ const string Usage =
     "       Nightclash.Tools itemnames [--unpacked <unpacked game folder>]\n" +
     "       Nightclash.Tools build-release <version | --beta | --stable> [--unpacked <unpacked game folder>] [--esdtool <esdtool.exe>] [--me3 <me3 folder>]\n" +
     "       Nightclash.Tools build-launcher <version | --beta | --stable>\n" +
-    "       Nightclash.Tools upload-beta [version]";
+    "       Nightclash.Tools upload-beta [version]\n" +
+    "       Nightclash.Tools upload-launcher [version]";
 
-if (args.Length == 0 || args[0] is not ("gamedata" or "param" or "navgrid" or "itemnames" or "build-release" or "build-launcher" or "upload-beta"))
+if (args.Length == 0 || args[0] is not ("gamedata" or "param" or "navgrid" or "itemnames" or "build-release" or "build-launcher" or "upload-beta" or "upload-launcher"))
 {
     Console.Error.WriteLine(Usage);
     return 2;
@@ -33,8 +35,9 @@ string command = args[0];
 int firstOption = 1;
 string? name = null; // the param's name, or the release's version
 bool isNextVersion = command is "build-release" or "build-launcher" && args.Length > 1 && args[1] is ("--beta" or "--stable");
-bool isLastBuilt = command == "upload-beta" && args.Length == 1;
-if (command is "param" or "build-release" or "build-launcher" || (command == "upload-beta" && !isLastBuilt))
+bool isUpload = command is "upload-beta" or "upload-launcher";
+bool isLastBuilt = isUpload && args.Length == 1;
+if (command is "param" or "build-release" or "build-launcher" || (isUpload && !isLastBuilt))
 {
     if (args.Length < 2 || (args[1].StartsWith("--") && !isNextVersion))
     {
@@ -50,7 +53,7 @@ string esdTool = EsdTool.DefaultPath;
 string me3 = BuildReleaseCommand.DefaultMe3Directory;
 for (int i = firstOption; i < args.Length; i++)
 {
-    if (args[i] == "--unpacked" && i + 1 < args.Length && command is not ("upload-beta" or "build-launcher"))
+    if (args[i] == "--unpacked" && i + 1 < args.Length && !isUpload && command != "build-launcher")
         unpacked = args[++i];
     else if (args[i] == "--esdtool" && i + 1 < args.Length && command is "gamedata" or "build-release")
         esdTool = args[++i];
@@ -105,9 +108,10 @@ try
             Me3Directory = me3,
         });
     }
-    else if (command == "upload-beta")
+    else if (isUpload)
     {
-        await UploadBetaCommand.Run(repoRoot, name, GetServer(settings));
+        ProductType productType = command == "upload-launcher" ? ProductType.Launcher : ProductType.Mod;
+        await UploadBetaCommand.Run(repoRoot, productType, name, GetServer(settings));
     }
     else
         GameDataCommand.Run(repoRoot, unpacked, esdTool);

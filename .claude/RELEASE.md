@@ -57,6 +57,8 @@ work like the mod's; the first one is always by hand, because the server has non
 | `Nightclash.Launcher.pdb` | never sent to players: keep it, it reads a crash report of that version |
 
 - Before: write the patch notes in `Source/Nightclash.Launcher/PATCH_NOTES.txt`.
+- To upload the last one built: `upload-launcher`, or the profile **Nightclash.Tools: upload launcher beta**. It sends `release.json` and
+  the exe to `POST /v1/launcher/releases/beta`, with the same secrets and rules as the mod's upload.
 - It uses the same secrets as the mod's build. `--beta` and `--stable` need a server with `GET /v1/launcher/releases/newest`.
 
 ## 1. What you need on the build PC (once)
