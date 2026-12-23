@@ -89,6 +89,20 @@ public class MatchDepartureTests
         Assert.False(MatchmakingModule.IsExpeditionLoaded(local: null, SessionRole.Client));
     }
 
+    [Fact]
+    public void MatchStaysEndedOnTheWayBackToTheRoundtable()
+    {
+        bool isEnded = MatchmakingModule.IsMatchEnded(wasEnded: false, isOver: false);
+        Assert.False(isEnded);
+
+        isEnded = MatchmakingModule.IsMatchEnded(isEnded, isOver: true);
+        Assert.True(isEnded);
+
+        // The expedition closed: the mode forgot its result.
+        isEnded = MatchmakingModule.IsMatchEnded(isEnded, isOver: false);
+        Assert.True(isEnded);
+    }
+
     [Theory]
     [InlineData(SessionRole.None, 1, 1, true)]
     [InlineData(SessionRole.Host, 1, 0, true)]

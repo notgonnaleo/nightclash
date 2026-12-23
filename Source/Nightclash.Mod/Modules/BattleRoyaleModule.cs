@@ -133,10 +133,7 @@ public static class BattleRoyaleModule
             if (!IsDeathmatchStart(dayTwoMorningSeen, clock.Time, clock.CircleRadius))
                 return;
 
-            deathmatchSince = Stopwatch.GetTimestamp();
-            closeFrom = clock.CircleRadius;
-            ToastRepository.ShowToast(snapshot.Players.Any(MatchTeams.IsTeammate) ? TeamDeathmatchToast : DeathmatchToast);
-            Log.Info($"[BR] deathmatch started at {clock.Time.Text}, radius {clock.CircleRadius:F2}: closes in {DeathmatchHoldSeconds} s");
+            StartDeathmatch(snapshot, clock);
             return;
         }
 
@@ -159,6 +156,32 @@ public static class BattleRoyaleModule
             Log.Info($"[BR] deathmatch closing: radius {radius:F2} (live {clock.CircleRadius:F2})");
         }
         NightTideRepository.UpdateFinalCircleRadius(radius);
+    }
+
+    private static void StartDeathmatch(GameSnapshot snapshot, NightTide clock)
+    {
+        deathmatchSince = Stopwatch.GetTimestamp();
+        closeFrom = clock.CircleRadius;
+        ToastRepository.ShowToast(snapshot.Players.Any(MatchTeams.IsTeammate) ? TeamDeathmatchToast : DeathmatchToast);
+        Log.Info($"[BR] deathmatch started at {clock.Time.Text}, radius {clock.CircleRadius:F2}: closes in {DeathmatchHoldSeconds} s");
+    }
+
+    /// <summary>
+    /// Console `deathmatch`: starts it now, on any day, for a quick test of the match's end. The answer to print.
+    /// </summary>
+    public static string StartDeathmatchNow(GameSnapshot snapshot)
+    {
+        NightTide? clock = NightTideRepository.GetNightTide();
+        if (!active || clock == null)
+        {
+            return "Not in a Battle Royale match.";
+        }
+        if (IsDeathmatch)
+        {
+            return "The deathmatch is already on.";
+        }
+        StartDeathmatch(snapshot, clock);
+        return "Deathmatch started in this game. Type it in the others too, then kill.";
     }
 
     /// <summary>

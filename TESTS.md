@@ -228,6 +228,7 @@ Steam calls, menus and toasts. Those are tested by playing.
 | Match mode | The flags cannot be read while loading | The last mode stays | `ModeStaysWhileTheGameLoads` |
 | Match mode | Arena and Free-for-All | Both are played in the arena | `ArenaAndFreeForAllArePlayedInTheArena` |
 | Match report | The winners, one of them twice and one with no Steam id | Each known winner once | `EachWinnerIsReportedOnce` |
+| Match report | The connection is lost before the match ends | The score is not read any more: it could be another player's | `ScoreIsNotReadAfterTheConnectionIsLost` |
 | Match report | A downed player gets up | It counts as a revive | `DownedPlayerWhoGetsUpWasRevived` |
 | Match report | The player gets up in the Arena | Not a revive: the mod stands them up | `GettingUpInTheArenaIsNotARevive` |
 | Match report | Who revived the player | The player who emptied the revive bar | `ReviverIsWhoEmptiedTheReviveBar` |
@@ -265,6 +266,7 @@ Steam calls, menus and toasts. Those are tested by playing.
 | Match departure | An answer from the room's last match | Ignored | `AnswerToAnOlderStartIsIgnored` |
 | Match departure | The expedition is loaded, in a session | The match begins | `MatchBeginsWhenTheExpeditionIsLoaded` |
 | Match departure | The session is gone, or the host is alone | The match is lost | `MatchIsLostWithoutTheHostOrWithoutEveryPlayer` |
+| Match departure | The match is over and the expedition closes | It stays over on the way back, so no "Connection lost" | `MatchStaysEndedOnTheWayBackToTheRoundtable` |
 | Room entry | An open room with a free place | The player enters | `PlayerEntersAnOpenRoom` |
 | Room entry | The lobby is not a room | Refused | `LobbyThatIsNotARoomIsRefused` |
 | Room entry | A room of another version | Refused | `RoomOfAnotherVersionIsRefused` |

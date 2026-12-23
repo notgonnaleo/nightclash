@@ -194,13 +194,25 @@ public static class MatchReportModule
 
     private static void GetScore(Player local)
     {
-        var score = ScoreboardModule.GetScore(local.SessionId);
-        kills = Math.Max(kills, score.Kills);
-        deaths = Math.Max(deaths, score.Deaths);
+        if (IsReportedPlayer(local, steamId))
+        {
+            var score = ScoreboardModule.GetScore(local.SessionId);
+            kills = Math.Max(kills, score.Kills);
+            deaths = Math.Max(deaths, score.Deaths);
+        }
         if (mode.IsArena())
         {
             roundsWon = Math.Max(roundsWon ?? 0, ArenaRoundModule.LocalWins);
         }
+    }
+
+    /// <summary>
+    /// The player still has their own place in the session. When the connection is lost their Steam id is 0 and their session id can
+    /// be the one another player had, with that player's score.
+    /// </summary>
+    internal static bool IsReportedPlayer(Player local, ulong reportedSteamId)
+    {
+        return local.SteamId == reportedSteamId;
     }
 
     private static void GetSteamIds(List<Player> players)

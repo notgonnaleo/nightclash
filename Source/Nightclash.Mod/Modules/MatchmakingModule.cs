@@ -332,6 +332,7 @@ public static partial class MatchmakingModule
     static bool ownReady, gatheredTold, missingTold;
     static long sessionLostSinceMs; // in the match, since when the session looks lost (0 = it does not)
     static bool sessionLost; // the match ended for a lost session: the player is on the way back to the Roundtable
+    static bool matchEnded; // the match was over for this player before they left it: the way back is no lost session
     static string sharedReady = ""; // what this game last told the others
     static readonly HashSet<ulong> othersReady = [];
     static bool forced; // the owner does not wait for the players to be ready
@@ -1770,6 +1771,7 @@ public static partial class MatchmakingModule
         if (IsExpeditionLoaded(local, snapshot.Role))
         {
             step = Step.InMatch;
+            matchEnded = false;
             LeaveQueueLobby();
             Log.Info($"[MATCHMAKING] {name} expedition loaded");
             return;
@@ -1828,8 +1830,10 @@ public static partial class MatchmakingModule
     /// </summary>
     static void WatchMatchSession(GameSnapshot snapshot, long now)
     {
-        // A decided match: the host may go back to the Roundtable a moment before the others, which is no lost session.
-        if (sessionLost || ArenaRoundModule.IsMatchOver || BattleRoyaleEndModule.IsDecided ||
+        // Once the match is over, the session ends on the way back to the Roundtable, which is no lost session.
+        bool isOver = ArenaRoundModule.IsMatchOver || BattleRoyaleEndModule.IsDecided || BattleRoyaleSpectateModule.HasLeft;
+        matchEnded = IsMatchEnded(matchEnded, isOver);
+        if (sessionLost || matchEnded ||
             EventFlagRepository.IsFlagOn(GameFlags.Arena.ReturnToRoundtableFlag) != false) // unreadable (loading): no lost-session count
         {
             sessionLostSinceMs = 0;
@@ -1852,6 +1856,15 @@ public static partial class MatchmakingModule
                  "other player(s) here): back to the Roundtable");
         EventFlagRepository.UpdateFlag(GameFlags.Arena.ReturnToRoundtableFlag, true);
         ToastRepository.ShowToast(SessionLostNews);
+    }
+
+    /// <summary>
+    /// The match ended for this player, and stays ended until the next one: the modes forget their result when the expedition
+    /// closes, a few seconds before the Roundtable is there.
+    /// </summary>
+    internal static bool IsMatchEnded(bool wasEnded, bool isOver)
+    {
+        return wasEnded || isOver;
     }
 
     /// <summary>

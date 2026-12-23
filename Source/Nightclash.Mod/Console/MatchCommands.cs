@@ -17,6 +17,8 @@ internal static class MatchCommands
                 print($"{BattleRoyaleModule.Describe()}, {BattleRoyaleRespawnModule.Describe()}, {BattleRoyaleEndModule.Describe()}, {BattleRoyaleDifficultyModule.Describe()}, {BattleRoyaleCombatModule.Describe()}, {BattleRoyaleLootModule.Describe()}, {BattleRoyaleSpectateModule.Describe()}");
             }
         });
+        commands.Register("deathmatch", "Start the Battle Royale's deathmatch now, in this game only: from then on a death is a defeat", _ =>
+            print(BattleRoyaleModule.StartDeathmatchNow(DeveloperConsole.CurrentSnapshot)));
         commands.Register("score", "Print the K/D scoreboard: the count, then what the pause menu's Status page shows", _ =>
             print($"{ScoreboardModule.Describe()}\n{StatusPageRepository.Describe()}"));
         commands.Register("killfeed", "Print the killfeed: lines shown, the last one, the names read", _ => print(KillFeedModule.Describe()));

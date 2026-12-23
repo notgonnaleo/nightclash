@@ -16,6 +16,15 @@ public class MatchReportTests
     }
 
     [Fact]
+    public void ScoreIsNotReadAfterTheConnectionIsLost()
+    {
+        const ulong OwnId = 5;
+
+        Assert.True(MatchReportModule.IsReportedPlayer(new Player { Slot = 0, SteamId = OwnId }, OwnId));
+        Assert.False(MatchReportModule.IsReportedPlayer(new Player { Slot = 0, SteamId = 0 }, OwnId));
+    }
+
+    [Fact]
     public void DownedPlayerWhoGetsUpWasRevived()
     {
         Assert.True(MatchReportModule.IsRevived(stateBefore: 1, state: 2, MatchMode.BattleRoyale));

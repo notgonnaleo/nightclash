@@ -10,16 +10,18 @@ public class ConsoleTests
     private readonly List<string> printed = [];
     private readonly List<string[]> runs = [];
 
-    [Fact]
-    public void CheatDoesNotRunWithCheatsOff()
+    [Theory]
+    [InlineData("kill")]
+    [InlineData("deathmatch")]
+    public void CheatDoesNotRunWithCheatsOff(string cheat)
     {
-        ConsoleCommands console = GetConsole(areCheatsOn: false, "kill");
+        ConsoleCommands console = GetConsole(areCheatsOn: false, cheat);
 
-        Run(console, "kill");
-        Run(console, "KILL");
+        Run(console, cheat);
+        Run(console, cheat.ToUpperInvariant());
 
         Assert.Empty(runs);
-        Assert.Contains("kill is a cheat, and sv_cheats is 0 in this version.", printed);
+        Assert.Contains($"{cheat} is a cheat, and sv_cheats is 0 in this version.", printed);
     }
 
     [Fact]

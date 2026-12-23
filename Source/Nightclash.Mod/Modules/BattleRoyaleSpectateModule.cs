@@ -24,6 +24,11 @@ public static class BattleRoyaleSpectateModule
     static bool leaveWasDown;
     static readonly SpectatorSwitch choice = new();
 
+    /// <summary>
+    /// The defeated player left the match with F10: the failure screen, then the Roundtable.
+    /// </summary>
+    public static bool HasLeft => left;
+
     public static void Update(GameSnapshot snapshot)
     {
         List<Player> players = snapshot.Players;
