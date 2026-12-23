@@ -1,9 +1,4 @@
-using System.Diagnostics;
 using System.IO.Compression;
-using System.Security.Cryptography;
-using System.Text.Encodings.Web;
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using Nightclash.Shared.Models;
 using Nightclash.Tools.GameData;
 
@@ -25,8 +20,8 @@ public static class BuildReleaseCommand
         // The mod's folder inside the zip: the one the launcher installs (GameFilesRepository.GetModDirectory).
         const string ModDirectoryName = "Nightclash";
 
-        CheckVersion(options.Version);
-        string apiUrl = GetApiUrl(options.ApiUrl);
+        ReleaseBuild.CheckVersion(options.Version);
+        string apiUrl = ReleaseBuild.GetApiUrl(options.ApiUrl);
         CheckMe3(options.Me3Directory);
 
         string releaseDirectory = Path.Combine(repoRoot, "Releases", options.Version);
@@ -53,34 +48,6 @@ public static class BuildReleaseCommand
         Console.WriteLine($"Nightclash.zip: {new FileInfo(zipPath).Length / (1024.0 * 1024):F1} MB");
     }
 
-    private static void CheckVersion(string version)
-    {
-        const int MaxLength = 32; // what the server takes as a player's mod version
-
-        // The same form the server asks for (ReleaseEndpoints).
-        // A necessary evil, I hate you so fucking much this Regex looks like dogshit but I have too much other stuff to worry about right now. I WILL COME BACK..
-        if (!Regex.IsMatch(version, @"^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?\z") || version.Length > MaxLength)
-        {
-            throw new ArgumentException($"bad version \"{version}\": use 0.5.0 for a stable or 0.5.0-beta.1 for a beta");
-        }
-    }
-
-    /// <summary>
-    /// The API's address, checked: a mod that talks to localhost or to nothing must never reach a player.
-    /// </summary>
-    private static string GetApiUrl(string? apiUrl)
-    {
-        if (string.IsNullOrWhiteSpace(apiUrl))
-        {
-            throw new InvalidOperationException("Server:NightclashApiUrl is not set (user secrets locally, env var Server__NightclashApiUrl on GitHub)");
-        }
-        if (!Uri.TryCreate(apiUrl, UriKind.Absolute, out Uri? address) || address.Scheme != Uri.UriSchemeHttps || address.IsLoopback)
-        {
-            throw new InvalidOperationException("Server:NightclashApiUrl must be the server's https address, never localhost");
-        }
-        return apiUrl;
-    }
-
     /// <summary>
     /// Only the me3 the mod is tested with goes to the players.
     /// </summary>
@@ -102,7 +69,7 @@ public static class BuildReleaseCommand
             {
                 throw new FileNotFoundException($"me3 file not found: {path}");
             }
-            if (GetSha256(path) != file.Value)
+            if (ReleaseBuild.GetSha256(path) != file.Value)
             {
                 throw new InvalidDataException($"{path} is not from me3 {Me3Version}, the version the mod is tested with");
             }
@@ -114,24 +81,8 @@ public static class BuildReleaseCommand
     /// </summary>
     private static string PublishMod(string repoRoot, string version, string apiUrl, string buildDirectory)
     {
-        string publishDirectory = Path.Combine(buildDirectory, "mod");
-        string[] arguments =
-        [
-            "publish", Path.Combine(repoRoot, "Source", "Nightclash.Mod", "Nightclash.Mod.csproj"),
-            "-c", "Release",
-            "-o", publishDirectory,
-            "--artifacts-path", Path.Combine(buildDirectory, "artifacts"),
-            $"-p:Version={version}",
-            $"-p:NightclashApiUrl={apiUrl}",
-        ];
-
-        using Process process = Process.Start(new ProcessStartInfo("dotnet", arguments) { UseShellExecute = false })!;
-        process.WaitForExit();
-        if (process.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"the mod did not compile (exit {process.ExitCode})");
-        }
-        return publishDirectory;
+        string project = Path.Combine(repoRoot, "Source", "Nightclash.Mod", "Nightclash.Mod.csproj");
+        return ReleaseBuild.PublishProject(project, version, apiUrl, buildDirectory, []);
     }
 
     private static void CopyZipFiles(string repoRoot, string publishDirectory, string me3Directory, string modDirectory)
@@ -167,15 +118,10 @@ public static class BuildReleaseCommand
         ModRelease release = new()
         {
             Version = version,
-            Channel = version.Contains("-beta.") ? ReleaseChannel.Beta : ReleaseChannel.Stable,
+            Channel = ReleaseBuild.GetChannel(version),
             Published = DateOnly.FromDateTime(DateTime.UtcNow),
             Notes = File.ReadAllText(Path.Combine(repoRoot, "Source", "Nightclash.Mod", "PATCH_NOTES.txt")).Trim(),
-            Zip = new ReleaseFile
-            {
-                Name = Path.GetFileName(zipPath),
-                Sha256 = GetSha256(zipPath),
-                Size = new FileInfo(zipPath).Length,
-            },
+            Zip = ReleaseBuild.GetReleaseFile(zipPath),
             SeamlessCoop = new ReleaseSeamlessCoop
             {
                 Version = SeamlessCoopVersion,
@@ -183,18 +129,6 @@ public static class BuildReleaseCommand
             },
         };
 
-        JsonSerializerOptions options = new()
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-            WriteIndented = true,
-            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        };
-        File.WriteAllText(releaseJsonPath, JsonSerializer.Serialize(release, options));
-    }
-
-    private static string GetSha256(string path)
-    {
-        using FileStream file = File.OpenRead(path);
-        return Convert.ToHexString(SHA256.HashData(file));
+        ReleaseBuild.WriteReleaseJson(release, releaseJsonPath);
     }
 }

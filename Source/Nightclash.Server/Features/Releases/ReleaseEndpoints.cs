@@ -13,7 +13,7 @@ using Npgsql;
 namespace Nightclash.Server.Features.Releases;
 
 /// <summary>
-/// The versions of the mod (CLOUD.md §4): the launcher reads them and downloads the beta, Leonardo publishes them. A stable zip is on
+/// The versions of the mod and of the launcher (CLOUD.md §4): the launcher reads them and downloads the beta, Leonardo publishes them. A stable zip is on
 /// GitHub and we only point at it; a beta zip is on our disk and only leaves it for a player with access.
 /// </summary>
 public static class ReleaseEndpoints
@@ -29,6 +29,7 @@ public static class ReleaseEndpoints
 
         app.MapGet("/v1/releases", GetReleases).RequireRateLimiting(RateLimits.PerIp);
         app.MapGet("/v1/releases/newest", GetNewestReleases).RequireRateLimiting(RateLimits.BetaUpload);
+        app.MapGet("/v1/launcher/releases/newest", GetNewestLauncherReleases).RequireRateLimiting(RateLimits.BetaUpload);
         app.MapGet("/v1/releases/{version}/file", GetReleaseFile).RequireRateLimiting(RateLimits.PerIp);
         app.MapPost("/v1/releases", PostRelease)
             .RequireRateLimiting(RateLimits.PerIp)
@@ -62,6 +63,21 @@ public static class ReleaseEndpoints
         await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
         List<ReleaseData> releases = await ReleaseRepository.GetNewestReleases(conn, ProductType.Mod, true, ct);
         return Results.Ok(releases.Select(GetModRelease));
+    }
+
+    /// <summary>
+    /// The newest stable and the newest beta of the launcher, for Nightclash.Tools to number the next one. Only for the admin.
+    /// </summary>
+    private static async Task<IResult> GetNewestLauncherReleases(HttpRequest request, NpgsqlDataSource db, IConfiguration config,
+        CancellationToken ct)
+    {
+        if (!AdminAuth.IsAdmin(request, config))
+        {
+            return Results.Unauthorized();
+        }
+        await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
+        List<ReleaseData> releases = await ReleaseRepository.GetNewestReleases(conn, ProductType.Launcher, true, ct);
+        return Results.Ok(releases.Select(GetLauncherRelease));
     }
 
     /// <summary>
@@ -265,6 +281,27 @@ public static class ReleaseEndpoints
             {
                 Version = release.SeamlessCoopVersion!,
                 NrscSha256 = release.SeamlessCoopSha256!,
+            },
+        };
+    }
+
+    /// <summary>
+    /// The row of a release of the launcher.
+    /// </summary>
+    private static LauncherRelease GetLauncherRelease(ReleaseData release)
+    {
+        return new LauncherRelease
+        {
+            Version = release.Version,
+            Channel = release.Channel,
+            Published = DateOnly.FromDateTime(release.Published),
+            Notes = release.Notes,
+            File = new ReleaseFile
+            {
+                Name = release.FileName,
+                Sha256 = release.Sha256,
+                Size = release.SizeBytes,
+                Url = release.Url,
             },
         };
     }

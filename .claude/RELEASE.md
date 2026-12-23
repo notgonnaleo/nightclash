@@ -41,6 +41,24 @@ dotnet run --project Source/Nightclash.Tools -- upload-beta
   `Admin__Password`.
 - A version is uploaded only once: the server answers 409 the second time.
 
+### The launcher
+
+```powershell
+dotnet run --project Source/Nightclash.Tools -- build-launcher --beta
+```
+
+Or, in VS Code, the profile **Nightclash.Tools: build launcher beta**. `--stable` and a number written by hand (`build-launcher 1.0.0-beta.1`)
+work like the mod's; the first one is always by hand, because the server has none to count from. It writes `Releases/launcher/<version>/`:
+
+| File | What it is |
+|---|---|
+| `Nightclash-Launcher.exe` | the launcher in one file, with .NET inside: the player installs nothing else |
+| `release.json` | version, channel, date, patch notes, the exe's size and SHA-256 |
+| `Nightclash.Launcher.pdb` | never sent to players: keep it, it reads a crash report of that version |
+
+- Before: write the patch notes in `Source/Nightclash.Launcher/PATCH_NOTES.txt`.
+- It uses the same secrets as the mod's build. `--beta` and `--stable` need a server with `GET /v1/launcher/releases/newest`.
+
 ## 1. What you need on the build PC (once)
 
 | Thing | Where / version | Check |

@@ -10,13 +10,14 @@ namespace Nightclash.Tools.Releases;
 public static class NextVersion
 {
     /// <summary>
-    /// Asks the server for the newest releases and returns the version that comes next.
+    /// Asks the server for the newest releases of the mod or of the launcher and returns the version that comes next.
     /// </summary>
-    public static async Task<string> GetNextVersion(ServerClient server, ReleaseChannel channel)
+    public static async Task<string> GetNextVersion(ServerClient server, ProductType productType, ReleaseChannel channel)
     {
-        string json = await server.Send(HttpMethod.Get, "/v1/releases/newest", null, HttpStatusCode.OK);
+        string route = productType == ProductType.Launcher ? "/v1/launcher/releases/newest" : "/v1/releases/newest";
+        string json = await server.Send(HttpMethod.Get, route, null, HttpStatusCode.OK);
         JsonSerializerOptions options = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
-        List<ModRelease> releases = JsonSerializer.Deserialize<List<ModRelease>>(json, options)!;
+        List<Release> releases = JsonSerializer.Deserialize<List<Release>>(json, options)!;
 
         string? stable = releases.FirstOrDefault(release => release.Channel == ReleaseChannel.Stable)?.Version;
         string? beta = releases.FirstOrDefault(release => release.Channel == ReleaseChannel.Beta)?.Version;
@@ -30,7 +31,7 @@ public static class NextVersion
     {
         if (newestStable == null && newestBeta == null)
         {
-            throw new InvalidOperationException("the server has no release yet: write the version, such as build-release 0.5.0-beta.1");
+            throw new InvalidOperationException("the server has no release yet: write the first version by hand, such as 0.5.0-beta.1");
         }
 
         Version? stable = newestStable != null ? Version.Parse(newestStable) : null;
