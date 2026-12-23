@@ -9,6 +9,8 @@ The catalog of what is worth a unit test, one section per project. A unit test s
 
 ## Nightclash.Mod
 
+The tests are in `Source/Nightclash.Mod.Tests`. Run them in the Test Explorer, or with `dotnet test Source/Nightclash.Mod.Tests`.
+
 These tests run without the game. Not here: anything that reads or changes the game (reading HP or a position from memory, hooks),
 Steam calls, menus and toasts. Those are tested by playing.
 
@@ -18,46 +20,46 @@ The rule already works without the game. In order, from the easiest.
 
 | Entity | Scenario | Acceptance criteria | Test |
 |---|---|---|---|
-| Player | HP is 0 and the player is not downed | `IsDead` is true | |
-| Player | HP is 0 and the player is downed | `IsDead` is false | |
-| Player | HP is above 0 | `IsDead` is false | |
-| Player | The player's map is the Roundtable | `IsPlayerAtRoundtable` is true | |
-| InventoryItem | The item is a weapon | Only `IsWeapon` is true | |
-| InventoryItem | The item is a talisman | Only `IsTalisman` is true | |
-| InventoryItem | The item is a normal consumable | `IsGoods` is true, `IsFlask` and `IsSystemGoods` are false | |
-| InventoryItem | The item is the starting flask | `IsFlask` is true | |
-| InventoryItem | The item is a relic, murk or a key | `IsSystemGoods` is true | |
-| Scoreboard | A rival kills a player | The victim gets 1 death, the rival gets 1 kill | |
-| Scoreboard | A player dies to a mob or a fall | The victim gets 1 death, nobody gets a kill | |
-| Scoreboard | A player is their own killer | The player gets 1 death and no kill | |
-| Loadout | Valid weapons and consumables | Accepted | |
-| Loadout | Two weapons in the same hand slot | Refused | |
-| Loadout | A weapon in a hand slot that does not exist | Refused | |
-| Loadout | The flask is one of the quick items | Refused | |
-| Loadout | A consumable with quantity 0 or 1000 | Refused | |
-| Loadout | The same consumable in two slots, same quantity | Accepted | |
-| Loadout | The same consumable in two slots, different quantities | Refused | |
-| Loadout | Two loadouts with the same weapons listed in another order | They count as the same loadout | |
-| Loadout | Reading an inventory with the flask in a quick slot | The flask is not part of the loadout | |
-| Loadout | Reading an inventory in the middle of a change (quantity above 999) | No loadout: it is read again later | |
-| RoomTeams | Two players enter a room with two teams | One player in each team | |
-| RoomTeams | A player leaves | The others keep their team | |
-| RoomTeams | More players than places | The extra player has no team | |
-| RoomTeams | A player moves to a team with a free place | The player is in the new team | |
-| RoomTeams | A player moves to a full team, without swap | Refused, nobody changes team | |
-| RoomTeams | A player moves to a full team, with swap | The two players change places | |
-| RoomTeams | The teams are written to the lobby and read back | The teams are the same | |
-| CustomRoom | The owner is alone | Cannot start: waiting for a rival | |
-| CustomRoom | Everyone is in the same team | Cannot start | |
-| CustomRoom | A player is not back from the last match | Cannot start, the message names that player | |
-| CustomRoom | Players in two teams, everyone back | Can start | |
-| QueuePacking | Duo: a party of 2 and two solo players | The party is one team, the two solo players are the other | |
-| QueuePacking | The same parties in another order | The same teams | |
-| QueuePacking | Trio: three parties of 2 for two teams | No match: a party is never split | |
-| QueuePacking | A party larger than the team | No match | |
-| QueuePacking | The parties do not fit | The highest party id is sent away, never the queue owner's | |
-| IslandMap | Five position reads in a row agree | The island's position is known | |
-| IslandMap | An old position read in the middle of a match | The island's position does not change | |
+| Player | HP is 0 and the player is not downed | `IsDead` is true | `PlayerWithNoHpIsDead` |
+| Player | HP is 0 and the player is downed | `IsDead` is false | `DownedPlayerIsNotDead` |
+| Player | HP is above 0 | `IsDead` is false | `PlayerWithHpIsNotDead` |
+| Player | The player's map is the Roundtable | `IsPlayerAtRoundtable` is true | `PlayerInTheRoundtableMapIsAtTheRoundtable` |
+| InventoryItem | The item is a weapon | Only `IsWeapon` is true | `WeaponIsOnlyAWeapon` |
+| InventoryItem | The item is a talisman | Only `IsTalisman` is true | `TalismanIsOnlyATalisman` |
+| InventoryItem | The item is a normal consumable | `IsGoods` is true, `IsFlask` and `IsSystemGoods` are false | `ConsumableIsNotTheFlaskAndNotASystemItem` |
+| InventoryItem | The item is the starting flask | `IsFlask` is true | `FlaskIsTheFlask` |
+| InventoryItem | The item is a relic, murk or a key | `IsSystemGoods` is true | `RelicsAndKeysAreSystemItems` |
+| Scoreboard | A rival kills a player | The victim gets 1 death, the rival gets 1 kill | `KillGivesADeathToTheVictimAndAKillToTheRival` |
+| Scoreboard | A player dies to a mob or a fall | The victim gets 1 death, nobody gets a kill | `DeathToAMobGivesNobodyAKill` |
+| Scoreboard | A player is their own killer | The player gets 1 death and no kill | `PlayerNeverGetsAKillForTheirOwnDeath` |
+| Loadout | Valid weapons and consumables | Accepted | `ValidLoadoutIsAccepted` |
+| Loadout | Two weapons in the same hand slot | Refused | `TwoWeaponsInTheSameHandSlotAreRefused` |
+| Loadout | A weapon in a hand slot that does not exist | Refused | `WeaponInAHandSlotThatDoesNotExistIsRefused` |
+| Loadout | The flask is one of the quick items | Refused | `FlaskAsAQuickItemIsRefused` |
+| Loadout | A consumable with quantity 0 or 1000 | Refused | `QuantityTheGameDoesNotAllowIsRefused` |
+| Loadout | The same consumable in two slots, same quantity | Accepted | `SameConsumableInTwoSlotsIsAccepted` |
+| Loadout | The same consumable in two slots, different quantities | Refused | `SameConsumableWithTwoQuantitiesIsRefused` |
+| Loadout | Two loadouts with the same weapons listed in another order | They count as the same loadout | `OrderOfTheWeaponsDoesNotChangeTheLoadout` |
+| Loadout | Reading an inventory with the flask in a quick slot | The flask is not part of the loadout | `FlaskIsNotReadIntoTheLoadout` |
+| Loadout | Reading an inventory in the middle of a change (quantity above 999) | No loadout: it is read again later | `InventoryInTheMiddleOfAChangeGivesNoLoadout` |
+| RoomTeams | Two players enter a room with two teams | One player in each team | `TwoPlayersEnterDifferentTeams` |
+| RoomTeams | A player leaves | The others keep their team | `OthersKeepTheirTeamWhenAPlayerLeaves` |
+| RoomTeams | More players than places | The extra player has no team | `PlayerWithoutAPlaceHasNoTeam` |
+| RoomTeams | A player moves to a team with a free place | The player is in the new team | `PlayerMovesToATeamWithAFreePlace` |
+| RoomTeams | A player moves to a full team, without swap | Refused, nobody changes team | `MoveToAFullTeamIsRefused` |
+| RoomTeams | A player moves to a full team, with swap | The two players change places | `MoveToAFullTeamWithSwapChangesPlaces` |
+| RoomTeams | The teams are written to the lobby and read back | The teams are the same | `TeamsReadFromTheLobbyAreTheSame` |
+| CustomRoom | The owner is alone | Cannot start: waiting for a rival | `RoomWithOnlyTheOwnerCannotStart` |
+| CustomRoom | Everyone is in the same team | Cannot start | `RoomWithEveryoneInOneTeamCannotStart` |
+| CustomRoom | A player is not back from the last match | Cannot start, the message names that player | `RoomWaitsForAPlayerStillInTheLastMatch` |
+| CustomRoom | Players in two teams, everyone back | Can start | `RoomWithTwoTeamsCanStart` |
+| QueuePacking | Duo: a party of 2 and two solo players | The party is one team, the two solo players are the other | `PartyStaysTogetherAndSoloPlayersFillTheOtherTeam` |
+| QueuePacking | The same parties in another order | The same teams | `OrderOfThePartiesDoesNotChangeTheTeams` |
+| QueuePacking | Trio: three parties of 2 for two teams | No match: a party is never split | `PartyIsNeverSplit` |
+| QueuePacking | A party larger than the team | No match | `PartyLargerThanTheTeamDoesNotFit` |
+| QueuePacking | The parties do not fit | The highest party id is sent away, never the queue owner's | `HighestPartyIsSentAwayButNeverTheOwners` |
+| IslandMap | Five position reads in a row agree | The island's position is known | `FiveReadsThatAgreeGiveTheIslandsPosition` |
+| IslandMap | An old position read in the middle of a match | The island's position does not change | `OldPositionDoesNotMoveTheIsland` |
 | Console | A cheat command with `sv_cheats` 0 | The command does not run | |
 | Console | A cheat command behind an alias with `sv_cheats` 0 | The command does not run | |
 | Console | An argument in quotes | It arrives as one argument, with its spaces | |
