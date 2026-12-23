@@ -1,1 +1,2 @@
-First beta of the new Nightclash.
+- Developer Console has a lock for sv_cheats commands now
+-  

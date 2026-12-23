@@ -4,7 +4,6 @@
 
 - [ ] Test the whole path on one PC with the local server: publish, sign in, install, PLAY
 - [ ] Sign the zip: the private key stays on Leonardo's PC, the launcher checks with the public key
-- [ ] Mod, only after the launcher is done: no developer console (F8) in the player build
 - [ ] Dokploy for the beta: the API app that exists today (turned off on purpose) becomes the C# server, with the same address and the same database. The old mod and launcher (v0.4.7) stay live and do not need it
   - Never merge the C# branch into `main` before the switch: a push to `main` publishes a release of the old mod
   - App: branch `csharp-migration`, build path `/Source`, Dockerfile `Nightclash.Server/Dockerfile`, port 5295
@@ -39,6 +38,7 @@
 
 ## Done
 
+- [x] Mod: the console stays in the player build, but sv_cheats is 0 there and locks the commands that change a match
 - [x] Launcher: the version list only for players with beta access, SETUP installs the chosen version, and UPDATE for everybody when a newer stable comes out
 - [x] Launcher and mod: a game folder of their own, `Game\Nightclash`, and the loadouts in `%LOCALAPPDATA%\Nightclash`. Updating from v0.4.x moves the loadouts and deletes the old mod. A 0.5.0-beta.1 zip still has the old folder name and the launcher refuses it: the next beta needs a new build
 - [x] Launcher: the version list shows the real stable, and SETUP and PLAY work with v0.4.7
