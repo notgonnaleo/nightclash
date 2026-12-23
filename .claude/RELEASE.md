@@ -60,6 +60,7 @@ work like the mod's; the first one is always by hand, because the server has non
 - To upload the last one built: `upload launcher --beta`, or the profile **Nightclash.Tools: upload launcher beta**. It sends `release.json` and
   the exe to `POST /v1/launcher/releases/beta`, with the same secrets and rules as the mod's upload.
 - It uses the same secrets as the mod's build. `--beta` and `--stable` need a server with `GET /v1/launcher/releases/newest`.
+- An upload reaches the testers by itself: their launcher updates the next time it opens ([LAUNCHER.md](../Source/Nightclash.Launcher/LAUNCHER.md)).
 
 ## 1. What you need on the build PC (once)
 

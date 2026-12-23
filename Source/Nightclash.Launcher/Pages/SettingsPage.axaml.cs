@@ -1,25 +1,88 @@
 using System.Diagnostics;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Nightclash.Launcher.Models;
 using Nightclash.Launcher.Services;
+using Nightclash.Shared.Models;
 
 namespace Nightclash.Launcher.Pages;
 
 /// <summary>
-/// The settings: the game's folder, the background, the logs, uninstalling the mod, and the versions on this PC.
+/// The settings: the game's folder, the launcher's version, the background, the logs, uninstalling the mod, and the versions on this PC.
 /// </summary>
 public partial class SettingsPage : UserControl
 {
+    private List<LauncherRelease> _launcherReleases = [];
+
     /// <summary>
     /// The player turned the moving background on or off.
     /// </summary>
     public event EventHandler? BackgroundChanged;
 
-    public SettingsPage()
+    /// <summary>
+    /// The launcher has to change to this version of itself.
+    /// </summary>
+    public event EventHandler<LauncherRelease>? LauncherUpdateRequested;
+
+    public SettingsPage() : this(null)
+    {
+    }
+
+    /// <summary>
+    /// The page, with what went wrong before it opened, or null.
+    /// </summary>
+    public SettingsPage(string? problem)
     {
         InitializeComponent();
         ShowSettings();
+        if (problem != null)
+        {
+            ShowMessage(problem, false);
+        }
+    }
+
+    protected override async void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _launcherReleases = await LauncherUpdateService.GetReleases();
+
+        // Our server only sends a beta to a player with beta access: nobody else has anything to choose.
+        LauncherRow.IsVisible = _launcherReleases.Any(release => release.Channel == ReleaseChannel.Beta);
+        ChannelPicker.ItemsSource = Enum.GetValues<ReleaseChannel>();
+        ChannelPicker.SelectedItem = LauncherUpdateService.GetChannel();
+        ShowLauncherChannel();
+    }
+
+    private void ShowLauncherChannel()
+    {
+        bool hasStable = _launcherReleases.Any(release => release.Channel == ReleaseChannel.Stable);
+        if (LauncherUpdateService.GetChannel() == ReleaseChannel.Beta)
+        {
+            LauncherText.Text = "You get every new beta of the launcher.";
+        }
+        else
+        {
+            LauncherText.Text = hasStable
+                ? "You only get the finished versions."
+                : "There is no stable version yet. You keep this one until it comes out.";
+        }
+    }
+
+    private void OnChannelChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (ChannelPicker.SelectedItem is not ReleaseChannel channel || channel == LauncherUpdateService.GetChannel())
+        {
+            return;
+        }
+
+        LauncherUpdateService.UpdateChannel(channel);
+        ShowLauncherChannel();
+        LauncherRelease? release = LauncherUpdateService.GetUpdate(_launcherReleases);
+        if (release != null)
+        {
+            LauncherUpdateRequested?.Invoke(this, release);
+        }
     }
 
     private void ShowSettings()

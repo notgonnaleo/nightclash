@@ -31,6 +31,8 @@ public static class ReleaseEndpoints
         app.MapGet("/v1/releases/newest", GetNewestReleases).RequireRateLimiting(RateLimits.BetaUpload);
         app.MapGet("/v1/launcher/releases/newest", GetNewestLauncherReleases).RequireRateLimiting(RateLimits.BetaUpload);
         app.MapGet("/v1/releases/{version}/file", GetReleaseFile).RequireRateLimiting(RateLimits.PerIp);
+        app.MapGet("/v1/launcher/releases", GetLauncherReleases).RequireRateLimiting(RateLimits.PerIp);
+        app.MapGet("/v1/launcher/releases/{version}/file", GetLauncherReleaseFile).RequireRateLimiting(RateLimits.PerIp);
         app.MapPost("/v1/releases", PostRelease)
             .RequireRateLimiting(RateLimits.PerIp)
             .WithMetadata(new RequestSizeLimitAttribute(StableMaxBytes));
@@ -52,6 +54,17 @@ public static class ReleaseEndpoints
         bool hasBetaAccess = await HasBetaAccess(request, conn, ct);
         List<ReleaseData> releases = await ReleaseRepository.GetNewestReleases(conn, ProductType.Mod, hasBetaAccess, ct);
         return releases.Select(GetModRelease).ToList();
+    }
+
+    /// <summary>
+    /// The newest stable of the launcher, and its newest beta when the player has access.
+    /// </summary>
+    private static async Task<List<LauncherRelease>> GetLauncherReleases(HttpRequest request, NpgsqlDataSource db, CancellationToken ct)
+    {
+        await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
+        bool hasBetaAccess = await HasBetaAccess(request, conn, ct);
+        List<ReleaseData> releases = await ReleaseRepository.GetNewestReleases(conn, ProductType.Launcher, hasBetaAccess, ct);
+        return releases.Select(GetLauncherRelease).ToList();
     }
 
     /// <summary>
@@ -84,15 +97,33 @@ public static class ReleaseEndpoints
     }
 
     /// <summary>
-    /// The zip of a beta. A player without access gets the same answer as for a version that does not exist.
+    /// The zip of a beta of the mod.
     /// </summary>
-    private static async Task<IResult> GetReleaseFile(string version, HttpRequest request, NpgsqlDataSource db, IConfiguration config,
+    private static Task<IResult> GetReleaseFile(string version, HttpRequest request, NpgsqlDataSource db, IConfiguration config,
         IWebHostEnvironment env, CancellationToken ct)
+    {
+        return GetBetaFile(ProductType.Mod, version, "application/zip", request, db, config, env, ct);
+    }
+
+    /// <summary>
+    /// The exe of a beta of the launcher.
+    /// </summary>
+    private static Task<IResult> GetLauncherReleaseFile(string version, HttpRequest request, NpgsqlDataSource db, IConfiguration config,
+        IWebHostEnvironment env, CancellationToken ct)
+    {
+        return GetBetaFile(ProductType.Launcher, version, "application/octet-stream", request, db, config, env, ct);
+    }
+
+    /// <summary>
+    /// The file of a beta. A player without access gets the same answer as for a version that does not exist.
+    /// </summary>
+    private static async Task<IResult> GetBetaFile(ProductType productType, string version, string contentType, HttpRequest request,
+        NpgsqlDataSource db, IConfiguration config, IWebHostEnvironment env, CancellationToken ct)
     {
         ReleaseData? release;
         await using (NpgsqlConnection conn = await db.OpenConnectionAsync(ct))
         {
-            release = await HasBetaAccess(request, conn, ct) ? await ReleaseRepository.GetRelease(conn, ProductType.Mod, version, ct) : null;
+            release = await HasBetaAccess(request, conn, ct) ? await ReleaseRepository.GetRelease(conn, productType, version, ct) : null;
         }
         if (release == null || release.FilePath == null)
         {
@@ -104,7 +135,7 @@ public static class ReleaseEndpoints
         {
             return Results.NotFound();
         }
-        return Results.File(fullPath, "application/zip", release.FileName);
+        return Results.File(fullPath, contentType, release.FileName);
     }
 
     /// <summary>
@@ -329,7 +360,7 @@ public static class ReleaseEndpoints
     }
 
     /// <summary>
-    /// The row of a release of the launcher, in the shape of its release.json.
+    /// The row of a release of the launcher, in the shape of its release.json. An exe we keep is downloaded from our own route.
     /// </summary>
     private static LauncherRelease GetLauncherRelease(ReleaseData release)
     {
@@ -344,7 +375,7 @@ public static class ReleaseEndpoints
                 Name = release.FileName,
                 Sha256 = release.Sha256,
                 Size = release.SizeBytes,
-                Url = release.Url,
+                Url = release.Url ?? $"/v1/launcher/releases/{release.Version}/file",
             },
         };
     }

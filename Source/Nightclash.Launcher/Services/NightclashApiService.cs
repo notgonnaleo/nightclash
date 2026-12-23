@@ -30,15 +30,39 @@ public static class NightclashApiService
     }
 
     /// <summary>
-    /// Opens the download of a beta zip, always from our own server: never from a link in its answer. Throws when it cannot.
+    /// The newest stable of the launcher, and its newest beta when the signed-in player has access.
     /// </summary>
-    public static async Task<Stream> OpenReleaseFile(ModRelease release)
+    public static Task<List<LauncherRelease>?> GetLauncherReleases()
+    {
+        return Send<List<LauncherRelease>>(HttpMethod.Get, "/v1/launcher/releases");
+    }
+
+    /// <summary>
+    /// Opens the download of a beta of the mod. Throws when it cannot.
+    /// </summary>
+    public static Task<Stream> OpenReleaseFile(ModRelease release)
+    {
+        return OpenFile($"/v1/releases/{Uri.EscapeDataString(release.Version)}/file");
+    }
+
+    /// <summary>
+    /// Opens the download of a beta of the launcher. Throws when it cannot.
+    /// </summary>
+    public static Task<Stream> OpenReleaseFile(LauncherRelease release)
+    {
+        return OpenFile($"/v1/launcher/releases/{Uri.EscapeDataString(release.Version)}/file");
+    }
+
+    /// <summary>
+    /// Opens a download, always from our own server: never from a link in its answer.
+    /// </summary>
+    private static async Task<Stream> OpenFile(string route)
     {
         if (Client == null)
         {
             throw new HttpRequestException("This launcher was built without our server's address.");
         }
-        using HttpRequestMessage request = GetRequest(HttpMethod.Get, $"/v1/releases/{Uri.EscapeDataString(release.Version)}/file");
+        using HttpRequestMessage request = GetRequest(HttpMethod.Get, route);
         HttpResponseMessage response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsStreamAsync();

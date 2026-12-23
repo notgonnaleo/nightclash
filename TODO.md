@@ -24,7 +24,6 @@
 ## Launcher
 
 - Rust launcher updates itself to the new one (`release.json` needs `schema`, `tag`, `game` and `launcher`)
-- New launcher updates itself (needs a folder on the VM)
 - Unit and integration tests
 
 ## Bots

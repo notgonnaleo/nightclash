@@ -1,4 +1,3 @@
-using System.Reflection;
 using Nightclash.Launcher.Models;
 using Nightclash.Launcher.Repositories;
 
@@ -52,13 +51,12 @@ public static class SettingsService
     {
         const string NotInstalled = "not installed";
 
-        string launcher = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
         string? gameDirectory = GameFilesRepository.GetGameDirectory();
         string? mod = gameDirectory != null ? GameFilesRepository.GetModVersion(gameDirectory) : null;
         string? coopHash = gameDirectory != null ? GameFilesRepository.GetSeamlessCoopHash(gameDirectory) : null;
         return new InstalledVersions
         {
-            Launcher = "v" + launcher.Split('+')[0],
+            Launcher = "v" + LauncherUpdateService.GetInstalledVersion(),
             Mod = mod != null ? "v" + mod : IsModInstalled() ? "files missing" : NotInstalled,
             SeamlessCoop = coopHash != null ? $"installed ({coopHash[..8]})" : NotInstalled,
         };

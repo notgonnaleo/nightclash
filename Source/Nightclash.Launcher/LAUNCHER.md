@@ -43,6 +43,17 @@
 - The releases up to v0.4.x can be installed and played too. They live in `Game\NightreignPvP` instead of `Game\Nightclash`, their dll is `nrpvp.dll` instead of `Nightclash.Mod.dll`, and their version is in `VERSION.txt`.
 - Installing a version above v0.4.7, beta or stable, brings the old loadouts (`OldModRepository`), once `Game\Nightclash` is in place: `loadouts.json` of the old folder is copied, or `loadouts.toml` when there is none. A stable then leaves the old version behind: `Game\NightreignPvP`, `Game\nrpvp_launcher.exe` and `%LOCALAPPDATA%\NightreignPvP` are deleted. A beta deletes nothing. When the loadouts cannot be read, nothing is deleted and the player is told. A player who already has a new `loadouts.json` keeps it.
 
+## The launcher's own updates
+- On opening, and after a sign-in, the launcher asks our server for its newest version (`GET /v1/launcher/releases`). When there is one for this player it downloads it, checks its SHA-256, changes its own exe and opens again. The player clicks nothing.
+- Settings has "Launcher version: Stable / Beta", only for a player with beta access. Until they choose, it is the sort they downloaded.
+    - Beta: the newest of all. A stable that comes out after the last beta counts as newer, and the next beta still arrives.
+    - Stable: only stable versions. Choosing it on a beta goes back to the newest stable, even an older one. While there is no stable, the launcher stays as it is.
+- An exe cannot replace itself while it runs: a copy of the launcher (`installer.exe`, in `%LOCALAPPDATA%\Nightclash\update`) waits for it to close, puts the new one in its place, with the same file name, and opens it.
+- When something goes wrong (no server, damaged download, no permission to write in the folder, a new exe that Windows does not open) the player keeps the launcher they had. It tries again the next time it opens. Only a change asked for in Settings shows why it failed.
+- A launcher that was just updated does not look for an update again until the next start, so it can never update in a loop.
+- A beta comes from our server, a stable from our GitHub release `launcher-v<version>`: never from a link in the server's answer.
+- A development build (`0.0.0-dev`, F5) never updates itself. Launchers up to `1.0.0-beta.1` cannot either: they are replaced by hand.
+
 ## PLAY
 PLAY is on when the setup has nothing left to install and the game is closed. It starts the game with the me3 that comes in the mod's zip (`Me3Repository`), never through Steam or `start_protected_game.exe`:
 - The launcher writes `nightclash.me3.toml` in the mod's folder on every start: Seamless Co-op first, then the mod, then the game data. The official servers stay blocked, which is me3's default.
@@ -57,7 +68,8 @@ The launcher keeps its own files in `%LOCALAPPDATA%\Nightclash`:
     - Encrypted by Windows (DPAPI) for that Windows user: the file is useless on another PC. A program running as the same user can still read it.
     - The database only stores the token's SHA-256 (`player_sessions`), good for 90 days.
     - Removed on SIGN OUT, which also deletes the session on the server, or when the server answers that the token is not valid any more.
-- `launcher.json`: the launcher's settings (e.g The game folder chosen by hand, the animated background on or off). Not encrypted, so never put a secret in it.
+- `launcher.json`: the launcher's settings (e.g The game folder chosen by hand, the animated background on or off, stable or beta launcher). Not encrypted, so never put a secret in it.
+- `update`: the new launcher while it is being installed. Deleted once it is open.
 
 The saves are the game's own, in `%APPDATA%\Nightreign\<Steam ID>`:
 - `NR0000.co2`: the mod's save, the only one the launcher changes. Always with the game closed.
