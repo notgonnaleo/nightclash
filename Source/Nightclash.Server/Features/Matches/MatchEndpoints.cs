@@ -84,7 +84,9 @@ public static class MatchEndpoints
             return Results.BadRequest(new { error = "bad origin" });
         }
 
-        if (body.TeamSize < 1 || body.TeamSize > 3)
+        // The queue plays up to trios. A custom room takes 6 players and a team always has a rival, so it goes up to 5.
+        int teamSizeMax = body.Origin == MatchOrigin.Room ? 5 : 3;
+        if (body.TeamSize < 1 || body.TeamSize > teamSizeMax)
         {
             return Results.BadRequest(new { error = "bad team_size" });
         }
