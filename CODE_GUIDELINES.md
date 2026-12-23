@@ -73,12 +73,13 @@ For more about the part you are working on, see that project's own documentation
 21. **`if` and `else` always in the traditional form:** braces on their own lines, even around a single line.
 22. **No useless whitespace:** one space between words, no extra spaces to line up columns (in C# and in SQL).
 
-## Settings (server, web app)
+## Settings (server, tools, bot, web app)
 
 23. **Settings come from user secrets locally and env vars in Dokploy, not from `appsettings*.json`**, also when they are not secret
     (a folder, a limit): an env var changes without a commit or a new build. `Blobs:Directory` in code is `Blobs__Directory` in
     Dokploy. A missing needed setting fails with a message that names it. `appsettings.json` only keeps what really belongs there
     (framework defaults such as `Logging` and `AllowedHosts`).
+    Server, Tools and Bot share one user secrets file (`UserSecretsId` = `nightclash`): set a value once and all of them read it.
 
 ## Files on the player's PC (launcher)
 

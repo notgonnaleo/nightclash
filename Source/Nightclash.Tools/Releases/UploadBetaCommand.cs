@@ -65,11 +65,11 @@ public static class UploadBetaCommand
     {
         if (string.IsNullOrWhiteSpace(apiUrl))
         {
-            throw new InvalidOperationException("Release:ApiUrl is not set (user secrets)");
+            throw new InvalidOperationException("Server:NightclashApiUrl is not set (user secrets)");
         }
         if (!Uri.TryCreate(apiUrl, UriKind.Absolute, out Uri? address) || (address.Scheme != Uri.UriSchemeHttps && !address.IsLoopback))
         {
-            throw new InvalidOperationException("Release:ApiUrl must be an https address");
+            throw new InvalidOperationException("Server:NightclashApiUrl must be an https address");
         }
         return address;
     }

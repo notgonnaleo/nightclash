@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <UserSecretsId>dotnet-Nightclash.Bot-19c3168c-9247-4df2-b297-d78fb0c9c07a</UserSecretsId>
+    <UserSecretsId>nightclash</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

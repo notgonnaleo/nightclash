@@ -1,0 +1,184 @@
+# Every route of the API, for the "REST Client" extension of VS Code: click "Send Request" above a request.
+#
+# The address and the passwords are in the .env file next to this one. Git ignores it: never write them here, this repository is public.
+# The names are the ones of the user secrets, with __ in place of ":" (a .env cannot have it), the same as in Dokploy.
+#   Server__NightclashApiUrl=     the server's address, or http://localhost:5126 for the one on this PC
+#   Admin__User=         the same as the server's
+#   Admin__Password=     the same as the server's
+#   Release__PublishKey= the same as the server's
+#   Player__Token=       the launcher's Steam sign-in, only for the "signed-in player" requests
+
+@host = {{$dotenv Server__NightclashApiUrl}}
+@version = 0.5.0-beta.1
+
+# A made-up Steam ID, so a test never changes a real player.
+@steamId = 76561202255233023
+
+
+############################################################
+# READ: these change nothing
+############################################################
+
+### Is it online?
+GET {{host}}/
+
+### Players online (the answer is kept for 30 seconds)
+GET {{host}}/v1/stats
+
+### Releases that everyone sees: only the stable
+GET {{host}}/v1/releases
+
+
+############################################################
+# SIGNED-IN PLAYER: need Player__Token
+############################################################
+
+### Who am I, and do I have beta access?
+GET {{host}}/v1/auth/me
+Authorization: Bearer {{$dotenv Player__Token}}
+
+### Releases that this player sees: the beta too, with has_beta_access
+GET {{host}}/v1/releases
+Authorization: Bearer {{$dotenv Player__Token}}
+
+### Download a beta (404 without beta access)
+GET {{host}}/v1/releases/{{version}}/file
+Authorization: Bearer {{$dotenv Player__Token}}
+
+### Sign out: the launcher has to sign in with Steam again
+DELETE {{host}}/v1/auth/me
+Authorization: Bearer {{$dotenv Player__Token}}
+
+
+############################################################
+# ADMIN: these publish for the players
+############################################################
+
+### Upload a beta (409 when the version is already there; 10 requests per 15 minutes)
+# Build it first: dotnet run --project Source/Nightclash.Tools -- build-release <version>
+POST {{host}}/v1/releases/beta
+Authorization: Basic {{$dotenv Admin__User}} {{$dotenv Admin__Password}}
+Content-Type: multipart/form-data; boundary=NightclashForm
+
+--NightclashForm
+Content-Disposition: form-data; name="meta"
+
+< ../../Releases/{{version}}/release.json
+--NightclashForm
+Content-Disposition: form-data; name="file"; filename="Nightclash.zip"
+Content-Type: application/zip
+
+< ../../Releases/{{version}}/Nightclash.zip
+--NightclashForm--
+
+### Publish a stable: its zip must already be on the GitHub release (400 when the version is a beta)
+POST {{host}}/v1/releases
+X-Publish-Key: {{$dotenv Release__PublishKey}}
+Content-Type: multipart/form-data; boundary=NightclashForm
+
+--NightclashForm
+Content-Disposition: form-data; name="meta"
+
+< ../../Releases/{{version}}/release.json
+--NightclashForm--
+
+
+############################################################
+# WHAT THE MOD SENDS: these write rows in the database that Server__NightclashApiUrl uses
+############################################################
+
+### Heartbeat: the made-up player shows as online for a while
+POST {{host}}/v1/presence
+Content-Type: application/json
+
+{
+  "steam_id": {{steamId}},
+  "game_name": "Http Test",
+  "save_slot": 0,
+  "character_name": "Test",
+  "mod_version": "{{version}}",
+  "state": "searching",
+  "mode": "arena",
+  "team_size": 1
+}
+
+### One player's result of a match
+POST {{host}}/v1/matches
+Content-Type: application/json
+
+{
+  "match_guid": "{{$guid}}",
+  "steam_lobby_id": 1,
+  "mode": "arena",
+  "origin": "room",
+  "team_size": 1,
+  "player_count": 2,
+  "mod_version": "{{version}}",
+  "started_at": "2026-12-22T20:00:00Z",
+  "ended_at": "2026-12-22T20:10:00Z",
+  "player": {
+    "steam_id": {{steamId}},
+    "game_name": "Http Test",
+    "save_slot": 0,
+    "character_name": "Test",
+    "team": 0,
+    "kills": 3,
+    "deaths": 1,
+    "rounds_won": 3
+  },
+  "combat_events": [
+    { "type": "died", "round": 1, "occurred_at": "2026-12-22T20:02:00Z" }
+  ],
+  "match_events": [
+    { "type": "round_ended", "round": 1, "winner_steam_ids": [{{steamId}}], "occurred_at": "2026-12-22T20:02:00Z" }
+  ]
+}
+
+### What a player did outside a match
+POST {{host}}/v1/events
+Content-Type: application/json
+
+{
+  "steam_id": {{steamId}},
+  "game_name": "Http Test",
+  "mod_version": "{{version}}",
+  "events": [
+    {
+      "type": "queue_started",
+      "save_slot": 0,
+      "character_name": "Test",
+      "mode": "arena",
+      "team_size": 1,
+      "party_size": 1,
+      "occurred_at": "2026-12-22T20:00:00Z"
+    }
+  ]
+}
+
+### Backup of the saved loadouts: replaces every loadout of this player
+POST {{host}}/v1/loadouts
+Content-Type: application/json
+
+{
+  "steam_id": {{steamId}},
+  "game_name": "Http Test",
+  "mod_version": "{{version}}",
+  "slots": [
+    { "slot": 1, "name": "Test", "loadout": {} }
+  ]
+}
+
+### Send a log: put a logs.zip next to this file first (.log, .txt, .json... up to 8 MB)
+POST {{host}}/v1/logs
+Content-Type: multipart/form-data; boundary=NightclashForm
+
+--NightclashForm
+Content-Disposition: form-data; name="meta"
+
+{ "steam_id": {{steamId}}, "created_at": "2026-12-22T20:00:00Z" }
+--NightclashForm
+Content-Disposition: form-data; name="file"; filename="logs.zip"
+Content-Type: application/zip
+
+< ./logs.zip
+--NightclashForm--

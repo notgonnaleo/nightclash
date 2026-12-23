@@ -25,8 +25,8 @@ stable. It builds the game data and the mod from zero and writes `Releases/<vers
 | `Nightclash.Mod.pdb` | never sent to players: keep it, it is what reads a crash report of that version |
 
 - Before: write the patch notes in `Source/Nightclash.Mod/PATCH_NOTES.txt`.
-- Once per PC: `dotnet user-secrets set "Release:ApiUrl" "https://<our server>" --project Source/Nightclash.Tools` (on GitHub, the env var
-  `Release__ApiUrl`). The address goes inside the mod; localhost is refused. It never goes in this repository, which is public.
+- Once per PC: `dotnet user-secrets set "Server:NightclashApiUrl" "https://<our server>" --project Source/Nightclash.Tools` (on GitHub, the env var
+  `Server__NightclashApiUrl`). The address goes inside the mod; localhost is refused. It never goes in this repository, which is public.
 - It publishes nothing, and it does not touch the F5 build in `bin\Release`.
 
 To upload a beta it built, run this or the profile **Nightclash.Tools: upload beta**:

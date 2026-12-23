@@ -72,11 +72,11 @@ public static class BuildReleaseCommand
     {
         if (string.IsNullOrWhiteSpace(apiUrl))
         {
-            throw new InvalidOperationException("Release:ApiUrl is not set (user secrets locally, env var Release__ApiUrl on GitHub)");
+            throw new InvalidOperationException("Server:NightclashApiUrl is not set (user secrets locally, env var Server__NightclashApiUrl on GitHub)");
         }
         if (!Uri.TryCreate(apiUrl, UriKind.Absolute, out Uri? address) || address.Scheme != Uri.UriSchemeHttps || address.IsLoopback)
         {
-            throw new InvalidOperationException("Release:ApiUrl must be the server's https address, never localhost");
+            throw new InvalidOperationException("Server:NightclashApiUrl must be the server's https address, never localhost");
         }
         return apiUrl;
     }

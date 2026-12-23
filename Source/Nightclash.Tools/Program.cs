@@ -9,8 +9,8 @@ using Nightclash.Tools.Releases;
 // Nightclash.Tools param <ParamName> [--unpacked <folder>] = prints the rows of one param of the original regulation.bin (You can see the options of params by using Smithbox)
 // Nightclash.Tools navgrid [--unpacked <folder>] = builds Source/Nightclash.Mod/Data/island.navgrid (the island's walkable cells and heights, from the game's navmeshes) and a picture in Build/navgrid
 // Nightclash.Tools itemnames [--unpacked <folder>] = writes Source/Nightclash.Launcher/Assets/item-names.json (the names the launcher shows for a loadout)
-// Nightclash.Tools build-release <version> [--unpacked <folder>] [--esdtool <esdtool.exe>] [--me3 <folder>] = builds the files of a release in Releases/<version> (Nightclash.zip and release.json); needs the setting Release:ApiUrl
-// Nightclash.Tools upload-beta <version> = uploads the beta in Releases/<version> to our server; needs the settings Release:ApiUrl, Admin:User and Admin:Password
+// Nightclash.Tools build-release <version> [--unpacked <folder>] [--esdtool <esdtool.exe>] [--me3 <folder>] = builds the files of a release in Releases/<version> (Nightclash.zip and release.json); needs the setting Server:NightclashApiUrl
+// Nightclash.Tools upload-beta <version> = uploads the beta in Releases/<version> to our server; needs the settings Server:NightclashApiUrl, Admin:User and Admin:Password
 
 const string Usage =
     "usage: Nightclash.Tools gamedata [--unpacked <unpacked game folder>] [--esdtool <esdtool.exe>]\n" +
@@ -82,7 +82,7 @@ try
         BuildReleaseCommand.Run(repoRoot, new BuildReleaseOptions
         {
             Version = name!,
-            ApiUrl = settings["Release:ApiUrl"],
+            ApiUrl = settings["Server:NightclashApiUrl"],
             UnpackedDirectory = unpacked,
             EsdToolPath = esdTool,
             Me3Directory = me3,
@@ -90,7 +90,7 @@ try
     }
     else if (command == "upload-beta")
     {
-        await UploadBetaCommand.Run(repoRoot, name!, settings["Release:ApiUrl"], settings["Admin:User"], settings["Admin:Password"]);
+        await UploadBetaCommand.Run(repoRoot, name!, settings["Server:NightclashApiUrl"], settings["Admin:User"], settings["Admin:Password"]);
     }
     else
         GameDataCommand.Run(repoRoot, unpacked, esdTool);

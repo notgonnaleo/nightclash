@@ -12,8 +12,8 @@ builder.Services.Configure<DiscordOptions>(builder.Configuration.GetSection("Dis
 // Guilds is enough to rename channels and, later, to receive slash commands. No privileged intents.
 builder.Services.AddDiscordGateway(o => o.Intents = GatewayIntents.Guilds);
 
-var apiBaseUrl = builder.Configuration["NightclashApi:BaseUrl"]
-    ?? throw new InvalidOperationException("NightclashApi:BaseUrl is not set (user secrets locally, env var NightclashApi__BaseUrl on the server)");
+var apiBaseUrl = builder.Configuration["Server:NightclashApiUrl"]
+    ?? throw new InvalidOperationException("Server:NightclashApiUrl is not set (user secrets locally, env var Server__NightclashApiUrl on the server)");
 builder.Services.AddHttpClient<NightclashApiClient>(c => c.BaseAddress = new Uri(apiBaseUrl));
 
 builder.Services.AddHostedService<LivePlayersWorker>();

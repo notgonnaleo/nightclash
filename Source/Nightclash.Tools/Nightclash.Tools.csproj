@@ -9,8 +9,8 @@
     <PlatformTarget>x64</PlatformTarget>
     <!-- SoulsFormats comes from a Smithbox install; override with -p:SmithboxDir=... if yours is elsewhere. -->
     <SmithboxDir>Z:\Tools\Smithbox-2.2.6</SmithboxDir>
-    <!-- The release command's settings (Release:ApiUrl). -->
-    <UserSecretsId>nightclash-tools</UserSecretsId>
+    <!-- The release command's settings (Server:NightclashApiUrl). -->
+    <UserSecretsId>nightclash</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
