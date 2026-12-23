@@ -1,0 +1,37 @@
+namespace Nightclash.Shared.Models;
+
+/// <summary>
+/// A player in the admin's list.
+/// </summary>
+public sealed class PlayerListItem
+{
+    /// <summary>
+    /// The player's SteamID64.
+    /// </summary>
+    public required long SteamId { get; init; }
+
+    /// <summary>
+    /// The player's Steam name. Null until they have played with the mod once.
+    /// </summary>
+    public string? Name { get; init; }
+
+    /// <summary>
+    /// The version of the mod they last had.
+    /// </summary>
+    public string? ModVersion { get; init; }
+
+    /// <summary>
+    /// True when the player may play the beta.
+    /// </summary>
+    public required bool HasBetaAccess { get; init; }
+
+    /// <summary>
+    /// When we first saw the player.
+    /// </summary>
+    public required DateTime CreatedAt { get; init; }
+
+    /// <summary>
+    /// The last time their game was open with the mod. Null when it never was.
+    /// </summary>
+    public DateTime? LastOnlineAt { get; init; }
+}

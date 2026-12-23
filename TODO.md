@@ -4,7 +4,6 @@
 
 - [ ] Test the whole path on one PC with the local server: publish, sign in, install, PLAY
 - [ ] Sign the zip: the private key stays on Leonardo's PC, the launcher checks with the public key
-- [ ] Mod, only after the launcher is done: no developer console (F8) in the player build
 - [ ] Dokploy for the beta: the API app that exists today (turned off on purpose) becomes the C# server, with the same address and the same database. The old mod and launcher (v0.4.7) stay live and do not need it
   - Never merge the C# branch into `main` before the switch: a push to `main` publishes a release of the old mod
   - App: branch `csharp-migration`, build path `/Source`, Dockerfile `Nightclash.Server/Dockerfile`, port 5295
@@ -14,6 +13,11 @@
   - The local server uses this same database today: give it its own before the testers come in
 - [ ] Build the launcher for the testers and decide how they get it
 - [ ] Give the testers beta access (`players.has_beta_access`) and publish
+
+## Site and admin panel
+
+- [ ] Put the site online: a Dockerfile with nginx, and the API's address set when it is built
+- [ ] At the 0.5.0 stable: the download button gives the new launcher, new texts, and the GitHub page points to the site
 
 ## Also open
 
@@ -39,6 +43,8 @@
 
 ## Done
 
+- [x] Site (Nightclash.Web): landing page with the players online, Steam sign-in and the admin's list of players
+- [x] Mod: the console stays in the player build, but sv_cheats is 0 there and locks the commands that change a match
 - [x] Launcher: the version list only for players with beta access, SETUP installs the chosen version, and UPDATE for everybody when a newer stable comes out
 - [x] Launcher and mod: a game folder of their own, `Game\Nightclash`, and the loadouts in `%LOCALAPPDATA%\Nightclash`. Updating from v0.4.x moves the loadouts and deletes the old mod. A 0.5.0-beta.1 zip still has the old folder name and the launcher refuses it: the next beta needs a new build
 - [x] Launcher: the version list shows the real stable, and SETUP and PLAY work with v0.4.7

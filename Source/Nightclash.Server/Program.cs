@@ -22,6 +22,11 @@ builder.Services.AddSingleton(NpgsqlDataSource.Create(connectionString));
 DefaultTypeMap.MatchNamesWithUnderscores = true;
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower);
 
+// The site's address, such as https://example.com with no slash at the end: the only page that may call us from a browser.
+var siteUrl = builder.Configuration["Web:Url"]
+    ?? throw new InvalidOperationException("Web:Url is not set (user secrets locally, env var on the server)");
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(siteUrl).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+
 builder.Services.AddOutputCache();
 
 // Behind Dokploy's Traefik the API sees Traefik's IP. Read the player's IP from X-Forwarded-For, but only when the
@@ -46,6 +51,7 @@ var app = builder.Build();
 
 if (!string.IsNullOrEmpty(proxyNetwork))
     app.UseForwardedHeaders();
+app.UseCors();
 app.UseRateLimiter();
 app.UseOutputCache();
 
@@ -54,6 +60,7 @@ app.MapPresence();
 app.MapStats();
 app.MapMatches();
 app.MapPlayerEvents();
+app.MapPlayerList();
 app.MapLogs();
 app.MapReleases();
 app.MapAuth();

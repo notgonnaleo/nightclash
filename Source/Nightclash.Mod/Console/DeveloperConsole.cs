@@ -8,7 +8,7 @@ namespace Nightclash.Mod.Console;
 /// </summary>
 internal static class DeveloperConsole
 {
-    internal static readonly ConsoleCommands Commands = new(ConsoleWindow.Print);
+    internal static readonly ConsoleCommands Commands = new(ConsoleWindow.Print, ApiBuild.ModVersion.EndsWith("-dev"));
 
     // The game and what it looks like this tick, for the commands that read them.
     internal static GameModule? CurrentGame;

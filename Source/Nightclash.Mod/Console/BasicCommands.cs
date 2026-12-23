@@ -33,6 +33,11 @@ internal static class BasicCommands
             }
         });
 
+        commands.RegisterVariable("sv_cheats", () => commands.AreCheatsOn ? "1" : "0", _ =>
+        {
+            print("sv_cheats cannot be changed in this version.");
+            return true;
+        });
         commands.RegisterVariable("con_history", () => ConsoleWindow.MaxHistory.ToString(), _ => false);
         commands.RegisterVariable("con_lines", () => ConsoleWindow.MaxLines.ToString(), _ => false);
         commands.RegisterVariable("con_echo", () => ConsoleWindow.Echo ? "1" : "0", value =>

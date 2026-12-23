@@ -1,0 +1,70 @@
+@page "/admin/players"
+@inject PlayerFactory PlayerList
+
+<PageTitle>Players · Nightclash</PageTitle>
+
+<h1 class="night-type-heading">Players</h1>
+
+@if (response != null)
+{
+    <p class="text-night-muted">@response.Total in total, the newest first.</p>
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Steam ID</th>
+                    <th>Version</th>
+                    <th>Beta access</th>
+                    <th>Last online</th>
+                    <th>First seen</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (PlayerListItem player in response.Players)
+                {
+                    <tr @key="player.SteamId">
+                        <td>@(player.Name ?? "-")</td>
+                        <td><a href="https://steamcommunity.com/profiles/@player.SteamId" target="_blank" rel="noopener">@player.SteamId</a></td>
+                        <td>@(player.ModVersion ?? "-")</td>
+                        <td>@(player.HasBetaAccess ? "Yes" : "No")</td>
+                        <td>@GetDateText(player.LastOnlineAt)</td>
+                        <td>@GetDateText(player.CreatedAt)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <Pager Path="admin/players" Page="CurrentPage" PageCount="PageCount" />
+}
+else if (hasFailed)
+{
+    <p class="text-night-danger" role="alert">The players could not be loaded.</p>
+}
+else
+{
+    <p class="text-night-muted" role="status">Loading...</p>
+}
+
+@code {
+    private PlayerListResponse? response;
+    private bool hasFailed;
+
+    [SupplyParameterFromQuery(Name = "page")]
+    public int? RequestedPage { get; set; }
+
+    private int CurrentPage => RequestedPage ?? 1;
+
+    private long PageCount => Math.Max(1, (response!.Total + response.PageSize - 1) / response.PageSize);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        response = await PlayerList.GetPlayers(CurrentPage);
+        hasFailed = response == null;
+    }
+
+    private static string GetDateText(DateTime? date)
+    {
+        return date != null ? date.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "-";
+    }
+}

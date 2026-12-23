@@ -2,13 +2,26 @@ using System.Text;
 
 namespace Nightclash.Mod.Console;
 
-internal sealed class ConsoleCommands(Action<string> print)
+internal sealed class ConsoleCommands(Action<string> print, bool areCheatsOn)
 {
     const int MaxCommands = 256;
+
+    // The commands and variables that change a match, or that only we need. They run with sv_cheats 1.
+    static readonly HashSet<string> CheatNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "kill", "clock", "net_test", "menu_test", "screen_test", "mm_need", "br_enemy_hp", "br_hawk_secs", "br_day1_secs", "br_day2_secs",
+        "br_dm_hold_secs", "br_dm_close_secs",
+    };
+
     readonly Dictionary<string, (string Help, Action<string[]> Run)> commands = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, (Func<string> Read, Func<string, bool> Write)> variables = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, string> aliases = new(StringComparer.OrdinalIgnoreCase);
     readonly LinkedList<(string[] Args, int Depth)> pending = new();
+
+    /// <summary>
+    /// The sv_cheats variable: 1 in our own builds, 0 in a release, and nobody can change it.
+    /// </summary>
+    public bool AreCheatsOn => areCheatsOn;
 
     public void Register(string name, string help, Action<string[]> run) => commands.Add(name, (help, run));
     public void RegisterVariable(string name, Func<string> read, Func<string, bool> write) => variables.Add(name, (read, write));
@@ -73,6 +86,11 @@ internal sealed class ConsoleCommands(Action<string> print)
             string name = args[0];
             if (name.Equals("wait", StringComparison.OrdinalIgnoreCase))
                 return;
+            if (!areCheatsOn && CheatNames.Contains(name))
+            {
+                print($"{name} is a cheat, and sv_cheats is 0 in this version.");
+                continue;
+            }
             if (commands.TryGetValue(name, out var command))
             {
                 try

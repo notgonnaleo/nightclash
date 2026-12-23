@@ -19,4 +19,9 @@ public sealed class PlayerAccount
     /// True when the player may play the beta.
     /// </summary>
     public required bool HasBetaAccess { get; init; }
+
+    /// <summary>
+    /// True when the player may open the admin pages of the site.
+    /// </summary>
+    public bool IsAdmin { get; init; }
 }

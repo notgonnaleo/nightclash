@@ -1,0 +1,25 @@
+<nav class="pager" aria-label="Pages">
+    @if (Page > 1)
+    {
+        <a class="btn btn-night-outline" href="@($"{Path}?page={Page - 1}")">Previous</a>
+    }
+    <span class="text-night-muted">Page @Page of @PageCount</span>
+    @if (Page < PageCount)
+    {
+        <a class="btn btn-night-outline" href="@($"{Path}?page={Page + 1}")">Next</a>
+    }
+</nav>
+
+@code {
+    /// <summary>
+    /// The address of the list, such as "admin/players".
+    /// </summary>
+    [Parameter, EditorRequired]
+    public required string Path { get; set; }
+
+    [Parameter, EditorRequired]
+    public required int Page { get; set; }
+
+    [Parameter, EditorRequired]
+    public required long PageCount { get; set; }
+}
