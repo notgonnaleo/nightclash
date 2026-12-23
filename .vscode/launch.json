@@ -43,6 +43,19 @@
             "preLaunchTask": "Nightclash.Lab: Build"
         },
         {
+            // Opens a cmd window that lists the commands of Nightclash.Tools and stays open to type them.
+            "name": "Nightclash.Tools",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "noDebug": true,
+            "program": "${env:SystemRoot}\\System32\\cmd.exe",
+            "args": ["/d", "/k", "Nightclash.Tools"],
+            "cwd": "${workspaceFolder}",
+            "environment": [{ "name": "PATH", "value": "${workspaceFolder}\\Source\\Nightclash.Tools\\bin\\Debug\\net10.0;${env:PATH}" }],
+            "console": "externalTerminal",
+            "preLaunchTask": "Nightclash.Tools: Build"
+        },
+        {
             // Makes Build/gamedata. Breakpoints in Nightclash.Tools work here.
             "name": "Nightclash.Tools: gamedata",
             "type": "coreclr",
@@ -54,23 +67,23 @@
             "preLaunchTask": "Nightclash.Tools: Build"
         },
         {
-            // Asks for the version and builds the files of a release in Releases/<version>. It publishes nothing.
-            "name": "Nightclash.Tools: build release",
+            // Builds the files of the next beta in Releases/<version>. It publishes nothing.
+            "name": "Nightclash.Tools: build beta",
             "type": "coreclr",
             "request": "launch",
             "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
-            "args": ["build-release", "${input:releaseVersion}"],
+            "args": ["build-release", "--beta"],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "preLaunchTask": "Nightclash.Tools: Build"
         },
         {
-            // Asks for the version, uploads the beta in Releases/<version> to our server.
+            // Uploads the last beta built to our server.
             "name": "Nightclash.Tools: upload beta",
             "type": "coreclr",
             "request": "launch",
             "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
-            "args": ["upload-beta", "${input:releaseVersion}"],
+            "args": ["upload-beta"],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "preLaunchTask": "Nightclash.Tools: Build"
@@ -81,13 +94,6 @@
             "request": "launch",
             "projectPath": "${workspaceFolder}\\Source\\Nightclash.Server\\Nightclash.Server.csproj",
             "launchConfigurationId": "TargetFramework=;http"
-        }
-    ],
-    "inputs": [
-        {
-            "id": "releaseVersion",
-            "type": "promptString",
-            "description": "Version: 0.5.0-beta.1 for a beta, 0.5.0 for a stable"
         }
     ]
 }

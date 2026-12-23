@@ -5,7 +5,7 @@ using System.Text;
 namespace Nightclash.Server.Features.Auth;
 
 /// <summary>
-/// The admin's Basic Auth, for the beta upload. PROVISIONAL: one user and password from the settings, until we have our own accounts.
+/// The admin's Basic Auth, for our own Nightclash.Tools. PROVISIONAL: one user and password from the settings, until we have our own accounts.
 /// </summary>
 public static class AdminAuth
 {

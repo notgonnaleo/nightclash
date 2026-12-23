@@ -14,7 +14,7 @@ public static class RateLimits
     /// <summary>30 log uploads per IP per hour (CLOUD.md §3.3): generous, the size cap per upload is the real protection.</summary>
     public const string LogUpload = "log-upload";
 
-    /// <summary>10 beta uploads per IP per 15 minutes: nobody gets to guess the password.</summary>
+    /// <summary>10 admin requests per IP per 15 minutes: nobody gets to guess the password.</summary>
     public const string BetaUpload = "beta-upload";
 
     public static IServiceCollection AddRateLimit(this IServiceCollection services) =>
