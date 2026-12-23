@@ -117,11 +117,31 @@ public static class SetupService
                     throw new IOException("The game was opened during the download. Close it and try again.");
                 }
                 await Task.Run(() => InstallRepository.InstallMod(gameDirectory, zipPath));
+                if (!GameFilesRepository.IsOldMod(gameDirectory))
+                {
+                    await Task.Run(() => LeaveOldMod(gameDirectory));
+                }
             });
         }
         finally
         {
             File.Delete(zipPath);
+        }
+    }
+
+    /// <summary>
+    /// The player came from a release up to v0.4.x: their loadouts move to the new version, then the old one is deleted.
+    /// </summary>
+    private static void LeaveOldMod(string gameDirectory)
+    {
+        try
+        {
+            OldModRepository.MoveLoadouts();
+            OldModRepository.RemoveOldMod(gameDirectory);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            throw new IOException($"Nightclash is installed, but the old version was not fully removed: {error.Message}", error);
         }
     }
 

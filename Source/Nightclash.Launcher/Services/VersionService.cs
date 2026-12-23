@@ -9,18 +9,15 @@ namespace Nightclash.Launcher.Services;
 public static class VersionService
 {
     /// <summary>
-    /// The stable version first, then the beta when the player's profile allows it.
+    /// The newest stable version. Empty when it cannot be reached.
     /// </summary>
-    public static List<ModVersion> GetVersions()
+    public static async Task<List<ModVersion>> GetVersions()
     {
-        // MOCK: made-up versions and access, until the player's profile in the database says who has the beta.
-        const bool HasBetaAccess = true;
-
-        List<ModVersion> versions = [new ModVersion { Channel = ReleaseChannel.Stable, Number = "0.4.0" }];
-        if (HasBetaAccess)
+        ModRelease? stable = await ReleaseService.GetLatestRelease();
+        if (stable == null)
         {
-            versions.Add(new ModVersion { Channel = ReleaseChannel.Beta, Number = "0.5.0-beta.1" });
+            return [];
         }
-        return versions;
+        return [new ModVersion { Channel = stable.Channel, Number = stable.Version }];
     }
 }

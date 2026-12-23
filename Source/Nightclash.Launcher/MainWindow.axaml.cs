@@ -43,6 +43,7 @@ public partial class MainWindow : Window
     {
         MainPage page = new();
         page.SetupRequested += (_, _) => ShowSetupPage();
+        page.StartingChanged += (_, isStarting) => NavPanel.IsVisible = !isStarting;
         ShowPage(page);
     }
 

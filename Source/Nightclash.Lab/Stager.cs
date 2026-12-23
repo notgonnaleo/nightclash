@@ -30,8 +30,8 @@ public static class Stager
             bool isDirectory = Directory.Exists(entry);
             if (name.Equals("SeamlessCoop", StringComparison.OrdinalIgnoreCase))
                 CopyTree(entry, to, skip: ["crashdumps", "crashpad"]);
-            else if (name.Equals("NightreignPvP", StringComparison.OrdinalIgnoreCase))
-                continue; // the old Rust player install, not part of the game
+            else if (name.Equals("Nightclash", StringComparison.OrdinalIgnoreCase) || name.Equals("NightreignPvP", StringComparison.OrdinalIgnoreCase))
+                continue; // the mod a player installs (NightreignPvP up to v0.4.x), not part of the game
             else if (isDirectory)
             {
                 if (!Directory.Exists(to))

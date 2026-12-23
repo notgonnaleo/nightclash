@@ -12,23 +12,29 @@ namespace Nightclash.Launcher.Pages;
 public partial class MainPage : UserControl
 {
     private Window? _window;
+    private bool _needsSetup;
+    private bool _isStarting;
+    private string? _startProblem;
 
     /// <summary>
     /// The player wants to install what is missing.
     /// </summary>
     public event EventHandler? SetupRequested;
 
+    /// <summary>
+    /// True when the game begins to start, false when it did not start after all.
+    /// </summary>
+    public event EventHandler<bool>? StartingChanged;
+
     public MainPage()
     {
         InitializeComponent();
-        VersionPicker.ItemsSource = VersionService.GetVersions();
-        VersionPicker.SelectedIndex = 0;
     }
 
     /// <summary>
     /// Shows the state now, and again every time the player comes back to the launcher.
     /// </summary>
-    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    protected override async void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
         ShowModStatus();
@@ -37,6 +43,7 @@ public partial class MainPage : UserControl
         {
             _window.Activated += OnWindowActivated;
         }
+        await LoadVersions();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -49,15 +56,52 @@ public partial class MainPage : UserControl
         }
     }
 
+    private async Task LoadVersions()
+    {
+        VersionPicker.PlaceholderText = "Looking for it";
+        List<ModVersion> versions = await VersionService.GetVersions();
+        VersionPicker.ItemsSource = versions;
+        VersionPicker.SelectedIndex = versions.Count > 0 ? 0 : -1;
+        VersionPicker.PlaceholderText = "No connection";
+    }
+
     private void OnWindowActivated(object? sender, EventArgs e)
     {
+        if (!_isStarting)
+        {
+            ShowModStatus();
+        }
+    }
+
+    private async void OnPlayClick(object? sender, RoutedEventArgs e)
+    {
+        if (_needsSetup)
+        {
+            SetupRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
+        ShowStarting();
+        _startProblem = await PlayService.StartGame();
+        if (_startProblem == null)
+        {
+            // Nothing left to do here: the game does not need the launcher open.
+            _window?.Close();
+            return;
+        }
+
+        _isStarting = false;
+        StartingChanged?.Invoke(this, false);
         ShowModStatus();
     }
 
-    private void OnPlayClick(object? sender, RoutedEventArgs e)
+    private void ShowStarting()
     {
-        // Only SETUP for now: PLAY stays off until the launcher can start the game.
-        SetupRequested?.Invoke(this, EventArgs.Empty);
+        _isStarting = true;
+        StartingChanged?.Invoke(this, true);
+        PlayButton.IsEnabled = false;
+        StatusText.Text = "Starting the game";
+        StatusDetail.Text = "The launcher closes by itself in a few seconds.";
     }
 
     private void ShowModStatus()
@@ -85,18 +129,23 @@ public partial class MainPage : UserControl
                 StatusText.Text = "The game is running";
                 StatusDetail.Text = "Close it before you start it again.";
                 break;
+            case ModState.Ready when _startProblem != null:
+                StatusText.Text = "The game did not start";
+                StatusDetail.Text = _startProblem;
+                break;
             case ModState.Ready:
                 StatusText.Text = "Ready to play";
                 StatusDetail.Text = SaveService.HasSave() ? "" : "You have no save yet. Choose one in Saves, or the game starts a new character.";
                 break;
         }
 
-        bool needsSetup = status.State is not (ModState.Ready or ModState.GameRunning);
-        PlayText.Text = needsSetup ? "SETUP" : "PLAY";
-        PlayButton.IsEnabled = needsSetup;
+        _needsSetup = status.State is not (ModState.Ready or ModState.GameRunning);
+        PlayText.Text = _needsSetup ? "SETUP" : "PLAY";
+        PlayButton.IsEnabled = status.State != ModState.GameRunning;
 
-        bool hasProblem = status.State is ModState.GameNotFound or ModState.FilesMissing;
-        StatusMark.Classes.Set("good", status.State == ModState.Ready);
+        bool isReady = status.State == ModState.Ready;
+        bool hasProblem = status.State is ModState.GameNotFound or ModState.FilesMissing || (isReady && _startProblem != null);
+        StatusMark.Classes.Set("good", isReady && !hasProblem);
         StatusMark.Classes.Set("bad", hasProblem);
     }
 }

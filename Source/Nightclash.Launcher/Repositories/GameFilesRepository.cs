@@ -10,6 +10,16 @@ namespace Nightclash.Launcher.Repositories;
 public static class GameFilesRepository
 {
     /// <summary>
+    /// The mod's folder inside the game's.
+    /// </summary>
+    private const string ModDirectoryName = "Nightclash";
+
+    /// <summary>
+    /// The mod's folder in the releases up to v0.4.x.
+    /// </summary>
+    private const string OldModDirectoryName = "NightreignPvP";
+
+    /// <summary>
     /// The folder that holds nightreign.exe: the one the player chose, else the one in a Steam library. Null when there is none.
     /// </summary>
     public static string? GetGameDirectory()
@@ -82,16 +92,20 @@ public static class GameFilesRepository
     /// </summary>
     public static List<string> GetMissingModFiles(string gameDirectory)
     {
+        return GetMissingFiles(GetModDirectory(gameDirectory));
+    }
+
+    private static List<string> GetMissingFiles(string modDirectory)
+    {
         string[] neededFiles =
         [
-            "Nightclash.Mod.dll",
+            GetModDllName(modDirectory),
             @"me3\me3.exe",
             @"gamedata\regulation.bin",
             @"gamedata\event\m10_00_00_00.emevd.dcx",
             @"gamedata\map\mapstudio\m60_00_00_99.msb.dcx",
         ];
 
-        string modDirectory = GetModDirectory(gameDirectory);
         return neededFiles.Where(file => !File.Exists(Path.Combine(modDirectory, file))).ToList();
     }
 
@@ -100,9 +114,44 @@ public static class GameFilesRepository
     /// </summary>
     public static string? GetModVersion(string gameDirectory)
     {
-        string dll = Path.Combine(GetModDirectory(gameDirectory), "Nightclash.Mod.dll");
+        string dll = GetModDll(gameDirectory);
+        if (!File.Exists(dll))
+        {
+            return null;
+        }
+        if (IsOldMod(gameDirectory))
+        {
+            return GetOldModVersion(gameDirectory);
+        }
         // The build adds "+" and the commit to the version.
-        return File.Exists(dll) ? FileVersionInfo.GetVersionInfo(dll).ProductVersion?.Split('+')[0] : null;
+        return FileVersionInfo.GetVersionInfo(dll).ProductVersion?.Split('+')[0];
+    }
+
+    /// <summary>
+    /// The mod's dll, installed or not.
+    /// </summary>
+    public static string GetModDll(string gameDirectory)
+    {
+        string modDirectory = GetModDirectory(gameDirectory);
+        return Path.Combine(modDirectory, GetModDllName(modDirectory));
+    }
+
+    /// <summary>
+    /// True when the installed mod is a release up to v0.4.x.
+    /// </summary>
+    public static bool IsOldMod(string gameDirectory)
+    {
+        return IsOldModDirectory(GetModDirectory(gameDirectory));
+    }
+
+    private static bool IsOldModDirectory(string modDirectory)
+    {
+        return Path.GetFileName(modDirectory) == OldModDirectoryName;
+    }
+
+    private static string GetModDllName(string modDirectory)
+    {
+        return IsOldModDirectory(modDirectory) ? "nrpvp.dll" : "Nightclash.Mod.dll";
     }
 
     /// <summary>
@@ -127,16 +176,46 @@ public static class GameFilesRepository
     }
 
     /// <summary>
-    /// Nightclash's folder inside the game's.
+    /// Nightclash's folder inside the game's. A release up to v0.4.x has its own, so both can be there: the one with all its files is
+    /// used, the new one first.
     /// </summary>
     public static string GetModDirectory(string gameDirectory)
     {
-        return Path.Combine(gameDirectory, "NightreignPvP");
+        string modDirectory = Path.Combine(gameDirectory, ModDirectoryName);
+        string oldModDirectory = Path.Combine(gameDirectory, OldModDirectoryName);
+        if (GetMissingFiles(modDirectory).Count == 0)
+        {
+            return modDirectory;
+        }
+        if (GetMissingFiles(oldModDirectory).Count == 0)
+        {
+            return oldModDirectory;
+        }
+        return Directory.Exists(oldModDirectory) && !Directory.Exists(modDirectory) ? oldModDirectory : modDirectory;
     }
 
-    private static string GetSeamlessCoopDll(string gameDirectory)
+    /// <summary>
+    /// Seamless Co-op's dll, installed or not.
+    /// </summary>
+    public static string GetSeamlessCoopDll(string gameDirectory)
     {
         return Path.Combine(gameDirectory, "SeamlessCoop", "nrsc.dll");
+    }
+
+    /// <summary>
+    /// The releases up to v0.4.x say their version in the first line of VERSION.txt ("version 0.4.7"), not in the dll.
+    /// </summary>
+    private static string? GetOldModVersion(string gameDirectory)
+    {
+        try
+        {
+            string? firstLine = File.ReadLines(Path.Combine(GetModDirectory(gameDirectory), "VERSION.txt")).FirstOrDefault();
+            return firstLine?.Replace("version ", "").Trim();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

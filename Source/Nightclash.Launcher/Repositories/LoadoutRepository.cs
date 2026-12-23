@@ -6,7 +6,7 @@ using Nightclash.Shared.Models;
 namespace Nightclash.Launcher.Repositories;
 
 /// <summary>
-/// The loadouts the mod saves in %LOCALAPPDATA%\NightreignPvP\loadouts.json, and the names of what is in them. Read only: the mod
+/// The loadouts the mod saves in %LOCALAPPDATA%\Nightclash\loadouts.json, and the names of what is in them. Read only: the mod
 /// is the one that writes.
 /// </summary>
 public static class LoadoutRepository
@@ -19,7 +19,7 @@ public static class LoadoutRepository
     public static Dictionary<int, Loadout> GetLoadouts()
     {
         string path = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NightreignPvP", "loadouts.json");
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nightclash", "loadouts.json");
         if (!File.Exists(path))
         {
             return [];

@@ -23,7 +23,7 @@ public static class BuildReleaseCommand
     public static void Run(string repoRoot, BuildReleaseOptions options)
     {
         // The mod's folder inside the zip: the one the launcher installs (GameFilesRepository.GetModDirectory).
-        const string ModDirectoryName = "NightreignPvP";
+        const string ModDirectoryName = "Nightclash";
 
         CheckVersion(options.Version);
         string apiUrl = GetApiUrl(options.ApiUrl);

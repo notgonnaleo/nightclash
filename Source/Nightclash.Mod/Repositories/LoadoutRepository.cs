@@ -6,7 +6,7 @@ using Nightclash.Mod.Services;
 namespace Nightclash.Mod.Repositories;
 
 /// <summary>
-/// The saved loadouts on disk: %LOCALAPPDATA%\NightreignPvP\loadouts.json.
+/// The saved loadouts on disk: %LOCALAPPDATA%\Nightclash\loadouts.json.
 /// Every slot is validated on read, so a broken or hand-edited file never reaches the game.
 /// </summary>
 public static class LoadoutRepository
@@ -14,7 +14,7 @@ public static class LoadoutRepository
     const int MaxFileSize = 128 * 1024;
 
     static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NightreignPvP", "loadouts.json");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nightclash", "loadouts.json");
 
     /// <summary>
     /// All slots, index 0 = slot 1. A missing file means every slot is empty.
