@@ -12,11 +12,11 @@ Never use the Steam Play button with the mod, and never start `start_protected_g
 Everything below this section is the old mod's release. For the C# one:
 
 ```powershell
-dotnet run --project Source/Nightclash.Tools -- build-release --beta
+dotnet run --project Source/Nightclash.Tools -- build mod --beta
 ```
 
-Or, in VS Code, the profile **Nightclash.Tools: build beta**. `--beta` and `--stable` take the next number from the `releases` table
-([VERSION.md](../VERSION.md)); a number can also be written, such as `build-release 0.6.0-beta.1`. It builds the game data and the mod from zero and writes `Releases/<version>/`:
+Or, in VS Code, the profile **Nightclash.Tools: build mod beta**. `--beta` and `--stable` take the next number from the `releases` table
+([VERSION.md](../VERSION.md)); a number can also be written, such as `build mod 0.6.0-beta.1`. It builds the game data and the mod from zero and writes `Releases/mod/<version>/`:
 
 | File | What it is |
 |---|---|
@@ -30,10 +30,10 @@ Or, in VS Code, the profile **Nightclash.Tools: build beta**. `--beta` and `--st
   `Server__NightclashApiUrl`). The address goes inside the mod; localhost is refused. It never goes in this repository, which is public.
 - It publishes nothing, and it does not touch the F5 build in `bin\Release`.
 
-To upload the last beta built, run this or the profile **Nightclash.Tools: upload beta**:
+To upload the last beta built, run this or the profile **Nightclash.Tools: upload mod beta**:
 
 ```powershell
-dotnet run --project Source/Nightclash.Tools -- upload-beta
+dotnet run --project Source/Nightclash.Tools -- upload mod --beta
 ```
 
 - It sends `release.json` and the zip to `POST /v1/releases/beta`, with Basic Auth. Betas only.
@@ -44,10 +44,10 @@ dotnet run --project Source/Nightclash.Tools -- upload-beta
 ### The launcher
 
 ```powershell
-dotnet run --project Source/Nightclash.Tools -- build-launcher --beta
+dotnet run --project Source/Nightclash.Tools -- build launcher --beta
 ```
 
-Or, in VS Code, the profile **Nightclash.Tools: build launcher beta**. `--stable` and a number written by hand (`build-launcher 1.0.0-beta.1`)
+Or, in VS Code, the profile **Nightclash.Tools: build launcher beta**. `--stable` and a number written by hand (`build launcher 1.0.0-beta.1`)
 work like the mod's; the first one is always by hand, because the server has none to count from. It writes `Releases/launcher/<version>/`:
 
 | File | What it is |
@@ -57,7 +57,7 @@ work like the mod's; the first one is always by hand, because the server has non
 | `Nightclash.Launcher.pdb` | never sent to players: keep it, it reads a crash report of that version |
 
 - Before: write the patch notes in `Source/Nightclash.Launcher/PATCH_NOTES.txt`.
-- To upload the last one built: `upload-launcher`, or the profile **Nightclash.Tools: upload launcher beta**. It sends `release.json` and
+- To upload the last one built: `upload launcher --beta`, or the profile **Nightclash.Tools: upload launcher beta**. It sends `release.json` and
   the exe to `POST /v1/launcher/releases/beta`, with the same secrets and rules as the mod's upload.
 - It uses the same secrets as the mod's build. `--beta` and `--stable` need a server with `GET /v1/launcher/releases/newest`.
 

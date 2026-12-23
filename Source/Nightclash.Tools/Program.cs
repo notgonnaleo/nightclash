@@ -10,22 +10,22 @@ using Nightclash.Tools.Releases;
 // Nightclash.Tools param <ParamName> [--unpacked <folder>] = prints the rows of one param of the original regulation.bin (You can see the options of params by using Smithbox)
 // Nightclash.Tools navgrid [--unpacked <folder>] = builds Source/Nightclash.Mod/Data/island.navgrid (the island's walkable cells and heights, from the game's navmeshes) and a picture in Build/navgrid
 // Nightclash.Tools itemnames [--unpacked <folder>] = writes Source/Nightclash.Launcher/Assets/item-names.json (the names the launcher shows for a loadout)
-// Nightclash.Tools build-release <version | --beta | --stable> [--unpacked <folder>] [--esdtool <esdtool.exe>] [--me3 <folder>] = builds the files of a release in Releases/<version> (Nightclash.zip and release.json); --beta and --stable take the next number from our server; needs the same settings as upload-beta
-// Nightclash.Tools build-launcher <version | --beta | --stable> = builds the files of a launcher release in Releases/launcher/<version> (Nightclash-Launcher.exe and release.json); the same settings as build-release
-// Nightclash.Tools upload-beta [version] = uploads the beta in Releases/<version> to our server, or the last one built; needs the settings Server:NightclashApiUrl, Admin:User and Admin:Password
-// Nightclash.Tools upload-launcher [version] = the same for the launcher's beta in Releases/launcher/<version>
+// Nightclash.Tools build mod <version | --beta | --stable> [--unpacked <folder>] [--esdtool <esdtool.exe>] [--me3 <folder>] = builds the files of a release in Releases/mod/<version> (Nightclash.zip and release.json); --beta and --stable take the next number from our server; needs the same settings as upload
+// Nightclash.Tools build launcher <version | --beta | --stable> = builds the files of a launcher release in Releases/launcher/<version> (Nightclash-Launcher.exe and release.json); the same settings as build mod
+// Nightclash.Tools upload mod <version | --beta> = uploads the beta in Releases/mod/<version> to our server; --beta takes the last one built; needs the settings Server:NightclashApiUrl, Admin:User and Admin:Password
+// Nightclash.Tools upload launcher <version | --beta> = the same for the launcher's beta in Releases/launcher/<version>
 
 const string Usage =
     "usage: Nightclash.Tools gamedata [--unpacked <unpacked game folder>] [--esdtool <esdtool.exe>]\n" +
     "       Nightclash.Tools param <ParamName> [--unpacked <unpacked game folder>]\n" + // This reads the params inside the regulation.bin. You need a thirdparty tool to see the options probably
     "       Nightclash.Tools navgrid [--unpacked <unpacked game folder>]\n" +
     "       Nightclash.Tools itemnames [--unpacked <unpacked game folder>]\n" +
-    "       Nightclash.Tools build-release <version | --beta | --stable> [--unpacked <unpacked game folder>] [--esdtool <esdtool.exe>] [--me3 <me3 folder>]\n" +
-    "       Nightclash.Tools build-launcher <version | --beta | --stable>\n" +
-    "       Nightclash.Tools upload-beta [version]\n" +
-    "       Nightclash.Tools upload-launcher [version]";
+    "       Nightclash.Tools build mod <version | --beta | --stable> [--unpacked <unpacked game folder>] [--esdtool <esdtool.exe>] [--me3 <me3 folder>]\n" +
+    "       Nightclash.Tools build launcher <version | --beta | --stable>\n" +
+    "       Nightclash.Tools upload mod <version | --beta>\n" +
+    "       Nightclash.Tools upload launcher <version | --beta>";
 
-if (args.Length == 0 || args[0] is not ("gamedata" or "param" or "navgrid" or "itemnames" or "build-release" or "build-launcher" or "upload-beta" or "upload-launcher"))
+if (args.Length == 0 || args[0] is not ("gamedata" or "param" or "navgrid" or "itemnames" or "build" or "upload"))
 {
     Console.Error.WriteLine(Usage);
     return 2;
@@ -34,12 +34,10 @@ if (args.Length == 0 || args[0] is not ("gamedata" or "param" or "navgrid" or "i
 string command = args[0];
 int firstOption = 1;
 string? name = null; // the param's name, or the release's version
-bool isNextVersion = command is "build-release" or "build-launcher" && args.Length > 1 && args[1] is ("--beta" or "--stable");
-bool isUpload = command is "upload-beta" or "upload-launcher";
-bool isLastBuilt = isUpload && args.Length == 1;
-if (command is "param" or "build-release" or "build-launcher" || (isUpload && !isLastBuilt))
+ProductType productType = ProductType.Mod;
+if (command == "param")
 {
-    if (args.Length < 2 || (args[1].StartsWith("--") && !isNextVersion))
+    if (args.Length < 2 || args[1].StartsWith("--"))
     {
         Console.Error.WriteLine(Usage);
         return 2;
@@ -47,17 +45,34 @@ if (command is "param" or "build-release" or "build-launcher" || (isUpload && !i
     name = args[1];
     firstOption = 2;
 }
+else if (command is "build" or "upload")
+{
+    if (args.Length < 3 || args[1] is not ("mod" or "launcher") || (args[2].StartsWith("--") && args[2] is not ("--beta" or "--stable")))
+    {
+        Console.Error.WriteLine(Usage);
+        return 2;
+    }
+    if (command == "upload" && args[2] == "--stable")
+    {
+        Console.Error.WriteLine("only betas are uploaded to our server: a stable goes to GitHub");
+        return 2;
+    }
+    productType = args[1] == "launcher" ? ProductType.Launcher : ProductType.Mod;
+    name = args[2];
+    firstOption = 3;
+}
+bool isModBuild = command == "build" && productType == ProductType.Mod;
 
 string unpacked = GameDataCommand.DefaultUnpacked;
 string esdTool = EsdTool.DefaultPath;
 string me3 = BuildReleaseCommand.DefaultMe3Directory;
 for (int i = firstOption; i < args.Length; i++)
 {
-    if (args[i] == "--unpacked" && i + 1 < args.Length && !isUpload && command != "build-launcher")
+    if (args[i] == "--unpacked" && i + 1 < args.Length && (isModBuild || command is not ("build" or "upload")))
         unpacked = args[++i];
-    else if (args[i] == "--esdtool" && i + 1 < args.Length && command is "gamedata" or "build-release")
+    else if (args[i] == "--esdtool" && i + 1 < args.Length && (isModBuild || command == "gamedata"))
         esdTool = args[++i];
-    else if (args[i] == "--me3" && i + 1 < args.Length && command == "build-release")
+    else if (args[i] == "--me3" && i + 1 < args.Length && isModBuild)
         me3 = args[++i];
     else
     {
@@ -79,9 +94,8 @@ try
     // SoulsFormats looks for oo2core_9_win64.dll in the current folder; the build copies it next to this program.
     Environment.CurrentDirectory = AppContext.BaseDirectory;
 
-    if (isNextVersion)
+    if (command == "build" && name is ("--beta" or "--stable"))
     {
-        ProductType productType = command == "build-launcher" ? ProductType.Launcher : ProductType.Mod;
         ReleaseChannel channel = name == "--beta" ? ReleaseChannel.Beta : ReleaseChannel.Stable;
         name = await NextVersion.GetNextVersion(GetServer(settings), productType, channel);
         Console.WriteLine($"next version: {name}");
@@ -93,11 +107,11 @@ try
         NavGridCommand.Run(repoRoot, unpacked);
     else if (command == "itemnames")
         ItemNamesCommand.Run(repoRoot, unpacked);
-    else if (command == "build-launcher")
+    else if (command == "build" && productType == ProductType.Launcher)
     {
         BuildLauncherCommand.Run(repoRoot, name!, settings["Server:NightclashApiUrl"]);
     }
-    else if (command == "build-release")
+    else if (command == "build")
     {
         BuildReleaseCommand.Run(repoRoot, new BuildReleaseOptions
         {
@@ -108,10 +122,10 @@ try
             Me3Directory = me3,
         });
     }
-    else if (isUpload)
+    else if (command == "upload")
     {
-        ProductType productType = command == "upload-launcher" ? ProductType.Launcher : ProductType.Mod;
-        await UploadBetaCommand.Run(repoRoot, productType, name, GetServer(settings));
+        string? version = name == "--beta" ? null : name; // null = the last beta built
+        await UploadBetaCommand.Run(repoRoot, productType, version, GetServer(settings));
     }
     else
         GameDataCommand.Run(repoRoot, unpacked, esdTool);

@@ -55,7 +55,7 @@ Authorization: Bearer {{$dotenv Player__Token}}
 ############################################################
 
 ### Upload a beta (409 when the version is already there; 10 requests per 15 minutes)
-# Build it first: dotnet run --project Source/Nightclash.Tools -- build-release <version>
+# Build it first: dotnet run --project Source/Nightclash.Tools -- build mod <version>
 POST {{host}}/v1/releases/beta
 Authorization: Basic {{$dotenv Admin__User}} {{$dotenv Admin__Password}}
 Content-Type: multipart/form-data; boundary=NightclashForm

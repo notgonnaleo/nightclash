@@ -5,7 +5,7 @@ using Nightclash.Tools.GameData;
 namespace Nightclash.Tools.Releases;
 
 /// <summary>
-/// Builds the files of a release, in Releases/(version): Nightclash.zip (the mod, the game data and me3), its release.json, and
+/// Builds the files of a release, in Releases/mod/(version): Nightclash.zip (the mod, the game data and me3), its release.json, and
 /// the mod's .pdb, which stays with us to read the players' crash reports. It only builds: nothing is published.
 /// </summary>
 public static class BuildReleaseCommand
@@ -24,7 +24,7 @@ public static class BuildReleaseCommand
         string apiUrl = ReleaseBuild.GetApiUrl(options.ApiUrl);
         CheckMe3(options.Me3Directory);
 
-        string releaseDirectory = Path.Combine(repoRoot, "Releases", options.Version);
+        string releaseDirectory = Path.Combine(repoRoot, "Releases", "mod", options.Version);
         string buildDirectory = Path.Combine(releaseDirectory, "build");
         string zipDirectory = Path.Combine(releaseDirectory, "zip");
         if (Directory.Exists(releaseDirectory))
