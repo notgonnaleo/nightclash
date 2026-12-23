@@ -1,6 +1,7 @@
 CREATE TABLE releases (
     id bigserial PRIMARY KEY,
-    version text NOT NULL UNIQUE,
+    product_type smallint NOT NULL DEFAULT 0,
+    version text NOT NULL,
     channel smallint NOT NULL,
     published date NOT NULL,
     notes text NOT NULL,
@@ -9,7 +10,8 @@ CREATE TABLE releases (
     url text,
     sha256 text NOT NULL,
     size_bytes bigint NOT NULL,
-    seamless_coop_version text NOT NULL,
-    seamless_coop_sha256 text NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now()
+    seamless_coop_version text,
+    seamless_coop_sha256 text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (product_type, version)
 );

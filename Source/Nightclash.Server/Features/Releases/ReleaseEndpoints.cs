@@ -46,7 +46,7 @@ public static class ReleaseEndpoints
     {
         await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
         bool hasBetaAccess = await HasBetaAccess(request, conn, ct);
-        List<ReleaseData> releases = await ReleaseRepository.GetNewestReleases(conn, hasBetaAccess, ct);
+        List<ReleaseData> releases = await ReleaseRepository.GetNewestReleases(conn, ProductType.Mod, hasBetaAccess, ct);
         return releases.Select(GetModRelease).ToList();
     }
 
@@ -60,7 +60,7 @@ public static class ReleaseEndpoints
             return Results.Unauthorized();
         }
         await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
-        List<ReleaseData> releases = await ReleaseRepository.GetNewestReleases(conn, true, ct);
+        List<ReleaseData> releases = await ReleaseRepository.GetNewestReleases(conn, ProductType.Mod, true, ct);
         return Results.Ok(releases.Select(GetModRelease));
     }
 
@@ -73,7 +73,7 @@ public static class ReleaseEndpoints
         ReleaseData? release;
         await using (NpgsqlConnection conn = await db.OpenConnectionAsync(ct))
         {
-            release = await HasBetaAccess(request, conn, ct) ? await ReleaseRepository.GetRelease(conn, version, ct) : null;
+            release = await HasBetaAccess(request, conn, ct) ? await ReleaseRepository.GetRelease(conn, ProductType.Mod, version, ct) : null;
         }
         if (release == null || release.FilePath == null)
         {
@@ -132,7 +132,7 @@ public static class ReleaseEndpoints
         {
             return Results.Conflict(new { error = $"{meta.Version} is already published" });
         }
-        List<string> oldPaths = await ReleaseRepository.UpdateOldBetas(conn, transaction, ct);
+        List<string> oldPaths = await ReleaseRepository.UpdateOldBetas(conn, transaction, release.ProductType, ct);
 
         // The file goes before the commit: a row on the launchers' list always has its zip.
         string directory = BlobStorage.GetDirectory(config, env);
@@ -221,12 +221,13 @@ public static class ReleaseEndpoints
     }
 
     /// <summary>
-    /// The row of a release. A beta has the path of its zip, a stable has the link.
+    /// The row of a release of the mod. A beta has the path of its zip, a stable has the link.
     /// </summary>
     private static ReleaseData GetReleaseData(ModRelease meta, string? filePath, string? url)
     {
         return new ReleaseData
         {
+            ProductType = ProductType.Mod,
             Version = meta.Version,
             Channel = meta.Channel,
             Published = meta.Published.ToDateTime(TimeOnly.MinValue),
@@ -242,7 +243,8 @@ public static class ReleaseEndpoints
     }
 
     /// <summary>
-    /// The row as the launcher reads it. A zip we keep is downloaded from our own route.
+    /// The row of a release of the mod, as the launcher reads it. The mod always has its Seamless Co-op. A zip we keep is downloaded
+    /// from our own route.
     /// </summary>
     private static ModRelease GetModRelease(ReleaseData release)
     {
@@ -261,8 +263,8 @@ public static class ReleaseEndpoints
             },
             SeamlessCoop = new ReleaseSeamlessCoop
             {
-                Version = release.SeamlessCoopVersion,
-                NrscSha256 = release.SeamlessCoopSha256,
+                Version = release.SeamlessCoopVersion!,
+                NrscSha256 = release.SeamlessCoopSha256!,
             },
         };
     }
