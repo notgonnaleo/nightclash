@@ -44,14 +44,22 @@ public static class ReleaseService
         await using Stream source = release.Channel == ReleaseChannel.Beta
             ? await NightclashApiService.OpenReleaseFile(release)
             : await GitHubReleaseService.OpenReleaseFile(release);
+        await SaveDownload(source, release.Zip, targetPath, progress);
+    }
+
+    /// <summary>
+    /// Saves a download and checks that it is the published file. Progress goes from 0 to 1.
+    /// </summary>
+    public static async Task SaveDownload(Stream source, ReleaseFile file, string targetPath, IProgress<double> progress)
+    {
         await using (FileStream target = File.Create(targetPath))
         {
-            await CopyWithProgress(source, target, release.Zip.Size, progress);
+            await CopyWithProgress(source, target, file.Size, progress);
         }
 
         await using FileStream downloaded = File.OpenRead(targetPath);
         string hash = Convert.ToHexString(await SHA256.HashDataAsync(downloaded));
-        if (!hash.Equals(release.Zip.Sha256, StringComparison.OrdinalIgnoreCase))
+        if (!hash.Equals(file.Sha256, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException("The download arrived damaged. Try again.");
         }

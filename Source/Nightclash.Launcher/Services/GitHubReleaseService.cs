@@ -45,6 +45,14 @@ public static class GitHubReleaseService
         return OpenFile($"{ReleasesUrl}download/v{Uri.EscapeDataString(release.Version)}/Nightclash.zip");
     }
 
+    /// <summary>
+    /// Opens the download of a stable launcher, always from our own releases. Throws when it cannot.
+    /// </summary>
+    public static Task<Stream> OpenReleaseFile(LauncherRelease release)
+    {
+        return OpenFile($"{ReleasesUrl}download/launcher-v{Uri.EscapeDataString(release.Version)}/Nightclash-Launcher.exe");
+    }
+
     private static async Task<Stream> OpenFile(string url)
     {
         string? localDirectory = LocalDirectory;

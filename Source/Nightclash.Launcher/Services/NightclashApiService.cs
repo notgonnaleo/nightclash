@@ -13,7 +13,8 @@ namespace Nightclash.Launcher.Services;
 /// </summary>
 public static class NightclashApiService
 {
-    private static readonly HttpClient? Client = GetClient();
+    private static readonly HttpClient? Client = GetClient(TimeSpan.FromSeconds(15));
+    private static readonly HttpClient? UploadClient = GetClient(TimeSpan.FromMinutes(2));
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
     /// <summary>
@@ -30,15 +31,39 @@ public static class NightclashApiService
     }
 
     /// <summary>
-    /// Opens the download of a beta zip, always from our own server: never from a link in its answer. Throws when it cannot.
+    /// The newest stable of the launcher, and its newest beta when the signed-in player has access.
     /// </summary>
-    public static async Task<Stream> OpenReleaseFile(ModRelease release)
+    public static Task<List<LauncherRelease>?> GetLauncherReleases()
+    {
+        return Send<List<LauncherRelease>>(HttpMethod.Get, "/v1/launcher/releases");
+    }
+
+    /// <summary>
+    /// Opens the download of a beta of the mod. Throws when it cannot.
+    /// </summary>
+    public static Task<Stream> OpenReleaseFile(ModRelease release)
+    {
+        return OpenFile($"/v1/releases/{Uri.EscapeDataString(release.Version)}/file");
+    }
+
+    /// <summary>
+    /// Opens the download of a beta of the launcher. Throws when it cannot.
+    /// </summary>
+    public static Task<Stream> OpenReleaseFile(LauncherRelease release)
+    {
+        return OpenFile($"/v1/launcher/releases/{Uri.EscapeDataString(release.Version)}/file");
+    }
+
+    /// <summary>
+    /// Opens a download, always from our own server: never from a link in its answer.
+    /// </summary>
+    private static async Task<Stream> OpenFile(string route)
     {
         if (Client == null)
         {
             throw new HttpRequestException("This launcher was built without our server's address.");
         }
-        using HttpRequestMessage request = GetRequest(HttpMethod.Get, $"/v1/releases/{Uri.EscapeDataString(release.Version)}/file");
+        using HttpRequestMessage request = GetRequest(HttpMethod.Get, route);
         HttpResponseMessage response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsStreamAsync();
@@ -74,6 +99,35 @@ public static class NightclashApiService
     public static Task SignOut()
     {
         return Send<object>(HttpMethod.Delete, "/v1/auth/me");
+    }
+
+    /// <summary>
+    /// Sends the zip of one log and when that log was written. False when it did not arrive and has to be sent again. A log the server
+    /// does not accept counts as sent: it would never accept it.
+    /// </summary>
+    public static async Task<bool> SendLog(long steamId, DateTime writtenAt, byte[] zip)
+    {
+        if (UploadClient == null)
+        {
+            return false;
+        }
+        LogUploadMeta meta = new() { SteamId = steamId, CreatedAt = writtenAt };
+        try
+        {
+            using HttpRequestMessage request = GetRequest(HttpMethod.Post, "/v1/logs");
+            request.Content = new MultipartFormDataContent
+            {
+                { new StringContent(JsonSerializer.Serialize(meta, JsonOptions)), "meta" },
+                { new ByteArrayContent(zip), "file", "log.zip" },
+            };
+            using HttpResponseMessage response = await UploadClient.SendAsync(request);
+            return response.IsSuccessStatusCode
+                || response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge;
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException or IOException)
+        {
+            return false;
+        }
     }
 
     private static async Task<T?> Send<T>(HttpMethod method, string route, object? body = null) where T : class
@@ -125,7 +179,7 @@ public static class NightclashApiService
         return request;
     }
 
-    private static HttpClient? GetClient()
+    private static HttpClient? GetClient(TimeSpan timeout)
     {
         string? url = Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>()
             .FirstOrDefault(metadata => metadata.Key == "NightclashApiUrl")?.Value;
@@ -133,6 +187,6 @@ public static class NightclashApiService
         {
             return null;
         }
-        return new HttpClient { BaseAddress = new Uri(url), Timeout = TimeSpan.FromSeconds(15) };
+        return new HttpClient { BaseAddress = new Uri(url), Timeout = timeout };
     }
 }

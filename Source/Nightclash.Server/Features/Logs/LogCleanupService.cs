@@ -49,12 +49,32 @@ public sealed class LogCleanupService(NpgsqlDataSource db, IConfiguration config
         foreach (OldLog log in old)
         {
             string fullPath = Path.Combine(directory, log.FilePath);
-            if (File.Exists(fullPath)) // its month folder can be gone too
+            if (File.Exists(fullPath)) // its folder can be gone too
             {
                 File.Delete(fullPath);
+                DeleteEmptyDirectory(Path.GetDirectoryName(fullPath)!);
             }
         }
         await conn.ExecuteAsync(new CommandDefinition(DeleteSql, new { Ids = old.Select(log => log.Id).ToArray() }, cancellationToken: ct));
         logger.LogInformation("Deleted {Count} log upload(s) older than 30 days", old.Count);
+    }
+
+    /// <summary>
+    /// The folder of a player whose last log is gone.
+    /// </summary>
+    private static void DeleteEmptyDirectory(string directory)
+    {
+        if (Directory.EnumerateFileSystemEntries(directory).Any())
+        {
+            return;
+        }
+        try
+        {
+            Directory.Delete(directory);
+        }
+        catch (IOException)
+        {
+            // A new log of this player arrived in this moment.
+        }
     }
 }

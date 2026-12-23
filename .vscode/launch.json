@@ -67,12 +67,12 @@
             "preLaunchTask": "Nightclash.Tools: Build"
         },
         {
-            // Builds the files of the next beta in Releases/<version>. It publishes nothing.
-            "name": "Nightclash.Tools: build beta",
+            // Builds the files of the next beta in Releases/mod/<version>. It publishes nothing.
+            "name": "Nightclash.Tools: build mod beta",
             "type": "coreclr",
             "request": "launch",
             "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
-            "args": ["build-release", "--beta"],
+            "args": ["build", "mod", "--beta"],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "preLaunchTask": "Nightclash.Tools: Build"
@@ -83,18 +83,18 @@
             "type": "coreclr",
             "request": "launch",
             "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
-            "args": ["build-launcher", "--beta"],
+            "args": ["build", "launcher", "--beta"],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "preLaunchTask": "Nightclash.Tools: Build"
         },
         {
             // Uploads the last beta built to our server.
-            "name": "Nightclash.Tools: upload beta",
+            "name": "Nightclash.Tools: upload mod beta",
             "type": "coreclr",
             "request": "launch",
             "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
-            "args": ["upload-beta"],
+            "args": ["upload", "mod", "--beta"],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "preLaunchTask": "Nightclash.Tools: Build"
@@ -105,7 +105,7 @@
             "type": "coreclr",
             "request": "launch",
             "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
-            "args": ["upload-launcher"],
+            "args": ["upload", "launcher", "--beta"],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "preLaunchTask": "Nightclash.Tools: Build"

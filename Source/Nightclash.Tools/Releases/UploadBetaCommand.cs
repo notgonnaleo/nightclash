@@ -16,10 +16,10 @@ public static class UploadBetaCommand
     public static async Task Run(string repoRoot, ProductType productType, string? version, ServerClient server)
     {
         bool isLauncher = productType == ProductType.Launcher;
-        string releasesDirectory = isLauncher ? Path.Combine(repoRoot, "Releases", "launcher") : Path.Combine(repoRoot, "Releases");
+        string releasesDirectory = Path.Combine(repoRoot, "Releases", isLauncher ? "launcher" : "mod");
         string fileName = isLauncher ? "Nightclash-Launcher.exe" : "Nightclash.zip";
         string route = isLauncher ? "/v1/launcher/releases/beta" : "/v1/releases/beta";
-        string buildCommand = isLauncher ? "build-launcher" : "build-release";
+        string buildCommand = isLauncher ? "build launcher" : "build mod";
 
         version ??= GetLastBuiltBeta(releasesDirectory, buildCommand);
         string releaseJsonPath = Path.Combine(releasesDirectory, version, "release.json");

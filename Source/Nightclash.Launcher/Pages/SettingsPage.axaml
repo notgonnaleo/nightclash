@@ -2,7 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Nightclash.Launcher.Pages.SettingsPage">
 
-    <Border Classes="panel" Width="900" Height="540" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,24">
+    <Border Classes="panel" Width="900" Height="584" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,24">
         <Grid RowDefinitions="2,*,Auto,68">
             <Border Background="{StaticResource PanelTopLineBrush}" />
 
@@ -18,6 +18,16 @@
                         </StackPanel>
                         <Button x:Name="OpenGameButton" Grid.Column="1" Classes="link" Content="OPEN" Click="OnOpenGameClick" />
                         <Button Grid.Column="2" Classes="link" Content="CHANGE" Click="OnChangeGameClick" />
+                    </Grid>
+                </Border>
+                <!-- Only for a player with beta access. -->
+                <Border x:Name="LauncherRow" Classes="field" IsVisible="False">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="step" Text="Launcher version" />
+                            <TextBlock x:Name="LauncherText" Classes="hint" />
+                        </StackPanel>
+                        <ComboBox x:Name="ChannelPicker" Grid.Column="1" Classes="picker" Width="140" SelectionChanged="OnChannelChanged" />
                     </Grid>
                 </Border>
                 <Border Classes="field">

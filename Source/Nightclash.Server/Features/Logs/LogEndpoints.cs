@@ -76,9 +76,8 @@ public static class LogEndpoints
         }
 
         Guid code = Guid.NewGuid();
-        DateTime now = DateTime.UtcNow;
-        string fileName = $"{meta.SteamId}-{code}.zip";
-        string filePath = $"logs/{now:yyyy}/{now:MM}/{fileName}";
+        string fileName = $"{meta.CreatedAt.UtcDateTime:yyyy-MM-dd_HH-mm}_{code}.zip";
+        string filePath = $"logs/{meta.SteamId}/{fileName}"; // one folder per player
         string fullPath = Path.Combine(BlobStorage.GetDirectory(config, env), filePath);
         string partPath = fullPath + ".part";
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
