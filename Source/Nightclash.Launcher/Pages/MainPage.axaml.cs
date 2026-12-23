@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Nightclash.Launcher.Models;
 using Nightclash.Launcher.Services;
+using Nightclash.Shared.Models;
 
 namespace Nightclash.Launcher.Pages;
 
@@ -12,23 +13,31 @@ namespace Nightclash.Launcher.Pages;
 public partial class MainPage : UserControl
 {
     private Window? _window;
+    private ModRelease? _release;
+    private bool _isLoadingVersions;
+    private bool _needsSetup;
+    private bool _isStarting;
+    private string? _startProblem;
 
     /// <summary>
-    /// The player wants to install what is missing.
+    /// The player wants to install what is missing, or this release. Null when the installed mod stays.
     /// </summary>
-    public event EventHandler? SetupRequested;
+    public event EventHandler<ModRelease?>? SetupRequested;
+
+    /// <summary>
+    /// True when the game begins to start, false when it did not start after all.
+    /// </summary>
+    public event EventHandler<bool>? StartingChanged;
 
     public MainPage()
     {
         InitializeComponent();
-        VersionPicker.ItemsSource = VersionService.GetVersions();
-        VersionPicker.SelectedIndex = 0;
     }
 
     /// <summary>
     /// Shows the state now, and again every time the player comes back to the launcher.
     /// </summary>
-    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    protected override async void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
         ShowModStatus();
@@ -37,6 +46,7 @@ public partial class MainPage : UserControl
         {
             _window.Activated += OnWindowActivated;
         }
+        await LoadVersions();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -49,20 +59,82 @@ public partial class MainPage : UserControl
         }
     }
 
+    /// <summary>
+    /// Asks which versions there are.
+    /// </summary>
+    private async Task LoadVersions()
+    {
+        _isLoadingVersions = true;
+        ShowModStatus();
+        List<ModRelease> releases = await ReleaseService.GetReleases();
+        _isLoadingVersions = false;
+
+        ModRelease? release = VersionService.GetDefaultRelease(releases);
+        VersionPanel.IsVisible = VersionService.CanChoose(releases);
+        VersionPicker.ItemsSource = releases;
+        VersionPicker.SelectedItem = release;
+        _release = release;
+        ShowModStatus();
+        await VersionService.UpdateServerVersion();
+    }
+
+    private void OnVersionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_isStarting && VersionPicker.SelectedItem is ModRelease release)
+        {
+            _release = release;
+            ShowModStatus();
+        }
+    }
+
     private void OnWindowActivated(object? sender, EventArgs e)
     {
+        if (!_isStarting)
+        {
+            ShowModStatus();
+        }
+    }
+
+    private async void OnPlayClick(object? sender, RoutedEventArgs e)
+    {
+        if (_needsSetup)
+        {
+            SetupRequested?.Invoke(this, _release);
+            return;
+        }
+
+        ShowStarting();
+        _startProblem = await PlayService.StartGame();
+        if (_startProblem == null)
+        {
+            // Nothing left to do here: the game does not need the launcher open.
+            _window?.Close();
+            return;
+        }
+
+        _isStarting = false;
+        VersionPicker.IsEnabled = true;
+        StartingChanged?.Invoke(this, false);
         ShowModStatus();
     }
 
-    private void OnPlayClick(object? sender, RoutedEventArgs e)
+    private void ShowStarting()
     {
-        // Only SETUP for now: PLAY stays off until the launcher can start the game.
-        SetupRequested?.Invoke(this, EventArgs.Empty);
+        _isStarting = true;
+        StartingChanged?.Invoke(this, true);
+        PlayButton.IsEnabled = false;
+        VersionPicker.IsEnabled = false;
+        StatusText.Text = "Starting the game";
+        StatusDetail.Text = "The launcher closes by itself in a few seconds.";
     }
 
     private void ShowModStatus()
     {
         ModStatus status = ModStatusService.GetModStatus();
+        bool needsInstall = status.State == ModState.Ready && VersionService.NeedsInstall(_release);
+        string? installedVersion = VersionService.GetInstalledVersion();
+        bool isUpdate = needsInstall && installedVersion != null
+            && VersionService.GetVersionNumber(_release!.Version) >= VersionService.GetVersionNumber(installedVersion);
         switch (status.State)
         {
             case ModState.GameNotFound:
@@ -85,18 +157,32 @@ public partial class MainPage : UserControl
                 StatusText.Text = "The game is running";
                 StatusDetail.Text = "Close it before you start it again.";
                 break;
+            case ModState.Ready when _isLoadingVersions:
+                StatusText.Text = "Looking for a new version";
+                StatusDetail.Text = "";
+                break;
+            case ModState.Ready when needsInstall:
+                StatusText.Text = isUpdate ? "There is a new version" : "Another version is installed";
+                StatusDetail.Text = $"You have v{installedVersion}. This one is v{_release!.Version}.";
+                break;
+            case ModState.Ready when _startProblem != null:
+                StatusText.Text = "The game did not start";
+                StatusDetail.Text = _startProblem;
+                break;
             case ModState.Ready:
                 StatusText.Text = "Ready to play";
                 StatusDetail.Text = SaveService.HasSave() ? "" : "You have no save yet. Choose one in Saves, or the game starts a new character.";
                 break;
         }
 
-        bool needsSetup = status.State is not (ModState.Ready or ModState.GameRunning);
-        PlayText.Text = needsSetup ? "SETUP" : "PLAY";
-        PlayButton.IsEnabled = needsSetup;
+        bool isIncomplete = status.State is not (ModState.Ready or ModState.GameRunning);
+        _needsSetup = isIncomplete || needsInstall;
+        PlayText.Text = isIncomplete ? "SETUP" : isUpdate ? "UPDATE" : needsInstall ? "INSTALL" : "PLAY";
+        PlayButton.IsEnabled = status.State != ModState.GameRunning && !_isLoadingVersions;
 
-        bool hasProblem = status.State is ModState.GameNotFound or ModState.FilesMissing;
-        StatusMark.Classes.Set("good", status.State == ModState.Ready);
+        bool isReady = status.State == ModState.Ready && !needsInstall && !_isLoadingVersions;
+        bool hasProblem = status.State is ModState.GameNotFound or ModState.FilesMissing || (isReady && _startProblem != null);
+        StatusMark.Classes.Set("good", isReady && !hasProblem);
         StatusMark.Classes.Set("bad", hasProblem);
     }
 }

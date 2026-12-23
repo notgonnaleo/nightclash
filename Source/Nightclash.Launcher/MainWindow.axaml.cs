@@ -8,47 +8,67 @@ using Nightclash.Shared.Models;
 namespace Nightclash.Launcher;
 
 /// <summary>
-/// The launcher's frame: the animated background, the title bar with the player's sign-in, and the page on screen.
+/// The launcher's frame: the animated background, the title bar with the player's account, and the page on screen.
 /// </summary>
 public partial class MainWindow : Window
 {
     private PlayerAccount? _player;
-    private CancellationTokenSource? _signIn;
 
     public MainWindow()
     {
         InitializeComponent();
-        ShowMainPage();
-        AccountPanel.IsVisible = false;
+        if (SignInService.NeedsSignIn())
+        {
+            ShowSignInPage();
+        }
+        else
+        {
+            ShowMainPage();
+        }
     }
 
     protected override async void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
         UpdateBackdrop();
-        if (NightclashApiService.IsOn)
+        if (SignInService.NeedsSignIn())
         {
-            _player = await SignInService.GetPlayer();
-            ShowAccount();
+            return;
+        }
+
+        _player = await SignInService.GetPlayer();
+        if (SignInService.NeedsSignIn())
+        {
+            ShowSignInPage(); // the sign-in was too old
+        }
+        else
+        {
+            ShowTitleBar();
         }
     }
 
-    protected override void OnClosed(EventArgs e)
+    private void ShowSignInPage()
     {
-        base.OnClosed(e);
-        _signIn?.Cancel();
+        SignInPage page = new();
+        page.SignedIn += (_, player) =>
+        {
+            _player = player;
+            ShowMainPage();
+        };
+        ShowPage(page);
     }
 
     private void ShowMainPage()
     {
         MainPage page = new();
-        page.SetupRequested += (_, _) => ShowSetupPage();
+        page.SetupRequested += (_, release) => ShowSetupPage(release);
+        page.StartingChanged += (_, isStarting) => ShowTitleBar(isStarting);
         ShowPage(page);
     }
 
-    private void ShowSetupPage()
+    private void ShowSetupPage(ModRelease? release)
     {
-        SetupPage page = new();
+        SetupPage page = new(release);
         page.Closed += (_, _) => ShowMainPage();
         ShowPage(page);
     }
@@ -56,8 +76,7 @@ public partial class MainWindow : Window
     private void ShowPage(UserControl page)
     {
         PageHost.Content = page;
-        // The setup has its own way out, and nobody should walk away from a running install.
-        NavPanel.IsVisible = page is not SetupPage;
+        ShowTitleBar();
         HomeButton.Classes.Set("on", page is MainPage);
         SavesButton.Classes.Set("on", page is SavesPage);
         LoadoutsButton.Classes.Set("on", page is LoadoutsPage);
@@ -98,63 +117,23 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ShowAccount(string message = "")
-    {
-        AccountPanel.IsVisible = true;
-        if (_signIn != null)
-        {
-            AccountText.Text = "Finish signing in on Steam's page";
-            AccountButton.Content = "CANCEL";
-        }
-        else if (_player != null)
-        {
-            AccountText.Text = _player.Name ?? "Signed in";
-            AccountButton.Content = "SIGN OUT";
-        }
-        else
-        {
-            AccountText.Text = message;
-            AccountButton.Content = "SIGN IN WITH STEAM";
-        }
-    }
-
     /// <summary>
-    /// One button for the three moments: sign in, give up while Steam's page is open, sign out.
+    /// The menu and the account only show where the player may walk away: not before the sign-in, during the setup (it has its own way
+    /// out) or while the game starts.
     /// </summary>
-    private async void OnAccountClick(object? sender, RoutedEventArgs e)
+    private void ShowTitleBar(bool isStarting = false)
     {
-        if (_signIn != null)
-        {
-            _signIn.Cancel();
-        }
-        else if (_player != null)
-        {
-            _player = null;
-            ShowAccount();
-            await SignInService.SignOut();
-        }
-        else
-        {
-            await SignIn();
-        }
+        bool canLeave = !isStarting && PageHost.Content is not (SignInPage or SetupPage);
+        NavPanel.IsVisible = canLeave;
+        AccountPanel.IsVisible = canLeave && _player != null;
+        AccountText.Text = _player?.Name ?? "Signed in";
     }
 
-    private async Task SignIn()
+    private async void OnSignOutClick(object? sender, RoutedEventArgs e)
     {
-        TimeSpan longestWait = TimeSpan.FromMinutes(5);
-
-        using CancellationTokenSource signIn = new(longestWait);
-        _signIn = signIn;
-        ShowAccount();
-        _player = await SignInService.SignIn(signIn.Token);
-        _signIn = null;
-
-        bool wasGivenUp = signIn.IsCancellationRequested;
-        ShowAccount(_player == null && !wasGivenUp ? "The sign-in did not work. Try again." : "");
-        if (!wasGivenUp)
-        {
-            Activate();
-        }
+        _player = null;
+        ShowSignInPage();
+        await SignInService.SignOut();
     }
 
     private void OnTitleBarPressed(object? sender, PointerPressedEventArgs e)

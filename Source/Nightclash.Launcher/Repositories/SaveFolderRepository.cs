@@ -20,11 +20,20 @@ public static class SaveFolderRepository
     public static string GetSavePath(ulong steamId, string? gameDirectory)
     {
         string extension = gameDirectory != null ? GetSaveExtension(gameDirectory) : "co2";
+        return Path.Combine(GetSaveDirectory(steamId), "NR0000." + extension);
+    }
+
+    /// <summary>
+    /// The extension of the save Seamless Co-op plays with. Throws when it is the normal game's (sl2): the mod would write over that save.
+    /// </summary>
+    public static string GetSaveExtension(string gameDirectory)
+    {
+        string extension = GetSaveExtensionSetting(gameDirectory);
         if (extension.Equals("sl2", StringComparison.OrdinalIgnoreCase) || !extension.All(char.IsAsciiLetterOrDigit))
         {
             throw new InvalidDataException("Seamless Co-op is set to use the normal game's save. Set save_file_extension back to co2 in nrsc_settings.ini.");
         }
-        return Path.Combine(GetSaveDirectory(steamId), "NR0000." + extension);
+        return extension;
     }
 
     /// <summary>
@@ -58,7 +67,7 @@ public static class SaveFolderRepository
         }
     }
 
-    private static string GetSaveExtension(string gameDirectory)
+    private static string GetSaveExtensionSetting(string gameDirectory)
     {
         string settingsPath = Path.Combine(gameDirectory, "SeamlessCoop", "nrsc_settings.ini");
         if (File.Exists(settingsPath))

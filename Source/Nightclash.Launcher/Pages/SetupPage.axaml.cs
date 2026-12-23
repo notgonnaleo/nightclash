@@ -13,7 +13,8 @@ namespace Nightclash.Launcher.Pages;
 /// </summary>
 public partial class SetupPage : UserControl
 {
-    private SetupStep _step = SetupService.GetNextStep();
+    private readonly ModRelease? _chosenRelease;
+    private SetupStep _step;
     private ModRelease? _release;
     private SaveOverview _saves = new();
     private List<SaveCharacter> _steamCharacters = [];
@@ -25,9 +26,20 @@ public partial class SetupPage : UserControl
     /// </summary>
     public event EventHandler? Closed;
 
-    public SetupPage()
+    // Avalonia asks every page for one without parameters.
+    public SetupPage() : this(null)
+    {
+    }
+
+    /// <summary>
+    /// The setup for the release the player chose. Null keeps the installed one, or installs the latest stable when there is none.
+    /// </summary>
+    public SetupPage(ModRelease? chosenRelease)
     {
         InitializeComponent();
+        _chosenRelease = chosenRelease;
+        _release = chosenRelease;
+        _step = SetupService.GetNextStep(chosenRelease);
         ShowStep();
     }
 
@@ -35,7 +47,10 @@ public partial class SetupPage : UserControl
     {
         base.OnAttachedToVisualTree(e);
         await LoadSaves();
-        await LoadRelease();
+        if (_release == null)
+        {
+            await LoadRelease();
+        }
     }
 
     private async Task LoadSaves()
@@ -57,7 +72,7 @@ public partial class SetupPage : UserControl
     private void ShowStep()
     {
         // A step can be opened when everything after it is done too: only what is missing blocks the way.
-        SetupStep nextStep = SetupService.GetNextStep();
+        SetupStep nextStep = SetupService.GetNextStep(_chosenRelease);
         bool isStepDone = nextStep > _step;
 
         GamePanel.IsVisible = _step == SetupStep.GameFolder;
@@ -123,8 +138,9 @@ public partial class SetupPage : UserControl
         if (_release != null)
         {
             double megabytes = _release.Zip.Size / 1048576.0;
-            ReleaseText.Text = isInstalled ? "Nightclash is installed" : "The latest version";
-            ReleaseDetail.Text = (isInstalled ? "Latest version: " : "") + $"v{_release.Version} · {_release.Published:yyyy-MM-dd} · {megabytes:F1} MB";
+            bool isBeta = _release.Channel == ReleaseChannel.Beta;
+            ReleaseText.Text = isInstalled ? "Nightclash is installed" : isBeta ? "The latest beta" : "The latest version";
+            ReleaseDetail.Text = (isInstalled ? isBeta ? "Latest beta: " : "Latest version: " : "") + $"v{_release.Version} · {_release.Published:yyyy-MM-dd} · {megabytes:F1} MB";
             ReleaseNotes.Text = _release.Notes;
         }
         else if (_isLoadingRelease)
@@ -245,7 +261,7 @@ public partial class SetupPage : UserControl
             return;
         }
 
-        bool isInstalled = SetupService.GetNextStep() > _step;
+        bool isInstalled = SetupService.GetNextStep(_chosenRelease) > _step;
         if (_step == SetupStep.Nightclash && !isInstalled)
         {
             ModRelease release = _release!;

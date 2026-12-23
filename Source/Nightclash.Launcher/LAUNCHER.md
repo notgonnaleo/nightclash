@@ -28,6 +28,29 @@
 * Any other new folder is welcome as long documented why and what it solves, Alot of existing work that lives on .Mod, .Shared or .Server can and should be re-used on this layer aswell to reduce code duplicity.
 - Simplicity is key, Do not over-engineering things or bruteforce what can be simply solved by design choices.
 
+## Sign-in
+- The player signs in with Steam before anything else: without it there is only the sign-in page.
+- It happens once per PC. SIGN OUT, or a sign-in our server does not accept any more, brings the page back.
+- When our server is down, a player who already signed in still gets in and plays. A new player has to wait for it.
+- A build without the API's address has no sign-in page.
+
+## Versions
+- The version list only shows to a player with beta access (`players.has_beta_access`), who picks the newest stable or the newest beta. The server decides: it sends the beta to nobody else.
+- Everybody else always gets the newest stable: the button says UPDATE when there is a newer one, and there is nothing to choose.
+- When our API does not answer, a beta tester keeps the installed beta until a newer stable comes out.
+- The launcher tells the server which version a signed-in player has installed (`PATCH /v1/auth/me`), every time the home page loads: on opening, after an install and after a sign-in.
+- Going back from a beta to v0.4.x deletes `Game\Nightclash`: only one of the two stays installed.
+- The releases up to v0.4.x can be installed and played too. They live in `Game\NightreignPvP` instead of `Game\Nightclash`, their dll is `nrpvp.dll` instead of `Nightclash.Mod.dll`, and their version is in `VERSION.txt`.
+- Installing a stable above v0.4.7 leaves the old one behind (`OldModRepository`), once `Game\Nightclash` is in place: `loadouts.toml` becomes the new `loadouts.json`, then `Game\NightreignPvP`, `Game\nrpvp_launcher.exe` and `%LOCALAPPDATA%\NightreignPvP` are deleted. A beta deletes nothing and brings no loadouts. When the loadouts cannot be read, nothing is deleted and the player is told. A player who already has a new `loadouts.json` keeps it.
+
+## PLAY
+PLAY is on when the setup has nothing left to install and the game is closed. It starts the game with the me3 that comes in the mod's zip (`Me3Repository`), never through Steam or `start_protected_game.exe`:
+- The launcher writes `nightclash.me3.toml` in the mod's folder on every start: Seamless Co-op first, then the mod, then the game data. The official servers stay blocked, which is me3's default.
+- Then it runs `me3.exe launch -g nightreign -e <nightreign.exe> -p <that file>`.
+- me3 stays open as long as the game does. Still open after 8 seconds: the game is starting and the launcher closes. Stopped with an error before that: the launcher stays open and says so.
+- It does not start, and says why, when the game is already running, when a file is missing, or when `save_file_extension` in Seamless Co-op's `nrsc_settings.ini` is `sl2`: the game would write over the Steam save.
+- me3 keeps a log of every start in `%LOCALAPPDATA%\garyttierney\me3\data\logs`.
+
 ## Files on the player's PC
 The launcher keeps its own files in `%LOCALAPPDATA%\Nightclash`:
 - `session.dat`: the Steam sign-in's token, so the player does not sign in every time.
@@ -43,8 +66,8 @@ The saves are the game's own, in `%APPDATA%\Nightreign\<Steam ID>`:
 - The all-unlocked save is not ours, so it does not come with the launcher: the player downloads it from its Nexus Mods page and chooses the file. The launcher reads the save inside the `.rar` with the `tar.exe` of Windows. The setup uses it as the first save; the Saves page adds its first character to a free slot.
 - The Steam account is the last one that signed in to Steam on the PC, not the launcher's sign-in: saves work without our server.
 
-In the game's folder, the mod lives in `Game\NightreignPvP`. Uninstalling deletes that folder, with the mod's logs, and nothing else.
+In the game's folder, the mod lives in `Game\Nightclash` (`Game\NightreignPvP` up to v0.4.x). Uninstalling deletes that folder, with the mod's logs, and nothing else.
 
-The mod's own folder is `%LOCALAPPDATA%\NightreignPvP`. The launcher only reads it:
+The mod keeps its own files in `%LOCALAPPDATA%\Nightclash` too. The launcher only reads them, except when it brings the loadouts of a release up to v0.4.x:
 - `loadouts.json`: the saved loadouts, one list of up to 10 for all of the player's characters. It holds ids, not names.
 - The names come from `Assets/item-names.json`, made from the game's files by `dotnet run --project Source/Nightclash.Tools -- itemnames`. Run it again when a game patch adds weapons, skills, spells or items; until then a new one shows as "Unknown (id)".

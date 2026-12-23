@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Threading.Channels;
 using Nightclash.Launcher.Models;
 using Nightclash.Launcher.Repositories;
 using Nightclash.Shared.Models;
@@ -12,9 +13,9 @@ namespace Nightclash.Launcher.Services;
 public static class SetupService
 {
     /// <summary>
-    /// The first step that still has something to do.
+    /// The first step that still has something to do. The chosen release has to be the installed one; null = any will do.
     /// </summary>
-    public static SetupStep GetNextStep()
+    public static SetupStep GetNextStep(ModRelease? chosenRelease)
     {
         switch (ModStatusService.GetModStatus().State)
         {
@@ -26,6 +27,10 @@ public static class SetupService
             case ModState.FilesMissing:
                 return SetupStep.Nightclash;
             default:
+                if (VersionService.NeedsInstall(chosenRelease))
+                {
+                    return SetupStep.Nightclash;
+                }
                 return SaveService.HasSave() ? SetupStep.Done : SetupStep.Save;
         }
     }
@@ -106,6 +111,8 @@ public static class SetupService
     /// </summary>
     public static async Task<string?> InstallMod(ModRelease release, IProgress<double> progress)
     {
+        Version lastOldVersion = new(0, 4, 7);
+
         string zipPath = Path.Combine(Path.GetTempPath(), $"nightclash-{Guid.NewGuid():N}.zip");
         try
         {
@@ -117,11 +124,33 @@ public static class SetupService
                     throw new IOException("The game was opened during the download. Close it and try again.");
                 }
                 await Task.Run(() => InstallRepository.InstallMod(gameDirectory, zipPath));
+
+                if (VersionService.GetVersionNumber(release.Version) > lastOldVersion && release.Channel == ReleaseChannel.Stable)
+                {
+                    await Task.Run(() => DeleteOldModFiles(gameDirectory));
+                }
             });
         }
         finally
         {
             File.Delete(zipPath);
+        }
+    }
+
+    /// <summary>
+    /// The player came from a release up to v0.4.x: their loadouts move to the new version, then the old one is deleted.
+    /// Migration strategy related feature, remove this when all players are off this one.
+    /// </summary>
+    private static void DeleteOldModFiles(string gameDirectory)
+    {
+        try
+        {
+            OldModRepository.MoveLoadouts();
+            OldModRepository.RemoveOldMod(gameDirectory);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            throw new IOException($"Nightclash is installed, but the old version was not fully removed: {error.Message}", error);
         }
     }
 

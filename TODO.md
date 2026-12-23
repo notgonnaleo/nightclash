@@ -2,9 +2,6 @@
 
 ## Now: publish the first beta
 
-- [ ] Launcher: PLAY starts the game with the mod (me3 and Seamless Co-op)
-  - PLAY refuses to start when Seamless Co-op's `save_file_extension` is `sl2`, and tells the player to set it back to `co2`: with `sl2` the game would write over the Steam save
-- [ ] Launcher: real versions in the dropdown, and SETUP installs the chosen one (today it always installs the stable, and the stable v0.4.7 is the old mod, which this launcher cannot install)
 - [ ] Test the whole path on one PC with the local server: publish, sign in, install, PLAY
 - [ ] Sign the zip: the private key stays on Leonardo's PC, the launcher checks with the public key
 - [ ] Mod, only after the launcher is done: no developer console (F8) in the player build
@@ -15,7 +12,6 @@
   - New env vars: `Blobs__Directory=/app/blobs` and `Release__PublishKey` (a long random key)
   - Run the tables and changes the database does not have yet (Source/Nightclash.Server/SERVER.md)
   - The local server uses this same database today: give it its own before the testers come in
-- [ ] Launcher and mod: a game folder of their own. Today both the old and the new mod use `Game\NightreignPvP`, so a tester who opens the old launcher again gets a mix of the two
 - [ ] Build the launcher for the testers and decide how they get it
 - [ ] Give the testers beta access (`players.has_beta_access`) and publish
 
@@ -43,6 +39,10 @@
 
 ## Done
 
+- [x] Launcher: the version list only for players with beta access, SETUP installs the chosen version, and UPDATE for everybody when a newer stable comes out
+- [x] Launcher and mod: a game folder of their own, `Game\Nightclash`, and the loadouts in `%LOCALAPPDATA%\Nightclash`. Updating from v0.4.x moves the loadouts and deletes the old mod. A 0.5.0-beta.1 zip still has the old folder name and the launcher refuses it: the next beta needs a new build
+- [x] Launcher: the version list shows the real stable, and SETUP and PLAY work with v0.4.7
+- [x] Launcher: PLAY starts the game with the mod (me3 and Seamless Co-op), and refuses when Seamless Co-op is set to the Steam save (`sl2`). Tested with a fake game folder, not in the real game yet
 - [x] Command that builds a release: Nightclash.zip (mod, game data, me3) and release.json, with the version and the API's address (.claude/RELEASE.md §0)
 - [x] Launcher rework: setup, Steam sign-in, saves, settings, loadouts
 - [x] Database: matches, player_matches, combat_events, match_events

@@ -13,10 +13,6 @@ public static class InstallRepository
     /// </summary>
     public static void InstallMod(string gameDirectory, string zipPath)
     {
-        string modDirectory = GameFilesRepository.GetModDirectory(gameDirectory);
-        string oldModDirectory = GetOldModDirectory(gameDirectory);
-        RestoreInterruptedInstall(modDirectory, oldModDirectory);
-
         string unpacked = UnpackZip(gameDirectory, zipPath);
         try
         {
@@ -26,31 +22,47 @@ public static class InstallRepository
                 throw new InvalidDataException($"This release is not complete ({missingFiles[0]} is missing). Nothing was changed.");
             }
 
+            // The folder keeps the name it has in the zip.
             string newModDirectory = GameFilesRepository.GetModDirectory(unpacked);
-            if (!Directory.Exists(modDirectory))
-            {
-                Directory.Move(newModDirectory, modDirectory);
-                return;
-            }
+            string modDirectory = Path.Combine(gameDirectory, Path.GetFileName(newModDirectory));
+            string previousModDirectory = GameFilesRepository.GetModDirectory(gameDirectory);
+            ReplaceMod(newModDirectory, modDirectory);
 
-            CopyPlayerFiles(modDirectory, newModDirectory);
-            MoveModAway(modDirectory, oldModDirectory);
-
-            try
+            // Back from a beta to v0.4.x: the launcher plays the newer folder, so it cannot stay.
+            if (GameFilesRepository.IsOldModDirectory(modDirectory) && !GameFilesRepository.IsOldModDirectory(previousModDirectory))
             {
-                Directory.Move(newModDirectory, modDirectory);
+                DeleteDirectory(previousModDirectory);
             }
-            catch
-            {
-                Directory.Move(oldModDirectory, modDirectory);
-                throw;
-            }
-            DeleteDirectory(oldModDirectory);
         }
         finally
         {
             DeleteDirectory(unpacked);
         }
+    }
+
+    private static void ReplaceMod(string newModDirectory, string modDirectory)
+    {
+        string oldModDirectory = GetOldModDirectory(modDirectory);
+        RestoreInterruptedInstall(modDirectory, oldModDirectory);
+        if (!Directory.Exists(modDirectory))
+        {
+            Directory.Move(newModDirectory, modDirectory);
+            return;
+        }
+
+        CopyPlayerFiles(modDirectory, newModDirectory);
+        MoveModAway(modDirectory, oldModDirectory);
+
+        try
+        {
+            Directory.Move(newModDirectory, modDirectory);
+        }
+        catch
+        {
+            Directory.Move(oldModDirectory, modDirectory);
+            throw;
+        }
+        DeleteDirectory(oldModDirectory);
     }
 
     /// <summary>
@@ -59,7 +71,7 @@ public static class InstallRepository
     public static void RemoveMod(string gameDirectory)
     {
         string modDirectory = GameFilesRepository.GetModDirectory(gameDirectory);
-        string oldModDirectory = GetOldModDirectory(gameDirectory);
+        string oldModDirectory = GetOldModDirectory(modDirectory);
         DeleteDirectory(oldModDirectory);
         if (Directory.Exists(modDirectory))
         {
@@ -125,9 +137,12 @@ public static class InstallRepository
             .FirstOrDefault(file => IsSeamlessCoopZip(file.FullName))?.FullName;
     }
 
-    private static string GetOldModDirectory(string gameDirectory)
+    /// <summary>
+    /// Where the mod's folder waits while it is replaced or deleted, next to it.
+    /// </summary>
+    private static string GetOldModDirectory(string modDirectory)
     {
-        return Path.Combine(gameDirectory, ".nightclash-old");
+        return Path.Combine(Path.GetDirectoryName(modDirectory)!, $".{Path.GetFileName(modDirectory)}-old");
     }
 
     private static void MoveModAway(string modDirectory, string oldModDirectory)

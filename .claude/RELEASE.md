@@ -20,7 +20,7 @@ stable. It builds the game data and the mod from zero and writes `Releases/<vers
 
 | File | What it is |
 |---|---|
-| `Nightclash.zip` | `NightreignPvP\`: the mod's dll, `gamedata\`, `me3\` (0.11.0, checked by hash) and the licenses |
+| `Nightclash.zip` | `Nightclash\`: the mod's dll, `gamedata\`, `me3\` (0.11.0, checked by hash) and the licenses |
 | `release.json` | version, channel, date, patch notes, the zip's size and SHA-256, the Seamless Co-op version: the `meta` of the upload |
 | `Nightclash.Mod.pdb` | never sent to players: keep it, it is what reads a crash report of that version |
 
