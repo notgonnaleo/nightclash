@@ -21,7 +21,14 @@ internal sealed class SpectatorSwitch
         bool focused = KeyboardService.FocusedWindow() != 0;
         bool next = Edge(focused && KeyboardService.IsPhysicallyDown(NextKey), ref nextWasDown);
         bool previous = Edge(focused && KeyboardService.IsPhysicallyDown(PreviousKey), ref previousWasDown);
+        return ChoosePlayer(watchable, watched, from, next, previous);
+    }
 
+    /// <summary>
+    /// The one to watch with these clicks. The order is the same every time: by session id.
+    /// </summary>
+    internal static Player? ChoosePlayer(IEnumerable<Player> watchable, ulong? watched, Vector3 from, bool next, bool previous)
+    {
         List<Player> players = [.. watchable.OrderBy(player => player.SessionId)];
         if (players.Count == 0)
             return null;

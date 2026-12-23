@@ -46,6 +46,8 @@ public static class ModThread
                     CustomRoomModule.OnMainMenu();
                 }
 
+                SteamClockService.Update();
+
                 // The game as it is this tick: the players, which one is ours, and our role in the online session.
                 session = GameSnapshotRepository.GetGameSnapshot();
                 List<Player> players = session.Players;

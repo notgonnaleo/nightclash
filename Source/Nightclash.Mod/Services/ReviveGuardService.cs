@@ -90,11 +90,11 @@ public static class ReviveGuardService
             return attacker;
 
         float clock = downed.BleedOutClock;
-        if (!float.IsFinite(clock) || clock is < 0 or > 60)
+        float? shorter = GetBleedOutAfterRivalHits(clock, newHits);
+        if (shorter == null)
             return attacker;
 
-        float shorter = Math.Max(ClockFloor, clock - RivalHitSeconds * newHits);
-        DownedRepository.UpdateBleedOutClock(local, shorter);
+        DownedRepository.UpdateBleedOutClock(local, shorter.Value);
         DownedRepository.UpdateBleedOutPause(local, 0);
         Log.Info($"[BR] downed: {newHits} rival hit(s), no revive progress, bleed-out {clock:F1} -> {shorter:F1} s");
         return attacker;
@@ -108,7 +108,6 @@ public static class ReviveGuardService
     /// </summary>
     private static ulong? PutBackReviveBarAfterRivalHit(Player local, List<ulong> rivalHandles)
     {
-        const float BarHitEpsilon = 0.01f; // a smaller drop is not a hit
         const int ClearPauseForTicks = 4;
 
         if (local.CombatState != 1 || local.Downed is not { } downed)
@@ -121,23 +120,23 @@ public static class ReviveGuardService
         if (!float.IsFinite(bar))
             return null;
         ulong attacker = GetAttacker(local);
-        if (float.IsNaN(reviveBarBefore) || reviveBarBefore - bar <= BarHitEpsilon || !rivalHandles.Contains(attacker))
+        if (!IsRivalHitOnReviveBar(reviveBarBefore, bar, attacker, rivalHandles))
         {
             reviveBarBefore = bar;
             return null;
         }
 
         float clock = downed.BleedOutClock;
-        if (reviveBarBefore is < 0 or > 1000 || !float.IsFinite(clock) || clock is < 0 or > 60)
+        float? shorter = GetBleedOutAfterRivalHits(clock, hits: 1);
+        if (reviveBarBefore is < 0 or > 1000 || shorter == null)
         {
             reviveBarBefore = bar;
             return null;
         }
 
         // Keep reviveBarBefore: several rival hits never add up on the bar.
-        float shorter = Math.Max(ClockFloor, clock - RivalHitSeconds);
         DownedRepository.UpdateReviveBar(local, reviveBarBefore);
-        DownedRepository.UpdateBleedOutClock(local, shorter);
+        DownedRepository.UpdateBleedOutClock(local, shorter.Value);
         DownedRepository.UpdateBleedOutPause(local, 0);
         clearPauseTicks = ClearPauseForTicks;
         Log.Info($"[BR] downed: a rival's hit got past the revive block: revive bar {bar:F0} -> {reviveBarBefore:F0} put back, bleed-out {clock:F1} -> {shorter:F1} s");
@@ -160,8 +159,7 @@ public static class ReviveGuardService
         {
             if (lastCombatState == 0)
                 revivedByRival = false;
-            ulong who = local.Downed?.RevivedBy ?? GetAttacker(local);
-            if (!hasTeammate || rivalHandles.Contains(who))
+            if (IsRevivedByRival(local, rivalHandles, hasTeammate))
                 revivedByRival = true;
         }
         else if (lastCombatState is 1 or 2 && revivedByRival && local.HealthPoints > 0)
@@ -220,5 +218,37 @@ public static class ReviveGuardService
     /// <summary>
     /// Who hit the local player: the last attacker, else the one whose hit took the HP to 0; 0 = nobody known.
     /// </summary>
-    private static ulong GetAttacker(Player local) => local.LastAttacker ?? local.DowningAttacker ?? 0;
+    internal static ulong GetAttacker(Player local) => local.LastAttacker ?? local.DowningAttacker ?? 0;
+
+    /// <summary>
+    /// The seconds left of the bleed-out after these rival hits; null when `clock` does not read as a bleed-out clock.
+    /// </summary>
+    internal static float? GetBleedOutAfterRivalHits(float clock, int hits)
+    {
+        if (!float.IsFinite(clock) || clock < 0 || clock > 60)
+        {
+            return null;
+        }
+        return Math.Max(ClockFloor, clock - RivalHitSeconds * hits);
+    }
+
+    /// <summary>
+    /// The revive bar dropped and a rival hit the player last. `barBefore` is NaN when the player was not downed yet.
+    /// </summary>
+    internal static bool IsRivalHitOnReviveBar(float barBefore, float bar, ulong attacker, List<ulong> rivalHandles)
+    {
+        const float BarHitEpsilon = 0.01f; // a smaller drop is not a hit
+
+        return !float.IsNaN(barBefore) && barBefore - bar > BarHitEpsilon && rivalHandles.Contains(attacker);
+    }
+
+    /// <summary>
+    /// Whether a downed player who gets up now was revived by a rival: always without a teammate, otherwise who revived them
+    /// (else who hit them) decides.
+    /// </summary>
+    internal static bool IsRevivedByRival(Player local, List<ulong> rivalHandles, bool hasTeammate)
+    {
+        ulong who = local.Downed?.RevivedBy ?? GetAttacker(local);
+        return !hasTeammate || rivalHandles.Contains(who);
+    }
 }

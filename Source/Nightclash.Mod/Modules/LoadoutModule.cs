@@ -109,7 +109,7 @@ public static class LoadoutModule
     /// <summary>
     /// The Arena choice in words: "2. Bleed build", or "Starting weapons".
     /// </summary>
-    static string GetArenaChoiceText(int slot, Loadout? loadout)
+    internal static string GetArenaChoiceText(int slot, Loadout? loadout)
     {
         if (slot < 0 || loadout == null)
         {
@@ -301,20 +301,28 @@ public static class LoadoutModule
             }
 
             saved++;
-            string name = loadout.Name?.Trim() ?? LoadoutMenuText.DefaultName;
-            string weapons = loadout.Weapons.Count == 1 ? "1 weapon" : $"{loadout.Weapons.Count} weapons";
-            string pouch = loadout.QuickItems.Count == 1 ? "1 pouch slot" : $"{loadout.QuickItems.Count} pouch slots";
-            string summary = slot == equippedSlot ? $"Equipped  ·  {weapons}  ·  {pouch}" : $"{weapons}  ·  {pouch}";
-            headers[slot] = new LoadoutMenuHeader { Title = name, Summary = summary };
+            headers[slot] = GetMenuHeader(loadout, slot == equippedSlot);
         }
 
         SideMenuTitleService.UpdateLoadoutHeaders(headers, $"{saved} of {slots.Length} saved");
     }
 
     /// <summary>
+    /// The name and the summary line of a loadout's menu.
+    /// </summary>
+    internal static LoadoutMenuHeader GetMenuHeader(Loadout loadout, bool isEquipped)
+    {
+        string name = loadout.Name?.Trim() ?? LoadoutMenuText.DefaultName;
+        string weapons = loadout.Weapons.Count == 1 ? "1 weapon" : $"{loadout.Weapons.Count} weapons";
+        string pouch = loadout.QuickItems.Count == 1 ? "1 pouch slot" : $"{loadout.QuickItems.Count} pouch slots";
+        string summary = isEquipped ? $"Equipped  ·  {weapons}  ·  {pouch}" : $"{weapons}  ·  {pouch}";
+        return new LoadoutMenuHeader { Title = name, Summary = summary };
+    }
+
+    /// <summary>
     /// The line shown while the player reviews their edits to a saved loadout: "1 weapon slot changed · Pouch unchanged".
     /// </summary>
-    static void PublishReviewSummary(Loadout saved, Loadout draft)
+    internal static string GetReviewSummary(Loadout saved, Loadout draft)
     {
         const int HandSlotCount = 6;
         int changedHands = 0;
@@ -336,7 +344,7 @@ public static class LoadoutModule
             _ => $"{changedHands} weapon slots changed",
         };
         string pouch = saved.QuickItems.SequenceEqual(draft.QuickItems) ? "Pouch unchanged" : "Pouch changed";
-        SideMenuTitleService.UpdateReviewSummary($"{weapons}  ·  {pouch}");
+        return $"{weapons}  ·  {pouch}";
     }
 
     /// <summary>
@@ -517,7 +525,7 @@ public static class LoadoutModule
     {
         Loadout draft = RequireCurrentLoadout(local);
         bool changed = !LoadoutService.IsSameLoadout(draft, saved);
-        PublishReviewSummary(saved, draft);
+        SideMenuTitleService.UpdateReviewSummary(GetReviewSummary(saved, draft));
         EventFlagRepository.UpdateFlag(GameFlags.Loadout.EditHasChanges, changed);
         EventFlagRepository.UpdateFlag(GameFlags.Loadout.RequestSucceeded, true);
     }
@@ -538,18 +546,23 @@ public static class LoadoutModule
             equippedSlot = slot;
             arenaSlot = slot;
         }
-        else if (loadout is null && equippedSlot == slot)
+        else if (loadout is null)
         {
-            equippedSlot = -1;
-        }
-        if (loadout is null && arenaSlot == slot)
-        {
-            arenaSlot = -1;
+            equippedSlot = GetSlotAfterDelete(equippedSlot, slot);
+            arenaSlot = GetSlotAfterDelete(arenaSlot, slot);
         }
         menuPublished = false;
         PublishMenu(updated);
         EventFlagRepository.UpdateFlag(GameFlags.Loadout.RequestSucceeded, true);
         ToastRepository.ShowToast(message);
+    }
+
+    /// <summary>
+    /// The equipped slot, or the Arena's, once `deletedSlot` is empty: -1 (none) when it was that one.
+    /// </summary>
+    internal static int GetSlotAfterDelete(int slot, int deletedSlot)
+    {
+        return slot == deletedSlot ? -1 : slot;
     }
 
     static void FailRequest(int slot, Operation action, Exception error)

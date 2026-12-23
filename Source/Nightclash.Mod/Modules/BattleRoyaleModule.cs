@@ -130,13 +130,10 @@ public static class BattleRoyaleModule
             // (only a console jump makes one) is still Day 1's.
             if (clock.Time.TotalSeconds < MorningBackBefore.TotalSeconds)
                 dayTwoMorningSeen = true;
-            if (!dayTwoMorningSeen || clock.Time.TotalSeconds < NightHold.TotalSeconds || clock.CircleRadius <= 0)
+            if (!IsDeathmatchStart(dayTwoMorningSeen, clock.Time, clock.CircleRadius))
                 return;
 
-            deathmatchSince = Stopwatch.GetTimestamp();
-            closeFrom = clock.CircleRadius;
-            ToastRepository.ShowToast(snapshot.Players.Any(MatchTeams.IsTeammate) ? TeamDeathmatchToast : DeathmatchToast);
-            Log.Info($"[BR] deathmatch started at {clock.Time.Text}, radius {clock.CircleRadius:F2}: closes in {DeathmatchHoldSeconds} s");
+            StartDeathmatch(snapshot, clock);
             return;
         }
 
@@ -151,8 +148,7 @@ public static class BattleRoyaleModule
             Log.Info($"[BR] deathmatch: the circle closes from {closeFrom:F2} to 0 in {DeathmatchCloseSeconds} s");
         }
 
-        double progress = DeathmatchCloseSeconds <= 0 ? 1 : Math.Min(1, (elapsed - DeathmatchHoldSeconds) / DeathmatchCloseSeconds);
-        float radius = (float)(closeFrom * (1 - progress));
+        float radius = GetDeathmatchRadius(closeFrom, elapsed, DeathmatchHoldSeconds, DeathmatchCloseSeconds);
 
         if (Stopwatch.GetElapsedTime(lastCloseLog).TotalSeconds >= 5)
         {
@@ -160,6 +156,97 @@ public static class BattleRoyaleModule
             Log.Info($"[BR] deathmatch closing: radius {radius:F2} (live {clock.CircleRadius:F2})");
         }
         NightTideRepository.UpdateFinalCircleRadius(radius);
+    }
+
+    private static void StartDeathmatch(GameSnapshot snapshot, NightTide clock)
+    {
+        deathmatchSince = Stopwatch.GetTimestamp();
+        closeFrom = clock.CircleRadius;
+        ToastRepository.ShowToast(snapshot.Players.Any(MatchTeams.IsTeammate) ? TeamDeathmatchToast : DeathmatchToast);
+        Log.Info($"[BR] deathmatch started at {clock.Time.Text}, radius {clock.CircleRadius:F2}: closes in {DeathmatchHoldSeconds} s");
+    }
+
+    /// <summary>
+    /// Console `deathmatch`: starts it now, on any day, for a quick test of the match's end. The answer to print.
+    /// </summary>
+    public static string StartDeathmatchNow(GameSnapshot snapshot)
+    {
+        NightTide? clock = NightTideRepository.GetNightTide();
+        if (!active || clock == null)
+        {
+            return "Not in a Battle Royale match.";
+        }
+        if (IsDeathmatch)
+        {
+            return "The deathmatch is already on.";
+        }
+        StartDeathmatch(snapshot, clock);
+        return "Deathmatch started in this game. Type it in the others too, then kill.";
+    }
+
+    /// <summary>
+    /// Night 2's clock holds at its last second and the final circle is there. `dayTwoMorningSeen` false: it is still Day 1's night.
+    /// </summary>
+    internal static bool IsDeathmatchStart(bool dayTwoMorningSeen, ClockTime time, float circleRadius)
+    {
+        return dayTwoMorningSeen && time.TotalSeconds >= NightHold.TotalSeconds && circleRadius > 0;
+    }
+
+    /// <summary>
+    /// The deathmatch circle this many seconds after the deathmatch started: it holds its size for `holdSeconds`, then closes to 0
+    /// in `closeSeconds`.
+    /// </summary>
+    internal static float GetDeathmatchRadius(float startRadius, double elapsedSeconds, int holdSeconds, int closeSeconds)
+    {
+        if (elapsedSeconds < holdSeconds)
+        {
+            return startRadius;
+        }
+
+        double progress = closeSeconds <= 0 ? 1 : Math.Min(1, (elapsedSeconds - holdSeconds) / closeSeconds);
+        return (float)(startRadius * (1 - progress));
+    }
+
+    /// <summary>
+    /// How fast the clock runs (game seconds per real second) for 07:00 to Day1End to take `daySeconds` of real time.
+    /// </summary>
+    internal static float GetDayOneClockSpeed(int daySeconds)
+    {
+        ClockTime morning = new ClockTime { Hour = 7, Minute = 0, Second = 0 };
+        return (Day1End.TotalSeconds - morning.TotalSeconds) / (float)daySeconds;
+    }
+
+    /// <summary>
+    /// Day 1 is over and this game says so: the host's (or a player alone's), never a guest's.
+    /// </summary>
+    internal static bool EndsDayOne(SessionRole role, ClockTime time)
+    {
+        return role != SessionRole.Client && time.TotalSeconds >= Day1End.TotalSeconds;
+    }
+
+    /// <summary>
+    /// Day 2 is on its flag about 20 s before the clock is back in the morning; past SlowUntil the morning never came.
+    /// </summary>
+    internal static bool IsDayTwoClock(ClockTime time)
+    {
+        return time.TotalSeconds < MorningBackBefore.TotalSeconds || time.TotalSeconds >= SlowUntil.TotalSeconds;
+    }
+
+    /// <summary>
+    /// How fast Day 2's clock runs (game seconds per real second) for the day to take `daySeconds` of real time. 0 = the game's
+    /// own speed, given back when Day 1 slowed it (`vanillaSpeed`: as read before that, null = never read); null = leave the clock.
+    /// </summary>
+    internal static float? GetDayTwoClockSpeed(int daySeconds, bool wasSlowed, float? vanillaSpeed)
+    {
+        if (daySeconds > 0)
+        {
+            return DayClockSeconds / daySeconds;
+        }
+        if (!wasSlowed)
+        {
+            return null;
+        }
+        return vanillaSpeed ?? VanillaSpeed;
     }
 
     static void UpdateFreeDayOne(GameSnapshot snapshot, NightTide clock)
@@ -177,7 +264,7 @@ public static class BattleRoyaleModule
         if (EventFlagRepository.IsFlagOn(NightOneDoneFlag) != false || EventFlagRepository.IsFlagOn(NightOneIntervalFlag) != false)
             return;
 
-        float target = (Day1End.TotalSeconds - new ClockTime { Hour = 7, Minute = 0, Second = 0 }.TotalSeconds) / (float)Day1Seconds;
+        float target = GetDayOneClockSpeed(Day1Seconds);
         if (vanillaSpeed is null && clock.ClockSpeed > target * 1.5f)
             vanillaSpeed = clock.ClockSpeed;
 
@@ -189,8 +276,7 @@ public static class BattleRoyaleModule
         }
         slowed = true;
 
-        bool host = snapshot.Role != SessionRole.Client;
-        if (host && !dayOneEndSent && clock.Time.TotalSeconds >= Day1End.TotalSeconds)
+        if (!dayOneEndSent && EndsDayOne(snapshot.Role, clock.Time))
         {
             dayOneEndSent = true;
             EventFlagRepository.UpdateFlag(NightOneDoneFlag, true);
@@ -204,11 +290,10 @@ public static class BattleRoyaleModule
     /// </summary>
     static void UpdateDayTwoSpeed(NightTide clock)
     {
-        bool morningBack = clock.Time.TotalSeconds < MorningBackBefore.TotalSeconds || clock.Time.TotalSeconds >= SlowUntil.TotalSeconds;
-        if (!morningBack)
+        if (!IsDayTwoClock(clock.Time))
             return;
 
-        float? target = Day2Seconds > 0 ? DayClockSeconds / Day2Seconds : slowed ? vanillaSpeed ?? VanillaSpeed : null;
+        float? target = GetDayTwoClockSpeed(Day2Seconds, slowed, vanillaSpeed);
         slowed = false;
         if (target is not { } speed || Math.Abs(clock.ClockSpeed - speed) <= 0.05f)
             return;

@@ -21,7 +21,7 @@ public static class BattleRoyaleLootModule
     const double RivalWindowSeconds = 30;
     const double DeathSettleSeconds = 0.8;
     const int MaxDropItems = 21;
-    /// <summary>Per kind, as the game's own record holds them: 6 weapons, 5 talismans, 10 consumables.</summary>
+    /// <summary>Per type, as the game's own record holds them: 6 weapons, 5 talismans, 10 consumables.</summary>
     const int MaxTalismans = 5;
     const int MaxConsumables = 10;
 
@@ -88,7 +88,7 @@ public static class BattleRoyaleLootModule
             return;
 
         double? sinceRivalHit = BattleRoyaleCombatModule.SecondsSinceRivalHit;
-        if (sinceRivalHit is not { } seconds || seconds > RivalWindowSeconds)
+        if (!IsKilledByRival(sinceRivalHit))
         {
             Log.Info("[BR] died to an enemy, a fall or the tide: nothing drops");
             return;
@@ -97,8 +97,66 @@ public static class BattleRoyaleLootModule
         drops++;
         loadoutOwed = !BattleRoyaleModule.IsDeathmatch;
         defeatDropped = !loadoutOwed;
-        Log.Info($"[BR] killed by a rival (hit {seconds:F0} s before): dropping the gear{(loadoutOwed ? ", starting loadout after the respawn" : "")}");
+        Log.Info($"[BR] killed by a rival (hit {sinceRivalHit:F0} s before): dropping the gear{(loadoutOwed ? ", starting loadout after the respawn" : "")}");
         GameThread.Enqueue(() => DropGear(local));
+    }
+
+    /// <summary>
+    /// A rival's hit in the last RivalWindowSeconds makes a death that rival's kill (null = no rival hit in this match).
+    /// </summary>
+    internal static bool IsKilledByRival(double? sinceRivalHit)
+    {
+        return sinceRivalHit != null && sinceRivalHit.Value <= RivalWindowSeconds;
+    }
+
+    /// <summary>
+    /// What a player with this inventory drops: the weapons in the hands, the talismans and the consumables in the quick-item slots.
+    /// `Talismans`: the stacks to take out of the inventory after the respawn.
+    /// </summary>
+    internal static (List<(uint ItemId, ushort Count)> Items, List<(uint ItemId, uint Handle)> Talismans) GetDroppedItems(Inventory inventory)
+    {
+        var items = new List<(uint ItemId, ushort Count)>();
+        foreach (Weapon weapon in inventory.Weapons)
+        {
+            items.Add((weapon.ItemId, 1));
+        }
+
+        // Talismans from the inventory (they are removed after the respawn), at most MaxTalismans.
+        var talismans = new List<(uint ItemId, uint Handle)>();
+        foreach (InventoryItem item in inventory.Items)
+        {
+            if (talismans.Count >= MaxTalismans)
+            {
+                break;
+            }
+            if (item.IsTalisman && item.Quantity > 0)
+            {
+                items.Add((item.ItemId, 1));
+                talismans.Add((item.ItemId, item.Handle));
+            }
+        }
+
+        // Consumables only from the pouch: the inventory also holds goods the player never sees (the chalices, rows
+        // under 10000), which a row filter lets through. A stack in several pouch slots drops once. At most MaxConsumables.
+        var pouchHandles = new HashSet<uint>();
+        foreach (PouchItem item in inventory.PouchItems)
+        {
+            if (pouchHandles.Count >= MaxConsumables)
+            {
+                break;
+            }
+            bool goods = item.IsGoods && !item.IsFlask && !item.IsSystemGoods;
+            if (goods && item.Quantity > 0 && pouchHandles.Add(item.Handle))
+            {
+                items.Add((item.ItemId, (ushort)Math.Min(item.Quantity, ushort.MaxValue)));
+            }
+        }
+
+        if (items.Count > MaxDropItems)
+        {
+            items = items.Take(MaxDropItems).ToList();
+        }
+        return (items, talismans);
     }
 
     /// <summary>
@@ -115,36 +173,8 @@ public static class BattleRoyaleLootModule
                 return;
             }
 
-            var items = new List<(uint ItemId, ushort Count)>();
-            foreach (Weapon weapon in inventory.Weapons)
-                items.Add((weapon.ItemId, 1));
-
-            // Talismans from the inventory (they are removed after the respawn), at most MaxTalismans.
-            var stacks = new List<(uint, uint)>();
-            foreach (InventoryItem item in inventory.Items)
-            {
-                if (stacks.Count >= MaxTalismans)
-                    break;
-                if (item.IsTalisman && item.Quantity > 0)
-                {
-                    items.Add((item.ItemId, 1));
-                    stacks.Add((item.ItemId, item.Handle));
-                }
-            }
-
-            // Consumables only from the pouch: the inventory also holds goods the player never sees (the chalices, rows
-            // under 10000), which a row filter lets through. A stack in several pouch slots drops once. At most MaxConsumables.
-            var pouchHandles = new HashSet<uint>();
-            foreach (PouchItem item in inventory.PouchItems)
-            {
-                if (pouchHandles.Count >= MaxConsumables)
-                    break;
-                bool goods = item.IsGoods && !item.IsFlask && !item.IsSystemGoods;
-                if (goods && item.Quantity > 0 && pouchHandles.Add(item.Handle))
-                    items.Add((item.ItemId, (ushort)Math.Min(item.Quantity, ushort.MaxValue)));
-            }
-            if (items.Count > MaxDropItems)
-                items = items.Take(MaxDropItems).ToList();
+            var drop = GetDroppedItems(inventory);
+            List<(uint ItemId, ushort Count)> items = drop.Items;
             if (items.Count == 0)
             {
                 Log.Info("[BR] nothing to drop");
@@ -156,7 +186,7 @@ public static class BattleRoyaleLootModule
                 Log.Error("[BR] gear drop failed: no MapItemMan");
                 return;
             }
-            droppedStacks = stacks;
+            droppedStacks = drop.Talismans;
             Log.Info($"[BR] dropped {items.Count} item(s) at map 0x{dropped.MapId:X} ({dropped.Position.X:F1}, {dropped.Position.Y:F1}, {dropped.Position.Z:F1}) -> {dropped.GameAnswer:X}: {string.Join(", ", items.Select(i => $"{i.ItemId:X}x{i.Count}"))}");
         }
         catch (Exception error)

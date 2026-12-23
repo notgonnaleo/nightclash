@@ -12,29 +12,7 @@ public static class PresenceModule
 
     public static async void Update(GameSnapshot snapshot)
     {
-        PresenceState state = PresenceState.Menu;
-        MatchMode? mode = null;
-
-        int? teamSize = null;
-        var activity = MatchmakingModule.Activity;
-        var room = CustomRoomModule.Current;
-        if (activity != null)
-        {
-            state = activity.Value.Matched ? PresenceState.InMatch : PresenceState.Searching;
-            mode = activity.Value.Mode;
-            teamSize = activity.Value.TeamSize;
-        }
-        else if (snapshot.Local != null && !snapshot.Local.IsPlayerAtRoundtable && MatchModeModule.Current != MatchMode.None)
-        {
-            state = PresenceState.InMatch;
-            mode = MatchModeModule.Current;
-        }
-        else if (room != null)
-        {
-            state = PresenceState.InRoom;
-            mode = room.Mode.Match;
-            teamSize = room.Mode.TeamPlaces ?? Math.Max(1, room.Size / room.Mode.TeamCount);
-        }
+        var presence = GetPresence(MatchmakingModule.Activity, snapshot.Local, MatchModeModule.Current, CustomRoomModule.Current);
 
         ulong localPlayerSteamId = SteamService.GetLocalInstanceSteamId();
         var request = new PresenceRequest()
@@ -44,20 +22,13 @@ public static class PresenceModule
             SaveSlot = SaveRepository.GetSaveSlot(),
             CharacterName = snapshot.Local != null ? snapshot.Local.GameName : null,
             ModVersion = ApiBuild.ModVersion,
-            State = state,
-            Mode = mode,
-            TeamSize = teamSize,
+            State = presence.State,
+            Mode = presence.Mode,
+            TeamSize = presence.TeamSize,
         };
 
-        // Sends when something changed (at most every 5 s, so a quick back-and-forth sends little), otherwise every 2 minutes.
-        const long MinGapMs = 5_000;
-        const long IntervalMs = 120_000;
         long now = Environment.TickCount64;
-        long sinceLastMs = now - lastSentAtMs;
-        bool firstBeat = lastRequest == null;
-        bool changed = request != lastRequest;
-        bool due = firstBeat || sinceLastMs >= IntervalMs || (changed && sinceLastMs >= MinGapMs);
-        if (!due)
+        if (!IsHeartbeatDue(isFirst: lastRequest == null, hasChanged: request != lastRequest, now - lastSentAtMs))
         {
             return;            
         }
@@ -67,6 +38,38 @@ public static class PresenceModule
         lastSentAtMs = now;
 
         var response = await ApiClient.Post<PresenceRequest, PresenceResponse>("v1/presence", request);
+    }
+
+    /// <summary>
+    /// What the player is doing, in this order: a search or a found match, a match the matchmaking did not start, a room, the menu.
+    /// </summary>
+    internal static (PresenceState State, MatchMode? Mode, int? TeamSize) GetPresence(
+        (MatchMode Mode, int TeamSize, bool Matched)? activity, Player? local, MatchMode currentMode, CustomRoom? room)
+    {
+        if (activity != null)
+        {
+            return (activity.Value.Matched ? PresenceState.InMatch : PresenceState.Searching, activity.Value.Mode, activity.Value.TeamSize);
+        }
+        if (local != null && !local.IsPlayerAtRoundtable && currentMode != MatchMode.None)
+        {
+            return (PresenceState.InMatch, currentMode, null);
+        }
+        if (room != null)
+        {
+            return (PresenceState.InRoom, room.Mode.Match, room.Mode.TeamPlaces ?? Math.Max(1, room.Size / room.Mode.TeamCount));
+        }
+        return (PresenceState.Menu, null, null);
+    }
+
+    /// <summary>
+    /// Sends when something changed (at most every 5 s, so a quick back-and-forth sends little), otherwise every 2 minutes.
+    /// </summary>
+    internal static bool IsHeartbeatDue(bool isFirst, bool hasChanged, long sinceLastMs)
+    {
+        const long MinGapMs = 5_000;
+        const long IntervalMs = 120_000;
+
+        return isFirst || sinceLastMs >= IntervalMs || (hasChanged && sinceLastMs >= MinGapMs);
     }
 
     /// <summary>

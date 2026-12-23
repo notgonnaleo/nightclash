@@ -93,7 +93,7 @@ public static class NumberOfPlayersService
         lastAskMs = now;
 
         int party = CommenceService.PartySize;
-        if (CommenceService.CurrentPhase != CommenceService.Phase.Idle || CommenceService.PartyMember || party is < 2 or > 3 ||
+        if (!NeedsPartySize(CommenceService.CurrentPhase, CommenceService.PartyMember, party) ||
             CommenceService.FindQueueCard(menu, out _, out _) == -1)
             return; // a vanilla card keeps the game's own Number of Players
         if (ExpeditionMenuRepository.GetNumberOfPlayers(menu) is { } players && players < party)
@@ -106,6 +106,14 @@ public static class NumberOfPlayersService
                 Interlocked.Increment(ref presets);
         }
         keptSize = party;
+    }
+
+    /// <summary>
+    /// The player hosts a party of 2 or 3 and has not started a search: Number of Players must be at least the party's size.
+    /// </summary>
+    internal static bool NeedsPartySize(CommenceService.Phase phase, bool isPartyMember, int partySize)
+    {
+        return phase == CommenceService.Phase.Idle && !isPartyMember && partySize is 2 or 3;
     }
 
     /// <summary>

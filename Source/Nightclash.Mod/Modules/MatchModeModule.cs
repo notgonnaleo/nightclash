@@ -92,14 +92,28 @@ public static class MatchModeModule
     static MatchMode ReadMode()
     {
         bool? arena = EventFlagRepository.IsFlagOn(GameFlags.MatchMode.Arena);
-        if (arena is null)
-            return Current; // the flags cannot be read this tick (loading): keep the last mode
+        bool? battleRoyale = EventFlagRepository.IsFlagOn(GameFlags.MatchMode.BattleRoyale);
+        bool? freeForAll = EventFlagRepository.IsFlagOn(GameFlags.MatchMode.FreeForAll);
+        return GetMode(arena, battleRoyale, freeForAll, Current);
+    }
+
+    /// <summary>
+    /// The mode the card's flags say. They cannot be read while loading (null): the last mode stays.
+    /// </summary>
+    internal static MatchMode GetMode(bool? arena, bool? battleRoyale, bool? freeForAll, MatchMode last)
+    {
+        if (arena == null)
+        {
+            return last;
+        }
         if (arena == true)
+        {
             return MatchMode.Arena;
-        if (EventFlagRepository.IsFlagOn(GameFlags.MatchMode.BattleRoyale) == true)
+        }
+        if (battleRoyale == true)
+        {
             return MatchMode.BattleRoyale;
-        if (EventFlagRepository.IsFlagOn(GameFlags.MatchMode.FreeForAll) == true)
-            return MatchMode.FreeForAll;
-        return MatchMode.None;
+        }
+        return freeForAll == true ? MatchMode.FreeForAll : MatchMode.None;
     }
 }

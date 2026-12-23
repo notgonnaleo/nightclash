@@ -45,8 +45,8 @@ public static class MatchEndpoints
 
         // The same player and match again changes nothing.
         const string PlayerMatchSql = """
-            INSERT INTO player_matches (match_id, player_id, character_id, team, kills, deaths, rounds_won)
-            VALUES (@MatchId, @PlayerId, @CharacterId, @Team, @Kills, @Deaths, @RoundsWon)
+            INSERT INTO player_matches (match_id, player_id, character_id, team, party_leader_id, party_size, kills, deaths, rounds_won)
+            VALUES (@MatchId, @PlayerId, @CharacterId, @Team, @PartyLeaderId, @PartySize, @Kills, @Deaths, @RoundsWon)
             ON CONFLICT (match_id, player_id) DO NOTHING
             """;
 
@@ -84,7 +84,9 @@ public static class MatchEndpoints
             return Results.BadRequest(new { error = "bad origin" });
         }
 
-        if (body.TeamSize < 1 || body.TeamSize > 3)
+        // The queue plays up to trios. A custom room takes 6 players and a team always has a rival, so it goes up to 5.
+        int teamSizeMax = body.Origin == MatchOrigin.Room ? 5 : 3;
+        if (body.TeamSize < 1 || body.TeamSize > teamSizeMax)
         {
             return Results.BadRequest(new { error = "bad team_size" });
         }
@@ -128,6 +130,21 @@ public static class MatchEndpoints
         if (player.Team != null && (player.Team < 0 || player.Team >= PlayerCountMax))
         {
             return Results.BadRequest(new { error = "bad player.team" });
+        }
+
+        if (player.PartyLeaderSteamId != null && (player.PartyLeaderSteamId < SteamId64Min || player.PartyLeaderSteamId > SteamId64Max))
+        {
+            return Results.BadRequest(new { error = "bad player.party_leader_steam_id" });
+        }
+
+        if (player.PartySize != null && (player.PartySize < 1 || player.PartySize > PlayerCountMax))
+        {
+            return Results.BadRequest(new { error = "bad player.party_size" });
+        }
+
+        if ((player.PartyLeaderSteamId == null) != (player.PartySize == null))
+        {
+            return Results.BadRequest(new { error = "player.party_leader_steam_id and player.party_size go together" });
         }
 
         if (player.Kills < 0 || player.Kills > CountMax || player.Deaths < 0 || player.Deaths > CountMax)
@@ -221,6 +238,12 @@ public static class MatchEndpoints
             characterId = await PlayerRepository.UpdateCharacter(conn, transaction, playerId, player.SaveSlot.Value, player.CharacterName, ct);
         }
 
+        long? partyLeaderId = null;
+        if (player.PartyLeaderSteamId != null)
+        {
+            partyLeaderId = await PlayerRepository.UpdatePlayer(conn, transaction, player.PartyLeaderSteamId.Value, null, null, ct);
+        }
+
         await conn.ExecuteAsync(new CommandDefinition(
             PlayerMatchSql,
             new
@@ -229,6 +252,8 @@ public static class MatchEndpoints
                 PlayerId = playerId,
                 CharacterId = characterId,
                 Team = (short?)player.Team,
+                PartyLeaderId = partyLeaderId,
+                PartySize = (short?)player.PartySize,
                 Kills = (short)player.Kills,
                 Deaths = (short)player.Deaths,
                 RoundsWon = (short?)player.RoundsWon,

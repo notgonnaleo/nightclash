@@ -125,9 +125,13 @@ public static class SetupService
                 }
                 await Task.Run(() => InstallRepository.InstallMod(gameDirectory, zipPath));
 
-                if (VersionService.GetVersionNumber(release.Version) > lastOldVersion && release.Channel == ReleaseChannel.Stable)
+                if (VersionService.GetVersionNumber(release.Version) > lastOldVersion)
                 {
-                    await Task.Run(() => DeleteOldModFiles(gameDirectory));
+                    await Task.Run(MoveOldLoadouts);
+                    if (release.Channel == ReleaseChannel.Stable)
+                    {
+                        await Task.Run(() => DeleteOldModFiles(gameDirectory));
+                    }
                 }
             });
         }
@@ -138,17 +142,32 @@ public static class SetupService
     }
 
     /// <summary>
-    /// The player came from a release up to v0.4.x: their loadouts move to the new version, then the old one is deleted.
+    /// The player came from a release up to v0.4.x: the new version gets a copy of their loadouts, in a beta too.
+    /// Migration strategy related feature, remove this when all players are off this one.
+    /// </summary>
+    private static void MoveOldLoadouts()
+    {
+        try
+        {
+            OldModRepository.MoveLoadouts();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            throw new IOException($"Nightclash is installed, but your old loadouts were not copied: {error.Message}", error);
+        }
+    }
+
+    /// <summary>
+    /// The old version is deleted, only when a stable takes its place.
     /// Migration strategy related feature, remove this when all players are off this one.
     /// </summary>
     private static void DeleteOldModFiles(string gameDirectory)
     {
         try
         {
-            OldModRepository.MoveLoadouts();
             OldModRepository.RemoveOldMod(gameDirectory);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             throw new IOException($"Nightclash is installed, but the old version was not fully removed: {error.Message}", error);
         }

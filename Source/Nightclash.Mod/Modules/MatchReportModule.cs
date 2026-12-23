@@ -30,6 +30,8 @@ public static class MatchReportModule
     private static int? saveSlot;
     private static string? characterName;
     private static int? team;
+    private static ulong? partyLeader;
+    private static int? partySize;
     private static int kills;
     private static int deaths;
     private static int? roundsWon;
@@ -100,7 +102,7 @@ public static class MatchReportModule
             Type = type,
             BySteamId = bySteamId,
             Round = mode.IsArena() ? ArenaRoundModule.CurrentRound : null,
-            OccurredAt = DateTimeOffset.Now,
+            OccurredAt = SteamClockService.GetTime(),
         });
     }
 
@@ -120,7 +122,7 @@ public static class MatchReportModule
         List<long>? winnerSteamIds = null;
         if (winners != null)
         {
-            winnerSteamIds = [.. winners.Where(id => id != 0).Distinct().Select(id => (long)id)];
+            winnerSteamIds = GetWinnerSteamIds(winners);
         }
 
         matchEvents.Add(new MatchEvent
@@ -130,8 +132,16 @@ public static class MatchReportModule
             SteamId = player != null && player.Value != 0 ? (long)player.Value : null,
             WinnerSteamIds = winnerSteamIds,
             Timed = timed,
-            OccurredAt = DateTimeOffset.Now,
+            OccurredAt = SteamClockService.GetTime(),
         });
+    }
+
+    /// <summary>
+    /// The winners as our API takes them: each once, without the players whose Steam id is not known.
+    /// </summary>
+    internal static List<long> GetWinnerSteamIds(IEnumerable<ulong> winners)
+    {
+        return [.. winners.Where(id => id != 0).Distinct().Select(id => (long)id)];
     }
 
     /// <summary>
@@ -159,7 +169,7 @@ public static class MatchReportModule
         origin = MatchmakingModule.FromRoom ? MatchOrigin.Room : MatchOrigin.Queue;
         teamSize = activity.Value.TeamSize;
         playerCount = MatchmakingModule.MatchedPlayerCount;
-        startedAt = DateTimeOffset.Now;
+        startedAt = SteamClockService.GetTime();
 
         steamId = SteamService.GetLocalInstanceSteamId();
         gameName = SteamService.GetName(steamId);
@@ -167,6 +177,9 @@ public static class MatchReportModule
         characterName = local.GameName;
         var own = MatchTeams.Own;
         team = own != null ? own.Value.Team : null;
+        var party = MatchmakingModule.Party;
+        partyLeader = party != null ? party.Value.Leader : null;
+        partySize = party != null ? party.Value.Size : null;
         kills = 0;
         deaths = 0;
         roundsWon = null;
@@ -181,13 +194,25 @@ public static class MatchReportModule
 
     private static void GetScore(Player local)
     {
-        var score = ScoreboardModule.GetScore(local.SessionId);
-        kills = Math.Max(kills, score.Kills);
-        deaths = Math.Max(deaths, score.Deaths);
+        if (IsReportedPlayer(local, steamId))
+        {
+            var score = ScoreboardModule.GetScore(local.SessionId);
+            kills = Math.Max(kills, score.Kills);
+            deaths = Math.Max(deaths, score.Deaths);
+        }
         if (mode.IsArena())
         {
             roundsWon = Math.Max(roundsWon ?? 0, ArenaRoundModule.LocalWins);
         }
+    }
+
+    /// <summary>
+    /// The player still has their own place in the session. When the connection is lost their Steam id is 0 and their session id can
+    /// be the one another player had, with that player's score.
+    /// </summary>
+    internal static bool IsReportedPlayer(Player local, ulong reportedSteamId)
+    {
+        return local.SteamId == reportedSteamId;
     }
 
     private static void GetSteamIds(List<Player> players)
@@ -201,25 +226,33 @@ public static class MatchReportModule
         }
     }
 
-    /// <summary>
-    /// Down (state 1) then getting up (state 2): somebody revived this game's player; state 2 never follows a respawn. The reviver
-    /// is the player whose hits emptied the revive bar. Not in the Arena: there the mod itself stands a downed player up.
-    /// </summary>
     private static void WatchRevive(Player local, List<Player> players)
     {
         byte state = local.CombatState;
-        if (lastCombatState == 1 && state == 2 && !mode.IsArena())
+        if (IsRevived(lastCombatState, state, mode))
         {
-            ushort? by = null;
-            ulong? reviverHandle = local.Downed != null ? local.Downed.RevivedBy : null;
-            Player? reviver = reviverHandle != null ? players.Find(player => !player.IsLocalPlayer && player.Handle == reviverHandle) : null;
-            if (reviver != null)
-            {
-                by = ShortId(reviver.SessionId);
-            }
-            AddCombatEvent(CombatEventType.Revived, by);
+            Player? reviver = GetReviver(local, players);
+            AddCombatEvent(CombatEventType.Revived, reviver != null ? ShortId(reviver.SessionId) : null);
         }
         lastCombatState = state;
+    }
+
+    /// <summary>
+    /// Down (state 1) then getting up (state 2): somebody revived this game's player; state 2 never follows a respawn.
+    /// Not in the Arena: there the mod itself stands a downed player up.
+    /// </summary>
+    internal static bool IsRevived(byte stateBefore, byte state, MatchMode mode)
+    {
+        return stateBefore == 1 && state == 2 && !mode.IsArena();
+    }
+
+    /// <summary>
+    /// The player whose hits emptied the local player's revive bar, null when it is not known.
+    /// </summary>
+    internal static Player? GetReviver(Player local, List<Player> players)
+    {
+        ulong? reviver = local.Downed != null ? local.Downed.RevivedBy : null;
+        return reviver != null ? players.Find(player => !player.IsLocalPlayer && player.Handle == reviver) : null;
     }
 
     private static ushort ShortId(ulong sessionId) => (ushort)(sessionId >> 32);
@@ -244,7 +277,7 @@ public static class MatchReportModule
             PlayerCount = playerCount,
             ModVersion = ApiBuild.ModVersion,
             StartedAt = startedAt,
-            EndedAt = DateTimeOffset.Now,
+            EndedAt = SteamClockService.GetTime(),
             Player = new MatchPlayer
             {
                 SteamId = (long)steamId,
@@ -252,6 +285,8 @@ public static class MatchReportModule
                 SaveSlot = saveSlot,
                 CharacterName = characterName,
                 Team = team,
+                PartyLeaderSteamId = (long?)partyLeader,
+                PartySize = partySize,
                 Kills = kills,
                 Deaths = deaths,
                 RoundsWon = roundsWon,

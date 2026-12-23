@@ -305,15 +305,36 @@ public static class ArenaModule
         }
         else
         {
-            (int team, int place) = MatchTeams.Own ?? (role == SessionRole.Client ? 1 : 0, 0);
+            (int team, int place) = GetSpawnPlace(MatchTeams.Own, role);
             var spawn = Spawns[team == 0 ? 0 : 1];
-            spawnPosition = spawn.Position + new Vector3(Sideways(place) * TeammateGapMeters, 0f, 0f);
+            spawnPosition = GetTeamSpawn(team, place);
             spawnYaw = spawn.Yaw;
             cameraFlag = spawn.CameraFlag;
             bench = new(team == 0 ? BenchMeters : -BenchMeters, BenchHeight, spawnPosition.Z + place * TeammateGapMeters);
             spawnName = $"{(team == 0 ? "A" : "B")}, place {place + 1}";
         }
         Log.Info($"[ARENA] session role {role}, {snapshot.Players.Count} player(s) loaded: this player takes spawn {spawnName}");
+    }
+
+    /// <summary>
+    /// The team's spawn (0 = A) and the place beside it: the player's own in their team; without teams the host takes A, a guest B.
+    /// </summary>
+    internal static (int Team, int Place) GetSpawnPlace((int Team, int Place)? own, SessionRole role)
+    {
+        if (own != null)
+        {
+            return own.Value;
+        }
+        return (role == SessionRole.Client ? 1 : 0, 0);
+    }
+
+    /// <summary>
+    /// Where place `place` of a team stands: beside the team's spawn, TeammateGapMeters from the next teammate.
+    /// </summary>
+    internal static Vector3 GetTeamSpawn(int team, int place)
+    {
+        Vector3 spawn = Spawns[team == 0 ? 0 : 1].Position;
+        return spawn + new Vector3(Sideways(place) * TeammateGapMeters, 0f, 0f);
     }
 
     /// <summary>
@@ -361,10 +382,8 @@ public static class ArenaModule
     static void WaitForOthers(GameSnapshot snapshot, long now)
     {
         const long WaitOthersGiveUpMs = 15000;
-        const float FullWithin = 0.99f; // of the maximum HP
 
-        List<Player> waitingFor = [.. snapshot.Players.Where(player => !player.IsLocalPlayer
-            && (player.CombatState != 0 || player.HealthPoints < player.MaxHealthPoints * FullWithin))];
+        List<Player> waitingFor = [.. snapshot.Players.Where(player => !player.IsLocalPlayer && !IsReadyForRound(player))];
         bool gaveUp = now - waitOthersSinceMs >= WaitOthersGiveUpMs;
         if (waitingFor.Count > 0 && !gaveUp)
         {
@@ -379,6 +398,16 @@ public static class ArenaModule
         step = Step.Done;
         roundReset = false;
         Log.Info($"[ARENA] on spawn {spawnName}, everyone ready after {now - waitOthersSinceMs} ms: screen back");
+    }
+
+    /// <summary>
+    /// The player stands (not down, not getting up) with their HP full.
+    /// </summary>
+    internal static bool IsReadyForRound(Player player)
+    {
+        const float FullWithin = 0.99f; // of the maximum HP
+
+        return player.CombatState == 0 && player.HealthPoints >= player.MaxHealthPoints * FullWithin;
     }
 
     static bool GaveUp(long now)

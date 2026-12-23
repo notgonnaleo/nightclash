@@ -75,8 +75,11 @@ public static class PresenceEndpoints
             return Results.BadRequest(new { error = "bad character_name" });
         }
 
-        if (body.TeamSize is not (null or (>= 1 and <= 3)))
+        // Up to 5: a custom room's biggest team (the heartbeat does not say if the match came from the queue or from a room).
+        if (body.TeamSize != null && (body.TeamSize < 1 || body.TeamSize > 5))
+        {
             return Results.BadRequest(new { error = "bad team_size" });
+        }
 
         // The menu has no mode, and a team size means nothing without one.
         MatchMode? mode = body.State == PresenceState.Menu ? null : body.Mode;

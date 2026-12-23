@@ -44,21 +44,36 @@ flowchart LR
         subgraph Game["The game (nightreign.exe)"]
             Mod[Nightclash.Mod] --> GameApi[Nightclash.GameApi]
         end
+        subgraph Files["Folders"]
+            LocalData[("%LOCALAPPDATA%\Nightclash")]
+            GameFolder[("Game\Nightclash")]
+            Saves[("%APPDATA%\Nightreign")]
+        end
     end
+    Launcher -->|settings, sign-in| LocalData
+    Launcher -->|installs the mod| GameFolder
+    Launcher -->|game saves| Saves
+    Mod --->|loadouts| LocalData
+    Mod --->|logs| GameFolder
     Tools[Nightclash.Tools] -->|game data files| Mod
-    Launcher -->|installs| Mod
-    Launcher -->|sign-in, releases| Server[Nightclash.Server]
-    Mod -->|online status, matches, loadouts| Server
-    Mod <-->|"Steam API (ISteamNetworkingMessages)"| Others[The other players' mods]
-    Server --> Database[(PostgreSQL)]
+    Mod <--->|"Steam API (ISteamNetworkingMessages)"| Others[The other players' mods]
+    Mod --->|online status, matches, loadouts, player events| Server[Nightclash.Server]
+    Launcher ---->|stable releases| GitHub[GitHub Releases]
+    Launcher --->|sign-in, release list, betas| Server
+    Web[Nightclash.Web] --->|launcher download| GitHub
+    Web -->|sign-in, player count, player list| Server
+    Tools -->|beta releases| Server
     Bot[Nightclash.Bot] -->|player count| Server
     Bot --> Discord
+    Server -->|confirms the sign-ins| Steam
+    Server --> Database[(PostgreSQL)]
 ```
 
 - **The game is never edited on disk.** me3 loads Seamless Co-op, our dll and our modified game data when the game starts.
 - **Seamless Co-op keeps the players in the same session.** Our mods only send small messages to each other, such as the kills for the killfeed, through [ISteamNetworkingMessages](https://partner.steamgames.com/doc/api/ISteamNetworkingMessages), the Steam API that carries data between players. It has nothing to do with the Steam chat.
 - **A match does not depend on our server.** It keeps the history, the releases and the player count. When it is down, players can still play.
-- **The launcher signs in with Steam.** The server confirms every sign-in with Steam and never sees the password, by authenticating to Steam we can then let the player communicate with our own servers.
+- **The stable releases are on GitHub.** The launcher downloads a stable from there and a beta from our server, and the site's download button gives the launcher from GitHub.
+- **The launcher and the site sign in with Steam.** The server confirms every sign-in with Steam and never sees the password, by authenticating to Steam we can then let the player communicate with our own servers.
 
 ## Projects
 | Project | Description | Documentation |
@@ -67,10 +82,12 @@ flowchart LR
 | Nightclash.GameApi | The library that reads and changes the game's memory (players, inventory, menus, HUD). Only the mod uses it | Not written yet |
 | Nightclash.Launcher | The players' desktop app: installs the mod, signs in with Steam and manages saves, loadouts and settings | [LAUNCHER.md](Source/Nightclash.Launcher/LAUNCHER.md) |
 | Nightclash.Server | The API and its database: sign-in, releases, online players, matches and log uploads | [SERVER.md](Source/Nightclash.Server/SERVER.md) |
+| Nightclash.Web | The site (Blazor WebAssembly): the landing page with the players online and the launcher download, the Steam sign-in and the admin's list of players | Not written yet |
 | Nightclash.Bot | The Discord bot that shows how many players are online | Not written yet |
 | Nightclash.Shared | The models and enums that the other projects share | Not written yet |
-| Nightclash.Tools | Command line tool that builds the mod's game data (dialogues, events, texts, params and menus) from the original game files | Not written yet |
+| Nightclash.Tools | Command line tool that builds the mod's game data (dialogues, events, texts, params and menus) from the original game files, builds the releases and uploads the betas | Not written yet |
 | Nightclash.Lab | Command line tool (`nclab`) that opens 2 to 6 copies of the game on one PC to test multiplayer. Never shipped to players | [LAB.md](.claude/LAB.md) |
+| Nightclash.Mod.Tests | The unit tests of the mod's rules, which run without the game | [TESTS.md](TESTS.md) |
 
 ## Credits
 Nightclash is mostly a one-person project, but it would not exist without the help of others and the work the community shares. Thank you!

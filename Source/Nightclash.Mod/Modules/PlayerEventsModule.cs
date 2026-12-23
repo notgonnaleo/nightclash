@@ -46,7 +46,7 @@ public static class PlayerEventsModule
             Public = isPublic,
             WaitSeconds = waitSeconds,
             Slot = slot,
-            OccurredAt = DateTimeOffset.Now,
+            OccurredAt = SteamClockService.GetTime(),
         });
     }
 

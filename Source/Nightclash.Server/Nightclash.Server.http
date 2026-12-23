@@ -110,7 +110,7 @@ Content-Type: application/json
   "match_guid": "{{$guid}}",
   "steam_lobby_id": 1,
   "mode": "arena",
-  "origin": "room",
+  "origin": "queue",
   "team_size": 1,
   "player_count": 2,
   "mod_version": "{{version}}",
@@ -122,6 +122,8 @@ Content-Type: application/json
     "save_slot": 0,
     "character_name": "Test",
     "team": 0,
+    "party_leader_steam_id": {{steamId}},
+    "party_size": 1,
     "kills": 3,
     "deaths": 1,
     "rounds_won": 3

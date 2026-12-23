@@ -18,6 +18,11 @@ at earlier ones) as the `nightclash` user. A new database needs only these files
 | `tables/combat_events.sql` | `combat_events` |
 | `tables/match_events.sql` | `match_events` |
 
+## Queries to read the tables
+
+`Database/Queries/` has one query per table to paste into the database client. It only reads, and shows names instead of numbers: the
+event's name, the player, the team. A new value in an enum of Nightclash.Shared also goes into its `CASE`; until then the number shows.
+
 ## Changes to apply on the server
 
 Each file is the table's current shape. When a file changes, run the matching `ALTER` on the server (as the `nightclash` user):
@@ -34,3 +39,4 @@ Each file is the table's current shape. When a file changes, run the matching `A
 | 2026-12-21 | New table `player_sessions` (the Steam sign-in) | Run `tables/player_sessions.sql` |
 | 2026-12-22 | The beta upload's Basic Auth: env vars `Admin__User` and `Admin__Password` | No SQL |
 | 2026-12-23 | `players`: who may open the admin pages of the site; env var `Web__Url` (user secret `Web:Url` locally), the site's address with no slash at the end. **Both before the new server goes up**: without them it does not start, or nobody can sign in. The admins are set by hand, no route does it | `ALTER TABLE players ADD COLUMN is_admin boolean NOT NULL DEFAULT false;` |
+| 2026-12-23 | `player_matches`: the party the player searched with. **Before the new server goes up**: without the columns no match is saved | `ALTER TABLE player_matches ADD COLUMN party_leader_id bigint REFERENCES players (id), ADD COLUMN party_size smallint;` |

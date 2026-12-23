@@ -11,7 +11,7 @@ public sealed class MatchRequest
     public required long SteamLobbyId { get; init; }
     public required MatchMode Mode { get; init; }
     public required MatchOrigin Origin { get; init; }
-    /// <summary>Players per team: 1 solo, 2 duo, 3 trio.</summary>
+    /// <summary>Players per team: 1 solo, 2 duo, 3 trio. A custom room's match: its biggest team, up to 5.</summary>
     public required int TeamSize { get; init; }
     /// <summary>How many players started the match.</summary>
     public required int PlayerCount { get; init; }
