@@ -255,6 +255,24 @@ public static partial class MatchmakingModule
         }
     }
 
+    /// <summary>
+    /// The party this game searched with, null in a custom room's match.
+    /// </summary>
+    internal static (ulong Leader, int Size)? Party => GetMatchParty(fromRoom, partyLeader, partySize);
+
+    /// <summary>
+    /// The party a player came into the match with: alone, they are their own leader. A custom room makes its own teams, so its players
+    /// have none.
+    /// </summary>
+    internal static (ulong Leader, int Size)? GetMatchParty(bool isFromRoom, ulong leader, int size)
+    {
+        if (isFromRoom || leader == 0)
+        {
+            return null;
+        }
+        return (leader, size);
+    }
+
     static bool unavailable; // Steam's matchmaking is not there: Commence stays vanilla for this run
     static ulong ownId;
     static Queue queue; // the card this search came from

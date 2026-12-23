@@ -30,6 +30,8 @@ public static class MatchReportModule
     private static int? saveSlot;
     private static string? characterName;
     private static int? team;
+    private static ulong? partyLeader;
+    private static int? partySize;
     private static int kills;
     private static int deaths;
     private static int? roundsWon;
@@ -175,6 +177,9 @@ public static class MatchReportModule
         characterName = local.GameName;
         var own = MatchTeams.Own;
         team = own != null ? own.Value.Team : null;
+        var party = MatchmakingModule.Party;
+        partyLeader = party != null ? party.Value.Leader : null;
+        partySize = party != null ? party.Value.Size : null;
         kills = 0;
         deaths = 0;
         roundsWon = null;
@@ -268,6 +273,8 @@ public static class MatchReportModule
                 SaveSlot = saveSlot,
                 CharacterName = characterName,
                 Team = team,
+                PartyLeaderSteamId = (long?)partyLeader,
+                PartySize = partySize,
                 Kills = kills,
                 Deaths = deaths,
                 RoundsWon = roundsWon,

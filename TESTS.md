@@ -232,6 +232,10 @@ Steam calls, menus and toasts. Those are tested by playing.
 | Match report | The player gets up in the Arena | Not a revive: the mod stands them up | `GettingUpInTheArenaIsNotARevive` |
 | Match report | Who revived the player | The player who emptied the revive bar | `ReviverIsWhoEmptiedTheReviveBar` |
 | Match report | The reviver is not known, or is the player | Nobody | `ReviverThatIsNotKnownIsNobody` |
+| Match report | The player searched with a party | The party's leader and its size are reported | `PlayerOfAPartyIsReportedWithItsLeader` |
+| Match report | The player searched alone | They are their own leader, size 1 | `PlayerAloneIsTheirOwnParty` |
+| Match report | The match came from a custom room | No party, also when an earlier search had one | `RoomsMatchHasNoParties` |
+| Match report | The party's leader is not known | No party | `PartyWithNoLeaderIsNotReported` |
 | Presence | A search finds its players | Searching becomes in a match | `SearchBecomesAMatchWhenThePlayersAreFound` |
 | Presence | A match that did not come from the queue | It counts as in a match | `MatchThePlayerStartedAloneCounts` |
 | Presence | The Roundtable, or a normal expedition | The menu | `NormalExpeditionIsTheMenu` |

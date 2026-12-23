@@ -51,6 +51,33 @@ public class MatchReportTests
         Assert.Null(MatchReportModule.GetReviver(new Player { Slot = 0, Handle = 10 }, players));
     }
 
+    [Fact]
+    public void PlayerOfAPartyIsReportedWithItsLeader()
+    {
+        Assert.Equal((7UL, 3), MatchmakingModule.GetMatchParty(isFromRoom: false, leader: 7, size: 3));
+    }
+
+    [Fact]
+    public void PlayerAloneIsTheirOwnParty()
+    {
+        const ulong OwnId = 5;
+
+        Assert.Equal((OwnId, 1), MatchmakingModule.GetMatchParty(isFromRoom: false, leader: OwnId, size: 1));
+    }
+
+    [Fact]
+    public void RoomsMatchHasNoParties()
+    {
+        // The party of an earlier search does not count.
+        Assert.Null(MatchmakingModule.GetMatchParty(isFromRoom: true, leader: 7, size: 3));
+    }
+
+    [Fact]
+    public void PartyWithNoLeaderIsNotReported()
+    {
+        Assert.Null(MatchmakingModule.GetMatchParty(isFromRoom: false, leader: 0, size: 1));
+    }
+
     private static Player GetLocal(ulong? revivedBy)
     {
         return new Player { Slot = 0, Handle = 10, Downed = new DownedState { RevivedBy = revivedBy } };
