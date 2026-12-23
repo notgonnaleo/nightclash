@@ -3,7 +3,7 @@ namespace Nightclash.Tools.Releases;
 /// <summary>
 /// What a release is built from.
 /// </summary>
-public sealed class ReleaseOptions
+public sealed class BuildReleaseOptions
 {
     /// <summary>
     /// The version, such as "0.5.0" (stable) or "0.5.0-beta.1" (beta).

@@ -27,7 +27,7 @@ The settings go into user secrets, never into a file of the repository:
 ```powershell
 dotnet user-secrets set "ConnectionStrings:Postgres" "Host=localhost;Port=5432;Database=nightclash;Username=nightclash;Password=choose-a-password" --project Source/Nightclash.Server
 dotnet user-secrets set "Blobs:Directory" "blobs" --project Source/Nightclash.Server
-dotnet user-secrets set "Releases:PublishKey" "any-key-for-your-pc" --project Source/Nightclash.Server
+dotnet user-secrets set "Release:PublishKey" "any-key-for-your-pc" --project Source/Nightclash.Server
 ```
 
 ## Check

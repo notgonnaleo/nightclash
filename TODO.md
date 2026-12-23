@@ -12,7 +12,7 @@
   - Never merge the C# branch into `main` before the switch: a push to `main` publishes a release of the old mod
   - App: branch `csharp-migration`, build path `/Source`, Dockerfile `Nightclash.Server/Dockerfile`, port 5295
   - New volume `nightclash-blobs`, mounted at `/app/blobs` (never Sintonia's `blobs`)
-  - New env vars: `Blobs__Directory=/app/blobs` and `Releases__PublishKey` (a long random key)
+  - New env vars: `Blobs__Directory=/app/blobs` and `Release__PublishKey` (a long random key)
   - Run the tables and changes the database does not have yet (Source/Nightclash.Server/SERVER.md)
   - The local server uses this same database today: give it its own before the testers come in
 - [ ] Launcher and mod: a game folder of their own. Today both the old and the new mod use `Game\NightreignPvP`, so a tester who opens the old launcher again gets a mix of the two

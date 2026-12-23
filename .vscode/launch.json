@@ -55,11 +55,22 @@
         },
         {
             // Asks for the version and builds the files of a release in Releases/<version>. It publishes nothing.
-            "name": "Nightclash.Tools: release",
+            "name": "Nightclash.Tools: build release",
             "type": "coreclr",
             "request": "launch",
             "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
-            "args": ["release", "${input:releaseVersion}"],
+            "args": ["build-release", "${input:releaseVersion}"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "preLaunchTask": "Nightclash.Tools: Build"
+        },
+        {
+            // Asks for the version, uploads the beta in Releases/<version> to our server.
+            "name": "Nightclash.Tools: upload beta",
+            "type": "coreclr",
+            "request": "launch",
+            "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
+            "args": ["upload-beta", "${input:releaseVersion}"],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "preLaunchTask": "Nightclash.Tools: Build"
