@@ -24,7 +24,7 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamin
 
 // The site's address, such as https://example.com with no slash at the end: the only page that may call us from a browser.
 var siteUrl = builder.Configuration["Web:Url"]
-    ?? throw new InvalidOperationException("Web:Url is not set (launchSettings.json locally, env var on the server)");
+    ?? throw new InvalidOperationException("Web:Url is not set (user secrets locally, env var on the server)");
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(siteUrl).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
 builder.Services.AddOutputCache();
