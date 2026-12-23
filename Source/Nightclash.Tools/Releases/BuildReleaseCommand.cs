@@ -58,6 +58,7 @@ public static class BuildReleaseCommand
         const int MaxLength = 32; // what the server takes as a player's mod version
 
         // The same form the server asks for (ReleaseEndpoints).
+        // A necessary evil, I hate you so fucking much this Regex looks like dogshit but I have too much other stuff to worry about right now. I WILL COME BACK..
         if (!Regex.IsMatch(version, @"^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?\z") || version.Length > MaxLength)
         {
             throw new ArgumentException($"bad version \"{version}\": use 0.5.0 for a stable or 0.5.0-beta.1 for a beta");
