@@ -1,7 +1,7 @@
 namespace Nightclash.Shared.Models;
 
 /// <summary>
-/// The zip of a release.
+/// The file of a release: the mod's zip or the launcher's exe.
 /// </summary>
 public class ReleaseFile
 {
@@ -21,8 +21,8 @@ public class ReleaseFile
     public required long Size { get; init; }
 
     /// <summary>
-    /// Where to download it: a full address, or a route of our API when the server keeps the zip. Null in a release.json: the zip is
-    /// next to it.
+    /// Where to download it: a full address, or a route of our API when the server keeps the file. Null in a release.json: the
+    /// file is next to it.
     /// </summary>
     public string? Url { get; init; }
 }

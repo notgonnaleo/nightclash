@@ -13,7 +13,7 @@ using Npgsql;
 namespace Nightclash.Server.Features.Releases;
 
 /// <summary>
-/// The versions of the mod (CLOUD.md §4): the launcher reads them and downloads the beta, Leonardo publishes them. A stable zip is on
+/// The versions of the mod and of the launcher (CLOUD.md §4): the launcher reads them and downloads the beta, Leonardo publishes them. A stable zip is on
 /// GitHub and we only point at it; a beta zip is on our disk and only leaves it for a player with access.
 /// </summary>
 public static class ReleaseEndpoints
@@ -29,11 +29,15 @@ public static class ReleaseEndpoints
 
         app.MapGet("/v1/releases", GetReleases).RequireRateLimiting(RateLimits.PerIp);
         app.MapGet("/v1/releases/newest", GetNewestReleases).RequireRateLimiting(RateLimits.BetaUpload);
+        app.MapGet("/v1/launcher/releases/newest", GetNewestLauncherReleases).RequireRateLimiting(RateLimits.BetaUpload);
         app.MapGet("/v1/releases/{version}/file", GetReleaseFile).RequireRateLimiting(RateLimits.PerIp);
         app.MapPost("/v1/releases", PostRelease)
             .RequireRateLimiting(RateLimits.PerIp)
             .WithMetadata(new RequestSizeLimitAttribute(StableMaxBytes));
         app.MapPost("/v1/releases/beta", PostBetaRelease)
+            .RequireRateLimiting(RateLimits.BetaUpload)
+            .WithMetadata(new RequestSizeLimitAttribute(BetaMaxBytes));
+        app.MapPost("/v1/launcher/releases/beta", PostLauncherBetaRelease)
             .RequireRateLimiting(RateLimits.BetaUpload)
             .WithMetadata(new RequestSizeLimitAttribute(BetaMaxBytes));
         return app;
@@ -46,7 +50,7 @@ public static class ReleaseEndpoints
     {
         await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
         bool hasBetaAccess = await HasBetaAccess(request, conn, ct);
-        List<ReleaseData> releases = await ReleaseRepository.GetNewestReleases(conn, hasBetaAccess, ct);
+        List<ReleaseData> releases = await ReleaseRepository.GetNewestReleases(conn, ProductType.Mod, hasBetaAccess, ct);
         return releases.Select(GetModRelease).ToList();
     }
 
@@ -60,8 +64,23 @@ public static class ReleaseEndpoints
             return Results.Unauthorized();
         }
         await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
-        List<ReleaseData> releases = await ReleaseRepository.GetNewestReleases(conn, true, ct);
+        List<ReleaseData> releases = await ReleaseRepository.GetNewestReleases(conn, ProductType.Mod, true, ct);
         return Results.Ok(releases.Select(GetModRelease));
+    }
+
+    /// <summary>
+    /// The newest stable and the newest beta of the launcher, for Nightclash.Tools to number the next one. Only for the admin.
+    /// </summary>
+    private static async Task<IResult> GetNewestLauncherReleases(HttpRequest request, NpgsqlDataSource db, IConfiguration config,
+        CancellationToken ct)
+    {
+        if (!AdminAuth.IsAdmin(request, config))
+        {
+            return Results.Unauthorized();
+        }
+        await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
+        List<ReleaseData> releases = await ReleaseRepository.GetNewestReleases(conn, ProductType.Launcher, true, ct);
+        return Results.Ok(releases.Select(GetLauncherRelease));
     }
 
     /// <summary>
@@ -73,7 +92,7 @@ public static class ReleaseEndpoints
         ReleaseData? release;
         await using (NpgsqlConnection conn = await db.OpenConnectionAsync(ct))
         {
-            release = await HasBetaAccess(request, conn, ct) ? await ReleaseRepository.GetRelease(conn, version, ct) : null;
+            release = await HasBetaAccess(request, conn, ct) ? await ReleaseRepository.GetRelease(conn, ProductType.Mod, version, ct) : null;
         }
         if (release == null || release.FilePath == null)
         {
@@ -89,10 +108,31 @@ public static class ReleaseEndpoints
     }
 
     /// <summary>
-    /// Uploads a beta: `meta` is its release.json, `file` is its zip. Only for the admin.
+    /// Uploads a beta of the mod: `meta` is its release.json, `file` is its zip. Only for the admin.
     /// </summary>
-    private static async Task<IResult> PostBetaRelease(HttpRequest request, NpgsqlDataSource db, IConfiguration config, IWebHostEnvironment env,
+    private static Task<IResult> PostBetaRelease(HttpRequest request, NpgsqlDataSource db, IConfiguration config, IWebHostEnvironment env,
         IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json, CancellationToken ct)
+    {
+        return PostBeta<ModRelease>(request, db, config, env, json.Value.SerializerOptions,
+            meta => GetReleaseData(meta, $"releases/mod/{meta.Version}.zip", null), GetModRelease, ct);
+    }
+
+    /// <summary>
+    /// Uploads a beta of the launcher: `meta` is its release.json, `file` is its exe. Only for the admin.
+    /// </summary>
+    private static Task<IResult> PostLauncherBetaRelease(HttpRequest request, NpgsqlDataSource db, IConfiguration config,
+        IWebHostEnvironment env, IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json, CancellationToken ct)
+    {
+        return PostBeta<LauncherRelease>(request, db, config, env, json.Value.SerializerOptions,
+            meta => GetLauncherReleaseData(meta, $"releases/launcher/{meta.Version}.exe"), GetLauncherRelease, ct);
+    }
+
+    /// <summary>
+    /// Checks the upload of a beta, keeps its file and adds its row. `getRow` makes the row from the release.json, only after the version
+    /// is checked: the version is part of the file's path. `getAnswer` makes what the admin gets back.
+    /// </summary>
+    private static async Task<IResult> PostBeta<T>(HttpRequest request, NpgsqlDataSource db, IConfiguration config, IWebHostEnvironment env,
+        JsonSerializerOptions json, Func<T, ReleaseData> getRow, Func<ReleaseData, object> getAnswer, CancellationToken ct) where T : Release
     {
         if (!AdminAuth.IsAdmin(request, config))
         {
@@ -103,7 +143,7 @@ public static class ReleaseEndpoints
             return Results.BadRequest(new { error = "not a multipart form" });
         }
         IFormCollection form = await request.ReadFormAsync(ct);
-        ModRelease? meta = GetMeta(form, json.Value.SerializerOptions);
+        T? meta = GetMeta<T>(form, json);
         if (meta == null)
         {
             return Results.BadRequest(new { error = "bad meta: it is not a release.json" });
@@ -118,13 +158,11 @@ public static class ReleaseEndpoints
         {
             return Results.BadRequest(new { error = "a beta needs its file" });
         }
-        if (!await IsFileOfRelease(file, meta, ct))
+        ReleaseData release = getRow(meta);
+        if (!await IsFileOfRelease(file, release, ct))
         {
-            return Results.BadRequest(new { error = "the file is not the one in meta.zip (size or sha256)" });
+            return Results.BadRequest(new { error = "the file is not the one in meta (size or sha256)" });
         }
-
-        string filePath = $"releases/{meta.Version}.zip";
-        ReleaseData release = GetReleaseData(meta, filePath, null);
 
         await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
         await using DbTransaction transaction = await conn.BeginTransactionAsync(ct);
@@ -132,11 +170,11 @@ public static class ReleaseEndpoints
         {
             return Results.Conflict(new { error = $"{meta.Version} is already published" });
         }
-        List<string> oldPaths = await ReleaseRepository.UpdateOldBetas(conn, transaction, ct);
+        List<string> oldPaths = await ReleaseRepository.UpdateOldBetas(conn, transaction, release.ProductType, ct);
 
-        // The file goes before the commit: a row on the launchers' list always has its zip.
+        // The file goes before the commit: a row on the launchers' list always has its file.
         string directory = BlobStorage.GetDirectory(config, env);
-        string fullPath = Path.Combine(directory, filePath);
+        string fullPath = Path.Combine(directory, release.FilePath!);
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
         await using (FileStream target = File.Create(fullPath))
         {
@@ -152,7 +190,7 @@ public static class ReleaseEndpoints
                 File.Delete(oldFile);
             }
         }
-        return Results.Json(GetModRelease(release), statusCode: StatusCodes.Status201Created);
+        return Results.Json(getAnswer(release), statusCode: StatusCodes.Status201Created);
     }
 
     /// <summary>
@@ -172,7 +210,7 @@ public static class ReleaseEndpoints
         {
             return Results.BadRequest(new { error = "not a multipart form" });
         }
-        ModRelease? meta = GetMeta(await request.ReadFormAsync(ct), json.Value.SerializerOptions);
+        ModRelease? meta = GetMeta<ModRelease>(await request.ReadFormAsync(ct), json.Value.SerializerOptions);
         if (meta == null)
         {
             return Results.BadRequest(new { error = "bad meta: it is not a release.json" });
@@ -198,11 +236,11 @@ public static class ReleaseEndpoints
     /// <summary>
     /// The release.json of the form, or null when it cannot be read.
     /// </summary>
-    private static ModRelease? GetMeta(IFormCollection form, JsonSerializerOptions options)
+    private static T? GetMeta<T>(IFormCollection form, JsonSerializerOptions options) where T : Release
     {
         try
         {
-            return JsonSerializer.Deserialize<ModRelease>(form["meta"].ToString(), options);
+            return JsonSerializer.Deserialize<T>(form["meta"].ToString(), options);
         }
         catch (JsonException)
         {
@@ -211,22 +249,23 @@ public static class ReleaseEndpoints
     }
 
     /// <summary>
-    /// True when the file is the zip the release.json describes.
+    /// True when the file is the one the release.json describes.
     /// </summary>
-    private static async Task<bool> IsFileOfRelease(IFormFile file, ModRelease meta, CancellationToken ct)
+    private static async Task<bool> IsFileOfRelease(IFormFile file, ReleaseData release, CancellationToken ct)
     {
-        await using Stream zip = file.OpenReadStream();
-        string sha256 = Convert.ToHexString(await SHA256.HashDataAsync(zip, ct));
-        return file.Length == meta.Zip.Size && sha256.Equals(meta.Zip.Sha256, StringComparison.OrdinalIgnoreCase);
+        await using Stream content = file.OpenReadStream();
+        string sha256 = Convert.ToHexString(await SHA256.HashDataAsync(content, ct));
+        return file.Length == release.SizeBytes && sha256.Equals(release.Sha256, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
-    /// The row of a release. A beta has the path of its zip, a stable has the link.
+    /// The row of a release of the mod. A beta has the path of its zip, a stable has the link.
     /// </summary>
     private static ReleaseData GetReleaseData(ModRelease meta, string? filePath, string? url)
     {
         return new ReleaseData
         {
+            ProductType = ProductType.Mod,
             Version = meta.Version,
             Channel = meta.Channel,
             Published = meta.Published.ToDateTime(TimeOnly.MinValue),
@@ -242,7 +281,8 @@ public static class ReleaseEndpoints
     }
 
     /// <summary>
-    /// The row as the launcher reads it. A zip we keep is downloaded from our own route.
+    /// The row of a release of the mod, as the launcher reads it. The mod always has its Seamless Co-op. A zip we keep is downloaded
+    /// from our own route.
     /// </summary>
     private static ModRelease GetModRelease(ReleaseData release)
     {
@@ -261,8 +301,50 @@ public static class ReleaseEndpoints
             },
             SeamlessCoop = new ReleaseSeamlessCoop
             {
-                Version = release.SeamlessCoopVersion,
-                NrscSha256 = release.SeamlessCoopSha256,
+                Version = release.SeamlessCoopVersion!,
+                NrscSha256 = release.SeamlessCoopSha256!,
+            },
+        };
+    }
+
+    /// <summary>
+    /// The row of a beta of the launcher, with the path of its exe.
+    /// </summary>
+    private static ReleaseData GetLauncherReleaseData(LauncherRelease meta, string filePath)
+    {
+        const string ExeName = "Nightclash-Launcher.exe";
+
+        return new ReleaseData
+        {
+            ProductType = ProductType.Launcher,
+            Version = meta.Version,
+            Channel = meta.Channel,
+            Published = meta.Published.ToDateTime(TimeOnly.MinValue),
+            Notes = meta.Notes,
+            FileName = ExeName,
+            FilePath = filePath,
+            Sha256 = meta.File.Sha256,
+            SizeBytes = meta.File.Size,
+        };
+    }
+
+    /// <summary>
+    /// The row of a release of the launcher, in the shape of its release.json.
+    /// </summary>
+    private static LauncherRelease GetLauncherRelease(ReleaseData release)
+    {
+        return new LauncherRelease
+        {
+            Version = release.Version,
+            Channel = release.Channel,
+            Published = DateOnly.FromDateTime(release.Published),
+            Notes = release.Notes,
+            File = new ReleaseFile
+            {
+                Name = release.FileName,
+                Sha256 = release.Sha256,
+                Size = release.SizeBytes,
+                Url = release.Url,
             },
         };
     }

@@ -8,6 +8,11 @@ namespace Nightclash.Server.Features.Releases;
 public sealed class ReleaseData
 {
     /// <summary>
+    /// The mod or the launcher.
+    /// </summary>
+    public required ProductType ProductType { get; init; }
+
+    /// <summary>
     /// The version, such as "0.4.7".
     /// </summary>
     public required string Version { get; init; }
@@ -53,12 +58,12 @@ public sealed class ReleaseData
     public required long SizeBytes { get; init; }
 
     /// <summary>
-    /// The version of Seamless Co-op it was tested with.
+    /// The version of Seamless Co-op the mod was tested with. Null for the launcher.
     /// </summary>
-    public required string SeamlessCoopVersion { get; init; }
+    public string? SeamlessCoopVersion { get; init; }
 
     /// <summary>
-    /// The SHA-256 of that version's nrsc.dll, in hex.
+    /// The SHA-256 of that version's nrsc.dll, in hex. Null for the launcher.
     /// </summary>
-    public required string SeamlessCoopSha256 { get; init; }
+    public string? SeamlessCoopSha256 { get; init; }
 }

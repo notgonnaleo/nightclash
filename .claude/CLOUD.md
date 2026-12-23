@@ -51,7 +51,8 @@ Not planned: rankings. The modded game runs without EasyAntiCheat and the result
   Never inside Postgres (MB-sized blobs bloat backups and vacuum; nobody queries inside a log). Not in the nightly backup either:
   they live 30 days (§3.5) and a lost log is not lost data.
 - **Releases** (2026-12-21): a stable zip stays on GitHub and the `releases` row only points at it; a beta zip is ours, in
-  `releases/<version>.zip` of the same volume. The launcher asks our API first and reads GitHub's `release.json` when the API does not
+  `releases/mod/<version>.zip` of the same volume, and a launcher beta in `releases/launcher/<version>.exe` (2026-12-23; a zip uploaded
+  before that stays in `releases/`). The server makes the folders: never by hand, it does not run as root and could not write there. The launcher asks our API first and reads GitHub's `release.json` when the API does not
   answer.
 - **Tests:** integration tests run against a real Postgres (Testcontainers where Docker runs, else a throwaway database on the dev
   box), never an in-memory fake or SQLite as a stand-in: they accept queries Postgres refuses.
@@ -124,7 +125,9 @@ Not planned: rankings. The modded game runs without EasyAntiCheat and the result
 | `GET /v1/releases` (built 2026-12-21) | `Authorization: Bearer <token>`, optional | `200` list of releases in the shape of `release.json` plus `channel` and `zip.url`: the newest stable, and the newest beta when `players.has_beta_access` |
 | `GET /v1/releases/{version}/file` (built 2026-12-21) | `Authorization: Bearer <token>` | the zip of a beta; `404` without access |
 | `GET /v1/releases/newest` (built 2026-12-22) | Basic Auth, the same as the beta upload | `200` the newest stable and the newest beta, in the shape of `GET /v1/releases`; `401`. Nightclash.Tools numbers the next release from it; 10 requests per IP per 15 minutes |
+| `GET /v1/launcher/releases/newest` (built 2026-12-23) | the same as `GET /v1/releases/newest` | `200` the launcher's newest stable and newest beta, in the shape of its `release.json`; `401`. Nightclash.Tools numbers the next launcher from it |
 | `POST /v1/releases/beta` (built 2026-12-22) | Basic Auth (settings `Admin:User`, `Admin:Password`; provisional, until we have our own accounts); multipart: `meta` (the release.json) + `file` (the zip, ≤ 100 MB) | `201` the release; `401`; `409` version already published; 10 requests per IP per 15 minutes. Only the 3 newest betas keep their zip, older ones stay in the table without one |
+| `POST /v1/launcher/releases/beta` (built 2026-12-23) | the same as `POST /v1/releases/beta`: `meta` (the launcher's release.json) + `file` (the exe, ≤ 100 MB) | the same; the 3 newest betas of the launcher keep their exe, counted apart from the mod's |
 | `POST /v1/releases` (built 2026-12-21; stable only since 2026-12-22) | header `X-Publish-Key` (setting `Release:PublishKey`); multipart: `meta` (the release.json). The server builds the link to our own GitHub release itself | `201` the release; `409` version already published |
 | `GET /v1/stats` (built, CLOUD-5) | (public, no install key, cached 30 s) | `200 {"online", "menu", "searching", "in_room", "in_match", "bots", "breakdown": [{"state", "mode", "team_size", "count"}], "at"}` (`peak_24h` later) |
 | `POST /v1/players` | JSON: `steam_id`, `name`, `instance_id`, `mod_version` | `200 {"player_id"}` (first call registers the player, later calls update name, version and last seen) |

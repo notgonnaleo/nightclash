@@ -53,7 +53,9 @@ notes, the zip's hash and size, and the Seamless Co-op version it was tested wit
 
 ### Launcher
 
-- `MAJOR.MINOR.PATCH`, going up by the same table as the mod, but with no beta: everyone uses the same launcher.
+- `MAJOR.MINOR.PATCH`, going up by the same table as the mod, with its own betas: `1.0.0-beta.1`. A launcher that breaks stops everybody
+  from playing, so a few players test it first.
+- To build one: `build-launcher` ([RELEASE.md](.claude/RELEASE.md) §0).
 - Its git tag has another name, so it never mixes with the mod's: `launcher-v1.0.0`.
 - A new mod version does not need a new launcher version, and the other way around.
 

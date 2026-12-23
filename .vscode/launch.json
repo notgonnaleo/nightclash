@@ -78,12 +78,34 @@
             "preLaunchTask": "Nightclash.Tools: Build"
         },
         {
+            // Builds the files of the launcher's next beta in Releases/launcher/<version>. It publishes nothing.
+            "name": "Nightclash.Tools: build launcher beta",
+            "type": "coreclr",
+            "request": "launch",
+            "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
+            "args": ["build-launcher", "--beta"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "preLaunchTask": "Nightclash.Tools: Build"
+        },
+        {
             // Uploads the last beta built to our server.
             "name": "Nightclash.Tools: upload beta",
             "type": "coreclr",
             "request": "launch",
             "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
             "args": ["upload-beta"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "preLaunchTask": "Nightclash.Tools: Build"
+        },
+        {
+            // Uploads the launcher's last beta built to our server.
+            "name": "Nightclash.Tools: upload launcher beta",
+            "type": "coreclr",
+            "request": "launch",
+            "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
+            "args": ["upload-launcher"],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "preLaunchTask": "Nightclash.Tools: Build"
