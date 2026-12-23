@@ -28,6 +28,7 @@ public static class ReleaseEndpoints
         const long BetaMaxBytes = 100 * 1024 * 1024;
 
         app.MapGet("/v1/releases", GetReleases).RequireRateLimiting(RateLimits.PerIp);
+        app.MapGet("/v1/releases/newest", GetNewestReleases).RequireRateLimiting(RateLimits.BetaUpload);
         app.MapGet("/v1/releases/{version}/file", GetReleaseFile).RequireRateLimiting(RateLimits.PerIp);
         app.MapPost("/v1/releases", PostRelease)
             .RequireRateLimiting(RateLimits.PerIp)
@@ -47,6 +48,20 @@ public static class ReleaseEndpoints
         bool hasBetaAccess = await HasBetaAccess(request, conn, ct);
         List<ReleaseData> releases = await ReleaseRepository.GetNewestReleases(conn, hasBetaAccess, ct);
         return releases.Select(GetModRelease).ToList();
+    }
+
+    /// <summary>
+    /// The newest stable and the newest beta, for Nightclash.Tools to number the next one. Only for the admin.
+    /// </summary>
+    private static async Task<IResult> GetNewestReleases(HttpRequest request, NpgsqlDataSource db, IConfiguration config, CancellationToken ct)
+    {
+        if (!AdminAuth.IsAdmin(request, config))
+        {
+            return Results.Unauthorized();
+        }
+        await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
+        List<ReleaseData> releases = await ReleaseRepository.GetNewestReleases(conn, true, ct);
+        return Results.Ok(releases.Select(GetModRelease));
     }
 
     /// <summary>

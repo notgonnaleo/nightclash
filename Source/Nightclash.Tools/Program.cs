@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.Configuration;
+using Nightclash.Shared.Models;
 using Nightclash.Tools;
 using Nightclash.Tools.GameData;
 using Nightclash.Tools.Navigation;
@@ -9,16 +10,16 @@ using Nightclash.Tools.Releases;
 // Nightclash.Tools param <ParamName> [--unpacked <folder>] = prints the rows of one param of the original regulation.bin (You can see the options of params by using Smithbox)
 // Nightclash.Tools navgrid [--unpacked <folder>] = builds Source/Nightclash.Mod/Data/island.navgrid (the island's walkable cells and heights, from the game's navmeshes) and a picture in Build/navgrid
 // Nightclash.Tools itemnames [--unpacked <folder>] = writes Source/Nightclash.Launcher/Assets/item-names.json (the names the launcher shows for a loadout)
-// Nightclash.Tools build-release <version> [--unpacked <folder>] [--esdtool <esdtool.exe>] [--me3 <folder>] = builds the files of a release in Releases/<version> (Nightclash.zip and release.json); needs the setting Server:NightclashApiUrl
-// Nightclash.Tools upload-beta <version> = uploads the beta in Releases/<version> to our server; needs the settings Server:NightclashApiUrl, Admin:User and Admin:Password
+// Nightclash.Tools build-release <version | --beta | --stable> [--unpacked <folder>] [--esdtool <esdtool.exe>] [--me3 <folder>] = builds the files of a release in Releases/<version> (Nightclash.zip and release.json); --beta and --stable take the next number from our server; needs the same settings as upload-beta
+// Nightclash.Tools upload-beta [version] = uploads the beta in Releases/<version> to our server, or the last one built; needs the settings Server:NightclashApiUrl, Admin:User and Admin:Password
 
 const string Usage =
     "usage: Nightclash.Tools gamedata [--unpacked <unpacked game folder>] [--esdtool <esdtool.exe>]\n" +
     "       Nightclash.Tools param <ParamName> [--unpacked <unpacked game folder>]\n" + // This reads the params inside the regulation.bin. You need a thirdparty tool to see the options probably
     "       Nightclash.Tools navgrid [--unpacked <unpacked game folder>]\n" +
     "       Nightclash.Tools itemnames [--unpacked <unpacked game folder>]\n" +
-    "       Nightclash.Tools build-release <version> [--unpacked <unpacked game folder>] [--esdtool <esdtool.exe>] [--me3 <me3 folder>]\n" +
-    "       Nightclash.Tools upload-beta <version>";
+    "       Nightclash.Tools build-release <version | --beta | --stable> [--unpacked <unpacked game folder>] [--esdtool <esdtool.exe>] [--me3 <me3 folder>]\n" +
+    "       Nightclash.Tools upload-beta [version]";
 
 if (args.Length == 0 || args[0] is not ("gamedata" or "param" or "navgrid" or "itemnames" or "build-release" or "upload-beta"))
 {
@@ -29,9 +30,11 @@ if (args.Length == 0 || args[0] is not ("gamedata" or "param" or "navgrid" or "i
 string command = args[0];
 int firstOption = 1;
 string? name = null; // the param's name, or the release's version
-if (command is "param" or "build-release" or "upload-beta")
+bool isNextVersion = command == "build-release" && args.Length > 1 && args[1] is ("--beta" or "--stable");
+bool isLastBuilt = command == "upload-beta" && args.Length == 1;
+if (command is "param" or "build-release" || (command == "upload-beta" && !isLastBuilt))
 {
-    if (args.Length < 2 || args[1].StartsWith("--"))
+    if (args.Length < 2 || (args[1].StartsWith("--") && !isNextVersion))
     {
         Console.Error.WriteLine(Usage);
         return 2;
@@ -79,6 +82,11 @@ try
         ItemNamesCommand.Run(repoRoot, unpacked);
     else if (command == "build-release")
     {
+        if (isNextVersion)
+        {
+            name = await NextVersion.GetNextVersion(GetServer(settings), name == "--beta" ? ReleaseChannel.Beta : ReleaseChannel.Stable);
+            Console.WriteLine($"next version: {name}");
+        }
         BuildReleaseCommand.Run(repoRoot, new BuildReleaseOptions
         {
             Version = name!,
@@ -90,7 +98,7 @@ try
     }
     else if (command == "upload-beta")
     {
-        await UploadBetaCommand.Run(repoRoot, name!, settings["Server:NightclashApiUrl"], settings["Admin:User"], settings["Admin:Password"]);
+        await UploadBetaCommand.Run(repoRoot, name, GetServer(settings));
     }
     else
         GameDataCommand.Run(repoRoot, unpacked, esdTool);
@@ -100,4 +108,9 @@ catch (Exception e)
 {
     Console.Error.WriteLine($"{command} failed: {e.Message}");
     return 1;
+}
+
+static ServerClient GetServer(IConfiguration settings)
+{
+    return new ServerClient(settings["Server:NightclashApiUrl"], settings["Admin:User"], settings["Admin:Password"]);
 }

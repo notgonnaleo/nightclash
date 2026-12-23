@@ -66,17 +66,19 @@ An old mod or launcher keeps calling the API until the player updates, so a chan
 
 ## Making a version
 
-1. Choose the number with the table above.
+1. The number: `--beta` and `--stable` work it out from the `releases` table.
+   - During a beta: `0.5.0-beta.1` → `0.5.0-beta.2`, and `--stable` makes it `0.5.0`.
+   - After a stable: the next patch, `0.5.1-beta.1`. For a minor or a major, write the first number by hand: `build-release 0.6.0-beta.1`.
 2. Write the patch notes in `Source/Nightclash.Mod/PATCH_NOTES.txt`: one note per line, in words for the player.
-3. Commit, then build the files. In VS Code, use the profile **Nightclash.Tools: build release**, or run:
+3. Commit, then build the files. In VS Code, use the profile **Nightclash.Tools: build beta**, or run:
    ```powershell
-   dotnet run --project Source/Nightclash.Tools -- build-release 0.5.0-beta.1
+   dotnet run --project Source/Nightclash.Tools -- build-release --beta
    ```
    They go to `Releases/<version>`. What each file is: [RELEASE.md](.claude/RELEASE.md) §0.
 4. Test that zip.
 5. Upload the beta: the API saves the zip and adds the row to `releases`. In VS Code, use the profile **Nightclash.Tools: upload beta**, or run:
    ```powershell
-   dotnet run --project Source/Nightclash.Tools -- upload-beta 0.5.0-beta.1
+   dotnet run --project Source/Nightclash.Tools -- upload-beta
    ```
 6. Tag the commit and push the tag:
    ```powershell

@@ -1,6 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
-using System.Text;
 using System.Text.Json;
 using Nightclash.Shared.Models;
 
@@ -11,14 +9,12 @@ namespace Nightclash.Tools.Releases;
 /// </summary>
 public static class UploadBetaCommand
 {
-    public static async Task Run(string repoRoot, string version, string? apiUrl, string? user, string? password)
+    /// <summary>
+    /// Uploads that version, or the last beta built on this PC when it is null.
+    /// </summary>
+    public static async Task Run(string repoRoot, string? version, ServerClient server)
     {
-        Uri serverAddress = GetApiUrl(apiUrl);
-        if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(password))
-        {
-            throw new InvalidOperationException("Admin:User and Admin:Password must be set (user secrets)");
-        }
-
+        version ??= GetLastBuiltBeta(repoRoot);
         string releaseDirectory = Path.Combine(repoRoot, "Releases", version);
         string releaseJsonPath = Path.Combine(releaseDirectory, "release.json");
         string zipPath = Path.Combine(releaseDirectory, "Nightclash.zip");
@@ -39,38 +35,23 @@ public static class UploadBetaCommand
         form.Add(new StringContent(releaseJson), "meta");
         form.Add(new StreamContent(File.OpenRead(zipPath)), "file", Path.GetFileName(zipPath));
 
-        using HttpRequestMessage request = new(HttpMethod.Post, new Uri(serverAddress, "/v1/releases/beta")) { Content = form };
-        string credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{user}:{password}"));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", credentials);
-        request.Headers.ExpectContinue = true; // the zip is only sent after the server takes the password
-
-        // No redirects: the password only goes to the address in the setting.
-        using HttpClient http = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(10) };
-        using HttpResponseMessage response = await http.SendAsync(request);
-        if (response.StatusCode == HttpStatusCode.Unauthorized)
-        {
-            throw new InvalidOperationException("wrong user or password: they must be the server's Admin__User and Admin__Password");
-        }
-        if (response.StatusCode != HttpStatusCode.Created)
-        {
-            throw new InvalidOperationException($"the server answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
-        }
+        await server.Send(HttpMethod.Post, "/v1/releases/beta", form, HttpStatusCode.Created);
         Console.WriteLine($"beta {version} is on the server");
     }
 
-    /// <summary>
-    /// The server's address, checked: the password never travels without https, except to a server on this PC.
-    /// </summary>
-    private static Uri GetApiUrl(string? apiUrl)
+    private static string GetLastBuiltBeta(string repoRoot)
     {
-        if (string.IsNullOrWhiteSpace(apiUrl))
+        DirectoryInfo releases = new(Path.Combine(repoRoot, "Releases"));
+        FileInfo? newest = releases.Exists
+            ? releases.GetDirectories("*-beta.*")
+                .Select(directory => new FileInfo(Path.Combine(directory.FullName, "release.json")))
+                .Where(file => file.Exists)
+                .MaxBy(file => file.LastWriteTimeUtc)
+            : null;
+        if (newest == null)
         {
-            throw new InvalidOperationException("Server:NightclashApiUrl is not set (user secrets)");
+            throw new FileNotFoundException("no beta is built: run \"build-release --beta\" first");
         }
-        if (!Uri.TryCreate(apiUrl, UriKind.Absolute, out Uri? address) || (address.Scheme != Uri.UriSchemeHttps && !address.IsLoopback))
-        {
-            throw new InvalidOperationException("Server:NightclashApiUrl must be an https address");
-        }
-        return address;
+        return newest.Directory!.Name;
     }
 }
