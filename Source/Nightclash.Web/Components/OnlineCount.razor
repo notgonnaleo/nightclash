@@ -1,0 +1,29 @@
+@implements IDisposable
+@inject StatsFactory Stats
+
+@* Nothing at all while the count is not known: the page works without our API. *@
+@if (stats != null)
+{
+    <p class="online-count">@stats.Online @(stats.Online == 1 ? "player" : "players") online</p>
+}
+
+@code {
+    // The API makes a new count every 30 seconds.
+    private readonly PeriodicTimer timer = new(TimeSpan.FromSeconds(30));
+    private StatsResponse? stats;
+
+    protected override async Task OnInitializedAsync()
+    {
+        do
+        {
+            stats = await Stats.GetStats();
+            StateHasChanged();
+        }
+        while (await timer.WaitForNextTickAsync());
+    }
+
+    public void Dispose()
+    {
+        timer.Dispose();
+    }
+}

@@ -19,6 +19,20 @@ For more about the part you are working on, see that project's own documentation
    `SideMenuRepository` + `SideMenuTitleService`).
 5. **Addresses live in `Game/Offsets.cs`**, each with a comment naming the game version and the MEMORY_MAP / GFX_UI section.
 
+## Where code goes (Web)
+
+The site only shows things. Every access to the database is in Nightclash.Server.
+
+| Folder | What goes there |
+|---|---|
+| `Factories/` | The calls to our API, one class per subject (`PlayerFactory`, `StatsFactory`) |
+| `Components/` | Pieces of page used in more than one place |
+| `Pages/` | The pages; the admin's are in `Pages/Admin/` |
+| `Layout/` | What goes around the pages, such as the admin's sidebar |
+
+Everything in this project reaches the player's browser: no secrets, and hiding a page protects nothing. The API checks the admin on
+every route.
+
 ## Models
 
 6. **Models are data only:** properties, no methods. A computed property (`TotalSeconds => ...`) is fine.

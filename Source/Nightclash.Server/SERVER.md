@@ -33,3 +33,4 @@ Each file is the table's current shape. When a file changes, run the matching `A
 | 2026-12-21 | New table `releases`; on the server the env var `Release__PublishKey` | Run `tables/releases.sql` |
 | 2026-12-21 | New table `player_sessions` (the Steam sign-in) | Run `tables/player_sessions.sql` |
 | 2026-12-22 | The beta upload's Basic Auth: env vars `Admin__User` and `Admin__Password` | No SQL |
+| 2026-12-23 | `players`: who may open the admin pages of the site; env var `Web__Url`, the site's address with no slash at the end. **Both before the new server goes up**: without them it does not start, or nobody can sign in. The admins are set by hand, no route does it | `ALTER TABLE players ADD COLUMN is_admin boolean NOT NULL DEFAULT false;` |

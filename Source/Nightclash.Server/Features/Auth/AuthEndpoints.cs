@@ -27,12 +27,23 @@ public static class AuthEndpoints
         return app;
     }
 
-    private static async Task<IResult> PostSteamSignIn(SteamSignInRequest body, HttpResponse response, NpgsqlDataSource db, CancellationToken ct)
+    /// <summary>
+    /// The launcher gets its token in the answer and keeps it. The site gets it in a cookie that no script can read and that only our own
+    /// site can send.
+    /// </summary>
+    private static async Task<IResult> PostSteamSignIn(SteamSignInRequest body, HttpResponse response, NpgsqlDataSource db, IConfiguration config,
+        CancellationToken ct)
     {
+        const int LauncherSessionDays = 90;
+        const int SiteSessionDays = 7;
+
+        string siteUrl = config["Web:Url"]!;
+        bool isFromSite = SteamSignInService.IsFromSite(body.Answer, siteUrl);
+
         long? steamId;
         try
         {
-            steamId = await SteamSignInService.GetSteamId(body.Answer, ct);
+            steamId = await SteamSignInService.GetSteamId(body.Answer, siteUrl, ct);
         }
         catch (Exception error) when (error is HttpRequestException or OperationCanceledException && !ct.IsCancellationRequested)
         {
@@ -46,11 +57,22 @@ public static class AuthEndpoints
         await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
         await using DbTransaction transaction = await conn.BeginTransactionAsync(ct);
         long playerId = await PlayerRepository.UpdatePlayer(conn, transaction, steamId.Value, null, null, ct);
-        string token = await SessionRepository.AddSession(conn, transaction, playerId, ct);
+        string token = await SessionRepository.AddSession(conn, transaction, playerId, isFromSite ? SiteSessionDays : LauncherSessionDays, ct);
         PlayerAccount player = await PlayerRepository.GetAccount(conn, transaction, playerId, ct);
         await transaction.CommitAsync(ct);
 
         response.Headers.CacheControl = "no-store";
+        if (isFromSite)
+        {
+            response.Cookies.Append(SessionRepository.CookieName, token, new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = SameSiteMode.Strict,
+                MaxAge = TimeSpan.FromDays(SiteSessionDays),
+            });
+            return Results.Ok(player);
+        }
         return Results.Ok(new SignInResponse { Token = token, Player = player });
     }
 
@@ -91,10 +113,11 @@ public static class AuthEndpoints
     /// <summary>
     /// Signs out.
     /// </summary>
-    private static async Task<IResult> DeleteSession(HttpRequest request, NpgsqlDataSource db, CancellationToken ct)
+    private static async Task<IResult> DeleteSession(HttpRequest request, HttpResponse response, NpgsqlDataSource db, CancellationToken ct)
     {
         await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
         await SessionRepository.DeleteSession(conn, request, ct);
+        response.Cookies.Delete(SessionRepository.CookieName);
         return Results.NoContent();
     }
 }

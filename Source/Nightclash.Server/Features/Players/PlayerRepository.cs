@@ -36,9 +36,37 @@ public static class PlayerRepository
     /// </summary>
     public static Task<PlayerAccount> GetAccount(IDbConnection conn, IDbTransaction transaction, long playerId, CancellationToken ct)
     {
-        const string AccountSql = "SELECT steam_id, steam_personaname AS name, has_beta_access FROM players WHERE id = @PlayerId";
+        const string AccountSql = "SELECT steam_id, steam_personaname AS name, has_beta_access, is_admin FROM players WHERE id = @PlayerId";
 
         return conn.QuerySingleAsync<PlayerAccount>(new CommandDefinition(AccountSql, new { PlayerId = playerId }, transaction, cancellationToken: ct));
+    }
+
+    /// <summary>
+    /// One page of the players, the newest first.
+    /// </summary>
+    public static async Task<List<PlayerListItem>> GetPlayers(IDbConnection conn, int page, int pageSize, CancellationToken ct)
+    {
+        const string PlayersSql = """
+            SELECT players.steam_id, players.steam_personaname AS name, players.mod_version, players.has_beta_access, players.created_at,
+                player_presence.heartbeat_at AS last_online_at
+            FROM players
+            LEFT JOIN player_presence ON player_presence.player_id = players.id
+            ORDER BY players.id DESC
+            LIMIT @PageSize OFFSET @Skipped
+            """;
+
+        IEnumerable<PlayerListItem> players = await conn.QueryAsync<PlayerListItem>(new CommandDefinition(
+            PlayersSql,
+            new { PageSize = pageSize, Skipped = (page - 1) * pageSize },
+            cancellationToken: ct));
+        return players.ToList();
+    }
+
+    public static Task<long> GetPlayerCount(IDbConnection conn, CancellationToken ct)
+    {
+        const string CountSql = "SELECT count(*) FROM players";
+
+        return conn.ExecuteScalarAsync<long>(new CommandDefinition(CountSql, cancellationToken: ct));
     }
 
     /// <summary>

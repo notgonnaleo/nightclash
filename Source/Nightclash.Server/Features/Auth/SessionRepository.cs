@@ -12,11 +12,15 @@ namespace Nightclash.Server.Features.Auth;
 public static class SessionRepository
 {
     /// <summary>
+    /// The cookie that holds the token in a browser. The launcher sends its token in the Authorization header instead.
+    /// </summary>
+    public const string CookieName = "nightclash_session";
+
+    /// <summary>
     /// Makes a session for the player and returns its token. Sessions that ran out are removed.
     /// </summary>
-    public static async Task<string> AddSession(IDbConnection conn, IDbTransaction transaction, long playerId, CancellationToken ct)
+    public static async Task<string> AddSession(IDbConnection conn, IDbTransaction transaction, long playerId, int sessionDays, CancellationToken ct)
     {
-        const int SessionDays = 90;
         const int TokenBytes = 32;
 
         const string AddSql = """
@@ -28,7 +32,7 @@ public static class SessionRepository
         string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(TokenBytes));
         await conn.ExecuteAsync(new CommandDefinition(
             AddSql,
-            new { PlayerId = playerId, TokenSha256 = GetTokenHash(token), SessionDays },
+            new { PlayerId = playerId, TokenSha256 = GetTokenHash(token), SessionDays = sessionDays },
             transaction,
             cancellationToken: ct));
         return token;
@@ -40,7 +44,7 @@ public static class SessionRepository
     public static async Task<PlayerAccount?> GetPlayer(IDbConnection conn, HttpRequest request, CancellationToken ct)
     {
         const string PlayerSql = """
-            SELECT players.steam_id, players.steam_personaname AS name, players.has_beta_access
+            SELECT players.steam_id, players.steam_personaname AS name, players.has_beta_access, players.is_admin
             FROM player_sessions
             JOIN players ON players.id = player_sessions.player_id
             WHERE player_sessions.token_sha256 = @TokenSha256 AND player_sessions.expires_at > now()
@@ -76,7 +80,11 @@ public static class SessionRepository
         const string Scheme = "Bearer ";
 
         string header = request.Headers.Authorization.ToString();
-        return header.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase) ? header[Scheme.Length..].Trim() : null;
+        if (header.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase))
+        {
+            return header[Scheme.Length..].Trim();
+        }
+        return request.Cookies[CookieName];
     }
 
     private static string GetTokenHash(string token)

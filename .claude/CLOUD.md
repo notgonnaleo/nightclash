@@ -159,6 +159,10 @@ localhost address), refuses an answer older than 5 minutes and gives a token, go
 (`player_sessions`). The answer comes back to the same PC on purpose: a sign-in link sent to someone else gives the sender nothing.
 The launcher keeps the token encrypted by Windows in `%LOCALAPPDATA%\Nightclash\session.dat`. Playing and the stable never need it.
 
+**Sign-in on the site (built 2026-12-23).** The same route: Steam sends the player back to `<Web:Url>/sign-in` and the page posts the
+answer. The token goes in a cookie that scripts cannot read and that only our site can send (HttpOnly, Secure, SameSite=Strict), good for
+7 days. `GET /v1/players` is only for a player with `players.is_admin`.
+
 **How an install gets linked** (Claude, 2026-11-24, proposed; Leonardo to confirm). The `instance_id` is in every upload, so it is not
 proof of anything: a website form that asks "your install id?" after a Steam sign-in would let anyone attach someone else's matches to
 their own account. Twelve Weeks has this gap: its website login is verified by Steam, but the Steam ID that ties a player's matches to

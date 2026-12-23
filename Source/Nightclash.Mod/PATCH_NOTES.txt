@@ -1,2 +1,2 @@
 - Developer Console has a lock for sv_cheats commands now
--  
+- New landing page & Admin panel

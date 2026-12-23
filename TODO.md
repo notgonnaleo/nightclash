@@ -14,6 +14,11 @@
 - [ ] Build the launcher for the testers and decide how they get it
 - [ ] Give the testers beta access (`players.has_beta_access`) and publish
 
+## Site and admin panel
+
+- [ ] Put the site online: a Dockerfile with nginx, and the API's address set when it is built
+- [ ] At the 0.5.0 stable: the download button gives the new launcher, new texts, and the GitHub page points to the site
+
 ## Also open
 
 - [ ] Database: character_events
@@ -38,6 +43,7 @@
 
 ## Done
 
+- [x] Site (Nightclash.Web): landing page with the players online, Steam sign-in and the admin's list of players
 - [x] Mod: the console stays in the player build, but sv_cheats is 0 there and locks the commands that change a match
 - [x] Launcher: the version list only for players with beta access, SETUP installs the chosen version, and UPDATE for everybody when a newer stable comes out
 - [x] Launcher and mod: a game folder of their own, `Game\Nightclash`, and the loadouts in `%LOCALAPPDATA%\Nightclash`. Updating from v0.4.x moves the loadouts and deletes the old mod. A 0.5.0-beta.1 zip still has the old folder name and the launcher refuses it: the next beta needs a new build

@@ -1,0 +1,75 @@
+@page "/sign-in"
+@inject AuthFactory Auth
+@inject NavigationManager Navigation
+
+<PageTitle>Sign in · Nightclash</PageTitle>
+
+<main class="center-page">
+    <img src="crest.png" alt="" width="72" height="72" />
+    @if (isLoading)
+    {
+        <p class="text-night-muted" role="status">Signing in...</p>
+    }
+    else if (player != null)
+    {
+        <h1 class="night-type-heading">No access</h1>
+        <p class="text-night-muted">You are signed in as @(player.Name ?? player.SteamId.ToString()), and this account cannot open the admin pages.</p>
+        <button type="button" class="btn btn-night-outline" @onclick="SignOut">Sign out</button>
+    }
+    else
+    {
+        <h1 class="night-type-heading">Sign in</h1>
+        @if (hasFailed)
+        {
+            <p class="text-night-danger" role="alert">The sign-in did not work. Try again.</p>
+        }
+        <a class="btn btn-night btn-lg" href="@Auth.GetSteamPageUrl(Navigation.BaseUri)"><i class="bi bi-steam" aria-hidden="true"></i> Sign in with Steam</a>
+    }
+    <a class="text-link" href="">Back to the site</a>
+</main>
+
+@code {
+    private bool isLoading = true;
+    private bool hasFailed;
+    private PlayerAccount? player;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Dictionary<string, string> answer = GetSteamAnswer();
+        if (answer.Count > 0)
+        {
+            player = await Auth.SignIn(answer);
+            hasFailed = player == null;
+        }
+        else
+        {
+            player = await Auth.GetPlayer();
+        }
+
+        if (player != null && player.IsAdmin)
+        {
+            Navigation.NavigateTo("admin/players", replace: true);
+            return;
+        }
+        isLoading = false;
+    }
+
+    private async Task SignOut()
+    {
+        if (await Auth.SignOut())
+        {
+            player = null;
+        }
+    }
+
+    /// <summary>
+    /// The values Steam added to our address when it sent the player back. Empty when they did not come from Steam.
+    /// </summary>
+    private Dictionary<string, string> GetSteamAnswer()
+    {
+        var query = System.Web.HttpUtility.ParseQueryString(new Uri(Navigation.Uri).Query);
+        return query.AllKeys
+            .Where(key => key != null && key.StartsWith("openid.", StringComparison.Ordinal))
+            .ToDictionary(key => key!, key => query[key] ?? "");
+    }
+}

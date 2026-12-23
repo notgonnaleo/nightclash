@@ -1,7 +1,7 @@
 namespace Nightclash.Shared.Models;
 
 /// <summary>
-/// A Steam sign-in, as Steam's page gave it to the launcher (POST /v1/auth/steam).
+/// A Steam sign-in, as Steam's page gave it to the launcher or to the site (POST /v1/auth/steam).
 /// </summary>
 public sealed class SteamSignInRequest
 {

@@ -1,0 +1,46 @@
+@inherits LayoutComponentBase
+@inject AuthFactory Auth
+@inject NavigationManager Navigation
+
+@* This only decides what to show. The API checks the admin again on every call. *@
+@if (player != null)
+{
+    <div class="admin">
+        <aside class="admin-sidebar">
+            <a class="brand" href=""><img src="crest.png" alt="" /><span>Nightclash</span></a>
+            <nav class="admin-nav" aria-label="Admin pages">
+                <NavLink href="admin/players"><i class="bi bi-people" aria-hidden="true"></i> Players</NavLink>
+            </nav>
+            <div class="admin-account">
+                <span class="text-truncate">@(player.Name ?? player.SteamId.ToString())</span>
+                <button type="button" class="btn btn-night-outline" @onclick="SignOut">Sign out</button>
+            </div>
+        </aside>
+        <main class="admin-content">
+            @Body
+        </main>
+    </div>
+}
+
+@code {
+    private PlayerAccount? player;
+
+    protected override async Task OnInitializedAsync()
+    {
+        PlayerAccount? account = await Auth.GetPlayer();
+        if (account == null || !account.IsAdmin)
+        {
+            Navigation.NavigateTo("sign-in", replace: true);
+            return;
+        }
+        player = account;
+    }
+
+    private async Task SignOut()
+    {
+        if (await Auth.SignOut())
+        {
+            Navigation.NavigateTo("sign-in");
+        }
+    }
+}

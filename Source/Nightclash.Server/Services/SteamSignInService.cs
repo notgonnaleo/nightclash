@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace Nightclash.Server.Services;
 
 /// <summary>
-/// Checks a Steam sign-in (OpenID 2.0, CLOUD.md §6): the values come from the player's PC, so nothing in them counts until Steam
+/// Checks a Steam sign-in (OpenID 2.0, CLOUD.md §6): the values come from the player's PC or browser, so nothing in them counts until Steam
 /// itself says it wrote them.
 /// </summary>
 public static class SteamSignInService
@@ -14,12 +14,12 @@ public static class SteamSignInService
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(10) };
 
     /// <summary>
-    /// The SteamID64 that signed in, or null when the answer is not a fresh one Steam gave to our launcher. Throws HttpRequestException
-    /// or OperationCanceledException when Steam cannot be asked.
+    /// The SteamID64 that signed in, or null when the answer is not a fresh one Steam gave to our launcher, or to our site. Throws
+    /// HttpRequestException or OperationCanceledException when Steam cannot be asked.
     /// </summary>
-    public static async Task<long?> GetSteamId(Dictionary<string, string> answer, CancellationToken ct)
+    public static async Task<long?> GetSteamId(Dictionary<string, string> answer, string siteUrl, CancellationToken ct)
     {
-        long? steamId = GetClaimedSteamId(answer);
+        long? steamId = GetClaimedSteamId(answer, siteUrl);
         if (steamId == null)
         {
             return null;
@@ -35,9 +35,17 @@ public static class SteamSignInService
     }
 
     /// <summary>
-    /// The SteamID64 the answer claims, or null when it was not made for our launcher, is old, or leaves something unsigned.
+    /// True when Steam's answer was made for the sign-in page of our site.
     /// </summary>
-    private static long? GetClaimedSteamId(Dictionary<string, string> answer)
+    public static bool IsFromSite(Dictionary<string, string> answer, string siteUrl)
+    {
+        return GetField(answer, "return_to") == siteUrl + "/sign-in";
+    }
+
+    /// <summary>
+    /// The SteamID64 the answer claims, or null when it was not made for us, is old, or leaves something unsigned.
+    /// </summary>
+    private static long? GetClaimedSteamId(Dictionary<string, string> answer, string siteUrl)
     {
         const int LongestAnswer = 20;
         string[] signedFields = ["op_endpoint", "claimed_id", "identity", "return_to", "response_nonce"];
@@ -55,7 +63,8 @@ public static class SteamSignInService
         {
             return null;
         }
-        if (!IsOurLauncher(GetField(answer, "return_to")) || !IsFresh(GetField(answer, "response_nonce")))
+        bool isOurs = IsFromSite(answer, siteUrl) || IsOurLauncher(GetField(answer, "return_to"));
+        if (!isOurs || !IsFresh(GetField(answer, "response_nonce")))
         {
             return null;
         }

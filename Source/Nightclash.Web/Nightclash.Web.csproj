@@ -12,4 +12,10 @@
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.16" PrivateAssets="all" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Nightclash.Shared\Nightclash.Shared.csproj" />
+    <!-- A publish removes the code it thinks nobody uses, and it does not see that the JSON fills these models. -->
+    <TrimmerRootAssembly Include="Nightclash.Shared" />
+  </ItemGroup>
+
 </Project>
