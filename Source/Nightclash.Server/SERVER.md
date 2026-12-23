@@ -18,6 +18,11 @@ at earlier ones) as the `nightclash` user. A new database needs only these files
 | `tables/combat_events.sql` | `combat_events` |
 | `tables/match_events.sql` | `match_events` |
 
+## Queries to read the tables
+
+`Database/Queries/` has one query per table to paste into the database client. It only reads, and shows names instead of numbers: the
+event's name, the player, the team. A new value in an enum of Nightclash.Shared also goes into its `CASE`; until then the number shows.
+
 ## Changes to apply on the server
 
 Each file is the table's current shape. When a file changes, run the matching `ALTER` on the server (as the `nightclash` user):

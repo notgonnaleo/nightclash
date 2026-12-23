@@ -85,7 +85,7 @@ public static partial class MatchmakingModule
     const string KeyHost = "host", KeyRoster = "roster", KeyState = "state", KeyGameLobby = "sc_lobby";
     const string KeyArenaReady = "arena_ready", KeyArenaStart = "arena_start";
     const string KeyFit = "fit", KeyBounce = "bounce"; // the largest party that still fits; the parties sent away
-    const string KeyStartAt = "start_at"; // Free-for-All: when the match starts with whoever is there (Unix ms, UTC), "" = not yet
+    const string KeyStartAt = "start_at"; // Free-for-All: when the match starts with whoever is there (Unix ms, Steam's clock), "" = not yet
     const string KeyParty = "party", KeySize = "size"; // member data: the ticket (party leader, party size)
     const string KeyPartyQueue = "nrpvp_q"; // the party host's member data on the party's own lobby: "queue lobby;queue;team size;need"
     internal const string Go = "go", Here = "here", Cancel = "cancel";
@@ -1180,7 +1180,7 @@ public static partial class MatchmakingModule
     static bool FreeForAllStarts(bool complete, int players)
     {
         string written = SteamService.GetData(queueLobby, KeyStartAt);
-        long nowUtc = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        long nowUtc = SteamClockService.GetTime().ToUnixTimeMilliseconds();
         long? writtenStart = long.TryParse(written, out long parsed) ? parsed : null;
         long? startAt = GetFreeForAllStart(players, writtenStart, nowUtc);
         if (startAt == null)
@@ -1230,7 +1230,7 @@ public static partial class MatchmakingModule
         lastStartAt = startAt;
         if (long.TryParse(startAt, out long at))
         {
-            long seconds = Math.Max(0, (at - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 999) / 1000);
+            long seconds = Math.Max(0, (at - SteamClockService.GetTime().ToUnixTimeMilliseconds() + 999) / 1000);
             ToastRepository.ShowToast($"{QueueName}: {players} players, starting in {seconds} s (at once with {need})");
         }
         else if (hadOne)

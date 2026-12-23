@@ -88,9 +88,9 @@ public static unsafe partial class SteamService
     public static uint AppId => SteamAPI_ISteamUtils_GetAppID(utils);
 
     /// <summary>
-    /// Steam's clock in seconds, the same for every player.
+    /// Steam's clock in seconds, the same for every player. 0 before Init.
     /// </summary>
-    public static uint ServerTime => SteamAPI_ISteamUtils_GetServerRealTime(utils);
+    public static uint ServerTime => utils != 0 ? SteamAPI_ISteamUtils_GetServerRealTime(utils) : 0;
 
     public static bool OverlayEnabled => SteamAPI_ISteamUtils_IsOverlayEnabled(utils) != 0;
 

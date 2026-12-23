@@ -100,7 +100,7 @@ public static class MatchReportModule
             Type = type,
             BySteamId = bySteamId,
             Round = mode.IsArena() ? ArenaRoundModule.CurrentRound : null,
-            OccurredAt = DateTimeOffset.Now,
+            OccurredAt = SteamClockService.GetTime(),
         });
     }
 
@@ -130,7 +130,7 @@ public static class MatchReportModule
             SteamId = player != null && player.Value != 0 ? (long)player.Value : null,
             WinnerSteamIds = winnerSteamIds,
             Timed = timed,
-            OccurredAt = DateTimeOffset.Now,
+            OccurredAt = SteamClockService.GetTime(),
         });
     }
 
@@ -167,7 +167,7 @@ public static class MatchReportModule
         origin = MatchmakingModule.FromRoom ? MatchOrigin.Room : MatchOrigin.Queue;
         teamSize = activity.Value.TeamSize;
         playerCount = MatchmakingModule.MatchedPlayerCount;
-        startedAt = DateTimeOffset.Now;
+        startedAt = SteamClockService.GetTime();
 
         steamId = SteamService.GetLocalInstanceSteamId();
         gameName = SteamService.GetName(steamId);
@@ -260,7 +260,7 @@ public static class MatchReportModule
             PlayerCount = playerCount,
             ModVersion = ApiBuild.ModVersion,
             StartedAt = startedAt,
-            EndedAt = DateTimeOffset.Now,
+            EndedAt = SteamClockService.GetTime(),
             Player = new MatchPlayer
             {
                 SteamId = (long)steamId,

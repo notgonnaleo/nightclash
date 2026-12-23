@@ -307,6 +307,12 @@ Steam calls, menus and toasts. Those are tested by playing.
 | Message bus | A feature takes its messages | Only its topic, each message once | `MessageIsTakenOnceByItsTopic` |
 | Message bus | A game says hello | No feature gets it | `HelloIsNotGivenToAFeature` |
 | Message bus | More than 256 messages wait | The oldest go | `OldestMessagesGoWhenNobodyTakesThem` |
+| Steam clock | Two PCs that started at different moments | Both have the same time: Steam's | `TimeIsSteamsNotThePcs` |
+| Steam clock | Steam tells only whole seconds | The time becomes exact when the next second begins | `TimeBecomesExactWhenASecondBegins` |
+| Steam clock | Several looks at the clock in the same second | The time never goes back, so the events keep their order | `TimeDoesNotGoBackInsideASecond` |
+| Steam clock | Steam corrects its clock | The time follows it | `TimeFollowsSteamWhenItCorrectsItsClock` |
+| Steam clock | Steam does not tell the time | The last time known stays | `WithoutSteamTheLastTimeKnownStays` |
+| Steam clock | The PC's clock is wrong | The log says by how much and in which direction | `LogSaysHowWrongThePcsClockIs` |
 
 ### A new feature
 
