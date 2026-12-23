@@ -6,8 +6,8 @@
 - Separate database for the local server
 - Decide how testers get the launcher (Github Releases?)
 - Give testers beta access
-- Launcher: "Send logs" button
 - Launcher: crash reports
+- Figure out if how we can tell the players "Hey send the guid of the match you played so I can check the bug that happened" and then I check on the logs for the guid he shared.
 
 ## Bugs
 
@@ -23,7 +23,6 @@
 
 ## Launcher
 
-- Rust launcher updates itself to the new one (`release.json` needs `schema`, `tag`, `game` and `launcher`)
 - Unit and integration tests
 
 ## Bots
@@ -40,4 +39,5 @@
 
 ## Before the public release
 
+- Players on the Rust launcher move to the new one (how: `.claude/RELEASE.md` §0)
 - Sign the zip, so the launcher only installs what came from my PC

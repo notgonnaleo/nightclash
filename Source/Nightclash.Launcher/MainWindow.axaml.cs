@@ -46,7 +46,21 @@ public partial class MainWindow : Window
         else
         {
             ShowTitleBar();
-            await UpdateLauncher();
+            await UpdateLauncherAndSendLogs();
+        }
+    }
+
+    /// <summary>
+    /// What the launcher does by itself once it knows the player.
+    /// </summary>
+    private async Task UpdateLauncherAndSendLogs()
+    {
+        await UpdateLauncher();
+
+        // Not visible: it is closing, and the new launcher sends the logs.
+        if (_player != null && IsVisible)
+        {
+            await LogService.SendNewLogs(_player.SteamId);
         }
     }
 
@@ -95,7 +109,7 @@ public partial class MainWindow : Window
         {
             _player = player;
             ShowMainPage();
-            await UpdateLauncher(); // only now our server can tell whether they have beta access
+            await UpdateLauncherAndSendLogs(); // only now our server can tell whether they have beta access
         };
         ShowPage(page);
     }

@@ -54,6 +54,14 @@
 - A beta comes from our server, a stable from our GitHub release `launcher-v<version>`: never from a link in the server's answer.
 - A development build (`0.0.0-dev`, F5) never updates itself. Launchers up to `1.0.0-beta.1` cannot either: they are replaced by hand.
 
+## Logs
+- The launcher sends the mod's logs to our server by itself (`POST /v1/logs`), in beta and stable, with no way to turn it off. The sign-in page and Settings tell the player.
+- It happens when the launcher opens, and after a sign-in. The launcher closes when the game starts, so the log of a match arrives the next time the launcher opens. Need one now? Ask the player to open it.
+- One zip per log, the oldest first. `launcher.json` keeps how far it got (`LogsSentUntil`), so a log goes only once.
+- With no server or no internet they wait for the next time, up to 7 days. Nothing is sent while the game is open: it still writes in its log.
+- A log over 64 MB is refused by the server and skipped (the biggest we had was 24 MB: 1.1 MB zipped).
+- To find a player's logs on the server: one folder per player, `logs/<Steam ID>/<date>_<time>_<code>.zip`. The date is when the log was written, in UTC (3 hours ahead of Brazil). They are deleted after 30 days.
+
 ## PLAY
 PLAY is on when the setup has nothing left to install and the game is closed. It starts the game with the me3 that comes in the mod's zip (`Me3Repository`), never through Steam or `start_protected_game.exe`:
 - The launcher writes `nightclash.me3.toml` in the mod's folder on every start: Seamless Co-op first, then the mod, then the game data. The official servers stay blocked, which is me3's default.
@@ -68,7 +76,7 @@ The launcher keeps its own files in `%LOCALAPPDATA%\Nightclash`:
     - Encrypted by Windows (DPAPI) for that Windows user: the file is useless on another PC. A program running as the same user can still read it.
     - The database only stores the token's SHA-256 (`player_sessions`), good for 90 days.
     - Removed on SIGN OUT, which also deletes the session on the server, or when the server answers that the token is not valid any more.
-- `launcher.json`: the launcher's settings (e.g The game folder chosen by hand, the animated background on or off, stable or beta launcher). Not encrypted, so never put a secret in it.
+- `launcher.json`: the launcher's settings (e.g The game folder chosen by hand, the animated background on or off, stable or beta launcher, up to when the logs were sent). Not encrypted, so never put a secret in it.
 - `update`: the new launcher while it is being installed. Deleted once it is open.
 
 The saves are the game's own, in `%APPDATA%\Nightreign\<Steam ID>`:

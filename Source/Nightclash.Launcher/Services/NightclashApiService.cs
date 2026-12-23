@@ -13,7 +13,8 @@ namespace Nightclash.Launcher.Services;
 /// </summary>
 public static class NightclashApiService
 {
-    private static readonly HttpClient? Client = GetClient();
+    private static readonly HttpClient? Client = GetClient(TimeSpan.FromSeconds(15));
+    private static readonly HttpClient? UploadClient = GetClient(TimeSpan.FromMinutes(2));
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
     /// <summary>
@@ -100,6 +101,35 @@ public static class NightclashApiService
         return Send<object>(HttpMethod.Delete, "/v1/auth/me");
     }
 
+    /// <summary>
+    /// Sends the zip of one log and when that log was written. False when it did not arrive and has to be sent again. A log the server
+    /// does not accept counts as sent: it would never accept it.
+    /// </summary>
+    public static async Task<bool> SendLog(long steamId, DateTime writtenAt, byte[] zip)
+    {
+        if (UploadClient == null)
+        {
+            return false;
+        }
+        LogUploadMeta meta = new() { SteamId = steamId, CreatedAt = writtenAt };
+        try
+        {
+            using HttpRequestMessage request = GetRequest(HttpMethod.Post, "/v1/logs");
+            request.Content = new MultipartFormDataContent
+            {
+                { new StringContent(JsonSerializer.Serialize(meta, JsonOptions)), "meta" },
+                { new ByteArrayContent(zip), "file", "log.zip" },
+            };
+            using HttpResponseMessage response = await UploadClient.SendAsync(request);
+            return response.IsSuccessStatusCode
+                || response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge;
+        }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException or IOException)
+        {
+            return false;
+        }
+    }
+
     private static async Task<T?> Send<T>(HttpMethod method, string route, object? body = null) where T : class
     {
         // The launcher does not wait long for what it can do without. A sign-in can: the server asks Steam, up to 10 seconds.
@@ -149,7 +179,7 @@ public static class NightclashApiService
         return request;
     }
 
-    private static HttpClient? GetClient()
+    private static HttpClient? GetClient(TimeSpan timeout)
     {
         string? url = Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>()
             .FirstOrDefault(metadata => metadata.Key == "NightclashApiUrl")?.Value;
@@ -157,6 +187,6 @@ public static class NightclashApiService
         {
             return null;
         }
-        return new HttpClient { BaseAddress = new Uri(url), Timeout = TimeSpan.FromSeconds(15) };
+        return new HttpClient { BaseAddress = new Uri(url), Timeout = timeout };
     }
 }

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
@@ -158,16 +159,33 @@ public static class GameFilesRepository
     }
 
     /// <summary>
-    /// The log of the last time the mod ran, or null when there is none. The mod writes one next to its dll at every start.
+    /// The log of the last time the mod ran, or null when there is none.
     /// </summary>
     public static string? GetNewestLog(string gameDirectory)
     {
+        return GetLogs(gameDirectory).MaxBy(file => file.LastWriteTimeUtc)?.FullName;
+    }
+
+    /// <summary>
+    /// Every log on this PC. The mod writes one next to its dll at every start.
+    /// </summary>
+    public static List<FileInfo> GetLogs(string gameDirectory)
+    {
         DirectoryInfo modDirectory = new(GetModDirectory(gameDirectory));
-        if (!modDirectory.Exists)
+        return modDirectory.Exists ? modDirectory.EnumerateFiles("nightclash-*.log").ToList() : [];
+    }
+
+    /// <summary>
+    /// A zip with this log inside.
+    /// </summary>
+    public static byte[] GetZippedLog(string logPath)
+    {
+        using MemoryStream zipped = new();
+        using (ZipArchive zip = new(zipped, ZipArchiveMode.Create))
         {
-            return null;
+            zip.CreateEntryFromFile(logPath, Path.GetFileName(logPath));
         }
-        return modDirectory.EnumerateFiles("nightclash-*.log").MaxBy(file => file.LastWriteTimeUtc)?.FullName;
+        return zipped.ToArray();
     }
 
     /// <summary>

@@ -94,7 +94,7 @@ public partial class SettingsPage : UserControl
         BackgroundSwitch.IsChecked = SettingsService.IsBackgroundAnimated();
 
         bool hasLogs = SettingsService.GetNewestLog() != null;
-        LogText.Text = hasLogs ? "Send us the newest one when something goes wrong." : "None yet. The mod writes them while you play.";
+        LogText.Text = hasLogs ? "They are sent to us when you open the launcher, so we can fix what goes wrong." : "None yet. The mod writes them while you play.";
         ShowLogButton.IsVisible = hasLogs;
 
         UninstallRow.IsVisible = SettingsService.IsModInstalled();

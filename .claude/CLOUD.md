@@ -8,7 +8,7 @@ TASKS "Cloud (CLOUD-n)".
 | Piece | Why | When |
 |---|---|---|
 | **Registering** a player | Every player gets a row (Steam ID, name) the first time their launcher or game talks to us: how many players, when they came, which versions | First (CLOUD-1) |
-| **Send logs** button in the launcher | Every friend session costs a round of "send me your log" (FS 2026-11-07). One click uploads the player's logs and returns a code (a GUID) the player copies to Discord | Server route first (CLOUD-1), button next (CLOUD-2) |
+| **Logs** sent by the launcher | Every friend session costs a round of "send me your log" (FS 2026-11-07). The launcher sends them by itself, in beta and stable, and the player cannot turn it off (Leonardo, 2026-12-23; replaces the "Send logs" button) | Built 2026-12-23 |
 | **Player count** (heartbeat from the mod) | How many play right now; "N online, M searching" in the launcher tells players when to queue (§9) | After registering, matches and logs (CLOUD-5) |
 | **Match summaries** sent by the mod | Balance questions with numbers: BR length, Arena rounds decided by the time limit, crash rate per version | Server route first (CLOUD-1), the mod sends next (CLOUD-3a, CLOUD-3) |
 | **Accounts** (optional) | A profile with past matches, Discord roles, bans | Later (CLOUD-4); never needed to play |
@@ -45,7 +45,7 @@ Not planned: rankings. The modded game runs without EasyAntiCheat and the result
 - **Uptime:** a free outside check calls `GET /v1/health` every few minutes and mails Leonardo when it fails.
 - **Log files:** zip files on disk, the upload packed again with only the files that passed the checks (2026-12-21, built); a bucket
   (S3 API) if the disk fills. Same model as Leonardo's other API on the box: a Docker named volume of our own (`nightclash-blobs`,
-  never the other project's `blobs`) mounted at `/app/blobs`, one folder per sort of file (`logs/<yyyy>/<mm>/<steam_id>-<code>.zip`), and the
+  never the other project's `blobs`) mounted at `/app/blobs`, one folder per sort of file (`logs/<steam_id>/<yyyy-MM-dd_HH-mm>_<code>.zip`, when the log was written, in UTC; `logs/<yyyy>/<mm>/` up to 2026-12-23), and the
   database keeps only that relative path. The folder is the setting `Blobs:Directory` (env var `Blobs__Directory=/app/blobs` in
   Dokploy, user secrets locally).
   Never inside Postgres (MB-sized blobs bloat backups and vacuum; nobody queries inside a log). Not in the nightly backup either:
@@ -99,24 +99,20 @@ Not planned: rankings. The modded game runs without EasyAntiCheat and the result
    Leonardo). Logs are stored as uploaded (they hold the Steam IDs of the players in the match), read only by us, deleted after 30 days.
 5. **Retention:** log files and their rows are deleted after 30 days; match rows are kept.
 6. **Versioned routes** (`/v1/...`); a breaking change is `/v2`, the old route stays until no supported launcher uses it.
-7. **An upload is never lost to a bad connection** (Claude, 2026-11-24). Friend sessions are when the network is at its worst. When
-   `POST /v1/logs` fails, the launcher keeps the zip in `Game\NightreignPvP\outbox\` and sends it again at the next start, oldest
-   first; the outbox holds at most 5 files / 40 MB / 7 days, the oldest goes first. The player still gets a code once it is sent
-   (the launcher shows "queued, will send when the server answers" until then). Match summaries (CLOUD-3) do not need it:
-   the local match history (§8) is their outbox.
+7. **An upload is never lost to a bad connection.** What did not arrive is sent again the next time the launcher opens, for up to 7 days.
+   How it works: `Source/Nightclash.Launcher/LAUNCHER.md`, "Logs". Match summaries (CLOUD-3) do not need it: the local match history
+   (§8) is their outbox.
 8. **Crash dumps go with the logs when there is one** (Claude, 2026-11-24). The crash on quit (`0xC0000374`, STATUS "Known bugs")
    has no cause yet, and a dump is the evidence. Only a small minidump (`MiniDumpNormal`, no full memory, about 1 MB), only the
    newest one, only if it is younger than the newest log. Whether the mod or the game writes one today: `UNKNOWN`. A dump is
-   process memory: it may hold a Steam ID in binary form that the launcher cannot hash (rule 4), so the Send logs dialog says
-   "includes a crash report" with a checkbox, on by default.
-9. **The log code is a GUID** (Leonardo, 2026-12-04; replaces the 6-character code): random, never guessable. Players copy it
-   with the launcher's Copy button and paste it on Discord; nobody types it.
+   process memory: it may hold a Steam ID in binary form that the launcher cannot hash (rule 4), so the launcher's notice has to say it too.
+9. **The log code is a GUID** (Leonardo, 2026-12-04): random, never guessable. The player never sees it: the file is found by Steam ID.
 
 ## 4. API v1
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /v1/logs` (built 2026-12-21, no sender yet: the launcher gets the option) | multipart: `meta` (JSON: `steam_id`, `created_at`: when the zip was made on the PC) + `file` (`.zip`, ≤ 8 MB) | `201 {"code": "<guid>"}`; `400 {"error": ...}` says why a zip was refused |
+| `POST /v1/logs` (built 2026-12-21; the launcher sends since 2026-12-23) | multipart: `meta` (JSON: `steam_id`, `created_at`: when the log was last written on the PC) + `file` (`.zip`, ≤ 8 MB) | `201 {"code": "<guid>"}`; `400 {"error": ...}` says why a zip was refused |
 | `POST /v1/matches` | JSON: `steam_id`, `match_guid` (generated by the host at match start and sent to every game, the same in every game of the match), `mode` (`br` / `arena`), `team_size`, `started_at`, `ended_at`, and this player's `team`, `party_leader_steam_id` and `party_size` (null in a custom room's match), `kills`, `deaths`, `place` (BR), `rounds_won` (Arena) | `200` |
 | `POST /v1/presence` (built, CLOUD-5) | JSON: `steam_id`, `state` (`menu` / `searching` / `in_room` / `in_match` / `bots`), `mod_version`, `game_name` (Steam persona name), `save_slot` (0–9, null with no character loaded), `character_name`, `mode` (`battle_royale` / `arena` / `free_for_all`), `team_size` (1–5) (§9) | `200 {"next_s": 120}`; bad input → 400, body > 2 KB → 413 |
 | `POST /v1/auth/steam` (built 2026-12-21) | JSON: `answer` (every `openid.` value Steam gave the launcher) | `200 {"token", "player": {"steam_id", "name", "has_beta_access"}}`; `401` when Steam does not confirm it; `502` when Steam does not answer |

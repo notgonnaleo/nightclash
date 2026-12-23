@@ -62,6 +62,18 @@ work like the mod's; the first one is always by hand, because the server has non
 - It uses the same secrets as the mod's build. `--beta` and `--stable` need a server with `GET /v1/launcher/releases/newest`.
 - An upload reaches the testers by itself: their launcher updates the next time it opens ([LAUNCHER.md](../Source/Nightclash.Launcher/LAUNCHER.md)).
 
+### Players on the old (Rust) launcher
+
+Not built yet, for the day of the first stable (v0.5.0). Until then they stay on v0.4.7 and never see a beta. [SOURCE: the old launcher's
+`release.rs` and `update.rs`; not run yet]
+
+- The old launcher reads `release.json` of the latest GitHub release when it opens. A newer version there makes it replace its own exe with
+  the launcher of that release and open it, for everybody at once.
+- So the stable mod release must also carry the new `Nightclash-Launcher.exe`, and its `release.json` needs what the old one had and ours
+  does not write: `schema` (1), `tag` (`v0.5.0`), `game` (version, exe hash) and `launcher` (the exe's name, hash and size).
+- Then the new launcher installs the mod, brings the loadouts and deletes the old version (LAUNCHER.md, "Versions").
+- Test it before publishing: the old launcher takes a release from a folder with `NRPVP_RELEASE_DIR`.
+
 ## 1. What you need on the build PC (once)
 
 | Thing | Where / version | Check |
