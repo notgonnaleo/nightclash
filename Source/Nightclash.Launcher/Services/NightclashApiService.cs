@@ -61,6 +61,14 @@ public static class NightclashApiService
     }
 
     /// <summary>
+    /// Tells the server which version of the mod the signed-in player has installed.
+    /// </summary>
+    public static Task UpdateModVersion(string modVersion)
+    {
+        return Send<object>(HttpMethod.Patch, "/v1/auth/me", new ModVersionRequest { ModVersion = modVersion });
+    }
+
+    /// <summary>
     /// Ends the session on the server.
     /// </summary>
     public static Task SignOut()

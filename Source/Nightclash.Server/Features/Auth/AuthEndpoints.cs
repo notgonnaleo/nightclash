@@ -20,6 +20,9 @@ public static class AuthEndpoints
             .RequireRateLimiting(RateLimits.PerIp)
             .WithMetadata(new RequestSizeLimitAttribute(BodyMaxBytes));
         app.MapGet("/v1/auth/me", GetMe).RequireRateLimiting(RateLimits.PerIp);
+        app.MapPatch("/v1/auth/me", PatchModVersion)
+            .RequireRateLimiting(RateLimits.PerIp)
+            .WithMetadata(new RequestSizeLimitAttribute(BodyMaxBytes));
         app.MapDelete("/v1/auth/me", DeleteSession).RequireRateLimiting(RateLimits.PerIp);
         return app;
     }
@@ -59,6 +62,30 @@ public static class AuthEndpoints
         await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
         PlayerAccount? player = await SessionRepository.GetPlayer(conn, request, ct);
         return player != null ? Results.Ok(player) : Results.Unauthorized();
+    }
+
+    /// <summary>
+    /// Saves the version of the mod the signed-in player has installed.
+    /// </summary>
+    private static async Task<IResult> PatchModVersion(ModVersionRequest body, HttpRequest request, NpgsqlDataSource db, CancellationToken ct)
+    {
+        const int ModVersionMaxLength = 32;
+
+        if (body.ModVersion.Length == 0 || body.ModVersion.Length > ModVersionMaxLength)
+        {
+            return Results.BadRequest(new { error = "bad mod_version" });
+        }
+
+        await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
+        PlayerAccount? player = await SessionRepository.GetPlayer(conn, request, ct);
+        if (player == null)
+        {
+            return Results.Unauthorized();
+        }
+        await using DbTransaction transaction = await conn.BeginTransactionAsync(ct);
+        await PlayerRepository.UpdatePlayer(conn, transaction, player.SteamId, null, body.ModVersion, ct);
+        await transaction.CommitAsync(ct);
+        return Results.NoContent();
     }
 
     /// <summary>

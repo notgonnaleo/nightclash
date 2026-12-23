@@ -60,9 +60,9 @@ public partial class MainPage : UserControl
     }
 
     /// <summary>
-    /// Asks which versions there are. Again after the player signs in or out: it changes what they may play.
+    /// Asks which versions there are.
     /// </summary>
-    public async Task LoadVersions()
+    private async Task LoadVersions()
     {
         _isLoadingVersions = true;
         ShowModStatus();
@@ -75,6 +75,7 @@ public partial class MainPage : UserControl
         VersionPicker.SelectedItem = release;
         _release = release;
         ShowModStatus();
+        await VersionService.UpdateServerVersion();
     }
 
     private void OnVersionChanged(object? sender, SelectionChangedEventArgs e)

@@ -54,6 +54,18 @@ public static class VersionService
     }
 
     /// <summary>
+    /// Keeps the installed version of a signed-in player up to date on the server.
+    /// </summary>
+    public static async Task UpdateServerVersion()
+    {
+        string? installedVersion = GetInstalledVersion();
+        if (installedVersion != null && SessionRepository.GetToken() != null)
+        {
+            await NightclashApiService.UpdateModVersion(installedVersion);
+        }
+    }
+
+    /// <summary>
     /// The numbers of a version, to compare them: 0.5.0 for "0.5.0-beta.1".
     /// </summary>
     public static Version GetVersionNumber(string version)

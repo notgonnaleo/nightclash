@@ -28,10 +28,17 @@
 * Any other new folder is welcome as long documented why and what it solves, Alot of existing work that lives on .Mod, .Shared or .Server can and should be re-used on this layer aswell to reduce code duplicity.
 - Simplicity is key, Do not over-engineering things or bruteforce what can be simply solved by design choices.
 
+## Sign-in
+- The player signs in with Steam before anything else: without it there is only the sign-in page.
+- It happens once per PC. SIGN OUT, or a sign-in our server does not accept any more, brings the page back.
+- When our server is down, a player who already signed in still gets in and plays. A new player has to wait for it.
+- A build without the API's address has no sign-in page.
+
 ## Versions
 - The version list only shows to a player with beta access (`players.has_beta_access`), who picks the newest stable or the newest beta. The server decides: it sends the beta to nobody else.
-- Everybody else, signed in or not, always gets the newest stable: the button says UPDATE when there is a newer one, and there is nothing to choose.
-- A beta tester who is signed out, or when our API does not answer, keeps the installed beta until a newer stable comes out.
+- Everybody else always gets the newest stable: the button says UPDATE when there is a newer one, and there is nothing to choose.
+- When our API does not answer, a beta tester keeps the installed beta until a newer stable comes out.
+- The launcher tells the server which version a signed-in player has installed (`PATCH /v1/auth/me`), every time the home page loads: on opening, after an install and after a sign-in.
 - Going back from a beta to v0.4.x deletes `Game\Nightclash`: only one of the two stays installed.
 - The releases up to v0.4.x can be installed and played too. They live in `Game\NightreignPvP` instead of `Game\Nightclash`, their dll is `nrpvp.dll` instead of `Nightclash.Mod.dll`, and their version is in `VERSION.txt`.
 - Installing a stable above v0.4.7 leaves the old one behind (`OldModRepository`), once `Game\Nightclash` is in place: `loadouts.toml` becomes the new `loadouts.json`, then `Game\NightreignPvP`, `Game\nrpvp_launcher.exe` and `%LOCALAPPDATA%\NightreignPvP` are deleted. A beta deletes nothing and brings no loadouts. When the loadouts cannot be read, nothing is deleted and the player is told. A player who already has a new `loadouts.json` keeps it.

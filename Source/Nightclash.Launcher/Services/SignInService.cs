@@ -18,6 +18,15 @@ namespace Nightclash.Launcher.Services;
 public static class SignInService
 {
     /// <summary>
+    /// True when the player has to sign in before anything else. A player who already did gets in even when our server is down. A build
+    /// without the server's address has nowhere to sign in.
+    /// </summary>
+    public static bool NeedsSignIn()
+    {
+        return NightclashApiService.IsOn && SessionRepository.GetToken() == null;
+    }
+
+    /// <summary>
     /// The signed-in player, or null.
     /// </summary>
     public static async Task<PlayerAccount?> GetPlayer()

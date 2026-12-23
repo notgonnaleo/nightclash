@@ -10,7 +10,8 @@ namespace Nightclash.Server.Features.Players;
 public static class PlayerRepository
 {
     /// <summary>
-    /// The player's id, made on the first call. A name or version left out keeps the stored one.
+    /// The player's id, made on the first call. A name or version left out keeps the stored one. So does "0.4.0": every mod up to v0.4.7
+    /// says it is 0.4.0, and the launcher knows the real version.
     /// </summary>
     public static Task<long> UpdatePlayer(IDbConnection conn, IDbTransaction transaction, long steamId, string? steamPersonaName, string? modVersion, CancellationToken ct)
     {
@@ -19,7 +20,7 @@ public static class PlayerRepository
             VALUES (@SteamId, @SteamPersonaName, @ModVersion)
             ON CONFLICT (steam_id) DO UPDATE SET
                 steam_personaname = COALESCE(EXCLUDED.steam_personaname, players.steam_personaname),
-                mod_version = COALESCE(EXCLUDED.mod_version, players.mod_version)
+                mod_version = COALESCE(NULLIF(EXCLUDED.mod_version, '0.4.0'), players.mod_version, EXCLUDED.mod_version)
             RETURNING id
             """;
 

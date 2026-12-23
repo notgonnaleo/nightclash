@@ -1,5 +1,6 @@
 using Dapper;
 using Microsoft.AspNetCore.Mvc;
+using Nightclash.Server.Features.Players;
 using Nightclash.Shared.Models;
 using Npgsql;
 
@@ -13,16 +14,6 @@ public static class PresenceEndpoints
     const int ModVersionMaxLength = 32;
     const int NameMaxLength = 64; // Steam allows 32 characters; room for odd encodings
     const long BodyMaxBytes = 2048; // CLOUD.md §9
-
-    // The player's row: a name or version left out keeps the stored one.
-    const string PlayerSql = """
-        INSERT INTO players (steam_id, steam_personaname, mod_version)
-        VALUES (@SteamId, @SteamPersonaName, @ModVersion)
-        ON CONFLICT (steam_id) DO UPDATE SET
-            steam_personaname = COALESCE(EXCLUDED.steam_personaname, players.steam_personaname),
-            mod_version = COALESCE(EXCLUDED.mod_version, players.mod_version)
-        RETURNING id
-        """;
 
     // The character in that save slot with that name. A new name in a slot is a new character (the old one was deleted).
     const string SeenCharacterSql = """
@@ -94,11 +85,7 @@ public static class PresenceEndpoints
         await using var conn = await db.OpenConnectionAsync(ct);
         await using var transaction = await conn.BeginTransactionAsync(ct);
 
-        long playerId = await conn.ExecuteScalarAsync<long>(new CommandDefinition(
-            PlayerSql,
-            new { body.SteamId, SteamPersonaName = body.GameName, body.ModVersion },
-            transaction,
-            cancellationToken: ct));
+        long playerId = await PlayerRepository.UpdatePlayer(conn, transaction, body.SteamId, body.GameName, body.ModVersion, ct);
 
         long? characterId = null;
         if (body.SaveSlot != null && body.CharacterName != null)
