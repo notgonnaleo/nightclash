@@ -58,8 +58,10 @@ flowchart LR
     Tools[Nightclash.Tools] -->|game data files| Mod
     Mod <--->|"Steam API (ISteamNetworkingMessages)"| Others[The other players' mods]
     Mod --->|online status, matches, loadouts, player events| Server[Nightclash.Server]
-    Launcher --->|sign-in, releases| Server
-    Web[Nightclash.Web] -->|sign-in, player count, player list| Server
+    Launcher ---->|stable releases| GitHub[GitHub Releases]
+    Launcher --->|sign-in, release list, betas| Server
+    Web[Nightclash.Web] --->|launcher download| GitHub
+    Web -->|sign-in, player count, player list| Server
     Tools -->|beta releases| Server
     Bot[Nightclash.Bot] -->|player count| Server
     Bot --> Discord
