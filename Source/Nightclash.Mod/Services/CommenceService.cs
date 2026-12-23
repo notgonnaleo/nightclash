@@ -140,55 +140,64 @@ public static class CommenceService
         if (card == -1 && !(PartyMember && CurrentPhase != Phase.Idle))
             return null;
 
-        int partySize = PartySize;
-        switch (CurrentPhase)
+        Phase phase = CurrentPhase;
+        bool isPartyMember = PartyMember;
+        bool needsNumberOfPlayers = phase == Phase.Idle && !isPartyMember && card != FreeForAllCardRow;
+        int? numberOfPlayers = needsNumberOfPlayers ? ExpeditionMenuRepository.GetNumberOfPlayers(menu) : null;
+
+        var answer = GetPressAnswer(phase, isPartyMember, PartySize, card, numberOfPlayers, AsksArenaLoadout);
+        if (answer.Request != Request.None)
         {
-            case Phase.Idle when PartyMember:
-                return PartyMemberText;
-
-            case Phase.Idle when card == FreeForAllCardRow:
-                // Everyone alone: Number of Players does not apply, a party of any size searches as rivals.
-                Interlocked.Exchange(ref pendingRequest, (int)Request.StartFreeForAllSearch);
-                return AsksArenaLoadout ? ChooseLoadoutText : FreeForAllSearchingText;
-
-            case Phase.Idle when partySize is 2 or 3:
+            if (numberOfPlayers != null)
             {
-                if (ExpeditionMenuRepository.GetNumberOfPlayers(menu) is not { } players)
-                    return null; // an unreadable menu: the game's own Commence
-                return players < partySize ? PartySizeTexts[partySize - 2] : StartSearch(card, players);
+                Volatile.Write(ref requestedTeamSize, numberOfPlayers.Value);
             }
-
-            case Phase.Idle:
-                return ExpeditionMenuRepository.GetNumberOfPlayers(menu) is { } teamSize ? StartSearch(card, teamSize) : null;
-
-            case Phase.Searching when PartyMember:
-                return HostSearchesText;
-
-            case Phase.Searching:
-                Interlocked.Exchange(ref pendingRequest, (int)Request.StopSearch);
-                return StoppedText;
-
-            case Phase.InRoom:
-                return InRoomText;
-
-            default:
-                return MatchedText;
+            Interlocked.Exchange(ref pendingRequest, (int)answer.Request);
         }
+        return answer.Text;
     }
 
     /// <summary>
-    /// GAME THREAD: asks MatchmakingModule to search on that card with that team size; the line that says so.
+    /// What a Commence press does: the request it makes and the line the game's dialog shows. No text = the game's own Commence.
+    /// `numberOfPlayers`: the team size chosen in the menu, null when it could not be read.
     /// </summary>
-    private static string StartSearch(int card, int teamSize)
+    internal static (Request Request, string? Text) GetPressAnswer(
+        Phase phase, bool isPartyMember, int partySize, int card, int? numberOfPlayers, bool asksArenaLoadout)
     {
-        Request request = card == BattleRoyaleCardRow ? Request.StartBattleRoyaleSearch : Request.StartSearch;
-        Volatile.Write(ref requestedTeamSize, teamSize);
-        Interlocked.Exchange(ref pendingRequest, (int)request);
-        if (card != BattleRoyaleCardRow && AsksArenaLoadout)
+        switch (phase)
         {
-            return ChooseLoadoutText; // MatchmakingModule asks the loadout first, the search starts after
+            case Phase.Idle when isPartyMember:
+                return (Request.None, PartyMemberText);
+
+            case Phase.Idle when card == FreeForAllCardRow:
+                // Everyone alone: Number of Players does not apply, a party of any size searches as rivals.
+                return (Request.StartFreeForAllSearch, asksArenaLoadout ? ChooseLoadoutText : FreeForAllSearchingText);
+
+            case Phase.Idle when numberOfPlayers == null:
+                return (Request.None, null); // an unreadable menu: the game's own Commence
+
+            case Phase.Idle when partySize is 2 or 3 && numberOfPlayers.Value < partySize:
+                return (Request.None, PartySizeTexts[partySize - 2]);
+
+            case Phase.Idle when card == BattleRoyaleCardRow:
+                return (Request.StartBattleRoyaleSearch, BattleRoyaleSearchingTexts[numberOfPlayers.Value - 1]);
+
+            case Phase.Idle:
+                // With saved loadouts MatchmakingModule asks for one first, and the search starts after.
+                return (Request.StartSearch, asksArenaLoadout ? ChooseLoadoutText : ArenaSearchingTexts[numberOfPlayers.Value - 1]);
+
+            case Phase.Searching when isPartyMember:
+                return (Request.None, HostSearchesText);
+
+            case Phase.Searching:
+                return (Request.StopSearch, StoppedText);
+
+            case Phase.InRoom:
+                return (Request.None, InRoomText);
+
+            default:
+                return (Request.None, MatchedText);
         }
-        return (card == BattleRoyaleCardRow ? BattleRoyaleSearchingTexts : ArenaSearchingTexts)[teamSize - 1];
     }
 
     /// <summary>

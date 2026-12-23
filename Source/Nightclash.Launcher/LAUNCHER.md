@@ -41,7 +41,7 @@
 - The launcher tells the server which version a signed-in player has installed (`PATCH /v1/auth/me`), every time the home page loads: on opening, after an install and after a sign-in.
 - Going back from a beta to v0.4.x deletes `Game\Nightclash`: only one of the two stays installed.
 - The releases up to v0.4.x can be installed and played too. They live in `Game\NightreignPvP` instead of `Game\Nightclash`, their dll is `nrpvp.dll` instead of `Nightclash.Mod.dll`, and their version is in `VERSION.txt`.
-- Installing a stable above v0.4.7 leaves the old one behind (`OldModRepository`), once `Game\Nightclash` is in place: `loadouts.toml` becomes the new `loadouts.json`, then `Game\NightreignPvP`, `Game\nrpvp_launcher.exe` and `%LOCALAPPDATA%\NightreignPvP` are deleted. A beta deletes nothing and brings no loadouts. When the loadouts cannot be read, nothing is deleted and the player is told. A player who already has a new `loadouts.json` keeps it.
+- Installing a version above v0.4.7, beta or stable, brings the old loadouts (`OldModRepository`), once `Game\Nightclash` is in place: `loadouts.json` of the old folder is copied, or `loadouts.toml` when there is none. A stable then leaves the old version behind: `Game\NightreignPvP`, `Game\nrpvp_launcher.exe` and `%LOCALAPPDATA%\NightreignPvP` are deleted. A beta deletes nothing. When the loadouts cannot be read, nothing is deleted and the player is told. A player who already has a new `loadouts.json` keeps it.
 
 ## PLAY
 PLAY is on when the setup has nothing left to install and the game is closed. It starts the game with the me3 that comes in the mod's zip (`Me3Repository`), never through Steam or `start_protected_game.exe`:

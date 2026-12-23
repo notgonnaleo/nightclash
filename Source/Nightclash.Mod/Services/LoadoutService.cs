@@ -66,31 +66,19 @@ public static class LoadoutService
             return false;
         }
 
-        // The consumables that leave, and whether the new ones fit in the 18 quick-item slots next to what stays.
-        List<PouchItem> replaced = inventory.PouchItems.Where(IsLoadoutGoods).ToList();
-        if (inventory.PouchItems.Count - replaced.Count + loadout.QuickItems.Count > PouchSlotCount)
+        if (!FitsInPouch(loadout, inventory))
         {
             return false;
         }
 
-        // What to take away, each stack once (a stack in two quick-item slots is one stack), in item-list order.
-        var toRemove = new SortedDictionary<uint, InventoryItem>();
-        foreach (Weapon weapon in inventory.Weapons)
-        {
-            toRemove[weapon.InventoryIndex] = weapon;
-        }
-        foreach (PouchItem item in replaced)
-        {
-            toRemove[item.InventoryIndex] = item;
-        }
-
-        if (toRemove.Values.Any(item => item.InventoryIndex == uint.MaxValue || item.Quantity > MaxQuantity))
+        List<InventoryItem> toRemove = GetReplacedItems(inventory);
+        if (toRemove.Any(item => item.InventoryIndex == uint.MaxValue || item.Quantity > MaxQuantity))
         {
             return false;
         }
 
         // From here on the inventory changes.
-        foreach (InventoryItem item in toRemove.Values)
+        foreach (InventoryItem item in toRemove)
         {
             if (!InventoryRepository.RemoveItem(player, item, item.Quantity))
             {
@@ -138,6 +126,33 @@ public static class LoadoutService
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// The loadout's consumables fit in the 18 quick-item slots next to what stays there (the flask).
+    /// </summary>
+    internal static bool FitsInPouch(Loadout loadout, Inventory inventory)
+    {
+        int staying = inventory.PouchItems.Count(item => !IsLoadoutGoods(item));
+        return staying + loadout.QuickItems.Count <= PouchSlotCount;
+    }
+
+    /// <summary>
+    /// What a loadout takes away: the weapons in the hands and the consumables in the quick-item slots, each stack once (a stack
+    /// in two quick-item slots is one stack), in item-list order.
+    /// </summary>
+    internal static List<InventoryItem> GetReplacedItems(Inventory inventory)
+    {
+        var replaced = new SortedDictionary<uint, InventoryItem>();
+        foreach (Weapon weapon in inventory.Weapons)
+        {
+            replaced[weapon.InventoryIndex] = weapon;
+        }
+        foreach (PouchItem item in inventory.PouchItems.Where(IsLoadoutGoods))
+        {
+            replaced[item.InventoryIndex] = item;
+        }
+        return [.. replaced.Values];
     }
 
     /// <summary>

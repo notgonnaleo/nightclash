@@ -187,7 +187,7 @@ internal static class GameCommands
     /// <summary>
     /// A clock time typed in the console: "hh:mm" or "hh:mm:ss".
     /// </summary>
-    private static bool TryParseClockTime(string text, out ClockTime time)
+    internal static bool TryParseClockTime(string text, out ClockTime time)
     {
         time = default;
         string[] parts = text.Split(':');

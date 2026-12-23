@@ -28,21 +28,35 @@ public static class PvpModule
             if (player.IsLocalPlayer)
                 continue; // never mark ourselves: Sites of Grace stop working
 
-            if (player.Team != TeamType.Coop && !(directArena && player.Team == TeamType.RoundtablePlayer))
-                continue; // already a Rival, or something we do not understand: leave it alone
-
-            if (player.SteamId == 0)
-                continue; // just joined, not fully loaded yet: try again next tick
-
-            if (MatchTeams.IsTeammate(player))
-            {
-                if (player.Team != TeamType.Coop)
-                    PlayerRepository.UpdateTeamType(player, TeamType.Coop); // the Roundtable team carried by a direct Arena warp
+            TeamType? team = GetNewTeam(player, MatchTeams.IsTeammate(player), directArena);
+            if (team == null)
                 continue;
-            }
 
-            PlayerRepository.UpdateTeamType(player, TeamType.Indiscriminate);
-            Log.Info($"pvp: slot {player.Slot} (steam {player.SteamId}) is now a rival");
+            PlayerRepository.UpdateTeamType(player, team.Value);
+            if (team == TeamType.Indiscriminate)
+                Log.Info($"pvp: slot {player.Slot} (steam {player.SteamId}) is now a rival");
         }
+    }
+
+    /// <summary>
+    /// The team another player gets: a rival's, or co-op for a teammate. Null = the team they have stays.
+    /// `directArena`: the match warped the players into the arena, which can carry the Roundtable team there.
+    /// </summary>
+    internal static TeamType? GetNewTeam(Player player, bool isTeammate, bool directArena)
+    {
+        bool carriesRoundtableTeam = directArena && player.Team == TeamType.RoundtablePlayer;
+        if (player.Team != TeamType.Coop && !carriesRoundtableTeam)
+        {
+            return null; // already a Rival, or something we do not understand: leave it alone
+        }
+        if (player.SteamId == 0)
+        {
+            return null; // just joined, not fully loaded yet: try again next tick
+        }
+        if (isTeammate)
+        {
+            return carriesRoundtableTeam ? TeamType.Coop : null;
+        }
+        return TeamType.Indiscriminate;
     }
 }

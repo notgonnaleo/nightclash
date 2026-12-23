@@ -179,7 +179,7 @@ public static class CustomRoomMenu
         });
     }
 
-    static string RowOf(RoomListing room) => $"{Short(room.OwnerName)}'s room   {room.Mode.ShortName}   {room.Players}/{room.Size}";
+    internal static string RowOf(RoomListing room) => $"{Short(room.OwnerName)}'s room   {room.Mode.ShortName}   {room.Players}/{room.Size}";
 
     static void Enter(RoomListing room)
     {
@@ -266,7 +266,7 @@ public static class CustomRoomMenu
             $"{Short(room.OwnerName)}'s room   {room.Mode.Name}   {access}   {room.Players.Count}/{room.Size} players\n{room.Mode.Goal}\n{status}";
     }
 
-    static string PlayerName(RoomPlayer player) =>
+    internal static string PlayerName(RoomPlayer player) =>
         player.IsOwner ? $"* {Short(player.Name)}" : Short(player.Name);
 
     static void WriteTeams(Screen screen, CustomRoom room)
@@ -278,8 +278,7 @@ public static class CustomRoomMenu
         {
             RoomPlayer[] players = [.. room.Players.Where(player => player.Team == team)];
             screen.Label($"{boxes[team]}Title").Text = $"{CustomRoomModule.TeamName(team).ToUpperInvariant()}   {players.Length}/{players.Length + open[team]}";
-            screen.Label($"{boxes[team]}Players").Text = string.Join('\n',
-                players.Select(PlayerName).Concat(Enumerable.Repeat("Open", open[team])));
+            screen.Label($"{boxes[team]}Players").Text = GetPlayersText(players, open[team]);
         }
     }
 
@@ -287,9 +286,15 @@ public static class CustomRoomMenu
     {
         ShowBoxes(screen, ScreenLayouts.RoomNoTeams);
         screen.Label("EveryoneTitle").Text = $"PLAYERS   {room.Players.Count}/{room.Size}";
-        screen.Label("EveryonePlayers").Text = string.Join('\n',
-            room.Players.Select(PlayerName)
-                .Concat(Enumerable.Repeat("Open", Math.Max(0, room.Size - room.Players.Count))));
+        screen.Label("EveryonePlayers").Text = GetPlayersText(room.Players, Math.Max(0, room.Size - room.Players.Count));
+    }
+
+    /// <summary>
+    /// The players of a box, one per line, then a line for each place nobody took.
+    /// </summary>
+    internal static string GetPlayersText(IEnumerable<RoomPlayer> players, int openPlaces)
+    {
+        return string.Join('\n', players.Select(PlayerName).Concat(Enumerable.Repeat("Open", openPlaces)));
     }
 
     /// <summary>
@@ -408,5 +413,5 @@ public static class CustomRoomMenu
             EventFlagRepository.UpdateFlag(flag, on);
     }
 
-    static string Short(string name) => name.Length <= RowNameLength ? name : name[..(RowNameLength - 1)] + "…";
+    internal static string Short(string name) => name.Length <= RowNameLength ? name : name[..(RowNameLength - 1)] + "…";
 }

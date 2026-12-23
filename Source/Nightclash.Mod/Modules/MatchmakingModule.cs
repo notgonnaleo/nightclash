@@ -49,7 +49,15 @@ public static partial class MatchmakingModule
     /// </summary>
     internal static int NeedOverride;
 
-    static int NeedFor(int size) => NeedOverride > 0 ? Math.Max(NeedOverride, size + 1) : 2 * size;
+    static int NeedFor(int size) => GetNeed(size, NeedOverride);
+
+    /// <summary>
+    /// The players of a match of two teams of `size`; `needOverride` (0 = none) changes it for a test, always with room for a rival.
+    /// </summary>
+    internal static int GetNeed(int size, int needOverride)
+    {
+        return needOverride > 0 ? Math.Max(needOverride, size + 1) : 2 * size;
+    }
 
     /// <summary>
     /// A Free-for-All has FreeForAllMin to FreeForAllMax players. From FreeForAllMin the queue waits FreeForAllFillWaitMs for more.
@@ -61,8 +69,16 @@ public static partial class MatchmakingModule
     /// A Free-for-All's most players: a party of FreeForAllMin or more plays alone, as many as it is; else FreeForAllMax (mm_need
     /// changes it for a test).
     /// </summary>
-    static int FreeForAllNeed(int party) =>
-        party >= FreeForAllMin ? party : NeedOverride > 0 ? Math.Clamp(NeedOverride, FreeForAllMin, FreeForAllMax) : FreeForAllMax;
+    static int FreeForAllNeed(int party) => GetFreeForAllNeed(party, NeedOverride);
+
+    internal static int GetFreeForAllNeed(int party, int needOverride)
+    {
+        if (party >= FreeForAllMin)
+        {
+            return party;
+        }
+        return needOverride > 0 ? Math.Clamp(needOverride, FreeForAllMin, FreeForAllMax) : FreeForAllMax;
+    }
 
     // Queue lobby data. `proto` changes whenever this format changes, so different builds never meet.
     const string KeyTag = "nrpvp", KeyProto = "proto", KeyMode = "mode", KeyNeed = "need";
@@ -72,21 +88,62 @@ public static partial class MatchmakingModule
     const string KeyStartAt = "start_at"; // Free-for-All: when the match starts with whoever is there (Unix ms, UTC), "" = not yet
     const string KeyParty = "party", KeySize = "size"; // member data: the ticket (party leader, party size)
     const string KeyPartyQueue = "nrpvp_q"; // the party host's member data on the party's own lobby: "queue lobby;queue;team size;need"
-    const string Go = "go", Here = "here", Cancel = "cancel";
+    internal const string Go = "go", Here = "here", Cancel = "cancel";
     // The mod's version: only games of the same version find each other's queue lobbies.
     static readonly string Proto = ApiBuild.ModVersion;
-    static string QueueMode => queue switch
+    static string QueueMode => GetQueueMode(queue, teamSize);
+    static string QueueName => GetQueueName(queue, teamSize);
+
+    /// <summary>
+    /// A queue as its lobby's data says it: only searches with the same text meet.
+    /// </summary>
+    internal static string GetQueueMode(Queue queue, int teamSize)
     {
-        Queue.BattleRoyale => $"battleroyale-{teamSize}",
-        Queue.FreeForAll => "ffa",
-        _ => $"arena-{teamSize}",
-    };
-    static string QueueName => queue == Queue.FreeForAll ? "Free-for-All" : (queue == Queue.BattleRoyale ? "Battle Royale" : "Arena") + teamSize switch
+        return queue switch
+        {
+            Queue.BattleRoyale => $"battleroyale-{teamSize}",
+            Queue.FreeForAll => "ffa",
+            _ => $"arena-{teamSize}",
+        };
+    }
+
+    /// <summary>
+    /// A queue as the player reads it.
+    /// </summary>
+    internal static string GetQueueName(Queue queue, int teamSize)
     {
-        2 => " Duo",
-        3 => " Trio",
-        _ => "",
-    };
+        if (queue == Queue.FreeForAll)
+        {
+            return "Free-for-All";
+        }
+        string split = teamSize switch
+        {
+            2 => " Duo",
+            3 => " Trio",
+            _ => "",
+        };
+        return (queue == Queue.BattleRoyale ? "Battle Royale" : "Arena") + split;
+    }
+
+    internal static MatchMode GetMatchMode(Queue queue)
+    {
+        return queue switch
+        {
+            Queue.BattleRoyale => MatchMode.BattleRoyale,
+            Queue.FreeForAll => MatchMode.FreeForAll,
+            _ => MatchMode.Arena,
+        };
+    }
+
+    internal static Queue GetQueue(MatchMode mode)
+    {
+        return mode switch
+        {
+            MatchMode.BattleRoyale => Queue.BattleRoyale,
+            MatchMode.FreeForAll => Queue.FreeForAll,
+            _ => Queue.Arena,
+        };
+    }
 
     // A Free-for-All departs on the Arena card's row, the departure that is proven (its own row's vanilla expedition is the final
     // Nightlord's); MatchedMode tells the modules it is a Free-for-All.
@@ -123,7 +180,7 @@ public static partial class MatchmakingModule
     const int ReadyAttempts = 3;
 
     enum Step { Off, Idle, Searching, Matched, Departing, InMatch }
-    enum Queue { Arena, BattleRoyale, FreeForAll }
+    internal enum Queue { Arena, BattleRoyale, FreeForAll }
     enum Call { None, Search, Create, Join }
 
     static Step step = Step.Off;
@@ -192,12 +249,7 @@ public static partial class MatchmakingModule
         {
             if (step is not (Step.Searching or Step.Matched or Step.Departing or Step.InMatch))
                 return null;
-            MatchMode mode = queue switch
-            {
-                Queue.BattleRoyale => MatchMode.BattleRoyale,
-                Queue.FreeForAll => MatchMode.FreeForAll,
-                _ => MatchMode.Arena,
-            };
+            MatchMode mode = GetMatchMode(queue);
             int size = fromRoom && teams is not null ? Math.Max(1, teams.LargestTeam) : teamSize;
             return (mode, size, step != Step.Searching);
         }
@@ -489,9 +541,7 @@ public static partial class MatchmakingModule
         {
             lobby = CurrentPartyLobby(members);
             string? refusal = lobby == 0 ? "Leave your Seamless Co-op party to search"
-                : SteamService.GetOwner(lobby) != ownId ? "Your party's host searches for the whole party"
-                : members > size && !freeForAll ? $"Your party has {members} players: choose {(members == 2 ? "Duo" : "Trio")} in Number of Players"
-                : null;
+                : GetPartyRefusal(SteamService.GetOwner(lobby) == ownId, members, size, freeForAll);
             if (refusal is not null)
             {
                 ToastRepository.ShowToast(refusal);
@@ -513,6 +563,23 @@ public static partial class MatchmakingModule
         ToastRepository.ShowToast(freeForAll && partySize >= FreeForAllMin ? $"{QueueName}: your party of {partySize} plays on its own, starting..."
             : partySize > 1 ? $"{QueueName}: your party of {partySize} is searching for players..."
             : queue != Queue.Arena || teamSize > 1 ? $"{QueueName}: searching for players..." : "Searching for an opponent...");
+    }
+
+    /// <summary>
+    /// Why a party cannot search, null when it can: only its host searches, and nobody of the party stays out of the team. A
+    /// Free-for-All has no teams, so it takes a party of any size.
+    /// </summary>
+    internal static string? GetPartyRefusal(bool isPartyHost, int players, int teamSize, bool freeForAll)
+    {
+        if (!isPartyHost)
+        {
+            return "Your party's host searches for the whole party";
+        }
+        if (players > teamSize && !freeForAll)
+        {
+            return $"Your party has {players} players: choose {(players == 2 ? "Duo" : "Trio")} in Number of Players";
+        }
+        return null;
     }
 
     static void BeginSearch()
@@ -720,7 +787,7 @@ public static partial class MatchmakingModule
         if (partyLobby == 0 || partyLeader != ownId)
             return;
         string value = !fromRoom && step is Step.Searching or Step.Matched or Step.Departing
-            ? $"{queueLobby};{(int)queue};{teamSize};{need}" : "";
+            ? GetPartyQueueText(queueLobby, queue, teamSize, need) : "";
         if (value == publishedQueue)
             return;
         SteamService.SetMemberData(partyLobby, KeyPartyQueue, value);
@@ -735,7 +802,7 @@ public static partial class MatchmakingModule
     /// <summary>
     /// The published value without its queue lobby: the same search of the host while it moves between queue lobbies.
     /// </summary>
-    static string SearchOf(string published) => published.IndexOf(';') is var at and >= 0 ? published[(at + 1)..] : "";
+    internal static string SearchOf(string published) => published.IndexOf(';') is var at and >= 0 ? published[(at + 1)..] : "";
 
     /// <summary>
     /// What the party's host published: its queue lobby (0 while it looks for one), queue, team size and players per match.
@@ -745,11 +812,29 @@ public static partial class MatchmakingModule
     {
         string value = SteamService.GetMemberData(partyLobby, partyLeader, KeyPartyQueue);
         publishedQueueOfLeader = value;
-        string[] parts = value.Split(';');
-        if (parts.Length != 4 || !ulong.TryParse(parts[0], out ulong lobby) || !int.TryParse(parts[1], out int kind) ||
-            !int.TryParse(parts[2], out int size) || !int.TryParse(parts[3], out int players) || size is < 1 or > 3)
+        return ReadPartyQueueText(value);
+    }
+
+    /// <summary>
+    /// What the party's host publishes: "queue lobby;queue;team size;need".
+    /// </summary>
+    internal static string GetPartyQueueText(ulong lobby, Queue queue, int teamSize, int need)
+    {
+        return $"{lobby};{(int)queue};{teamSize};{need}";
+    }
+
+    /// <summary>
+    /// What GetPartyQueueText wrote, null when the text is not a search.
+    /// </summary>
+    internal static (ulong Lobby, Queue Queue, int TeamSize, int Need)? ReadPartyQueueText(string text)
+    {
+        string[] parts = text.Split(';');
+        if (parts.Length != 4 || !ulong.TryParse(parts[0], out ulong lobby) || !int.TryParse(parts[1], out int number) ||
+            !int.TryParse(parts[2], out int size) || !int.TryParse(parts[3], out int players) || size < 1 || size > 3)
+        {
             return null;
-        return (lobby, Enum.IsDefined((Queue)kind) ? (Queue)kind : Queue.Arena, size, players);
+        }
+        return (lobby, Enum.IsDefined((Queue)number) ? (Queue)number : Queue.Arena, size, players);
     }
 
     /// <summary>
@@ -824,12 +909,7 @@ public static partial class MatchmakingModule
             Log.Error($"[MATCHMAKING] the room cannot start a match now (step {step})");
             return;
         }
-        queue = mode switch
-        {
-            MatchMode.BattleRoyale => Queue.BattleRoyale,
-            MatchMode.FreeForAll => Queue.FreeForAll,
-            _ => Queue.Arena,
-        };
+        queue = GetQueue(mode);
         teamSize = 1; // the room's teams are its own: no queue split in the names
         keepsParty = false;
         fromRoom = true;
@@ -958,14 +1038,9 @@ public static partial class MatchmakingModule
         }
 
         string state = SteamService.GetData(queueLobby, KeyState);
-        if (state.StartsWith(Go + ":", StringComparison.Ordinal))
+        if (IsStartState(state, out Guid? matchGuid))
         {
-            Guid? matchGuid = null;
-            if (Guid.TryParse(state.Substring(Go.Length + 1), out Guid parsed))
-            {
-                matchGuid = parsed;
-            }
-            else
+            if (matchGuid == null)
             {
                 Log.Info($"[MATCHMAKING] the queue lobby's start holds no match id ({state}): this match is not sent to our API");
             }
@@ -1002,6 +1077,31 @@ public static partial class MatchmakingModule
             RequestSearch(now); // only this party here: a lower lobby means two were made at once, and this one moves there
     }
 
+    /// <summary>
+    /// The queue lobby's state that starts the match, with the match's id.
+    /// </summary>
+    internal static string GetStartState(Guid matchGuid)
+    {
+        return $"{Go}:{matchGuid}";
+    }
+
+    /// <summary>
+    /// The match starts. Without a readable match id (null) it still plays: only our API goes without it.
+    /// </summary>
+    internal static bool IsStartState(string state, out Guid? matchGuid)
+    {
+        matchGuid = null;
+        if (!state.StartsWith(Go + ":", StringComparison.Ordinal))
+        {
+            return false;
+        }
+        if (Guid.TryParse(state.Substring(Go.Length + 1), out Guid parsed))
+        {
+            matchGuid = parsed;
+        }
+        return true;
+    }
+
     static QueueTicket TicketOf(ulong member) => new(
         ulong.TryParse(SteamService.GetMemberData(queueLobby, member, KeyParty), out ulong party) ? party : 0,
         int.TryParse(SteamService.GetMemberData(queueLobby, member, KeySize), out int size) ? size : 0);
@@ -1014,19 +1114,19 @@ public static partial class MatchmakingModule
     {
         var tickets = new Dictionary<ulong, QueueTicket>();
         var players = new List<(ulong Player, ulong Party)>();
-        bool complete = true;
+        var playerTickets = new List<QueueTicket>();
         foreach (ulong member in members)
         {
             QueueTicket ticket = TicketOf(member);
+            playerTickets.Add(ticket);
             if (ticket.Party == 0 || ticket.Size < 1)
             {
-                complete = false; // its ticket is not there yet
-                continue;
+                continue; // its ticket is not there yet
             }
             tickets[ticket.Party] = ticket;
             players.Add((member, ticket.Party));
         }
-        complete &= tickets.Values.All(ticket => players.Count(entry => entry.Party == ticket.Party) == ticket.Size);
+        bool complete = QueuePacking.IsComplete(playerTickets);
 
         bool freeForAll = queue == Queue.FreeForAll;
         List<ulong> bounced = freeForAll ? QueuePacking.FreeForAllBounce(tickets.Values, need, partyLeader)
@@ -1061,15 +1161,13 @@ public static partial class MatchmakingModule
             teams = teamSize > 1 ? QueuePacking.ToTeams(packed, teamCount, players) : null;
         }
 
-        // The host of the largest party hosts the match: its party is already in its lobby.
-        ulong hostId = tickets.Values.Where(ticket => ticket.Size > 1).OrderByDescending(ticket => ticket.Size).ThenBy(ticket => ticket.Party)
-            .Select(ticket => ticket.Party).FirstOrDefault(ownId);
+        ulong hostId = QueuePacking.GetHost(tickets.Values, ownId);
         SteamService.SetJoinable(queueLobby, false);
         SteamService.SetData(queueLobby, KeyHost, hostId.ToString());
         SteamService.SetData(queueLobby, KeyRoster, teams?.ToString() ?? string.Join(",", members));
         // The match id goes in the same value as the start, so no game ever sees the start without it.
         Guid matchGuid = Guid.NewGuid();
-        SteamService.SetData(queueLobby, KeyState, $"{Go}:{matchGuid}");
+        SteamService.SetData(queueLobby, KeyState, GetStartState(matchGuid));
         Log.Info($"[MATCHMAKING] owner: the match is on, host {hostId}, roster {teams?.ToString() ?? string.Join(",", members)}");
         EnterMatched(hostId, teams is null ? members : [.. teams.Players], now, matchGuid);
     }
@@ -1083,19 +1181,41 @@ public static partial class MatchmakingModule
     {
         string written = SteamService.GetData(queueLobby, KeyStartAt);
         long nowUtc = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        if (players < FreeForAllMin)
+        long? writtenStart = long.TryParse(written, out long parsed) ? parsed : null;
+        long? startAt = GetFreeForAllStart(players, writtenStart, nowUtc);
+        if (startAt == null)
         {
             if (written != "" && SteamService.SetData(queueLobby, KeyStartAt, ""))
                 Log.Info($"[MATCHMAKING] owner: only {players} player(s) now: no start time");
             return false;
         }
-        if (!long.TryParse(written, out long startAt))
+        if (writtenStart == null)
         {
-            startAt = nowUtc + FreeForAllFillWaitMs;
-            if (SteamService.SetData(queueLobby, KeyStartAt, startAt.ToString()))
+            if (SteamService.SetData(queueLobby, KeyStartAt, startAt.Value.ToString()))
                 Log.Info($"[MATCHMAKING] owner: {players} players: the match starts in {FreeForAllFillWaitMs / 1000} s with whoever is there, at once with {need}");
         }
-        return complete && (players >= need || nowUtc >= startAt);
+        return IsFreeForAllReady(complete, players, need, startAt.Value, nowUtc);
+    }
+
+    /// <summary>
+    /// When a Free-for-All starts with whoever is there (Unix ms): the time already told to the players, else FreeForAllFillWaitMs
+    /// from now. Null with fewer than FreeForAllMin players.
+    /// </summary>
+    internal static long? GetFreeForAllStart(int players, long? startAt, long nowUtc)
+    {
+        if (players < FreeForAllMin)
+        {
+            return null;
+        }
+        return startAt ?? nowUtc + FreeForAllFillWaitMs;
+    }
+
+    /// <summary>
+    /// A Free-for-All starts now: every party is complete, and the match is full or its start time has come.
+    /// </summary>
+    internal static bool IsFreeForAllReady(bool isComplete, int players, int need, long startAt, long nowUtc)
+    {
+        return isComplete && (players >= need || nowUtc >= startAt);
     }
 
     /// <summary>
@@ -1128,8 +1248,17 @@ public static partial class MatchmakingModule
     /// A searched lobby this party can go into: not the one it is in or was sent away from, and with room for the whole party.
     /// </summary>
     static bool CanJoin(ulong lobby) =>
-        lobby != 0 && lobby != queueLobby && lobby != ignoredLobby &&
-        (int.TryParse(SteamService.GetData(lobby, KeyFit), out int fit) ? fit : teamSize) >= partySize;
+        lobby != 0 && lobby != queueLobby && lobby != ignoredLobby && HasPlaceForParty(SteamService.GetData(lobby, KeyFit), teamSize, partySize);
+
+    /// <summary>
+    /// The whole party still fits in a queue lobby. `fit`: the largest party it takes, as its owner wrote it; not written yet = a
+    /// whole team.
+    /// </summary>
+    internal static bool HasPlaceForParty(string fit, int teamSize, int partySize)
+    {
+        int largest = int.TryParse(fit, out int written) ? written : teamSize;
+        return largest >= partySize;
+    }
 
     static void PollCall(long now)
     {
@@ -1246,7 +1375,7 @@ public static partial class MatchmakingModule
         if (!fromRoom)
         {
             // The match's host keeps its party's lobby for the match; every other party leaves its own to join it.
-            keepsParty = partyLobby != 0 && partySize > 1 && partyLeader == hostId;
+            keepsParty = partyLobby != 0 && IsHostsParty(partySize, partyLeader, hostId);
             if (partyLobby != 0 && !keepsParty)
             {
                 LeaveGameLobby("the party joins the match's host");
@@ -1256,6 +1385,14 @@ public static partial class MatchmakingModule
         Log.Info($"[MATCHMAKING] MATCH READY: {QueueName}, host {host} ({(host == ownId ? "this game" : "another")}), others {string.Join(", ", rivals)}, match id {(MatchGuid != null ? MatchGuid.ToString() : "none")}");
         ToastRepository.ShowToast(fromRoom ? "Meeting at the owner's Roundtable..."
             : queue != Queue.Arena || rivals.Length > 1 ? "Players found! Starting the match..." : "Opponent found! Starting the match...");
+    }
+
+    /// <summary>
+    /// The party stays together for the match: it is the host's. A player alone has no party to keep.
+    /// </summary>
+    internal static bool IsHostsParty(int partySize, ulong partyLeader, ulong matchHost)
+    {
+        return partySize > 1 && partyLeader == matchHost;
     }
 
     /// <summary>
@@ -1519,7 +1656,7 @@ public static partial class MatchmakingModule
 
     static void ShareReady(long now)
     {
-        string state = !Gathered(now) ? "" : ownReady ? Go : Here;
+        string state = GetReadyState(Gathered(now), ownReady);
         if (queueLobby != 0 && state != sharedReady)
         {
             SteamService.SetMemberData(queueLobby, KeyArenaReady, state == "" ? "" : startTag + state);
@@ -1537,6 +1674,18 @@ public static partial class MatchmakingModule
         }
     }
 
+    /// <summary>
+    /// What this game tells the others: nothing until it sees everybody, Here until its player is ready, then Go.
+    /// </summary>
+    internal static string GetReadyState(bool seesEverybody, bool isReady)
+    {
+        if (!seesEverybody)
+        {
+            return "";
+        }
+        return isReady ? Go : Here;
+    }
+
     static string ReadyOf(ulong player) => Tagged(SteamService.GetMemberData(queueLobby, player, KeyArenaReady));
 
     /// <summary>
@@ -1550,10 +1699,19 @@ public static partial class MatchmakingModule
         if (!isHost)
             return StartOf(host) is (Go or Cancel) and var signal ? signal : null;
 
-        if (!AllHere(now) || !(forced || (ownReady && rivals.All(rival => ReadyOf(rival) == Go))))
+        if (!CanStart(AllHere(now), forced, ownReady, rivals.Select(ReadyOf)))
             return null;
         ShareStart(Go);
         return Go;
+    }
+
+    /// <summary>
+    /// The host starts the match: everybody is here, and all are ready or the owner of the room forced the start.
+    /// `others`: what the other games say (GetReadyState).
+    /// </summary>
+    internal static bool CanStart(bool isEverybodyHere, bool isForced, bool isReady, IEnumerable<string> others)
+    {
+        return isEverybodyHere && (isForced || (isReady && others.All(state => state == Go)));
     }
 
     /// <summary>
@@ -1578,7 +1736,12 @@ public static partial class MatchmakingModule
     /// <summary>
     /// A value of this start without its tag, "" when it is from another one.
     /// </summary>
-    static string Tagged(string value) => value.StartsWith(startTag, StringComparison.Ordinal) ? value[startTag.Length..] : "";
+    static string Tagged(string value) => GetValueOfStart(value, startTag);
+
+    internal static string GetValueOfStart(string value, string tag)
+    {
+        return value.StartsWith(tag, StringComparison.Ordinal) ? value[tag.Length..] : "";
+    }
 
     // Both clients ready their own player through the native party flow. ArenaModule warps the party only after the
     // expedition load: the game's own departure, character select included (commit e19afb3).
@@ -1586,8 +1749,7 @@ public static partial class MatchmakingModule
     {
         Player? local = snapshot.Local;
         string name = QueueName;
-        bool loaded = local is { IsPlayerAtRoundtable: false, Team: TeamType.Coop } && snapshot.Role != SessionRole.None;
-        if (loaded)
+        if (IsExpeditionLoaded(local, snapshot.Role))
         {
             step = Step.InMatch;
             LeaveQueueLobby();
@@ -1634,6 +1796,14 @@ public static partial class MatchmakingModule
     }
 
     /// <summary>
+    /// The player stands in the expedition, in a session with the others.
+    /// </summary>
+    internal static bool IsExpeditionLoaded(Player? local, SessionRole role)
+    {
+        return local != null && !local.IsPlayerAtRoundtable && local.Team == TeamType.Coop && role != SessionRole.None;
+    }
+
+    /// <summary>
     /// In the match: a game that lost its link to the host, or a host that lost everybody, for LostSessionMs is sent back to the
     /// Roundtable and told so. Without this, a session that broke apart kept playing in pieces: lone players, teams from whoever
     /// stayed, no damage (2026-12-15, six games on one PC dropped at the arena warp).
@@ -1648,9 +1818,7 @@ public static partial class MatchmakingModule
             return;
         }
         int others = snapshot.Players.Count(p => !p.IsLocalPlayer);
-        string? lost = snapshot.Role == SessionRole.None ? "this game lost its link to the match's host"
-            : snapshot.Role == SessionRole.Host && rivals.Length > 0 && others == 0 ? "this host lost every other player"
-            : null;
+        string? lost = GetLostSession(snapshot.Role, rivals.Length, others);
         if (lost is null)
         {
             sessionLostSinceMs = 0;
@@ -1666,6 +1834,23 @@ public static partial class MatchmakingModule
                  "other player(s) here): back to the Roundtable");
         EventFlagRepository.UpdateFlag(GameFlags.Arena.ReturnToRoundtableFlag, true);
         ToastRepository.ShowToast(SessionLostNews);
+    }
+
+    /// <summary>
+    /// How this game lost the match's session, null when it did not. `expected`: the other players of the match; `here`: how many of
+    /// them this game sees. Only the host can lose everybody and still have its session.
+    /// </summary>
+    internal static string? GetLostSession(SessionRole role, int expected, int here)
+    {
+        if (role == SessionRole.None)
+        {
+            return "this game lost its link to the match's host";
+        }
+        if (role == SessionRole.Host && expected > 0 && here == 0)
+        {
+            return "this host lost every other player";
+        }
+        return null;
     }
 
     static void MissMatch(string reason, string? news = null)

@@ -31,7 +31,7 @@ public static class BattleRoyaleEndModule
     /// </summary>
     const double DecideSeconds = 2;
 
-    sealed class Seen
+    internal sealed class Seen
     {
         public long LastSeen;
         public long? DeadSince;
@@ -81,7 +81,7 @@ public static class BattleRoyaleEndModule
             if (player.SteamId != 0)
                 entry.SteamId = player.SteamId;
             entry.LastSeen = now;
-            entry.DeadSince = player.IsDead ? entry.DeadSince ?? now : null;
+            entry.DeadSince = GetDeadSince(player, entry.DeadSince, now);
         }
 
         UpdateLocalDeath(local!);
@@ -90,19 +90,18 @@ public static class BattleRoyaleEndModule
             return;
 
         ulong ownSide = MatchTeams.SideOf(local!);
-        HashSet<ulong> standing = [.. seen.Values.Where(s => !IsOut(s)).Select(s => s.Side)];
-        if (!defeated)
-            standing.Add(ownSide);
-        bool decided = standing.Count == 0 || (standing.Count == 1 && (seen.Count > 0 || defeated));
-        if (!decided)
+        HashSet<ulong> standing = GetStandingSides(seen.Values, ownSide, defeated, now);
+        if (!IsOneSideLeft(standing, seen.Count, defeated))
         {
             decideSince = null;
             return;
         }
 
         decideSince ??= now;
-        if (Seconds(decideSince.Value) < DecideSeconds)
+        if (!IsResultDue(decideSince.Value, now))
+        {
             return;
+        }
 
         bool won = standing.Contains(ownSide);
         result = won ? "won" : "lost";
@@ -136,8 +135,56 @@ public static class BattleRoyaleEndModule
         Log.Info($"[BR] local player defeated at ({local.Position.X:F0}, {local.Position.Y:F0}, {local.Position.Z:F0}){(held ? ": held dead until the match is decided" : ", but the hold is off: the game may respawn them")}");
     }
 
-    static bool IsOut(Seen entry) =>
-        Seconds(entry.LastSeen) >= GoneSeconds || (entry.DeadSince is { } since && Seconds(since) >= OutDeadSeconds);
+    /// <summary>
+    /// Since when another player is dead, null while they are not. A downed player is not dead: they still fight on.
+    /// </summary>
+    internal static long? GetDeadSince(Player player, long? deadSince, long now)
+    {
+        if (!player.IsDead)
+        {
+            return null;
+        }
+        return deadSince ?? now;
+    }
+
+    /// <summary>
+    /// Another player is out: dead for OutDeadSeconds, or not seen for GoneSeconds.
+    /// </summary>
+    internal static bool IsOut(Seen entry, long now)
+    {
+        bool isGone = Stopwatch.GetElapsedTime(entry.LastSeen, now).TotalSeconds >= GoneSeconds;
+        bool isDead = entry.DeadSince != null && Stopwatch.GetElapsedTime(entry.DeadSince.Value, now).TotalSeconds >= OutDeadSeconds;
+        return isGone || isDead;
+    }
+
+    /// <summary>
+    /// The teams with a player still standing (`others`: every player but the local one).
+    /// </summary>
+    internal static HashSet<ulong> GetStandingSides(IEnumerable<Seen> others, ulong ownSide, bool isDefeated, long now)
+    {
+        HashSet<ulong> standing = [.. others.Where(entry => !IsOut(entry, now)).Select(entry => entry.Side)];
+        if (!isDefeated)
+        {
+            standing.Add(ownSide);
+        }
+        return standing;
+    }
+
+    /// <summary>
+    /// One team is left, or nobody. A player who never had anybody else in the match has not won it.
+    /// </summary>
+    internal static bool IsOneSideLeft(HashSet<ulong> standing, int otherPlayers, bool isDefeated)
+    {
+        return standing.Count == 0 || (standing.Count == 1 && (otherPlayers > 0 || isDefeated));
+    }
+
+    /// <summary>
+    /// One team has been left for DecideSeconds: the match is decided.
+    /// </summary>
+    internal static bool IsResultDue(long decideSince, long now)
+    {
+        return Stopwatch.GetElapsedTime(decideSince, now).TotalSeconds >= DecideSeconds;
+    }
 
     static double Seconds(long since) => Stopwatch.GetElapsedTime(since).TotalSeconds;
 
@@ -160,5 +207,5 @@ public static class BattleRoyaleEndModule
     /// </summary>
     public static string Describe() =>
         !active ? "end rules off" :
-        $"{(defeated ? "defeated" : "standing")}, others {seen.Values.Count(s => !IsOut(s))}/{seen.Count} standing, result {result ?? "open"}";
+        $"{(defeated ? "defeated" : "standing")}, others {seen.Values.Count(s => !IsOut(s, Stopwatch.GetTimestamp()))}/{seen.Count} standing, result {result ?? "open"}";
 }

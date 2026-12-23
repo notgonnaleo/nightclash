@@ -115,7 +115,7 @@ internal static class MatchCommands
     /// <summary>
     /// A number of seconds typed for a variable; -1 when it is not a number of 0 or more.
     /// </summary>
-    private static int ReadSeconds(string value)
+    internal static int ReadSeconds(string value)
     {
         int seconds = 0;
         if (!int.TryParse(value, out seconds) || seconds < 0)

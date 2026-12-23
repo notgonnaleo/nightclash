@@ -50,7 +50,7 @@ public static class MessageBus
 
     const byte Magic = (byte)'N';
     const byte Version = 1;
-    const int WireSize = 12;
+    internal const int WireSize = 12;
     const double HelloSeconds = 3;
     /// <summary>Messages kept per topic until a feature takes them (the oldest go first).</summary>
     const int QueueLimit = 256;
@@ -65,7 +65,7 @@ public static class MessageBus
     static volatile string status = "net: not started";
 
     // Network thread only.
-    static IMatchTransport? transport;
+    internal static IMatchTransport? transport;
     static bool openFailed;
     static readonly List<ulong> peers = [];
     static readonly HashSet<ulong> heard = [];
@@ -234,7 +234,7 @@ public static class MessageBus
         }
     }
 
-    static void Encode(MatchMessage message, Span<byte> wire)
+    internal static void Encode(MatchMessage message, Span<byte> wire)
     {
         wire[0] = Magic;
         wire[1] = Version;
@@ -243,7 +243,7 @@ public static class MessageBus
         BinaryPrimitives.WriteUInt32LittleEndian(wire[8..], message.Value);
     }
 
-    static bool TryDecode(ReadOnlySpan<byte> wire, out MatchMessage message)
+    internal static bool TryDecode(ReadOnlySpan<byte> wire, out MatchMessage message)
     {
         message = default;
         if (wire.Length != WireSize || wire[0] != Magic || wire[1] != Version)

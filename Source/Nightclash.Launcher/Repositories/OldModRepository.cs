@@ -13,22 +13,38 @@ public static class OldModRepository
     private static readonly string OldDataDirectory = Path.Combine(LocalAppData, "NightreignPvP");
 
     /// <summary>
-    /// Writes the old loadouts.toml as the new loadouts.json. Does nothing when there is no old file, or when the player already has
-    /// loadouts in the new version. Throws InvalidDataException when the old file cannot be understood.
+    /// Copies the old loadouts to the new loadouts.json; the old files stay. The first builds of the new version left a loadouts.json in
+    /// the old folder: it is newer than loadouts.toml, so it goes as it is. Does nothing when there is no old file, or when the player
+    /// already has loadouts in the new version. Throws InvalidDataException when the old file cannot be understood.
     /// </summary>
     public static void MoveLoadouts()
     {
-        string oldPath = Path.Combine(OldDataDirectory, "loadouts.toml");
+        string oldJsonPath = Path.Combine(OldDataDirectory, "loadouts.json");
+        string oldTomlPath = Path.Combine(OldDataDirectory, "loadouts.toml");
         string newPath = Path.Combine(LocalAppData, "Nightclash", "loadouts.json");
-        if (!File.Exists(oldPath) || File.Exists(newPath))
+        if (File.Exists(newPath))
         {
             return;
         }
 
-        LoadoutFile loadouts = new(LoadoutFile.CurrentVersion, GetOldLoadouts(File.ReadAllText(oldPath)));
-        JsonSerializerOptions options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
+        string text;
+        if (File.Exists(oldJsonPath))
+        {
+            text = File.ReadAllText(oldJsonPath);
+        }
+        else if (File.Exists(oldTomlPath))
+        {
+            LoadoutFile loadouts = new(LoadoutFile.CurrentVersion, GetOldLoadouts(File.ReadAllText(oldTomlPath)));
+            JsonSerializerOptions options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
+            text = JsonSerializer.Serialize(loadouts, options);
+        }
+        else
+        {
+            return;
+        }
+
         Directory.CreateDirectory(Path.GetDirectoryName(newPath)!);
-        File.WriteAllText(newPath + ".new", JsonSerializer.Serialize(loadouts, options));
+        File.WriteAllText(newPath + ".new", text);
         File.Move(newPath + ".new", newPath);
     }
 

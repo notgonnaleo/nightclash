@@ -42,21 +42,7 @@ public static class LoadoutBackupModule
         }
 
         waiting = null;
-        var saved = new List<LoadoutSlot>();
-        for (int index = 0; index < slots.Length; index++)
-        {
-            Loadout? loadout = slots[index];
-            if (loadout != null)
-            {
-                saved.Add(new LoadoutSlot
-                {
-                    Slot = index + 1,
-                    Name = loadout.Name,
-                    Loadout = JsonSerializer.SerializeToElement(loadout, LoadoutJsonContext.Default.Loadout),
-                });
-            }
-        }
-
+        List<LoadoutSlot> saved = GetSavedSlots(slots);
         var request = new LoadoutsRequest
         {
             SteamId = (long)steamId,
@@ -72,5 +58,27 @@ public static class LoadoutBackupModule
         {
             Log.Info($"[LOADOUT BACKUP] {saved.Count} saved slot(s) sent");
         }
+    }
+
+    /// <summary>
+    /// The slots with a loadout, numbered as in the menu (index 0 = slot 1).
+    /// </summary>
+    internal static List<LoadoutSlot> GetSavedSlots(Loadout?[] slots)
+    {
+        var saved = new List<LoadoutSlot>();
+        for (int index = 0; index < slots.Length; index++)
+        {
+            Loadout? loadout = slots[index];
+            if (loadout != null)
+            {
+                saved.Add(new LoadoutSlot
+                {
+                    Slot = index + 1,
+                    Name = loadout.Name,
+                    Loadout = JsonSerializer.SerializeToElement(loadout, LoadoutJsonContext.Default.Loadout),
+                });
+            }
+        }
+        return saved;
     }
 }

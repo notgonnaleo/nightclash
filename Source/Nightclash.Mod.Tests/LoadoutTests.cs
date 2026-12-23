@@ -49,6 +49,47 @@ public class LoadoutTests
     }
 
     [Fact]
+    public void EmptyHandIsNotAWeapon()
+    {
+        const uint Unarmed = 110000;
+
+        Loadout loadout = new Loadout
+        {
+            Weapons = [GetWeapon(handSlot: 0) with { ItemId = Unarmed }],
+            QuickItems = [],
+        };
+
+        Assert.False(LoadoutService.IsValid(loadout));
+    }
+
+    [Theory]
+    [InlineData(18, true)]
+    [InlineData(19, false)]
+    public void LoadoutHasAtMostEighteenQuickItems(int count, bool isAccepted)
+    {
+        Loadout loadout = new Loadout
+        {
+            Weapons = [],
+            QuickItems = [.. Enumerable.Repeat(GetQuickItem(FirePot, 5), count)],
+        };
+
+        Assert.Equal(isAccepted, LoadoutService.IsValid(loadout));
+    }
+
+    [Theory]
+    [InlineData("Bow", true)]
+    [InlineData("12345678901234567890123456789012", true)] // 32 letters, the most
+    [InlineData("123456789012345678901234567890123", false)]
+    [InlineData("   ", false)]
+    [InlineData("<b>", false)] // the game's text markup
+    public void OnlyANameThePlayerCanTypeIsAccepted(string name, bool isAccepted)
+    {
+        Loadout loadout = new Loadout { Name = name, Weapons = [], QuickItems = [] };
+
+        Assert.Equal(isAccepted, LoadoutService.IsValid(loadout));
+    }
+
+    [Fact]
     public void FlaskAsAQuickItemIsRefused()
     {
         Loadout loadout = new Loadout
@@ -145,6 +186,39 @@ public class LoadoutTests
         };
 
         Assert.Null(LoadoutService.GetLoadout(inventory));
+    }
+
+    [Theory]
+    [InlineData(17, true)]
+    [InlineData(18, false)]
+    public void FlaskKeepsItsPlaceInThePouch(int quickItems, bool fits)
+    {
+        // The knives leave with the old loadout, the flask stays.
+        Inventory inventory = new Inventory
+        {
+            PouchItems = [new PouchItem { ItemId = Flask, Quantity = 3 }, new PouchItem { ItemId = ThrowingKnife, Quantity = 10 }],
+        };
+        Loadout loadout = new Loadout
+        {
+            Weapons = [],
+            QuickItems = [.. Enumerable.Repeat(GetQuickItem(FirePot, 5), quickItems)],
+        };
+
+        Assert.Equal(fits, LoadoutService.FitsInPouch(loadout, inventory));
+    }
+
+    [Fact]
+    public void NewLoadoutTakesTheOldWeaponsAndConsumablesAway()
+    {
+        Weapon weapon = new Weapon { InventoryIndex = 7, ItemId = 1000000, Quantity = 1 };
+        PouchItem knives = new PouchItem { InventoryIndex = 3, ItemId = ThrowingKnife, Quantity = 10 };
+        PouchItem sameKnives = new PouchItem { InventoryIndex = 3, ItemId = ThrowingKnife, Quantity = 10, PouchSlot = 1 };
+        PouchItem flask = new PouchItem { InventoryIndex = 5, ItemId = Flask, Quantity = 3 };
+        Inventory inventory = new Inventory { Weapons = [weapon], PouchItems = [knives, sameKnives, flask] };
+
+        List<InventoryItem> replaced = LoadoutService.GetReplacedItems(inventory);
+
+        Assert.Equal([3u, 7u], replaced.Select(item => item.InventoryIndex)); // the knives once, never the flask
     }
 
     private static LoadoutWeapon GetWeapon(uint handSlot)

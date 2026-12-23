@@ -28,6 +28,16 @@ public static class RivalHudModule
         HudRepository.InstallHudHooks();
 
         bool hide = !local.IsPlayerAtRoundtable && MatchModeModule.Current != MatchMode.None;
+        var rivals = GetHiddenPlayers(players, local);
+        HudRepository.UpdateHiddenPlayers(hide, [.. rivals.Handles], [.. rivals.MapIds]);
+        UpdateAllyMarkerToasts(off: hide);
+    }
+
+    /// <summary>
+    /// The rivals to hide: the handles of the players of another team, and the ids that name them as the owner of a marker.
+    /// </summary>
+    internal static (List<ulong> Handles, List<ushort> MapIds) GetHiddenPlayers(List<Player> players, Player local)
+    {
         var handles = new List<ulong>();
         var mapIds = new List<ushort>();
         ushort localMapId = MapId(local);
@@ -41,8 +51,7 @@ public static class RivalHudModule
             if (mapId != 0 && mapId != ushort.MaxValue && mapId != localMapId && !mapIds.Contains(mapId))
                 mapIds.Add(mapId);
         }
-        HudRepository.UpdateHiddenPlayers(hide, [.. handles], [.. mapIds]);
-        UpdateAllyMarkerToasts(off: hide);
+        return (handles, mapIds);
     }
 
     /// <summary>

@@ -107,7 +107,7 @@ public static class ArenaSpectateModule
                 return;
 
             case Step.Watching:
-                List<Player> watchable = standing.Count > 0 ? standing : [.. team.Where(player => player.SessionId == watched)];
+                List<Player> watchable = GetWatchablePlayers(team, standing, watched);
                 if (choice.Choose(watchable, watched, local.Position) is not { } target)
                     return;
                 if (watched != target.SessionId)
@@ -123,6 +123,14 @@ public static class ArenaSpectateModule
                 }
                 return;
         }
+    }
+
+    /// <summary>
+    /// Whom the player can watch: who is still in the round, else the last one watched (the round is over).
+    /// </summary>
+    internal static List<Player> GetWatchablePlayers(List<Player> team, List<Player> standing, ulong? watched)
+    {
+        return standing.Count > 0 ? standing : [.. team.Where(player => player.SessionId == watched)];
     }
 
     /// <summary>

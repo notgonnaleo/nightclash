@@ -37,6 +37,29 @@ public static class QueuePacking
     }
 
     /// <summary>
+    /// Everybody in the queue lobby can play: `playerTickets` is the ticket of each player there, and no party misses one of its
+    /// players. A player whose ticket did not arrive yet has party 0.
+    /// </summary>
+    public static bool IsComplete(IReadOnlyCollection<QueueTicket> playerTickets)
+    {
+        if (playerTickets.Any(ticket => ticket.Party == 0 || ticket.Size < 1))
+        {
+            return false;
+        }
+        return playerTickets.GroupBy(ticket => ticket.Party).All(party => party.Count() == party.Last().Size);
+    }
+
+    /// <summary>
+    /// Who hosts the match: the leader of the largest party, whose players are already together in its lobby. The queue lobby's
+    /// owner when everyone is alone.
+    /// </summary>
+    public static ulong GetHost(IEnumerable<QueueTicket> tickets, ulong owner)
+    {
+        return tickets.Where(ticket => ticket.Size > 1).OrderByDescending(ticket => ticket.Size).ThenBy(ticket => ticket.Party)
+            .Select(ticket => ticket.Party).FirstOrDefault(owner);
+    }
+
+    /// <summary>
     /// The largest party (0 to teamSize players) that can still come in, with the match at most `need` players and still packed
     /// into teams. 0 = nobody.
     /// </summary>

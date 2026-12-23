@@ -57,10 +57,7 @@ public static class BattleRoyaleSpectateModule
         if (!hidden && Stopwatch.GetElapsedTime(defeatedAt.Value).TotalSeconds < WaitSeconds)
             return;
 
-        // A downed teammate (HP 0) still fights on: they are watched too.
-        List<Player> watchable = players.Where(p => MatchTeams.IsTeammate(p) && !p.IsDead).ToList();
-        if (watchable.Count == 0)
-            watchable = players.Where(p => !p.IsLocalPlayer && p.HealthPoints > 0).ToList();
+        List<Player> watchable = GetWatchablePlayers(players, players.Where(MatchTeams.IsTeammate));
         if (choice.Choose(watchable, watched, local.Position) is not { } target)
         {
             if (watched is not null)
@@ -77,6 +74,20 @@ public static class BattleRoyaleSpectateModule
 
         // False while the body is being rebuilt: next tick.
         PlayerRepository.UpdatePosition(local, target.Position);
+    }
+
+    /// <summary>
+    /// Whom a defeated player can watch: their teammates while one lives (a downed one, HP 0, still fights on), then everyone
+    /// still standing.
+    /// </summary>
+    internal static List<Player> GetWatchablePlayers(List<Player> players, IEnumerable<Player> teammates)
+    {
+        List<Player> watchable = teammates.Where(player => !player.IsDead).ToList();
+        if (watchable.Count == 0)
+        {
+            watchable = players.Where(player => !player.IsLocalPlayer && player.HealthPoints > 0).ToList();
+        }
+        return watchable;
     }
 
     static void Reset()

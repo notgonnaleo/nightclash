@@ -213,9 +213,9 @@ public static class BattleRoyaleRespawnModule
         // Turned before the ride starts (the hawk may keep the heading it starts with), and again with the lift.
         liftYaw = YawToward(groundTarget, target);
         bool landAhead = HasLandAhead(groundTarget, target);
-        dropPoint = circle is not null && (circle.EndRadius < SmallCircleRadius || !landAhead) ? target : null;
+        dropPoint = IsRideCutShort(circle, landAhead) ? target : null;
         reachedDropPoint = false;
-        letGoAtOnce = circle is { EndRadius: < SmallCircleRadius } && HorizontalDistance(groundTarget, target) <= circle.EndRadius;
+        letGoAtOnce = IsInsideLastCircle(groundTarget, circle);
         aim = circle is null
             ? "the island's middle"
             : $"where the circle closes ({target.X:F0}, {target.Y:F0}) to {circle.EndRadius:F0} m, {HorizontalDistance(groundTarget, target):F0} m away{(landAhead ? "" : ", no land past it")}; " +
@@ -327,10 +327,27 @@ public static class BattleRoyaleRespawnModule
     }
 
     /// <summary>
+    /// The hawk drops the player where the circle closes instead of flying the whole ride: the circle closes to a small one, or
+    /// there is no land past that point.
+    /// </summary>
+    internal static bool IsRideCutShort(TideCircle? circle, bool landAhead)
+    {
+        return circle != null && (circle.EndRadius < SmallCircleRadius || !landAhead);
+    }
+
+    /// <summary>
+    /// The player respawned inside the small circle the tide closes to.
+    /// </summary>
+    internal static bool IsInsideLastCircle(Vector3 position, TideCircle? circle)
+    {
+        return circle != null && circle.EndRadius < SmallCircleRadius && HorizontalDistance(position, circle.EndCentre) <= circle.EndRadius;
+    }
+
+    /// <summary>
     /// A ride from `from` towards `to` that nobody steers ends on land, wherever in its usual range it ends. False when the
     /// island's frame is unknown.
     /// </summary>
-    static bool HasLandAhead(Vector3 from, Vector2 to)
+    internal static bool HasLandAhead(Vector3 from, Vector2 to)
     {
         Vector2 start = new(from.X, from.Z);
         Vector2 heading = to - start;
@@ -393,7 +410,7 @@ public static class BattleRoyaleRespawnModule
     /// The yaw (degrees) that faces from `from` to `to` on the ground plane. Yaw 0 faces -z and +90 faces -x (the Arena's spawns
     /// face each other with yaw 0 at z +19 and yaw 180 at z -15.8), so forward = (-sin yaw, -cos yaw).
     /// </summary>
-    static float YawToward(Vector3 from, Vector2 to) =>
+    internal static float YawToward(Vector3 from, Vector2 to) =>
         MathF.Atan2(-(to.X - from.X), -(to.Y - from.Z)) * 180f / MathF.PI;
 
     static void Enter(Step next)

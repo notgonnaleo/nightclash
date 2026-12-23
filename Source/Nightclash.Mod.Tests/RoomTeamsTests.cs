@@ -83,6 +83,48 @@ public class RoomTeamsTests
     }
 
     [Fact]
+    public void MoveToATeamThatDoesNotExistIsRefused()
+    {
+        RoomTeams teams = new RoomTeams();
+        teams.Update([1, 2], teamCount: 2, places: 1);
+
+        Assert.False(teams.Move(1, team: 2, places: 1, swap: true));
+        Assert.False(teams.Move(1, team: 0, places: 1, swap: true)); // their own team
+        Assert.False(teams.Move(9, team: 0, places: 1, swap: true)); // not in the room
+    }
+
+    [Fact]
+    public void PlayerWhoLostTheirPlaceGetsAFreeOne()
+    {
+        // From two teams of 2 to three teams of 1.
+        RoomTeams teams = RoomTeams.Parse("1,2;3");
+
+        teams.Update([1, 2, 3], teamCount: 3, places: 1);
+
+        Assert.Equal("1;3;2", teams.ToString());
+        Assert.Equal(1, teams.LargestTeam);
+    }
+
+    [Fact]
+    public void OpenPlacesGoToTheSmallerTeamFirst()
+    {
+        RoomTeams teams = RoomTeams.Parse("1,2;3");
+
+        Assert.Equal([1, 2], teams.OpenPlaces(teamCount: 2, places: 3, roomSize: 6));
+        Assert.Equal([0, 1], teams.OpenPlaces(teamCount: 2, places: 3, roomSize: 4));
+        Assert.Equal([0, 0], teams.OpenPlaces(teamCount: 2, places: 3, roomSize: 3));
+    }
+
+    [Fact]
+    public void UnreadableIdsInTheLobbyAreLeftOut()
+    {
+        RoomTeams teams = RoomTeams.Parse("1,abc,;0,2");
+
+        Assert.Equal([1UL, 2UL], teams.Players);
+        Assert.Equal("1;2", teams.ToString());
+    }
+
+    [Fact]
     public void TeamsReadFromTheLobbyAreTheSame()
     {
         RoomTeams teams = new RoomTeams();

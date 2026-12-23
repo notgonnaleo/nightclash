@@ -1,5 +1,6 @@
 using System.Numerics;
 using Nightclash.GameApi.Models;
+using Nightclash.Mod.Modules;
 using Nightclash.Mod.Services;
 
 namespace Nightclash.Mod.Tests;
@@ -43,6 +44,47 @@ public class IslandMapTests
         }
 
         Assert.Equal(centre, IslandMapService.Centre);
+    }
+
+    [Fact]
+    public void PositionFarFromTheIslandIsNotWalkable()
+    {
+        Vector3 farAway = new Vector3(100000, 0, 100000);
+        IslandMapService.Update(null);
+
+        // Nothing is walkable while the island's position is not known.
+        Assert.Null(IslandMapService.Cell(farAway));
+        Assert.False(IslandMapService.IsNearWalkable(farAway, metres: 16));
+
+        for (int read = 1; read <= 5; read++)
+        {
+            IslandMapService.Update(GetPlayer(new Vector3(266, 0, 10)));
+        }
+
+        Vector2? centre = IslandMapService.Centre;
+        Assert.NotNull(centre);
+        Assert.True(IslandMapService.IsNearWalkable(new Vector3(centre.Value.X, 0, centre.Value.Y), metres: 100));
+        Assert.False(IslandMapService.IsNearWalkable(farAway, metres: 16));
+        Assert.Null(IslandMapService.Cell(farAway));
+        Assert.False(IslandMapService.IsOnWalkableGround(farAway, slack: 1));
+    }
+
+    [Fact]
+    public void HawkRideOverTheIslandEndsOnLand()
+    {
+        IslandMapService.Update(null);
+        for (int read = 1; read <= 5; read++)
+        {
+            IslandMapService.Update(GetPlayer(new Vector3(266, 0, 10)));
+        }
+        Vector2? centre = IslandMapService.Centre;
+        Assert.NotNull(centre);
+        Vector3 onTheIsland = new Vector3(centre.Value.X + 300, 0, centre.Value.Y);
+        Vector3 atSea = new Vector3(100000, 0, 100000);
+
+        Assert.True(BattleRoyaleRespawnModule.HasLandAhead(onTheIsland, centre.Value));
+        Assert.False(BattleRoyaleRespawnModule.HasLandAhead(atSea, centre.Value));
+        Assert.False(BattleRoyaleRespawnModule.HasLandAhead(onTheIsland, new Vector2(onTheIsland.X, onTheIsland.Z))); // no direction to go
     }
 
     /// <summary>

@@ -47,23 +47,30 @@ public static class ScoreboardModule
         StatusPageRow[] rows = [.. snapshot.Players.Select(player =>
         {
             ushort id = ShortId(player.SessionId);
-            (int kills, int deaths) = scores.GetValueOrDefault(id);
-            string note = player.IsLocalPlayer ? "You"
-                : MatchTeams.IsTeammate(player) ? "Teammate"
-                : KillFeedModule.IsOut(id) ? "Eliminated"
-                : "";
-            return new StatusPageRow
-            {
-                Handle = player.Handle,
-                KillsText = kills.ToString(),
-                KillsLabel = kills == 1 ? "kill" : "kills",
-                DeathsText = deaths.ToString(),
-                DeathsLabel = deaths == 1 ? "death" : "deaths",
-                Note = note,
-                HideDetails = !player.IsLocalPlayer && !MatchTeams.IsTeammate(player),
-            };
+            return GetStatusRow(player, scores.GetValueOrDefault(id), MatchTeams.IsTeammate(player), KillFeedModule.IsOut(id));
         })];
         StatusPageRepository.UpdateStatusRows(true, local!.Handle, rows);
+    }
+
+    /// <summary>
+    /// A player's row of the Status page. A rival's equipment is not shown (HideDetails). `isOut`: out of the match for good.
+    /// </summary>
+    internal static StatusPageRow GetStatusRow(Player player, (int Kills, int Deaths) score, bool isTeammate, bool isOut)
+    {
+        string note = player.IsLocalPlayer ? "You"
+            : isTeammate ? "Teammate"
+            : isOut ? "Eliminated"
+            : "";
+        return new StatusPageRow
+        {
+            Handle = player.Handle,
+            KillsText = score.Kills.ToString(),
+            KillsLabel = score.Kills == 1 ? "kill" : "kills",
+            DeathsText = score.Deaths.ToString(),
+            DeathsLabel = score.Deaths == 1 ? "death" : "deaths",
+            Note = note,
+            HideDetails = !player.IsLocalPlayer && !isTeammate,
+        };
     }
 
     /// <summary>

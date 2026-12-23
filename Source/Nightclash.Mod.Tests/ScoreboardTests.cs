@@ -1,3 +1,4 @@
+using Nightclash.GameApi.Models;
 using Nightclash.Mod.Modules;
 
 namespace Nightclash.Mod.Tests;
@@ -39,6 +40,39 @@ public class ScoreboardTests
         ScoreboardModule.CountDeath(Victim, Victim);
 
         Assert.Equal((0, 1), GetScore(Victim));
+    }
+
+    [Fact]
+    public void StatusPageSaysWhoEachPlayerIs()
+    {
+        Player local = new Player { Slot = 0 };
+        Player other = new Player { Slot = 1 };
+
+        Assert.Equal("You", ScoreboardModule.GetStatusRow(local, (0, 0), isTeammate: false, isOut: true).Note);
+        Assert.Equal("Teammate", ScoreboardModule.GetStatusRow(other, (0, 0), isTeammate: true, isOut: true).Note);
+        Assert.Equal("Eliminated", ScoreboardModule.GetStatusRow(other, (0, 0), isTeammate: false, isOut: true).Note);
+        Assert.Equal("", ScoreboardModule.GetStatusRow(other, (0, 0), isTeammate: false, isOut: false).Note);
+    }
+
+    [Fact]
+    public void StatusPageHidesOnlyTheEquipmentOfARival()
+    {
+        Player local = new Player { Slot = 0 };
+        Player other = new Player { Slot = 1 };
+
+        Assert.False(ScoreboardModule.GetStatusRow(local, (0, 0), isTeammate: false, isOut: false).HideDetails);
+        Assert.False(ScoreboardModule.GetStatusRow(other, (0, 0), isTeammate: true, isOut: false).HideDetails);
+        Assert.True(ScoreboardModule.GetStatusRow(other, (0, 0), isTeammate: false, isOut: false).HideDetails);
+    }
+
+    [Fact]
+    public void StatusPageCountsOneKillAndManyKills()
+    {
+        StatusPageRow one = ScoreboardModule.GetStatusRow(new Player(), (1, 1), isTeammate: false, isOut: false);
+        StatusPageRow many = ScoreboardModule.GetStatusRow(new Player(), (2, 0), isTeammate: false, isOut: false);
+
+        Assert.Equal(("1", "kill", "1", "death"), (one.KillsText, one.KillsLabel, one.DeathsText, one.DeathsLabel));
+        Assert.Equal(("2", "kills", "0", "deaths"), (many.KillsText, many.KillsLabel, many.DeathsText, many.DeathsLabel));
     }
 
     /// <summary>

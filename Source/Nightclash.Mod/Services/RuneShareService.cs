@@ -69,6 +69,14 @@ public static class RuneShareService
         if (on && !InstallOnce())
             return;
 
+        UpdatePlayers(on, local, rivals, localHasTeammate);
+    }
+
+    /// <summary>
+    /// Who ShouldPayRunes decides with; logs the credits.
+    /// </summary>
+    internal static void UpdatePlayers(bool on, ulong local, IReadOnlyList<ulong> rivals, bool localHasTeammate)
+    {
         int count = Math.Min(rivals.Count, MaxRivals);
         for (int index = 0; index < count; index++)
             rivalHandles[index] = rivals[index];
@@ -110,7 +118,7 @@ public static class RuneShareService
     /// <summary>
     /// GAME THREAD, at every credit: whether the local player gets these runes. Never throws, no log (the main loop logs).
     /// </summary>
-    private static bool ShouldPayRunes(RuneCredit credit)
+    internal static bool ShouldPayRunes(RuneCredit credit)
     {
         const int MaxPendingEvents = 64;
 

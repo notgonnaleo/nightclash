@@ -108,7 +108,7 @@ public static class ArenaRoundModule
         MatchOver,        // a side has RoundsToWin: the ending plays
     }
 
-    enum Outcome { Won, Lost, Draw }
+    internal enum Outcome { Won, Lost, Draw }
 
     static Step step = Step.Off;
 
@@ -152,7 +152,7 @@ public static class ArenaRoundModule
     /// <summary>
     /// Another player of this match, by session id, as this game last saw them.
     /// </summary>
-    sealed class Fighter
+    internal sealed class Fighter
     {
         public ulong SteamId;
         public bool IsTeammate;
@@ -238,13 +238,11 @@ public static class ArenaRoundModule
                     readySinceMs = now;
                 if (MatchmakingModule.MatchedMode.IsArena())
                 {
-                    if (rivals.Count == 0 || rivals.Any(rival => rival.Team != TeamType.Indiscriminate))
-                        return;
                     int here = 1 + rivals.Count + team.Count, expected = MatchTeams.PlayerCount ?? 2;
+                    if (!CanStartFirstRound(rivals, here, expected, now - readySinceMs))
+                        return;
                     if (here < expected)
                     {
-                        if (now - readySinceMs < WaitForEveryoneMs)
-                            return;
                         Log.Info($"[ROUND] only {here} of {expected} players after {WaitForEveryoneMs / 1000} s: starting without the others");
                     }
                 }
@@ -304,7 +302,7 @@ public static class ArenaRoundModule
                 if (!ArenaModule.OnSpawn || ArenaLoadoutModule.IsArenaLoadoutPending)
                     break;
 
-                if (localWins >= RoundsToWin || rivalWins >= RoundsToWin)
+                if (IsMatchDecided(localWins, rivalWins))
                 {
                     bool won = localWins > rivalWins;
                     MatchReportModule.AddMatchEvent(MatchEventType.MatchEnded, null, null, won ? SideSteamIds(true) : MatchWinners(), null);
@@ -357,7 +355,7 @@ public static class ArenaRoundModule
                 Log.Info($"[ROUND] {(fighter.IsTeammate ? "teammate" : "rival")} {player.SessionId:X} is out of the round");
             }
         }
-        foreach ((ulong id, Fighter fighter) in fighters.Where(entry => now - entry.Value.LastSeenMs >= GoneMs).ToList())
+        foreach ((ulong id, Fighter fighter) in fighters.Where(entry => HasLeft(entry.Value, now)).ToList())
         {
             fighters.Remove(id);
             MatchReportModule.AddMatchEvent(MatchEventType.PlayerLeft, roundsPlayed, fighter.SteamId, null, null);
@@ -400,8 +398,10 @@ public static class ArenaRoundModule
         if (against.Length == 0)
         {
             // Nobody ever came (a match without matchmaking): wait. Everyone left: GoneMs is over, the match is won.
-            if (rivalsCame)
+            if (EveryRivalLeft(rivalsCame, against))
+            {
                 WinWithoutRivals(now);
+            }
             return;
         }
 
@@ -431,15 +431,17 @@ public static class ArenaRoundModule
                 MatchReportModule.AddCombatEvent(CombatEventType.Died, null);
         }
 
-        if ((freeForAll ? FreeForAllDecided(against) : TeamsDecided(team, against)) is { } decided)
+        if ((freeForAll ? FreeForAllDecided(localOut, against) : TeamsDecided(localOut, team, against)) is { } decided)
         {
             if (teamOutSinceMs == 0)
             {
                 teamOutSinceMs = now;
                 ProtectPlayer(now);
             }
-            if (now - teamOutSinceMs < VerdictAfterMs)
+            if (!IsVerdictDue(teamOutSinceMs, now))
+            {
                 return;
+            }
             EndRound(decided.Outcome, timed: overtime, now, decided.Winner);
             return;
         }
@@ -468,15 +470,11 @@ public static class ArenaRoundModule
             float own = localOut ? 0f : (float)local.HealthPoints / Math.Max(1u, local.MaxHealthPoints);
             if (freeForAll)
             {
-                (Outcome judged, ulong winner) = JudgeFreeForAll(own, against);
+                (Outcome judged, ulong winner) = JudgeFreeForAll(localOut, own, against);
                 EndRound(judged, timed: true, now, winner);
                 return;
             }
-            float localShare = team.Select(HealthLeft).Append(own).Average();
-            float rivalShare = against.Average(HealthLeft);
-            Outcome outcome = Math.Abs(localShare - rivalShare) < DrawWithin ? Outcome.Draw : localShare > rivalShare ? Outcome.Won : Outcome.Lost;
-            Log.Info($"[ROUND] overtime over: HP {localShare:P1} / {rivalShare:P1}");
-            EndRound(outcome, timed: true, now);
+            EndRound(JudgeTeams(own, team, against), timed: true, now);
             return;
         }
 
@@ -485,9 +483,30 @@ public static class ArenaRoundModule
         if (localOut || elapsed < DrainEveryMs)
             return;
         lastDrainMs = now;
-        uint take = (uint)Math.Max(1, Math.Round(local.MaxHealthPoints * OvertimeDrainPerSecond * elapsed / 1000.0));
-        uint drained = local.HealthPoints > take ? local.HealthPoints - take : 0;
+        uint drained = GetDrainedHealthPoints(local, elapsed);
         PlayerRepository.UpdateCurrentHealthPoints(local, (int)drained - (int)local.HealthPoints);
+    }
+
+    /// <summary>
+    /// The first round of a found match starts: every rival here is marked as one, and everyone came or WaitForEveryoneMs is over.
+    /// `here` and `expected`: how many players of the match are here, the local one too, and how many it has.
+    /// </summary>
+    internal static bool CanStartFirstRound(List<Player> rivals, int here, int expected, long waitedMs)
+    {
+        if (rivals.Count == 0 || rivals.Any(rival => rival.Team != TeamType.Indiscriminate))
+        {
+            return false;
+        }
+        return here >= expected || waitedMs >= WaitForEveryoneMs;
+    }
+
+    /// <summary>
+    /// The HP the overtime leaves the player after this long: at least 1 less, never below 0.
+    /// </summary>
+    internal static uint GetDrainedHealthPoints(Player player, long elapsedMs)
+    {
+        uint take = (uint)Math.Max(1, Math.Round(player.MaxHealthPoints * OvertimeDrainPerSecond * elapsedMs / 1000.0));
+        return player.HealthPoints > take ? player.HealthPoints - take : 0;
     }
 
     static float HealthLeft(Fighter fighter) => fighter.IsOut ? 0f : fighter.Health;
@@ -616,11 +635,57 @@ public static class ArenaRoundModule
     }
 
     /// <summary>
-    /// Two teams: the round is decided once every player of a team is out (both at once = a draw); null while both fight.
+    /// Not seen for GoneMs: this player left the match.
     /// </summary>
-    static (Outcome Outcome, ulong Winner)? TeamsDecided(Fighter[] team, Fighter[] against)
+    internal static bool HasLeft(Fighter fighter, long now)
     {
-        bool teamOut = localOut && team.All(fighter => fighter.IsOut);
+        return now - fighter.LastSeenMs >= GoneMs;
+    }
+
+    /// <summary>
+    /// There were rivals in this match and none is left. False while nobody came yet.
+    /// </summary>
+    internal static bool EveryRivalLeft(bool rivalsCame, Fighter[] against)
+    {
+        return rivalsCame && against.Length == 0;
+    }
+
+    /// <summary>
+    /// The verdict waits VerdictAfterMs after a side is out: the other side may still fall in that time, and it is a draw.
+    /// </summary>
+    internal static bool IsVerdictDue(long teamOutSinceMs, long now)
+    {
+        return now - teamOutSinceMs >= VerdictAfterMs;
+    }
+
+    /// <summary>
+    /// The rounds each side has won after a round with this outcome: a draw gives nobody a round.
+    /// </summary>
+    internal static (int LocalWins, int RivalWins) GetScoreAfter(Outcome outcome, int localWins, int rivalWins)
+    {
+        return outcome switch
+        {
+            Outcome.Won => (localWins + 1, rivalWins),
+            Outcome.Lost => (localWins, rivalWins + 1),
+            _ => (localWins, rivalWins),
+        };
+    }
+
+    /// <summary>
+    /// A side has won RoundsToWin rounds.
+    /// </summary>
+    internal static bool IsMatchDecided(int localWins, int rivalWins)
+    {
+        return localWins >= RoundsToWin || rivalWins >= RoundsToWin;
+    }
+
+    /// <summary>
+    /// Two teams: the round is decided once every player of a team is out (both at once = a draw); null while both fight.
+    /// `isLocalOut`: the local player, who is not in `team`, is out.
+    /// </summary>
+    internal static (Outcome Outcome, ulong Winner)? TeamsDecided(bool isLocalOut, Fighter[] team, Fighter[] against)
+    {
+        bool teamOut = isLocalOut && team.All(fighter => fighter.IsOut);
         bool rivalsOut = against.All(fighter => fighter.IsOut);
         if (!teamOut && !rivalsOut)
             return null;
@@ -631,23 +696,39 @@ public static class ArenaRoundModule
     /// A Free-for-All: the round is decided once one player or nobody stands; that player won it (0 = the local player or nobody).
     /// Null while two or more stand.
     /// </summary>
-    static (Outcome Outcome, ulong Winner)? FreeForAllDecided(Fighter[] against)
+    internal static (Outcome Outcome, ulong Winner)? FreeForAllDecided(bool isLocalOut, Fighter[] against)
     {
         Fighter[] standing = [.. against.Where(fighter => !fighter.IsOut)];
-        int count = standing.Length + (localOut ? 0 : 1);
+        int count = standing.Length + (isLocalOut ? 0 : 1);
         if (count > 1)
             return null;
-        return !localOut ? (Outcome.Won, 0) : standing.Length == 1 ? (Outcome.Lost, standing[0].SteamId) : (Outcome.Draw, 0);
+        return !isLocalOut ? (Outcome.Won, 0) : standing.Length == 1 ? (Outcome.Lost, standing[0].SteamId) : (Outcome.Draw, 0);
+    }
+
+    /// <summary>
+    /// The overtime is over with both teams standing: the team with more HP wins, the average of its players in percent of their
+    /// maximum (closer than DrawWithin = a draw). `own`: the local player's share (0 when out).
+    /// </summary>
+    internal static Outcome JudgeTeams(float own, Fighter[] team, Fighter[] against)
+    {
+        float localShare = team.Select(HealthLeft).Append(own).Average();
+        float rivalShare = against.Average(HealthLeft);
+        Log.Info($"[ROUND] overtime over: HP {localShare:P1} / {rivalShare:P1}");
+        if (Math.Abs(localShare - rivalShare) < DrawWithin)
+        {
+            return Outcome.Draw;
+        }
+        return localShare > rivalShare ? Outcome.Won : Outcome.Lost;
     }
 
     /// <summary>
     /// A Free-for-All's overtime is over with two or more standing: the one with the most HP in percent of their maximum won the
     /// round; a second one within DrawWithin of the top makes it a draw. `own`: the local player's share (0 when out).
     /// </summary>
-    static (Outcome, ulong Winner) JudgeFreeForAll(float own, Fighter[] against)
+    internal static (Outcome Outcome, ulong Winner) JudgeFreeForAll(bool isLocalOut, float own, Fighter[] against)
     {
         var shares = against.Where(fighter => !fighter.IsOut).Select(fighter => (fighter.SteamId, Share: fighter.Health)).ToList();
-        if (!localOut)
+        if (!isLocalOut)
             shares.Add((0, own));
         shares.Sort((a, b) => b.Share.CompareTo(a.Share));
         Log.Info($"[ROUND] overtime over: HP {string.Join(", ", shares.Select(entry => $"{(entry.SteamId == 0 ? "this player" : entry.SteamId.ToString())} {entry.Share:P1}"))}");
@@ -659,7 +740,7 @@ public static class ArenaRoundModule
     /// <summary>
     /// The rival whose hit was the last one, else the only rival there is, else nobody: the feed then names no killer.
     /// </summary>
-    private static Player? KillerOf(Player local, List<Player> rivals)
+    internal static Player? KillerOf(Player local, List<Player> rivals)
     {
         ulong? attacker = local.LastAttacker;
         return rivals.FirstOrDefault(rival => rival.Handle == attacker) ?? (rivals.Count == 1 ? rivals[0] : null);
@@ -730,18 +811,16 @@ public static class ArenaRoundModule
         int round = RoundNumber(); // before the score changes
         if (outcome != Outcome.Draw)
             roundsDecided++;
-        if (outcome == Outcome.Won)
+        (int LocalWins, int RivalWins) score = GetScoreAfter(outcome, localWins, rivalWins);
+        localWins = score.LocalWins;
+        rivalWins = score.RivalWins;
+        if (outcome == Outcome.Won && !localOut)
         {
-            localWins++;
-            if (!localOut)
-            {
-                EventFlagRepository.UpdateFlag(GameFlags.Arena.RoundWonBannerFlag, true);
-            }
+            EventFlagRepository.UpdateFlag(GameFlags.Arena.RoundWonBannerFlag, true);
         }
-        else if (outcome == Outcome.Lost && !freeForAll)
-            rivalWins++;
-        else if (outcome == Outcome.Lost)
+        if (outcome == Outcome.Lost && freeForAll)
         {
+            // Every rival counts their own rounds: the best of them is the rivals' score.
             ffaWins[winner] = ffaWins.GetValueOrDefault(winner) + 1;
             rivalWins = ffaWins.Values.Max();
         }
@@ -775,7 +854,11 @@ public static class ArenaRoundModule
     /// </summary>
     static string ShortName(ulong player)
     {
-        string name = CustomRoomModule.NameOf(player);
+        return GetShortName(CustomRoomModule.NameOf(player));
+    }
+
+    internal static string GetShortName(string name)
+    {
         return name.Length <= 14 ? name : name[..13] + ".";
     }
 
@@ -819,10 +902,18 @@ public static class ArenaRoundModule
     /// </summary>
     static uint ClockSeconds(long now) => step switch
     {
-        Step.Fighting => (uint)((Math.Max(0, RoundLimitMs - (now - fightSinceMs)) + 999) / 1000),
+        Step.Fighting => GetSecondsLeft(now - fightSinceMs),
         Step.RoundOver => clockAtRoundEnd,
         _ => (uint)(RoundLimitMs / 1000),
     };
+
+    /// <summary>
+    /// The round's seconds left after this long, rounded up; 0 in the overtime.
+    /// </summary>
+    internal static uint GetSecondsLeft(long foughtMs)
+    {
+        return (uint)((Math.Max(0, RoundLimitMs - foughtMs) + 999) / 1000);
+    }
 
     /// <summary>
     /// The rune counter shows `seconds`; null = no clock: the rune count from before the clock comes back.
@@ -862,27 +953,49 @@ public static class ArenaRoundModule
             return;
         float charge = ultimate.ChargeCurrentAmount, needed = ultimate.ChargeTotalAmountRequired;
 
-        if (ultimateLowSinceUsed is float low)
+        bool wasUsed = ultimateLowSinceUsed != null;
+        var next = GetUltimate(charge, needed, ultimateSeenFull, ultimateLowSinceUsed);
+        ultimateSeenFull = next.SeenFull;
+        ultimateLowSinceUsed = next.LowSinceUsed;
+        if (next.NewCharge != null)
         {
-            if (charge > low)
-                PlayerRepository.UpdateUltimateCharge(local, low);
-            else
-                ultimateLowSinceUsed = charge;
-            return;
+            PlayerRepository.UpdateUltimateCharge(local, next.NewCharge.Value);
         }
 
-        if (charge >= needed * UltimateFullWithin)
-            ultimateSeenFull = true;
-        else if (ultimateSeenFull)
+        if (!wasUsed && next.LowSinceUsed != null)
         {
-            ultimateLowSinceUsed = charge;
             Log.Info($"[ROUND] ultimate used ({charge:F1} / {needed:F1}): none more this round");
         }
-        else
+        else if (!wasUsed && next.NewCharge != null)
         {
-            PlayerRepository.UpdateUltimateCharge(local, needed);
             Log.Info($"[ROUND] ultimate filled for this round ({charge:F1} -> {needed:F1})");
         }
+    }
+
+    /// <summary>
+    /// What becomes of the ultimate's gauge: whether it was full in this round, its lowest charge since it was used (null = not
+    /// used yet), and the charge to give it (null = leave it).
+    /// </summary>
+    internal static (bool SeenFull, float? LowSinceUsed, float? NewCharge) GetUltimate(
+        float charge, float needed, bool seenFull, float? lowSinceUsed)
+    {
+        if (lowSinceUsed != null)
+        {
+            if (charge > lowSinceUsed.Value)
+            {
+                return (seenFull, lowSinceUsed, lowSinceUsed); // no recharge
+            }
+            return (seenFull, charge, null);
+        }
+        if (charge >= needed * UltimateFullWithin)
+        {
+            return (true, null, null);
+        }
+        if (seenFull)
+        {
+            return (true, charge, null); // used just now
+        }
+        return (false, null, needed);
     }
 
     static void ResetUltimate()
@@ -911,7 +1024,7 @@ public static class ArenaRoundModule
             reason = $"held {MaxInvincibleMs / 1000} s";
         else if (step == Step.Off)
             reason = "no match on";
-        else if (step == Step.Fighting && teamOutSinceMs == 0 && (invincibleUntilMs == 0 || now >= invincibleUntilMs))
+        else if (step == Step.Fighting && IsHurtAgain(teamOutSinceMs, invincibleUntilMs, now))
             reason = $"round {RoundNumber()} is on";
 
         if (reason is null)
@@ -921,6 +1034,15 @@ public static class ArenaRoundModule
         Log.Info($"[ROUND] invincible flag {GameFlags.Arena.InvincibleFlag} OFF: {reason} ({(now - invincibleSinceMs) / 1000.0:F1} s ON)");
         invincibleSinceMs = 0;
         invincibleUntilMs = 0;
+    }
+
+    /// <summary>
+    /// A round is fought: hits count again, unless a team is out (the verdict waits) or the round only just started.
+    /// `invincibleUntilMs` 0 = this round gave no invincibility.
+    /// </summary>
+    internal static bool IsHurtAgain(long teamOutSinceMs, long invincibleUntilMs, long now)
+    {
+        return teamOutSinceMs == 0 && (invincibleUntilMs == 0 || now >= invincibleUntilMs);
     }
 
     static void TurnOff(uint flag, string name)

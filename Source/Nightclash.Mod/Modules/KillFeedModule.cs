@@ -21,10 +21,10 @@ namespace Nightclash.Mod.Modules;
 /// </summary>
 public static class KillFeedModule
 {
-    enum Kind : uint { Downed = 0, Killed = 1, Tide = 2, Died = 3 }
+    internal enum KillEventType : uint { Downed = 0, Killed = 1, Tide = 2, Died = 3 }
 
     /// <summary>Who is who on the feed: the upper half of the session player id (0x6002 of 0x6002FFFFFFFF), equal on every game.</summary>
-    readonly record struct KillEvent(Kind Kind, ushort Victim, ushort? Killer);
+    internal readonly record struct KillEvent(KillEventType Type, ushort Victim, ushort? Killer);
 
     /// <summary>HP reaches 0 up to 100 ms before the downed state; the attacker is read this long after the down began.</summary>
     const double DownSettleSeconds = 0.2;
@@ -98,8 +98,8 @@ public static class KillFeedModule
         if (downJudged || Stopwatch.GetElapsedTime(downSince.Value).TotalSeconds < DownSettleSeconds)
             return;
         downJudged = true;
-        if (BattleRoyaleCombatModule.SecondsSinceRivalHit is { } seconds && seconds <= DownWindowSeconds)
-            Report(new KillEvent(Kind.Downed, ShortId(local.SessionId), KillerId(players)));
+        if (IsDownedByRival(BattleRoyaleCombatModule.SecondsSinceRivalHit))
+            Report(new KillEvent(KillEventType.Downed, ShortId(local.SessionId), KillerId(players)));
     }
 
     /// <summary>
@@ -118,14 +118,31 @@ public static class KillFeedModule
         if (deathJudged || defeatReported || Stopwatch.GetElapsedTime(deadSince.Value).TotalSeconds < DeathSettleSeconds)
             return;
         deathJudged = true;
-        if (BattleRoyaleCombatModule.SecondsSinceRivalHit is not { } seconds || seconds > KillWindowSeconds)
+        if (GetDeathType(BattleRoyaleCombatModule.SecondsSinceRivalHit) == KillEventType.Died)
         {
             // A mob, a fall or the tide: no line, but the scoreboard counts the death on every game.
-            Report(new KillEvent(Kind.Died, ShortId(local.SessionId), null));
+            Report(new KillEvent(KillEventType.Died, ShortId(local.SessionId), null));
             return;
         }
         defeatReported = BattleRoyaleModule.IsDeathmatch;
-        Report(new KillEvent(Kind.Killed, ShortId(local.SessionId), KillerId(players)));
+        Report(new KillEvent(KillEventType.Killed, ShortId(local.SessionId), KillerId(players)));
+    }
+
+    /// <summary>
+    /// A rival's hit in the last DownWindowSeconds is what put the player down (null = no rival hit in this match).
+    /// </summary>
+    internal static bool IsDownedByRival(double? sinceRivalHit)
+    {
+        return sinceRivalHit != null && sinceRivalHit.Value <= DownWindowSeconds;
+    }
+
+    /// <summary>
+    /// A death with a rival's hit in the last KillWindowSeconds is a kill (null = no rival hit in this match).
+    /// </summary>
+    internal static KillEventType GetDeathType(double? sinceRivalHit)
+    {
+        bool isKill = sinceRivalHit != null && sinceRivalHit.Value <= KillWindowSeconds;
+        return isKill ? KillEventType.Killed : KillEventType.Died;
     }
 
     /// <summary>
@@ -133,7 +150,7 @@ public static class KillFeedModule
     /// `killer` is null when it is not known which rival it was.
     /// </summary>
     public static void ReportArenaKill(Player local, Player? killer) =>
-        Report(new KillEvent(Kind.Killed, ShortId(local.SessionId), killer is null ? null : ShortId(killer.SessionId)));
+        Report(new KillEvent(KillEventType.Killed, ShortId(local.SessionId), killer is null ? null : ShortId(killer.SessionId)));
 
     /// <summary>
     /// The feed id of the rival who hit the local player last, if they are still loaded.
@@ -152,12 +169,12 @@ public static class KillFeedModule
     {
         (uint key, uint value) = Encode(kill, sequence++);
         bool queued = MessageBus.Publish(MessageBus.Topics.KillFeed, key, value);
-        Log.Info($"[KILLFEED] reporting {kill.Kind}: victim 0x{kill.Victim:X4}, killer {(kill.Killer is { } k ? $"0x{k:X4}" : "unknown")}{(queued ? "" : " (not sent: the network queue is full)")}");
+        Log.Info($"[KILLFEED] reporting {kill.Type}: victim 0x{kill.Victim:X4}, killer {(kill.Killer is { } k ? $"0x{k:X4}" : "unknown")}{(queued ? "" : " (not sent: the network queue is full)")}");
         Show(kill);
-        CombatEventType type = kill.Kind switch
+        CombatEventType type = kill.Type switch
         {
-            Kind.Downed => CombatEventType.Downed,
-            Kind.Killed => CombatEventType.Killed,
+            KillEventType.Downed => CombatEventType.Downed,
+            KillEventType.Killed => CombatEventType.Killed,
             _ => CombatEventType.Died,
         };
         MatchReportModule.AddCombatEvent(type, kill.Killer);
@@ -167,26 +184,37 @@ public static class KillFeedModule
     {
         if (outOfMatch.Contains(kill.Victim))
             return;
-        if (kill.Kind != Kind.Downed)
-            ScoreboardModule.CountDeath(kill.Victim, kill.Kind == Kind.Killed ? kill.Killer : null);
-        if (kill.Kind == Kind.Died)
-            return; // no line on the feed
-        if (BattleRoyaleModule.IsDeathmatch && kill.Kind is Kind.Killed or Kind.Tide)
+        if (kill.Type != KillEventType.Downed)
+            ScoreboardModule.CountDeath(kill.Victim, kill.Type == KillEventType.Killed ? kill.Killer : null);
+        if (BattleRoyaleModule.IsDeathmatch && kill.Type is KillEventType.Killed or KillEventType.Tide)
             outOfMatch.Add(kill.Victim);
 
         string victim = Who(kill.Victim);
         string? killer = kill.Killer is { } id ? Who(id) : null;
-        string line = (kill.Kind, killer) switch
+        string? line = GetLine(kill.Type, victim, killer);
+        if (line == null)
         {
-            (Kind.Downed, not null) => $"{killer} downed {victim}",
-            (Kind.Downed, null) => $"{victim} is down",
-            (Kind.Killed, not null) => $"{killer} killed {victim}",
-            (Kind.Killed, null) => $"{victim} was killed",
-            _ => $"{victim} was consumed by the tide",
-        };
+            return;
+        }
         shown++;
         lastLine = line;
         ToastRepository.ShowToast(line);
+    }
+
+    /// <summary>
+    /// The feed's line for an event, null when it has none: a death that is nobody's kill only counts on the scoreboard.
+    /// </summary>
+    internal static string? GetLine(KillEventType type, string victim, string? killer)
+    {
+        return (type, killer) switch
+        {
+            (KillEventType.Died, _) => null,
+            (KillEventType.Downed, not null) => $"{killer} downed {victim}",
+            (KillEventType.Downed, null) => $"{victim} is down",
+            (KillEventType.Killed, not null) => $"{killer} killed {victim}",
+            (KillEventType.Killed, null) => $"{victim} was killed",
+            _ => $"{victim} was consumed by the tide",
+        };
     }
 
     static string Who(ushort id)
@@ -210,11 +238,18 @@ public static class KillFeedModule
             if (player.GameName is null)
                 continue; // still loading: next time
 
-            // The toast reads the game's markup: a name never adds any.
-            string name = new string([.. player.GameName.Select(c => c is '<' or '>' or '&' || char.IsControl(c) ? ' ' : c)]).Trim();
+            string name = GetPlainName(player.GameName);
             if (name.Length > 0)
                 names[ShortId(player.SessionId)] = name;
         }
+    }
+
+    /// <summary>
+    /// A character's name as the feed shows it: the toast reads the game's markup, and a name never adds any.
+    /// </summary>
+    internal static string GetPlainName(string name)
+    {
+        return new string([.. name.Select(c => c is '<' or '>' or '&' || char.IsControl(c) ? ' ' : c)]).Trim();
     }
 
     static ushort ShortId(ulong sessionId) => (ushort)(sessionId >> 32);
@@ -225,14 +260,14 @@ public static class KillFeedModule
     public static bool IsOut(ushort id) => outOfMatch.Contains(id);
 
     /// <summary>
-    /// The message of an event: key = victim (16 bits) | sequence (14 bits) | kind (2 bits), value = killer (0 = unknown).
+    /// The message of an event: key = victim (16 bits) | sequence (14 bits) | type (2 bits), value = killer (0 = unknown).
     /// The sequence makes each key unique: a player can be downed many times.
     /// </summary>
-    static (uint Key, uint Value) Encode(KillEvent kill, uint seq) =>
-        (((uint)kill.Victim << 16) | ((seq & 0x3FFF) << 2) | (uint)kill.Kind, kill.Killer ?? 0u);
+    internal static (uint Key, uint Value) Encode(KillEvent kill, uint seq) =>
+        (((uint)kill.Victim << 16) | ((seq & 0x3FFF) << 2) | (uint)kill.Type, kill.Killer ?? 0u);
 
-    static KillEvent Decode(uint key, uint value) =>
-        new((Kind)(key & 3), (ushort)(key >> 16), value is > 0 and <= ushort.MaxValue ? (ushort)value : null);
+    internal static KillEvent Decode(uint key, uint value) =>
+        new((KillEventType)(key & 3), (ushort)(key >> 16), value is > 0 and <= ushort.MaxValue ? (ushort)value : null);
 
     static void Reset()
     {

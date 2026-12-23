@@ -77,4 +77,58 @@ public class QueuePackingTests
 
         Assert.Equal([partySentAway], sentAway);
     }
+
+    [Fact]
+    public void QueueTakesOnlyAPartyThatStillFits()
+    {
+        QueueTicket solo = new QueueTicket(Party: 1, Size: 1);
+        QueueTicket duo = new QueueTicket(Party: 2, Size: 2);
+        QueueTicket otherDuo = new QueueTicket(Party: 3, Size: 2);
+
+        Assert.Equal(2, QueuePacking.Fit([duo], teamSize: 2, need: 4));
+        Assert.Equal(1, QueuePacking.Fit([duo, solo], teamSize: 2, need: 4));
+        Assert.Equal(0, QueuePacking.Fit([duo, otherDuo], teamSize: 2, need: 4));
+    }
+
+    [Fact]
+    public void EveryPlayerGoesToTheTeamOfTheirParty()
+    {
+        Dictionary<ulong, int> packed = new Dictionary<ulong, int> { [1] = 0, [2] = 1, [3] = 0 };
+        List<(ulong Player, ulong Party)> players = [(30, 3), (21, 2), (20, 2), (10, 1)];
+
+        Assert.Equal("10,30;20,21", QueuePacking.ToTeams(packed, teams: 2, players).ToString());
+    }
+
+    [Fact]
+    public void FreeForAllCountsOnlyPlayers()
+    {
+        List<QueueTicket> tickets =
+        [
+            new QueueTicket(Party: 1, Size: 2),
+            new QueueTicket(Party: 2, Size: 2),
+            new QueueTicket(Party: 3, Size: 3),
+        ];
+
+        // 7 players for 6 places.
+        Assert.Equal([3UL], QueuePacking.FreeForAllBounce(tickets, need: 6, keep: 1));
+        Assert.Equal([2UL], QueuePacking.FreeForAllBounce(tickets, need: 6, keep: 3));
+        Assert.Equal(0, QueuePacking.FreeForAllFit(tickets, need: 6));
+        Assert.Equal(1, QueuePacking.FreeForAllFit([new QueueTicket(Party: 1, Size: 2), new QueueTicket(Party: 3, Size: 3)], need: 6));
+        Assert.Equal(3, QueuePacking.FreeForAllFit([], need: 6));
+    }
+
+    [Fact]
+    public void FreeForAllPlayersAreEachATeam()
+    {
+        Assert.Equal("10;20;30", QueuePacking.FreeForAllTeams([30, 10, 20]).ToString());
+    }
+
+    [Fact]
+    public void OwnersPartyStaysEvenWhenItDoesNotFit()
+    {
+        List<QueueTicket> tickets = [new QueueTicket(Party: 1, Size: 3)];
+
+        Assert.Empty(QueuePacking.Bounce(tickets, teamSize: 2, need: 4, keep: 1));
+        Assert.Empty(QueuePacking.FreeForAllBounce(tickets, need: 2, keep: 1));
+    }
 }

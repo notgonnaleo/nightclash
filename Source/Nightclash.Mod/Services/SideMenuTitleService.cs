@@ -35,20 +35,25 @@ public static class SideMenuTitleService
     public static SideMenuText GetSideMenuText()
     {
         // A flag that cannot be read (null: the flags are not loaded during a transition) counts as off.
-        if (EventFlagRepository.IsFlagOn(GameFlags.Loadout.CustomSideMenu) != true)
+        return GetSideMenuText(flag => EventFlagRepository.IsFlagOn(flag) == true);
+    }
+
+    internal static SideMenuText GetSideMenuText(Func<uint, bool> isFlagOn)
+    {
+        if (!isFlagOn(GameFlags.Loadout.CustomSideMenu))
             return default;
 
-        if (EventFlagRepository.IsFlagOn(GameFlags.Loadout.LibrarySideMenu) != true)
+        if (!isFlagOn(GameFlags.Loadout.LibrarySideMenu))
             return new SideMenuText { Title = "NIGHTCLASH" };
 
         LoadoutMenuHeader?[] headers = Volatile.Read(ref loadoutHeaders);
         for (uint slot = 0; slot < headers.Length; slot++)
         {
-            if (EventFlagRepository.IsFlagOn(GameFlags.Loadout.FirstDetailTitle + slot) != true ||
+            if (!isFlagOn(GameFlags.Loadout.FirstDetailTitle + slot) ||
                 headers[slot] is not { } header)
                 continue;
 
-            return EventFlagRepository.IsFlagOn(GameFlags.Loadout.ReviewSideMenu) == true
+            return isFlagOn(GameFlags.Loadout.ReviewSideMenu)
                 ? new SideMenuText { Title = header.Title, Summary = Volatile.Read(ref reviewSummary) }
                 : new SideMenuText { Title = header.Title, Summary = header.Summary };
         }

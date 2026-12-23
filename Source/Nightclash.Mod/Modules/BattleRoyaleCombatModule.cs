@@ -79,21 +79,42 @@ public static class BattleRoyaleCombatModule
 
     private static void TrackHits(Player local, List<ulong> rivalHandles)
     {
-        // While downed the HP stays at 0 and the downed rules below still need the attacker.
         bool lostHp = local.HealthPoints < lastHp;
-        if ((lostHp || local.CombatState != 1) && local.LastAttacker is { } attacker && rivalHandles.Contains(attacker))
+        ulong? attacker = GetRivalAttacker(local, lostHp, rivalHandles);
+        if (attacker != null)
         {
-            pendingAttacker = attacker;
+            pendingAttacker = attacker.Value;
             pendingSince = Stopwatch.GetTimestamp();
             PlayerRepository.ClearLastAttacker(local);
         }
 
-        if (lostHp && pendingAttacker != 0 && Stopwatch.GetElapsedTime(pendingSince).TotalSeconds <= HitSettleSeconds)
+        if (lostHp && pendingAttacker != 0 && IsHitOf(pendingSince, Stopwatch.GetTimestamp()))
         {
             StampRivalHit(pendingAttacker);
             pendingAttacker = 0;
         }
         lastHp = local.HealthPoints;
+    }
+
+    /// <summary>
+    /// The rival who hit the local player last, null when it was nobody or not a rival. While downed the HP stays at 0 and the
+    /// downed rules still need the attacker: nobody is taken then.
+    /// </summary>
+    internal static ulong? GetRivalAttacker(Player local, bool lostHp, List<ulong> rivalHandles)
+    {
+        if (!lostHp && local.CombatState == 1)
+        {
+            return null;
+        }
+        return local.LastAttacker != null && rivalHandles.Contains(local.LastAttacker.Value) ? local.LastAttacker : null;
+    }
+
+    /// <summary>
+    /// HP lost now is from the hit whose attacker was read at `attackerSince`: at most HitSettleSeconds later.
+    /// </summary>
+    internal static bool IsHitOf(long attackerSince, long now)
+    {
+        return Stopwatch.GetElapsedTime(attackerSince, now).TotalSeconds <= HitSettleSeconds;
     }
 
     /// <param name="attacker">The rival's handle; 0 when this hit's rival is not known (the last known one stays).</param>
@@ -109,33 +130,62 @@ public static class BattleRoyaleCombatModule
     {
         long now = Stopwatch.GetTimestamp();
 
-        // A rival close by lost HP: probably the local player's hit.
         foreach (Player rival in rivals)
         {
-            if (rivalHp.TryGetValue(rival.SessionId, out uint before) && rival.HealthPoints < before &&
-                System.Numerics.Vector3.Distance(rival.Position, local.Position) <= EngageRange)
+            if (rivalHp.TryGetValue(rival.SessionId, out uint before) && IsHitOnRival(local, rival, before))
                 lastFightSign = now;
             rivalHp[rival.SessionId] = rival.HealthPoints;
         }
 
-        bool rivalNear = rivals.Any(r => r.HealthPoints > 0 && System.Numerics.Vector3.Distance(r.Position, local.Position) <= ReleaseRange);
-        if (rivalNear)
+        if (IsLivingRivalNear(local, rivals))
             noRivalNearSince = null;
         else
             noRivalNearSince ??= now;
 
-        bool fightOver = noRivalNearSince is { } since && Stopwatch.GetElapsedTime(since).TotalSeconds >= ReleaseHoldSeconds;
-        if (fightOver)
+        if (IsFightOver(noRivalNearSince, now))
+        {
             lastFightSign = null;
+        }
 
-        bool locked = !BattleRoyaleEndModule.IsDefeated && lastFightSign is { } sign &&
-                      Stopwatch.GetElapsedTime(sign).TotalSeconds < GraceCombatSeconds;
+        bool locked = !BattleRoyaleEndModule.IsDefeated && IsInFight(lastFightSign, now);
         if (locked != graceLocked)
         {
             graceLocked = locked;
             EventFlagRepository.UpdateFlag(GraceOffFlag, locked);
             Log.Info($"[BR] Sites of Grace {(locked ? "locked: in a fight with a rival" : "free again")}");
         }
+    }
+
+    /// <summary>
+    /// A rival close by lost HP: probably the local player's hit.
+    /// </summary>
+    internal static bool IsHitOnRival(Player local, Player rival, uint healthPointsBefore)
+    {
+        return rival.HealthPoints < healthPointsBefore && System.Numerics.Vector3.Distance(rival.Position, local.Position) <= EngageRange;
+    }
+
+    /// <summary>
+    /// A rival who is not down or dead is within ReleaseRange.
+    /// </summary>
+    internal static bool IsLivingRivalNear(Player local, List<Player> rivals)
+    {
+        return rivals.Any(rival => rival.HealthPoints > 0 && System.Numerics.Vector3.Distance(rival.Position, local.Position) <= ReleaseRange);
+    }
+
+    /// <summary>
+    /// No living rival has been near for ReleaseHoldSeconds (null = one is near now).
+    /// </summary>
+    internal static bool IsFightOver(long? noRivalNearSince, long now)
+    {
+        return noRivalNearSince != null && Stopwatch.GetElapsedTime(noRivalNearSince.Value, now).TotalSeconds >= ReleaseHoldSeconds;
+    }
+
+    /// <summary>
+    /// The last sign of a fight is less than GraceCombatSeconds old (null = no fight): no Site of Grace.
+    /// </summary>
+    internal static bool IsInFight(long? lastFightSign, long now)
+    {
+        return lastFightSign != null && Stopwatch.GetElapsedTime(lastFightSign.Value, now).TotalSeconds < GraceCombatSeconds;
     }
 
     static void Reset()

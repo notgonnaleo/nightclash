@@ -12,6 +12,8 @@ namespace Nightclash.Mod.Modules;
 /// </summary>
 public static class ArenaLoadoutModule
 {
+    const int ArenaLevel = 15;
+
     static bool noLoadoutTold; // the "no loadout" line was shown this match
     static long loadoutQueuedAtMs; // when the last loadout was queued, 0 = it was given (written by both threads, always Volatile)
     static uint heldMaxHp; // the max HP level 15 gave in this match, 0 = not given yet (written by both threads)
@@ -23,7 +25,6 @@ public static class ArenaLoadoutModule
     /// </summary>
     public static void KeepArenaLevel(Player local)
     {
-        const int ArenaLevel = 15;
         const long HoldLevelEveryMs = 3000;
         uint held = Volatile.Read(ref heldMaxHp);
         long now = Environment.TickCount64;
@@ -33,13 +34,11 @@ public static class ArenaLoadoutModule
         if (local.Stats is not { } stats)
             return;
 
-        uint level = stats.Level;
-        uint maxHp = stats.MaxHealthPoints;
-        if (level == ArenaLevel && maxHp >= held)
+        if (!HasLevelSlipped(stats, held))
             return;
 
         lastHoldMs = now;
-        Log.Info($"[ARENA-LOADOUT] level slipped (level {level}, max HP {maxHp}, held {held}): level {ArenaLevel} again");
+        Log.Info($"[ARENA-LOADOUT] level slipped (level {stats.Level}, max HP {stats.MaxHealthPoints}, held {held}): level {ArenaLevel} again");
         GameThread.Enqueue(() =>
         {
             try
@@ -52,6 +51,14 @@ public static class ArenaLoadoutModule
                 Log.Error($"[ARENA-LOADOUT] level hold failed: {error}");
             }
         });
+    }
+
+    /// <summary>
+    /// The player is not at the Arena's level any more, or has less max HP than it gave them (`heldMaxHp`).
+    /// </summary>
+    internal static bool HasLevelSlipped(Stats stats, uint heldMaxHp)
+    {
+        return stats.Level != ArenaLevel || stats.MaxHealthPoints < heldMaxHp;
     }
 
     /// <summary>
@@ -123,7 +130,6 @@ public static class ArenaLoadoutModule
     /// </summary>
     static void GiveArenaLoadoutOnGameThread(Player queuedFor, Loadout? queuedLoadout)
     {
-        const int ArenaLevel = 15;
         try
         {
             // The job can run a little after it was queued: it must still be the same character (same Handle).

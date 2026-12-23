@@ -19,16 +19,21 @@ public static class LoadoutRepository
     /// <summary>
     /// All slots, index 0 = slot 1. A missing file means every slot is empty.
     /// </summary>
-    public static Loadout?[] ReadAll(int slotCount)
+    public static Loadout?[] ReadAll(int slotCount) => ReadAll(slotCount, FilePath);
+
+    /// <summary>
+    /// All slots of the loadout file at `path`.
+    /// </summary>
+    internal static Loadout?[] ReadAll(int slotCount, string path)
     {
         var slots = new Loadout?[slotCount];
 
         byte[] bytes;
         try
         {
-            if (new FileInfo(FilePath).Length > MaxFileSize)
+            if (new FileInfo(path).Length > MaxFileSize)
                 throw new InvalidDataException("Loadout file is too large.");
-            bytes = File.ReadAllBytes(FilePath);
+            bytes = File.ReadAllBytes(path);
         }
         catch (FileNotFoundException) { return slots; }
         catch (DirectoryNotFoundException) { return slots; }
@@ -68,7 +73,12 @@ public static class LoadoutRepository
     /// Writes every slot. The new file is written beside the old one first and only then replaces it,
     /// so a crash mid-write never leaves a half file.
     /// </summary>
-    public static void WriteAll(Loadout?[] slots)
+    public static void WriteAll(Loadout?[] slots) => WriteAll(slots, FilePath);
+
+    /// <summary>
+    /// Writes every slot to the loadout file at `path`.
+    /// </summary>
+    internal static void WriteAll(Loadout?[] slots, string path)
     {
         var saved = new Dictionary<int, Loadout>();
         for (int index = 0; index < slots.Length; index++)
@@ -83,8 +93,8 @@ public static class LoadoutRepository
 
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new LoadoutFile(LoadoutFile.CurrentVersion, saved), LoadoutJsonContext.Default.LoadoutFile);
 
-        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-        string temporaryPath = $"{FilePath}.{Guid.NewGuid():N}.tmp";
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string temporaryPath = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
             using (var file = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -92,7 +102,7 @@ public static class LoadoutRepository
                 file.Write(bytes);
                 file.Flush(true); // really on the disk before the move
             }
-            File.Move(temporaryPath, FilePath, true);
+            File.Move(temporaryPath, path, true);
         }
         finally
         {

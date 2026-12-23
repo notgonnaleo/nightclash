@@ -120,7 +120,7 @@ public static class MatchReportModule
         List<long>? winnerSteamIds = null;
         if (winners != null)
         {
-            winnerSteamIds = [.. winners.Where(id => id != 0).Distinct().Select(id => (long)id)];
+            winnerSteamIds = GetWinnerSteamIds(winners);
         }
 
         matchEvents.Add(new MatchEvent
@@ -132,6 +132,14 @@ public static class MatchReportModule
             Timed = timed,
             OccurredAt = DateTimeOffset.Now,
         });
+    }
+
+    /// <summary>
+    /// The winners as our API takes them: each once, without the players whose Steam id is not known.
+    /// </summary>
+    internal static List<long> GetWinnerSteamIds(IEnumerable<ulong> winners)
+    {
+        return [.. winners.Where(id => id != 0).Distinct().Select(id => (long)id)];
     }
 
     /// <summary>
@@ -201,25 +209,33 @@ public static class MatchReportModule
         }
     }
 
-    /// <summary>
-    /// Down (state 1) then getting up (state 2): somebody revived this game's player; state 2 never follows a respawn. The reviver
-    /// is the player whose hits emptied the revive bar. Not in the Arena: there the mod itself stands a downed player up.
-    /// </summary>
     private static void WatchRevive(Player local, List<Player> players)
     {
         byte state = local.CombatState;
-        if (lastCombatState == 1 && state == 2 && !mode.IsArena())
+        if (IsRevived(lastCombatState, state, mode))
         {
-            ushort? by = null;
-            ulong? reviverHandle = local.Downed != null ? local.Downed.RevivedBy : null;
-            Player? reviver = reviverHandle != null ? players.Find(player => !player.IsLocalPlayer && player.Handle == reviverHandle) : null;
-            if (reviver != null)
-            {
-                by = ShortId(reviver.SessionId);
-            }
-            AddCombatEvent(CombatEventType.Revived, by);
+            Player? reviver = GetReviver(local, players);
+            AddCombatEvent(CombatEventType.Revived, reviver != null ? ShortId(reviver.SessionId) : null);
         }
         lastCombatState = state;
+    }
+
+    /// <summary>
+    /// Down (state 1) then getting up (state 2): somebody revived this game's player; state 2 never follows a respawn.
+    /// Not in the Arena: there the mod itself stands a downed player up.
+    /// </summary>
+    internal static bool IsRevived(byte stateBefore, byte state, MatchMode mode)
+    {
+        return stateBefore == 1 && state == 2 && !mode.IsArena();
+    }
+
+    /// <summary>
+    /// The player whose hits emptied the local player's revive bar, null when it is not known.
+    /// </summary>
+    internal static Player? GetReviver(Player local, List<Player> players)
+    {
+        ulong? reviver = local.Downed != null ? local.Downed.RevivedBy : null;
+        return reviver != null ? players.Find(player => !player.IsLocalPlayer && player.Handle == reviver) : null;
     }
 
     private static ushort ShortId(ulong sessionId) => (ushort)(sessionId >> 32);
