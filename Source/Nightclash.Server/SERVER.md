@@ -30,5 +30,6 @@ Each file is the table's current shape. When a file changes, run the matching `A
 | 2026-12-19 | `player_characters`: new column `save_slot`, 0 for the characters made before it | `ALTER TABLE player_characters ADD COLUMN save_slot smallint NOT NULL DEFAULT 0; ALTER TABLE player_characters ALTER COLUMN save_slot DROP DEFAULT;` |
 | 2026-12-21 | New table `log_files` (the log uploads; replaces `logs`); on the server the volume `nightclash-blobs` mounted at `/app/blobs` and the env var `Blobs__Directory=/app/blobs` | `DROP TABLE IF EXISTS logs;`, then run `tables/log_files.sql` |
 | 2026-12-21 | `players`: who may play the beta | `ALTER TABLE players ADD COLUMN has_beta_access boolean NOT NULL DEFAULT false;` |
-| 2026-12-21 | New table `releases`; on the server the env var `Releases__PublishKey` | Run `tables/releases.sql` |
+| 2026-12-21 | New table `releases`; on the server the env var `Release__PublishKey` | Run `tables/releases.sql` |
 | 2026-12-21 | New table `player_sessions` (the Steam sign-in) | Run `tables/player_sessions.sql` |
+| 2026-12-22 | The beta upload's Basic Auth: env vars `Admin__User` and `Admin__Password` | No SQL |

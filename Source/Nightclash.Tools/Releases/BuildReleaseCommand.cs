@@ -13,14 +13,14 @@ namespace Nightclash.Tools.Releases;
 /// Builds the files of a release, in Releases/(version): Nightclash.zip (the mod, the game data and me3), its release.json, and
 /// the mod's .pdb, which stays with us to read the players' crash reports. It only builds: nothing is published.
 /// </summary>
-public static class ReleaseCommand
+public static class BuildReleaseCommand
 {
     public const string DefaultMe3Directory = @"Z:\Tools\me3";
 
     /// <summary>
     /// Builds everything from zero, so a release never takes a file from an older build.
     /// </summary>
-    public static void Run(string repoRoot, ReleaseOptions options)
+    public static void Run(string repoRoot, BuildReleaseOptions options)
     {
         // The mod's folder inside the zip: the one the launcher installs (GameFilesRepository.GetModDirectory).
         const string ModDirectoryName = "NightreignPvP";
@@ -58,7 +58,8 @@ public static class ReleaseCommand
         const int MaxLength = 32; // what the server takes as a player's mod version
 
         // The same form the server asks for (ReleaseEndpoints).
-        if (!Regex.IsMatch(version, @"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?\z") || version.Length > MaxLength)
+        // A necessary evil, I hate you so fucking much this Regex looks like dogshit but I have too much other stuff to worry about right now. I WILL COME BACK..
+        if (!Regex.IsMatch(version, @"^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?\z") || version.Length > MaxLength)
         {
             throw new ArgumentException($"bad version \"{version}\": use 0.5.0 for a stable or 0.5.0-beta.1 for a beta");
         }
@@ -166,7 +167,7 @@ public static class ReleaseCommand
         ModRelease release = new()
         {
             Version = version,
-            Channel = version.Contains('-') ? ReleaseChannel.Beta : ReleaseChannel.Stable,
+            Channel = version.Contains("-beta.") ? ReleaseChannel.Beta : ReleaseChannel.Stable,
             Published = DateOnly.FromDateTime(DateTime.UtcNow),
             Notes = File.ReadAllText(Path.Combine(repoRoot, "Source", "Nightclash.Mod", "PATCH_NOTES.txt")).Trim(),
             Zip = new ReleaseFile

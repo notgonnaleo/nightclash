@@ -9,16 +9,18 @@ using Nightclash.Tools.Releases;
 // Nightclash.Tools param <ParamName> [--unpacked <folder>] = prints the rows of one param of the original regulation.bin (You can see the options of params by using Smithbox)
 // Nightclash.Tools navgrid [--unpacked <folder>] = builds Source/Nightclash.Mod/Data/island.navgrid (the island's walkable cells and heights, from the game's navmeshes) and a picture in Build/navgrid
 // Nightclash.Tools itemnames [--unpacked <folder>] = writes Source/Nightclash.Launcher/Assets/item-names.json (the names the launcher shows for a loadout)
-// Nightclash.Tools release <version> [--unpacked <folder>] [--esdtool <esdtool.exe>] [--me3 <folder>] = builds the files of a release in Releases/<version> (Nightclash.zip and release.json); needs the setting Release:ApiUrl
+// Nightclash.Tools build-release <version> [--unpacked <folder>] [--esdtool <esdtool.exe>] [--me3 <folder>] = builds the files of a release in Releases/<version> (Nightclash.zip and release.json); needs the setting Release:ApiUrl
+// Nightclash.Tools upload-beta <version> = uploads the beta in Releases/<version> to our server; needs the settings Release:ApiUrl, Admin:User and Admin:Password
 
 const string Usage =
     "usage: Nightclash.Tools gamedata [--unpacked <unpacked game folder>] [--esdtool <esdtool.exe>]\n" +
     "       Nightclash.Tools param <ParamName> [--unpacked <unpacked game folder>]\n" + // This reads the params inside the regulation.bin. You need a thirdparty tool to see the options probably
     "       Nightclash.Tools navgrid [--unpacked <unpacked game folder>]\n" +
     "       Nightclash.Tools itemnames [--unpacked <unpacked game folder>]\n" +
-    "       Nightclash.Tools release <version> [--unpacked <unpacked game folder>] [--esdtool <esdtool.exe>] [--me3 <me3 folder>]";
+    "       Nightclash.Tools build-release <version> [--unpacked <unpacked game folder>] [--esdtool <esdtool.exe>] [--me3 <me3 folder>]\n" +
+    "       Nightclash.Tools upload-beta <version>";
 
-if (args.Length == 0 || args[0] is not ("gamedata" or "param" or "navgrid" or "itemnames" or "release"))
+if (args.Length == 0 || args[0] is not ("gamedata" or "param" or "navgrid" or "itemnames" or "build-release" or "upload-beta"))
 {
     Console.Error.WriteLine(Usage);
     return 2;
@@ -27,7 +29,7 @@ if (args.Length == 0 || args[0] is not ("gamedata" or "param" or "navgrid" or "i
 string command = args[0];
 int firstOption = 1;
 string? name = null; // the param's name, or the release's version
-if (command is "param" or "release")
+if (command is "param" or "build-release" or "upload-beta")
 {
     if (args.Length < 2 || args[1].StartsWith("--"))
     {
@@ -40,14 +42,14 @@ if (command is "param" or "release")
 
 string unpacked = GameDataCommand.DefaultUnpacked;
 string esdTool = EsdTool.DefaultPath;
-string me3 = ReleaseCommand.DefaultMe3Directory;
+string me3 = BuildReleaseCommand.DefaultMe3Directory;
 for (int i = firstOption; i < args.Length; i++)
 {
-    if (args[i] == "--unpacked" && i + 1 < args.Length)
+    if (args[i] == "--unpacked" && i + 1 < args.Length && command != "upload-beta")
         unpacked = args[++i];
-    else if (args[i] == "--esdtool" && i + 1 < args.Length && command is "gamedata" or "release")
+    else if (args[i] == "--esdtool" && i + 1 < args.Length && command is "gamedata" or "build-release")
         esdTool = args[++i];
-    else if (args[i] == "--me3" && i + 1 < args.Length && command == "release")
+    else if (args[i] == "--me3" && i + 1 < args.Length && command == "build-release")
         me3 = args[++i];
     else
     {
@@ -64,6 +66,8 @@ try
     me3 = Path.GetFullPath(me3);
     string repoRoot = RepoPaths.FindRoot(AppContext.BaseDirectory);
 
+    IConfiguration settings = new ConfigurationBuilder().AddUserSecrets<Program>().AddEnvironmentVariables().Build();
+
     // SoulsFormats looks for oo2core_9_win64.dll in the current folder; the build copies it next to this program.
     Environment.CurrentDirectory = AppContext.BaseDirectory;
 
@@ -73,10 +77,9 @@ try
         NavGridCommand.Run(repoRoot, unpacked);
     else if (command == "itemnames")
         ItemNamesCommand.Run(repoRoot, unpacked);
-    else if (command == "release")
+    else if (command == "build-release")
     {
-        IConfiguration settings = new ConfigurationBuilder().AddUserSecrets<Program>().AddEnvironmentVariables().Build();
-        ReleaseCommand.Run(repoRoot, new ReleaseOptions
+        BuildReleaseCommand.Run(repoRoot, new BuildReleaseOptions
         {
             Version = name!,
             ApiUrl = settings["Release:ApiUrl"],
@@ -84,6 +87,10 @@ try
             EsdToolPath = esdTool,
             Me3Directory = me3,
         });
+    }
+    else if (command == "upload-beta")
+    {
+        await UploadBetaCommand.Run(repoRoot, name!, settings["Release:ApiUrl"], settings["Admin:User"], settings["Admin:Password"]);
     }
     else
         GameDataCommand.Run(repoRoot, unpacked, esdTool);

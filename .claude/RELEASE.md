@@ -12,22 +12,33 @@ Never use the Steam Play button with the mod, and never start `start_protected_g
 Everything below this section is the old mod's release. For the C# one:
 
 ```powershell
-dotnet run --project Source/Nightclash.Tools -- release 0.5.0-beta.1
+dotnet run --project Source/Nightclash.Tools -- build-release 0.5.0-beta.1
 ```
 
-Or, in VS Code, the profile **Nightclash.Tools: release**, which asks for the version. A version with a `-` is a beta, one without is a
+Or, in VS Code, the profile **Nightclash.Tools: build release**, which asks for the version. A version with a `-` is a beta, one without is a
 stable. It builds the game data and the mod from zero and writes `Releases/<version>/`:
 
 | File | What it is |
 |---|---|
 | `Nightclash.zip` | `NightreignPvP\`: the mod's dll, `gamedata\`, `me3\` (0.11.0, checked by hash) and the licenses |
-| `release.json` | version, channel, date, patch notes, the zip's size and SHA-256, the Seamless Co-op version: the `meta` of `POST /v1/releases` |
+| `release.json` | version, channel, date, patch notes, the zip's size and SHA-256, the Seamless Co-op version: the `meta` of the upload |
 | `Nightclash.Mod.pdb` | never sent to players: keep it, it is what reads a crash report of that version |
 
 - Before: write the patch notes in `Source/Nightclash.Mod/PATCH_NOTES.txt`.
 - Once per PC: `dotnet user-secrets set "Release:ApiUrl" "https://<our server>" --project Source/Nightclash.Tools` (on GitHub, the env var
   `Release__ApiUrl`). The address goes inside the mod; localhost is refused. It never goes in this repository, which is public.
 - It publishes nothing, and it does not touch the F5 build in `bin\Release`.
+
+To upload a beta it built, run this or the profile **Nightclash.Tools: upload beta**:
+
+```powershell
+dotnet run --project Source/Nightclash.Tools -- upload-beta 0.5.0-beta.1
+```
+
+- It sends `release.json` and the zip to `POST /v1/releases/beta`, with Basic Auth. Betas only.
+- Once per PC: the user secrets `Admin:User` and `Admin:Password`, the same values as the server's `Admin__User` and
+  `Admin__Password`.
+- A version is uploaded only once: the server answers 409 the second time.
 
 ## 1. What you need on the build PC (once)
 
