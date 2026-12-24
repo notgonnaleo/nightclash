@@ -514,3 +514,8 @@ Replaces "Respawn far is back" (2026-12-10).
   what a player gains from (the beta); the mod's own calls still send an unproven Steam ID.
 - 2026-12-22: version numbers follow VERSION.md, the C# mod starts at `0.5.0-beta.1` (Leonardo). Every release is a row of `releases`
   with its patch notes as plain text, one note per line; only the 3 newest betas keep their zip, older rows stay as history.
+- 2026-12-24: in a Battle Royale the last death always wins (Leonardo), also when the tide takes the last players a moment apart. The
+  victim's game sends when they died on Steam's clock (MessageBus topic 8), and every game compares the same times. Replaces "most
+  kills wins, then most HP" for simultaneous deaths (2026-11-07): kills count only at the very same millisecond, then a draw by lot
+  (Leonardo; the match id picks, so every game draws the same team). Why:
+  each game decided from what it saw, so two deaths close together gave two answers (testing-log 2026-12-23, run 2).

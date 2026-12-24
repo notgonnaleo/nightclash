@@ -44,6 +44,11 @@ public static class MessageBus
         /// <summary>A line of the killfeed, from the victim's game (key and value: the killfeed's encoding).</summary>
         public const ushort KillFeed = 6;
 
+        /// <summary>
+        /// Battle Royale: the sender is defeated. Key and value: when they died, on Steam's clock (Unix ms, upper and lower half).
+        /// </summary>
+        public const ushort Defeat = 8;
+
         /// <summary>Console `net_test`: key 1, value = the number typed.</summary>
         public const ushort Test = 0xF000;
     }

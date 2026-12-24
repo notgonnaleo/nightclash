@@ -192,7 +192,7 @@ public static partial class MatchmakingModule
     /// <summary>
     /// The id of the last match this game was matched into, the same in every game of it: drawn by whoever started the match (the
     /// queue lobby's owner, the room's owner) and written into the lobby's state with the start. Null when the start held no
-    /// readable id. Only for our API (CLOUD.md): no rule reads it.
+    /// readable id. For our API (CLOUD.md), and for the draw between Battle Royale teams that end level (BattleRoyaleEndModule).
     /// </summary>
     public static Guid? MatchGuid { get; private set; }
 

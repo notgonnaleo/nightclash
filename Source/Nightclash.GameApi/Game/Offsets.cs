@@ -158,7 +158,8 @@ internal static class Offsets
         public const int FrameUpdate = 0x53E600; // (manager, rdx) runs every frame on the game thread: GameThread hooks its call (CallSites.FrameUpdate)
         public const int FeUpdate = 0x7C5710; // (CSFeMan*, float dt in xmm1, r8, r9) -> rax: the menu system's update, every frame on the game thread; ToastRepository hooks its call (CallSites.FeUpdate, MEMORY_MAP §13)
         public const int RemoveItem = 0x1F3E90; // (EquipGameData*, inventory index, signed quantity change, u8)
-        public const int EquipWeapon = 0x1F3430; // (EquipGameData*, hand slot 0..5, inventory index or -1 to clear, bool)
+        public const int EquipWeapon = 0x1F3430; // (EquipGameData*, hand slot 0..5, inventory index, bool)
+        public const int ClearHand = 0x1F1540; // (EquipGameData*, hand slot 0..5, u8): puts Unarmed in the slot, what the game's own menu calls to unequip
         public const int AddItem = 0x1F05F0; // (EquipGameData*, item definition*, quantity, u8, u8, u8) -> inventory index
         public const int FindFreePouchSlot = 0x1F2540; // (EquipGameData*) -> first free pouch slot (32..49), -1 when full
         public const int AssignPouchItem = 0x1F3960; // (EquipGameData*, pouch slot, inventory index)

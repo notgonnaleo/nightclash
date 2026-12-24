@@ -117,7 +117,14 @@ Steam calls, menus and toasts. Those are tested by playing.
 | Arena round | A name with more than 14 letters on the score | It is cut | `LongNameIsCutOnTheScore` |
 | Arena round | The player's level or maximum HP goes below the Arena's | They are given again | `PlayerKeepsTheArenasLevelAndHp` |
 | Battle Royale end | One team is left standing for 2 s | That team wins, also its players who fell before | `LastTeamStandingWinsAlsoForItsFallenPlayers` |
-| Battle Royale end | Nobody is left standing | Everyone loses | `NobodyStandingEndsTheMatchWithoutAWinner` |
+| Battle Royale end | Nobody is left standing | The match ends | `NobodyStandingEndsTheMatch` |
+| Battle Royale end | Nobody is left standing, one player died after the other | Who died last wins | `LastPlayerToDieWinsWhenNobodyStands` |
+| Battle Royale end | Nobody is left standing, who died first has more kills | Who died last still wins | `LastDeathWinsAlsoAgainstMoreKills` |
+| Battle Royale end | Nobody is left standing, with teams | The team of the last player to die wins | `TeamWinsWithTheLastDeathOfAnyOfItsPlayers` |
+| Battle Royale end | Two teams end at the same millisecond | More kills wins | `DeathsAtTheSameMillisecondGoToMoreKills` |
+| Battle Royale end | Two teams end at the same millisecond with the same kills | Drawn by lot, the same team in every game | `LevelTeamsAreDrawnByLotTheSameInEveryGame` |
+| Battle Royale end | A rival's game says they died | They are out at once | `RivalWhoseGameToldTheirDeathIsOutAtOnce` |
+| Battle Royale end | The time of a death goes to the other players | It arrives the same | `DeathTimeArrivesAsItWasSent` |
 | Battle Royale end | The last rival is downed, not dead | The match goes on | `MatchGoesOnWhileTheLastRivalIsDowned` |
 | Battle Royale end | A rival is not seen for 10 s | They are out | `RivalNotSeenForTenSecondsIsOut` |
 | Battle Royale end | A rival is dead for 3 s | They are out | `RivalDeadForThreeSecondsIsOut` |

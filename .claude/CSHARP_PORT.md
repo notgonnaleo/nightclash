@@ -138,10 +138,8 @@ game (TASKS ARENA-FFA).
      and each bullet's owner handle, then the game's own function that ends a bullet). `UNKNOWN`: all of it.
    - Test: two instances, Arena; spam a slow or homing spell at the last second of round 1. Done when the rival starts round 2
      at full HP with the invincibility window removed.
-2. **No damage with empty hands.** In the Arena, punches with an empty hand did not hit the rival. Suspect: the kit apply
-   clears a hand with `EquipWeapon(slot, -1)` (`InventoryRepository.ClearHand`) instead of equipping the game's own Unarmed
-   item (110000), and that state may have no attack hitbox `[HYPOTHESIS]`. First check: unequip the weapon by hand in the
-   game's own menu inside the Arena and punch: a hit means the bug is ours.
+2. **No damage with empty hands: fixed 2026-12-24, confirmed in the game by Leonardo.** `InventoryRepository.ClearHand` left the slot with no
+   weapon at all; it now calls the game's own unequip, which puts Unarmed there (MEMORY_MAP §29).
 
 ## M8: bots and extras
 

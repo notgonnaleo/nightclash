@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Nightclash.Mod.Models;
+using Nightclash.Mod.Network;
 using Nightclash.Mod.Services;
 using Nightclash.Shared.ModFlags;
 
@@ -12,6 +13,8 @@ namespace Nightclash.Mod.Modules;
 /// alone is a team of one), or nobody is, the match is decided: the games of that team set the win flag, also the ones whose
 /// player fell before (victory banner, then the expedition's win), every other game the lose flag (failure banner, then the
 /// expedition's failure).
+/// When nobody is left, the team whose last player died last wins (Leonardo 2026-12-24). A defeated player's game tells the
+/// others when that player died (MessageBus, topic Defeat), so every game compares the same times and names the same winner.
 /// </summary>
 public static class BattleRoyaleEndModule
 {
@@ -21,7 +24,8 @@ public static class BattleRoyaleEndModule
     const double DeathSettleSeconds = 0.8;
 
     /// <summary>
-    /// Another player dead this long is out (their own game holds them dead), or missing from the player list this long.
+    /// Another player is out once their own game says so. Without that message: dead this long, or missing from the player list
+    /// this long.
     /// </summary>
     const double OutDeadSeconds = 3;
     const double GoneSeconds = 10;
@@ -35,13 +39,42 @@ public static class BattleRoyaleEndModule
     {
         public long LastSeen;
         public long? DeadSince;
+        public long? DiedAt; // when their own game says they died (Unix ms, Steam's clock), null = not told
         public ulong Side;
         public ulong SteamId;
     }
 
+    /// <summary>
+    /// A player who is out of the match, when nobody is left standing.
+    /// </summary>
+    internal sealed class Fallen
+    {
+        /// <summary>
+        /// The player's team (MatchTeams.SideOf).
+        /// </summary>
+        public required ulong Side { get; init; }
+
+        /// <summary>
+        /// The player's Steam id, the same in every game.
+        /// </summary>
+        public required ulong SteamId { get; init; }
+
+        /// <summary>
+        /// When the player died (Unix ms, Steam's clock).
+        /// </summary>
+        public required long DiedAt { get; init; }
+
+        /// <summary>
+        /// The player's kills in this match.
+        /// </summary>
+        public required int Kills { get; init; }
+    }
+
     static bool active;
     static readonly Dictionary<ulong, Seen> seen = [];
+    private static readonly Dictionary<ulong, long> deathTimes = []; // by Steam id, as the defeated players' games told them
     static long? localDeadSince;
+    private static long localDiedAt; // when the local player died, once defeated (Unix ms, Steam's clock)
     static bool defeated;
     static long? decideSince;
     static string? result;
@@ -64,12 +97,26 @@ public static class BattleRoyaleEndModule
         {
             if (active)
                 Reset();
+            if (!inMatch)
+            {
+                // Nothing from an old match counts in the next one. In a match it waits: another game can enter the deathmatch first.
+                MessageBus.Take(MessageBus.Topics.Defeat);
+            }
             return;
         }
         if (!active)
         {
             active = true;
             Log.Info($"[BR] deathmatch: {players.Count} player(s) in the match, a death is a defeat now");
+        }
+
+        foreach (ReceivedMessage message in MessageBus.Take(MessageBus.Topics.Defeat))
+        {
+            long diedAt = GetDeathTime(message.Message.Key, message.Message.Value);
+            if (deathTimes.TryAdd(message.From, diedAt))
+            {
+                Log.Info($"[BR] player {message.From} is defeated: died at {diedAt}");
+            }
         }
 
         long now = Stopwatch.GetTimestamp();
@@ -82,6 +129,13 @@ public static class BattleRoyaleEndModule
                 entry.SteamId = player.SteamId;
             entry.LastSeen = now;
             entry.DeadSince = GetDeadSince(player, entry.DeadSince, now);
+        }
+        foreach (Seen entry in seen.Values)
+        {
+            if (deathTimes.TryGetValue(entry.SteamId, out long diedAt))
+            {
+                entry.DiedAt = diedAt;
+            }
         }
 
         UpdateLocalDeath(local!);
@@ -103,16 +157,86 @@ public static class BattleRoyaleEndModule
             return;
         }
 
-        bool won = standing.Contains(ownSide);
+        HashSet<ulong> winningSides = standing;
+        if (standing.Count == 0 && seen.Count > 0)
+        {
+            winningSides = [GetLastSideToFall(GetFallenPlayers(local!, ownSide, now), MatchmakingModule.MatchGuid ?? Guid.Empty)];
+        }
+
+        bool won = winningSides.Contains(ownSide);
         result = won ? "won" : "lost";
-        List<ulong> winners = [.. seen.Values.Where(entry => standing.Contains(entry.Side)).Select(entry => entry.SteamId)];
+        List<ulong> winners = [.. seen.Values.Where(entry => winningSides.Contains(entry.Side)).Select(entry => entry.SteamId)];
         if (won)
             winners.Add(SteamService.GetLocalInstanceSteamId());
         MatchReportModule.AddMatchEvent(MatchEventType.MatchEnded, null, null, winners, null);
         if (won && !defeated)
             EventFlagRepository.UpdateFlag(GameFlags.Arena.ImmortalFlag, true); // the tide must not kill the winner under the banner
         EventFlagRepository.UpdateFlag(won ? GameFlags.Arena.WinFlag : GameFlags.Arena.LoseFlag, true);
-        Log.Info($"[BR] match decided: this player {result} ({seen.Count + 1} player(s) in the deathmatch, {standing.Count} team(s) standing)");
+        Log.Info($"[BR] match decided: this player {result} ({seen.Count + 1} player(s) in the deathmatch, {standing.Count} team(s) standing), winners [{string.Join(", ", winners)}]");
+    }
+
+    /// <summary>
+    /// Nobody is left: every player of the deathmatch with the time they died. A player whose game did not tell it died when this
+    /// game saw it, or when it saw them for the last time.
+    /// </summary>
+    private static List<Fallen> GetFallenPlayers(Player local, ulong ownSide, long now)
+    {
+        List<Fallen> fallen =
+        [
+            new Fallen
+            {
+                Side = ownSide,
+                SteamId = SteamService.GetLocalInstanceSteamId(),
+                DiedAt = localDiedAt,
+                Kills = ScoreboardModule.GetScore(local.SessionId).Kills,
+            },
+        ];
+        foreach ((ulong sessionId, Seen entry) in seen)
+        {
+            long diedAt = entry.DiedAt ?? GetSteamTime(entry.DeadSince ?? entry.LastSeen, now);
+            fallen.Add(new Fallen { Side = entry.Side, SteamId = entry.SteamId, DiedAt = diedAt, Kills = ScoreboardModule.GetScore(sessionId).Kills });
+        }
+        Log.Info($"[BR] nobody is left standing: {string.Join(", ", fallen.Select(player => $"team {player.Side:X} died at {player.DiedAt} with {player.Kills} kill(s)"))}");
+        return fallen;
+    }
+
+    /// <summary>
+    /// The team whose last player died last. Two teams at the very same millisecond: the one with more kills; the same kills too:
+    /// a draw by lot. The match's id picks, from the teams in the order of their lowest Steam id, so every game draws the same team.
+    /// </summary>
+    internal static ulong GetLastSideToFall(List<Fallen> fallen, Guid matchGuid)
+    {
+        long lastDeath = fallen.Max(player => player.DiedAt);
+        HashSet<ulong> last = [.. fallen.Where(player => player.DiedAt == lastDeath).Select(player => player.Side)];
+
+        Dictionary<ulong, int> kills = last.ToDictionary(side => side, side => fallen.Where(player => player.Side == side).Sum(player => player.Kills));
+        int mostKills = kills.Values.Max();
+        List<ulong> level = [.. last.Where(side => kills[side] == mostKills)
+            .OrderBy(side => fallen.Where(player => player.Side == side).Min(player => player.SteamId))];
+
+        uint lot = BitConverter.ToUInt32(matchGuid.ToByteArray());
+        return level[(int)(lot % (uint)level.Count)];
+    }
+
+    /// <summary>
+    /// The Defeat message of a player who died at this time (Unix ms), and the time back from the message.
+    /// </summary>
+    internal static (uint Key, uint Value) GetDefeatMessage(long diedAt)
+    {
+        return ((uint)(diedAt >> 32), (uint)diedAt);
+    }
+
+    internal static long GetDeathTime(uint key, uint value)
+    {
+        return ((long)key << 32) | value;
+    }
+
+    /// <summary>
+    /// A moment of this PC's stopwatch on Steam's clock (Unix ms).
+    /// </summary>
+    private static long GetSteamTime(long timestamp, long now)
+    {
+        return SteamClockService.GetTime().ToUnixTimeMilliseconds() - (long)Stopwatch.GetElapsedTime(timestamp, now).TotalMilliseconds;
     }
 
     private static void UpdateLocalDeath(Player local)
@@ -131,6 +255,12 @@ public static class BattleRoyaleEndModule
             return;
 
         defeated = true;
+        localDiedAt = GetSteamTime(localDeadSince.Value, Stopwatch.GetTimestamp());
+        (uint key, uint value) = GetDefeatMessage(localDiedAt);
+        if (!MessageBus.Publish(MessageBus.Topics.Defeat, key, value))
+        {
+            Log.Error("[BR] the defeat was not sent to the other players: the network queue is full");
+        }
         bool held = RespawnRepository.KeepPlayerDead();
         Log.Info($"[BR] local player defeated at ({local.Position.X:F0}, {local.Position.Y:F0}, {local.Position.Z:F0}){(held ? ": held dead until the match is decided" : ", but the hold is off: the game may respawn them")}");
     }
@@ -148,10 +278,14 @@ public static class BattleRoyaleEndModule
     }
 
     /// <summary>
-    /// Another player is out: dead for OutDeadSeconds, or not seen for GoneSeconds.
+    /// Another player is out: their game said so, or they are dead for OutDeadSeconds, or not seen for GoneSeconds.
     /// </summary>
     internal static bool IsOut(Seen entry, long now)
     {
+        if (entry.DiedAt != null)
+        {
+            return true;
+        }
         bool isGone = Stopwatch.GetElapsedTime(entry.LastSeen, now).TotalSeconds >= GoneSeconds;
         bool isDead = entry.DeadSince != null && Stopwatch.GetElapsedTime(entry.DeadSince.Value, now).TotalSeconds >= OutDeadSeconds;
         return isGone || isDead;
@@ -196,7 +330,9 @@ public static class BattleRoyaleEndModule
             EventFlagRepository.UpdateFlag(GameFlags.Arena.ImmortalFlag, false);
         active = false;
         seen.Clear();
+        deathTimes.Clear();
         localDeadSince = null;
+        localDiedAt = 0;
         defeated = false;
         decideSince = null;
         result = null;
