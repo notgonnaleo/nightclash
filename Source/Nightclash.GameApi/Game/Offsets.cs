@@ -37,8 +37,25 @@ internal static class Offsets
         public const int MapItemManager = 0x3C10B68; // "MapItemMan": items lying on the ground (MEMORY_MAP §22, §24)
         public const int ScriptEnvironment = 0x3C1D3D8; // the object behind the action scripts' env(id) calls (MEMORY_MAP §14)
         public const int TitleSteps = 0x39AFD40; // the main menu's step table, entries of {function, name} (MEMORY_MAP §34)
+        public const int GameDataMan = 0x3C078D0; // "GameDataMan": what the character's save holds (MEMORY_MAP §24)
         public const int GameMan = 0x3C13258; // "GameMan": among others, which save slot is loaded (MEMORY_MAP §36, game 1.03.3)
 
+    }
+
+    /// <summary>
+    /// "GameDataMan" in the game (game 1.03.3).
+    /// </summary>
+    public static class GameDataMan
+    {
+        public const int MenuChoices = 0xA8; // pointer to what the menus remember, saved with the character: see MenuChoices
+    }
+
+    /// <summary>
+    /// What the menus remember between visits, saved with the character (game 1.03.3).
+    /// </summary>
+    public static class MenuChoices
+    {
+        public const int NumberOfPlayers = 0x104F; // same values as ExpeditionSettings.NumberOfPlayers; the expedition menu starts with it
     }
 
     /// <summary>

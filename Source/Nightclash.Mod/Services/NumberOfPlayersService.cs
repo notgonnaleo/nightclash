@@ -6,8 +6,8 @@ namespace Nightclash.Mod.Services;
 /// The expedition menu's texts that depend on our queues (ExpeditionMenuRepository.InstallMenuTexts):
 /// - Matchmaking Settings > Number of Players reads Solo / Duo / Trio: the game's three value ids (One / Two / Three players,
 ///   which Seamless Co-op turns into "Solo Mission" / "Up to 6 players") show ours.
-/// - The Commence button's label (CommenceService.ChooseCommenceLabel); while it is asked, in a party, Number of Players is kept
-///   at the party's size (KeepPartySize).
+/// - The Commence button's label (CommenceService.ChooseCommenceLabel); while it is asked, Number of Players is set to the party's
+///   size (KeepPartySize): the game itself turns Solo into Trio in every party, so also in every match, and saves it.
 /// Installed only once our texts are loaded (the game data package): without them the row and the button would be blank.
 /// </summary>
 public static class NumberOfPlayersService
@@ -16,11 +16,26 @@ public static class NumberOfPlayersService
     private static long nextTryMs;
 
     // The menu side (written on the game thread, read by the main loop).
-    private static ExpeditionMenu visitMenu;
-    private static long lastAskMs;
-    private static int keptSize; // the party size Number of Players was kept at in this visit (0 = not yet)
-    private static int labelAsks, presets, blocks, lastSet;
+    private static bool wasLoaded; // main loop only
+    private static int visit; // counts up each time the player's character loads: the main menu, a match and back
+    private static int setVisit; // the visit, and the party size, Number of Players was last set for
+    private static int setSize;
+    private static int labelAsks, presets, blocks, lastFound, lastSet;
     private static int reportedAsks, reportedPresets, reportedBlocks;
+    private static volatile bool updateFailed;
+    private static bool reportedFailure;
+
+    /// <summary>
+    /// Main loop, every tick: a character that loads starts a new visit, where Number of Players is set to the party's size again.
+    /// </summary>
+    public static void UpdateVisit(bool isLoaded)
+    {
+        if (isLoaded && !wasLoaded)
+        {
+            Interlocked.Increment(ref visit);
+        }
+        wasLoaded = isLoaded;
+    }
 
     /// <summary>
     /// Main loop, every tick once the game is up: installs the texts once ours are there, then reports what the menu side did.
@@ -76,44 +91,68 @@ public static class NumberOfPlayersService
     }
 
     /// <summary>
-    /// GAME THREAD. In a party of 2 or 3, idle, as its host: Number of Players is at least the party's size (a larger team is
-    /// filled with random players). Raised to the party's size when the menu opens with less; a lower choice later in the visit
-    /// is put back and the player is told (Commence refuses it anyway).
+    /// GAME THREAD. Alone or as the host of a party of 2 or 3, idle: Number of Players is set to the party's size (Solo, Duo, Trio)
+    /// once per visit to the Roundtable, whatever card is chosen, and again when the party's size changes. The player may choose more
+    /// after that (a larger team is filled with random players); on our cards less than the party is put back and the player is told
+    /// (Commence refuses it anyway).
     /// </summary>
     private static void KeepPartySize(ExpeditionMenu menu)
     {
-        const long NewVisitAfterMs = 2000; // no label asked for this long: the menu was closed, the next ask is a new visit
-
-        long now = Environment.TickCount64;
-        if (menu != visitMenu || now - lastAskMs > NewVisitAfterMs)
-        {
-            visitMenu = menu;
-            keptSize = 0;
-        }
-        lastAskMs = now;
-
         int party = CommenceService.PartySize;
-        if (!NeedsPartySize(CommenceService.CurrentPhase, CommenceService.PartyMember, party) ||
-            CommenceService.FindQueueCard(menu, out _, out _) == -1)
-            return; // a vanilla card keeps the game's own Number of Players
-        if (ExpeditionMenuRepository.GetNumberOfPlayers(menu) is { } players && players < party)
+        if (!NeedsPartySize(CommenceService.CurrentPhase, CommenceService.PartyMember, party))
         {
-            ExpeditionMenuRepository.UpdateNumberOfPlayers(menu, party);
-            Volatile.Write(ref lastSet, party);
-            if (keptSize == party)
-                Interlocked.Increment(ref blocks);
-            else
-                Interlocked.Increment(ref presets);
+            return;
         }
-        keptSize = party;
+
+        int currentVisit = Volatile.Read(ref visit);
+        bool isFirstTime = currentVisit != setVisit || party != setSize;
+        if (!isFirstTime && CommenceService.FindQueueCard(menu, out _, out _) == -1)
+        {
+            return; // on a vanilla card the player chooses freely
+        }
+
+        int? players = ExpeditionMenuRepository.GetNumberOfPlayers(menu);
+        if (players == null)
+        {
+            return;
+        }
+
+        if (NeedsChange(players.Value, party, isFirstTime) && !ExpeditionMenuRepository.UpdateNumberOfPlayers(menu, party))
+        {
+            updateFailed = true;
+            return;
+        }
+
+        if (isFirstTime)
+        {
+            Volatile.Write(ref lastFound, players.Value);
+            Volatile.Write(ref lastSet, party);
+            Interlocked.Increment(ref presets);
+        }
+        else if (players.Value < party)
+        {
+            Volatile.Write(ref lastSet, party);
+            Interlocked.Increment(ref blocks);
+        }
+        setVisit = currentVisit;
+        setSize = party;
     }
 
     /// <summary>
-    /// The player hosts a party of 2 or 3 and has not started a search: Number of Players must be at least the party's size.
+    /// Number of Players must change to the party's size: the first time whenever it is another number, later only when the player
+    /// chose less than the party.
+    /// </summary>
+    internal static bool NeedsChange(int numberOfPlayers, int partySize, bool isFirstTime)
+    {
+        return isFirstTime ? numberOfPlayers != partySize : numberOfPlayers < partySize;
+    }
+
+    /// <summary>
+    /// The player is alone or hosts a party of 2 or 3, and has not started a search: Number of Players follows the party's size.
     /// </summary>
     internal static bool NeedsPartySize(CommenceService.Phase phase, bool isPartyMember, int partySize)
     {
-        return phase == CommenceService.Phase.Idle && !isPartyMember && partySize is 2 or 3;
+        return phase == CommenceService.Phase.Idle && !isPartyMember && partySize is 1 or 2 or 3;
     }
 
     /// <summary>
@@ -122,14 +161,19 @@ public static class NumberOfPlayersService
     private static void Report()
     {
         int asks = Volatile.Read(ref labelAsks), preset = Volatile.Read(ref presets), blocked = Volatile.Read(ref blocks);
-        string size = Volatile.Read(ref lastSet) == 3 ? "Trio" : "Duo";
+        string size = GetSizeName(Volatile.Read(ref lastSet));
         if (reportedAsks == 0 && asks > 0)
             Log.Info("[MATCHMAKING] the Commence button asked for its label (first time)");
         reportedAsks = asks;
+        if (updateFailed && !reportedFailure)
+        {
+            reportedFailure = true;
+            Log.Error("[MATCHMAKING] Number of Players could not be set to the party's size: the game's remembered choice is not readable");
+        }
         if (preset != reportedPresets)
         {
             reportedPresets = preset;
-            Log.Info($"[MATCHMAKING] Number of Players set to {size} (the party's size) as the menu opened");
+            Log.Info($"[MATCHMAKING] Number of Players was {GetSizeName(Volatile.Read(ref lastFound))}, set to {size} (the party's size)");
         }
         if (blocked != reportedBlocks)
         {
@@ -138,5 +182,10 @@ public static class NumberOfPlayersService
             ToastRepository.ShowToast(size == "Trio" ? "Your party has 3 players: Number of Players stays Trio"
                 : "Your party has 2 players: choose Duo or Trio");
         }
+    }
+
+    private static string GetSizeName(int numberOfPlayers)
+    {
+        return numberOfPlayers switch { 1 => "Solo", 2 => "Duo", _ => "Trio" };
     }
 }

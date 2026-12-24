@@ -310,7 +310,9 @@ Steam calls, menus and toasts. Those are tested by playing.
 | Side menu title | One of our menus | NIGHTCLASH | `OurMenuIsCalledNightclash` |
 | Side menu title | The list of loadouts | LOADOUTS and how many are saved | `ListOfLoadoutsSaysHowManyAreSaved` |
 | Side menu title | The menu of a loadout | Its name and summary | `MenuOfALoadoutHasItsName` |
-| Number of Players | The host of a party of 2 or 3 opens the menu | The choice goes up to the party's size | `PartyOfTwoOrThreeChangesTheChoice` |
+| Number of Players | A player alone, or the host of a party of 2 or 3, opens the menu | The choice follows the party's size | `ChoiceFollowsAPartyOfUpToThree` |
+| Number of Players | The first time in a visit to the Roundtable, or the party's size changed | Solo, Duo or Trio as the party's size | `FirstTimeTheChoiceBecomesThePartySize` |
+| Number of Players | The player changes it after that | More than the party stays, less is put back | `LaterOnlyLessThanThePartyIsPutBack` |
 | Number of Players | A party member, or a search is running | The choice is left alone | `ChoiceIsLeftToAPartyMemberAndToASearch` |
 | Console values | A clock time with and without seconds | Read | `ClockTimeIsReadWithAndWithoutSeconds` |
 | Console values | A clock time that does not exist | Refused | `ClockTimeThatDoesNotExistIsRefused` |
