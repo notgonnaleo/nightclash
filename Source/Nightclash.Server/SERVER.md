@@ -18,6 +18,22 @@ at earlier ones) as the `nightclash` user. A new database needs only these files
 | `tables/combat_events.sql` | `combat_events` |
 | `tables/match_events.sql` | `match_events` |
 
+## The local database
+
+F5 uses a database of its own on the developer's PC, never the real one. Once per PC, with Postgres installed (it asks for the `postgres`
+user's password):
+
+```powershell
+& "C:\Program Files\PostgreSQL\17\bin\psql.exe" -h localhost -U postgres -f Source\Nightclash.Server\Database\CreateLocalDatabase.sql
+```
+
+```powershell
+dotnet user-secrets set "ConnectionStrings:Postgres" "Host=localhost;Database=nightclash_local;Username=nightclash_local;Password=nightclash_local" --id nightclash
+```
+
+- The password is in the repository on purpose: this database only has test data and never leaves the PC.
+- A new table also goes into `CreateLocalDatabase.sql`, and a change below also has to run on the local database.
+
 ## Queries to read the tables
 
 `Database/Queries/` has one query per table to paste into the database client. It only reads, and shows names instead of numbers: the

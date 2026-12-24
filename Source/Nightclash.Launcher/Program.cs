@@ -1,6 +1,7 @@
 using Avalonia;
 using System;
 using Nightclash.Launcher.Repositories;
+using Nightclash.Launcher.Services;
 
 namespace Nightclash.Launcher;
 
@@ -12,6 +13,9 @@ class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            CrashRepository.AddCrash(LauncherUpdateService.GetInstalledVersion(), e.ExceptionObject.ToString() ?? "");
+
         if (!LauncherUpdateRepository.RunInstaller(args))
         {
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
