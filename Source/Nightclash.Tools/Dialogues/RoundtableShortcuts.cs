@@ -58,7 +58,8 @@ internal static class RoundtableShortcuts
         // While a custom match waits for its players the menu starts with Ready, so two presses at the table are enough, and the
         // rows that start something else are gone. In a room Open room takes Commence's place: matches start from the room.
         // Commence on an Arena card with saved loadouts: the mod closes the expedition menu and the talk ends there (no table menu
-        // again), so the mod's loadout list can open.
+        // again), so the mod's loadout list can open. The "else: pass" there is needed: without it esdtool compiles the "if" as a
+        // wait for the flag, and the table stays dead after the expedition menu is closed.
         // In an Arena or Free-for-All room the "Arena loadout" row (its text written by the mod: the current choice) opens the same
         // list; the table waits while it is open and then shows its menu again, with the new choice.
         return LoadoutDialogue.ClearTitleOnClose(source.Replace(stockCall, "call = t600001000_x900(flag1)")) + "\n" + $$"""
@@ -104,6 +105,8 @@ internal static class RoundtableShortcuts
                         assert t600001000_x4()
                         if GetEventFlag({{LoadoutFlags.ArenaChoiceWaiting}}):
                             return 0
+                        else:
+                            pass
                     elif GetTalkListEntryResult() == 4:
                         ClearTalkActionState()
                         OpenChangeCharacterMenu()

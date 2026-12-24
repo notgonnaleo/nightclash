@@ -185,3 +185,7 @@ Read when you touch the area named in a bullet, or before debugging something od
   gravity) for usually 2.5-4 s more, over 30 s at some places by the coast: two waits of the respawn event (MEMORY_MAP §17), cut by
   `RespawnRepository.SkipLoadingWaits` for a hawk respawn. Do not time anything from the HP; wait for the player script to ask something (a
   hawk request is answered in its first frame).
+- **In a talk script, an `if` with nothing after it needs `else: pass`** (2026-12-24): without it esdtool compiles
+  `if GetEventFlag(X): return 0` at the end of a branch as "wait until X is ON". The Roundtable's table stayed dead (no menu, no prompt)
+  after Q in the expedition menu, from 2026-12-21 on. Walking more than 14 m away reset it `[HYPOTHESIS: from the script]`. After
+  changing a talk script, decompile the built one and look for an `assert GetEventFlag(...)` nobody wrote.

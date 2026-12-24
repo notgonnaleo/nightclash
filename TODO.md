@@ -13,7 +13,6 @@
 - Some ultimates do not work right or deal no damage to rivals (e.g. Duchess, Revenant, Undertaker, Executor)
 - Arena: infinite stamina
 - Arena: spells cast at round end land in the next round (test again, may be fixed)
-- Roundtable table: sometimes the menu closes with Q in Commence expedition and the prompt never comes back (rare; the last `[TABLE]` line in the log says what is stuck)
 - Duchess ultimate
 - Revenant ultimate 
 

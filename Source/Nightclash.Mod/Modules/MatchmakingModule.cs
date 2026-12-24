@@ -343,7 +343,6 @@ public static partial class MatchmakingModule
 
     // What the game's lobby and session looked like last tick (logged on a change: a held lobby sends Commence down the party path).
     static string lastLobbyState = "";
-    private static string lastTableState = "";
 
     // The lobbies this game entered (newest last), from Steam's LobbyEnter_t.
     static readonly List<ulong> enteredLobbies = [];
@@ -376,7 +375,6 @@ public static partial class MatchmakingModule
             CommenceService.UpdateCommencePresses();
             NumberOfPlayersService.UpdateMenuTexts();
             LogLobbyState(snapshot);
-            LogTableState(local);
             TellGameEvents();
         }
 
@@ -1911,30 +1909,6 @@ public static partial class MatchmakingModule
             return;
         lastLobbyState = state;
         Log.Info($"[MATCHMAKING] {state}");
-    }
-
-    /// <summary>
-    /// Logs, on each change at the Roundtable, which windows the game has open and the flags the table's talk reads. For the table
-    /// that stays closed after the expedition menu (2026-12-24): the last line says what the talk waits for.
-    /// </summary>
-    private static void LogTableState(Player local)
-    {
-        const uint TableBusyFlag = 10003045; // the game's own: ON = the table shows no prompt
-
-        if (!local.IsPlayerAtRoundtable)
-        {
-            return;
-        }
-
-        string state = $"{Menu.GetWindowState()}, mod menu open {EventFlagRepository.IsFlagOn(GameFlags.CustomMatch.MenuOpen)}, " +
-                       $"loadout list waits {EventFlagRepository.IsFlagOn(GameFlags.Loadout.ArenaChoiceWaiting)}, " +
-                       $"table busy {EventFlagRepository.IsFlagOn(TableBusyFlag)}";
-        if (state == lastTableState)
-        {
-            return;
-        }
-        lastTableState = state;
-        Log.Info($"[TABLE] {state}");
     }
 
     // The game's lobby and start functions run on the game thread (they allocate): each one is queued for the next frame.
