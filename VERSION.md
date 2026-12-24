@@ -26,7 +26,7 @@ How we number the versions of Nightclash: the mod first, then the launcher, the 
 
 ## Where we are
 
-- The old mod stopped at `0.4.7`. The C# mod starts at `0.5.0-beta.1`.
+- The old mod stopped at `0.4.7`. `0.4.8` is the same mod, only to bring the new launcher. The C# mod starts at `0.5.0-beta.1`.
 - `1.0.0` is for when the C# mod is the official one, with Battle Royale and Arena stable in real matches.
 
 ## Where versions are recorded

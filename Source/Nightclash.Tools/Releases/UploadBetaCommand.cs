@@ -21,7 +21,7 @@ public static class UploadBetaCommand
         string route = isLauncher ? "/v1/launcher/releases/beta" : "/v1/releases/beta";
         string buildCommand = isLauncher ? "build launcher" : "build mod";
 
-        version ??= GetLastBuiltBeta(releasesDirectory, buildCommand);
+        version ??= ReleaseBuild.GetLastBuilt(releasesDirectory, ReleaseChannel.Beta, buildCommand);
         string releaseJsonPath = Path.Combine(releasesDirectory, version, "release.json");
         string filePath = Path.Combine(releasesDirectory, version, fileName);
         if (!File.Exists(releaseJsonPath) || !File.Exists(filePath))
@@ -33,7 +33,7 @@ public static class UploadBetaCommand
         Release release = JsonSerializer.Deserialize<Release>(releaseJson, options)!;
         if (release.Channel != ReleaseChannel.Beta)
         {
-            throw new InvalidOperationException($"{version} is not a beta: a stable goes to GitHub");
+            throw new InvalidOperationException($"{version} is not a beta");
         }
 
         Console.WriteLine($"uploading {fileName} {version}: {new FileInfo(filePath).Length / (1024.0 * 1024):F1} MB");
@@ -43,21 +43,5 @@ public static class UploadBetaCommand
 
         await server.Send(HttpMethod.Post, route, form, HttpStatusCode.Created);
         Console.WriteLine($"beta {version} is on the server");
-    }
-
-    private static string GetLastBuiltBeta(string releasesDirectory, string buildCommand)
-    {
-        DirectoryInfo releases = new(releasesDirectory);
-        FileInfo? newest = releases.Exists
-            ? releases.GetDirectories("*-beta.*")
-                .Select(directory => new FileInfo(Path.Combine(directory.FullName, "release.json")))
-                .Where(file => file.Exists)
-                .MaxBy(file => file.LastWriteTimeUtc)
-            : null;
-        if (newest == null)
-        {
-            throw new FileNotFoundException($"no beta is built: run \"{buildCommand} --beta\" first");
-        }
-        return newest.Directory!.Name;
     }
 }

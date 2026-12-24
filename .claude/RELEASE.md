@@ -62,17 +62,40 @@ work like the mod's; the first one is always by hand, because the server has non
 - It uses the same secrets as the mod's build. `--beta` and `--stable` need a server with `GET /v1/launcher/releases/newest`.
 - An upload reaches the testers by itself: their launcher updates the next time it opens ([LAUNCHER.md](../Source/Nightclash.Launcher/LAUNCHER.md)).
 
+### A stable launcher
+
+Same as a beta, with `--stable`:
+
+```powershell
+dotnet run --project Source/Nightclash.Tools -- build launcher --stable
+```
+
+```powershell
+dotnet run --project Source/Nightclash.Tools -- upload launcher --stable
+```
+
+- Build it after the commit is on GitHub: the release's tag goes on the commit the exe was built from.
+- The upload publishes the exe on GitHub as the pre-release `launcher-v<version>`, then tells our server (`POST /v1/launcher/releases`), and
+  every launcher updates the next time it opens. When it stops in the middle, run it again.
+- It stays a pre-release: the old launcher and the site's download read the "Latest" release, which has to hold the mod.
+- Once per PC: `gh auth login`, with an account that can publish in this repository. The other secrets are the ones of the beta upload.
+
 ### Players on the old (Rust) launcher
 
-Not built yet, for the day of the first stable (v0.5.0). Until then they stay on v0.4.7 and never see a beta. [SOURCE: the old launcher's
-`release.rs` and `update.rs`; not run yet]
+When it opens, the old launcher reads `release.json` of the "Latest" GitHub release. A version above its own makes it replace its own exe
+with the launcher of that release and open it. It cannot tell a beta tester from anybody else: it is everybody at once.
+[VERIFIED: 2026-12-24, the published v0.4.7 launcher with a local v0.4.8, fake game folder]
 
-- The old launcher reads `release.json` of the latest GitHub release when it opens. A newer version there makes it replace its own exe with
-  the launcher of that release and open it, for everybody at once.
-- So the stable mod release must also carry the new `Nightclash-Launcher.exe`, and its `release.json` needs what the old one had and ours
-  does not write: `schema` (1), `tag` (`v0.5.0`), `game` (version, exe hash) and `launcher` (the exe's name, hash and size).
-- Then the new launcher installs the mod, brings the loadouts and deletes the old version (LAUNCHER.md, "Versions").
-- Test it before publishing: the old launcher takes a release from a folder with `NRPVP_RELEASE_DIR`.
+- So v0.4.8 is the mod of v0.4.7 with the new launcher. The first `upload launcher --stable` makes it, as a **draft**.
+- Before publishing it, open the exe of `launcher-v1.0.0` once and play with it. The launchers up to `1.0.0-beta.4` delete the mod
+  right after installing v0.4.8, so the upload has to finish first: it is what updates them.
+- Publish the draft as the "Latest" release: from then on every old launcher changes the next time it opens.
+- Something is wrong: delete the v0.4.8 release. v0.4.7 is the "Latest" again and nobody else changes. Who already changed stays on the
+  new launcher.
+- The player signs in with Steam once, and has to press UPDATE for v0.4.8. The code of a private room is lost: the new launcher has no
+  screen for it.
+- The next stable mod release (v0.5.0) must also carry the new launcher, for who did not open the old one until then. Its `release.json` needs
+  what the old launcher reads and ours does not write: `schema` (1), `tag`, `game` and `launcher`, as in the one of v0.4.8.
 
 ## 1. What you need on the build PC (once)
 

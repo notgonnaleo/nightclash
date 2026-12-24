@@ -111,8 +111,6 @@ public static class SetupService
     /// </summary>
     public static async Task<string?> InstallMod(ModRelease release, IProgress<double> progress)
     {
-        Version lastOldVersion = new(0, 4, 7);
-
         string zipPath = Path.Combine(Path.GetTempPath(), $"nightclash-{Guid.NewGuid():N}.zip");
         try
         {
@@ -125,7 +123,7 @@ public static class SetupService
                 }
                 await Task.Run(() => InstallRepository.InstallMod(gameDirectory, zipPath));
 
-                if (VersionService.GetVersionNumber(release.Version) > lastOldVersion)
+                if (!GameFilesRepository.IsOldMod(gameDirectory))
                 {
                     await Task.Run(MoveOldLoadouts);
                     if (release.Channel == ReleaseChannel.Stable)

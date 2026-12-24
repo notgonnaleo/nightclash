@@ -18,9 +18,11 @@ namespace Nightclash.Server.Features.Releases;
 /// </summary>
 public static class ReleaseEndpoints
 {
-    // Both the stable and the beta use these.
+    // More than one type of upload uses these.
     private const string ZipName = "Nightclash.zip";
+    private const string ExeName = "Nightclash-Launcher.exe";
     private const int VersionMaxLength = 32;
+    private const string DownloadUrl = "https://github.com/notgonnaleo/nightclash/releases/download";
 
     public static IEndpointRouteBuilder MapReleases(this IEndpointRouteBuilder app)
     {
@@ -39,6 +41,9 @@ public static class ReleaseEndpoints
         app.MapPost("/v1/releases/beta", PostBetaRelease)
             .RequireRateLimiting(RateLimits.BetaUpload)
             .WithMetadata(new RequestSizeLimitAttribute(BetaMaxBytes));
+        app.MapPost("/v1/launcher/releases", PostLauncherRelease)
+            .RequireRateLimiting(RateLimits.BetaUpload)
+            .WithMetadata(new RequestSizeLimitAttribute(StableMaxBytes));
         app.MapPost("/v1/launcher/releases/beta", PostLauncherBetaRelease)
             .RequireRateLimiting(RateLimits.BetaUpload)
             .WithMetadata(new RequestSizeLimitAttribute(BetaMaxBytes));
@@ -155,7 +160,7 @@ public static class ReleaseEndpoints
         IWebHostEnvironment env, IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json, CancellationToken ct)
     {
         return PostBeta<LauncherRelease>(request, db, config, env, json.Value.SerializerOptions,
-            meta => GetLauncherReleaseData(meta, $"releases/launcher/{meta.Version}.exe"), GetLauncherRelease, ct);
+            meta => GetLauncherReleaseData(meta, $"releases/launcher/{meta.Version}.exe", null), GetLauncherRelease, ct);
     }
 
     /// <summary>
@@ -225,23 +230,45 @@ public static class ReleaseEndpoints
     }
 
     /// <summary>
-    /// Publishes a stable: `meta` is its release.json. It has no file here: its zip is the one on our GitHub release of that version.
-    /// The link is always built here, never taken from the request.
+    /// Publishes a stable of the mod: `meta` is its release.json.
     /// </summary>
     private static async Task<IResult> PostRelease(HttpRequest request, NpgsqlDataSource db, IConfiguration config,
         IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json, CancellationToken ct)
     {
-        const string RepositoryUrl = "https://github.com/notgonnaleo/nightclash";
-
         if (!HasPublishKey(request, config))
         {
             return Results.Unauthorized();
         }
+        return await PostStable<ModRelease>(request, db, json.Value.SerializerOptions,
+            meta => GetReleaseData(meta, null, $"{DownloadUrl}/v{meta.Version}/{ZipName}"), GetModRelease, ct);
+    }
+
+    /// <summary>
+    /// Publishes a stable of the launcher: `meta` is its release.json. Only for the admin.
+    /// </summary>
+    private static async Task<IResult> PostLauncherRelease(HttpRequest request, NpgsqlDataSource db, IConfiguration config,
+        IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json, CancellationToken ct)
+    {
+        if (!AdminAuth.IsAdmin(request, config))
+        {
+            return Results.Unauthorized();
+        }
+        return await PostStable<LauncherRelease>(request, db, json.Value.SerializerOptions,
+            meta => GetLauncherReleaseData(meta, null, $"{DownloadUrl}/launcher-v{meta.Version}/{ExeName}"), GetLauncherRelease, ct);
+    }
+
+    /// <summary>
+    /// Checks a stable and adds its row. It has no file here: the file is the one on our GitHub release of that version. `getRow` builds
+    /// the link, never taken from the request, only after the version is checked. `getAnswer` makes what the sender gets back.
+    /// </summary>
+    private static async Task<IResult> PostStable<T>(HttpRequest request, NpgsqlDataSource db, JsonSerializerOptions json,
+        Func<T, ReleaseData> getRow, Func<ReleaseData, object> getAnswer, CancellationToken ct) where T : Release
+    {
         if (!request.HasFormContentType)
         {
             return Results.BadRequest(new { error = "not a multipart form" });
         }
-        ModRelease? meta = GetMeta<ModRelease>(await request.ReadFormAsync(ct), json.Value.SerializerOptions);
+        T? meta = GetMeta<T>(await request.ReadFormAsync(ct), json);
         if (meta == null)
         {
             return Results.BadRequest(new { error = "bad meta: it is not a release.json" });
@@ -253,7 +280,7 @@ public static class ReleaseEndpoints
         }
 
         // Only we can put a file on our own releases, and the version is already checked: no request can point players anywhere else.
-        ReleaseData release = GetReleaseData(meta, null, $"{RepositoryUrl}/releases/download/v{meta.Version}/{ZipName}");
+        ReleaseData release = getRow(meta);
         await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
         await using DbTransaction transaction = await conn.BeginTransactionAsync(ct);
         if (!await ReleaseRepository.AddRelease(conn, transaction, release, ct))
@@ -261,7 +288,7 @@ public static class ReleaseEndpoints
             return Results.Conflict(new { error = $"{meta.Version} is already published" });
         }
         await transaction.CommitAsync(ct);
-        return Results.Json(GetModRelease(release), statusCode: StatusCodes.Status201Created);
+        return Results.Json(getAnswer(release), statusCode: StatusCodes.Status201Created);
     }
 
     /// <summary>
@@ -339,12 +366,10 @@ public static class ReleaseEndpoints
     }
 
     /// <summary>
-    /// The row of a beta of the launcher, with the path of its exe.
+    /// The row of a release of the launcher. A beta has the path of its exe, a stable has the link.
     /// </summary>
-    private static ReleaseData GetLauncherReleaseData(LauncherRelease meta, string filePath)
+    private static ReleaseData GetLauncherReleaseData(LauncherRelease meta, string? filePath, string? url)
     {
-        const string ExeName = "Nightclash-Launcher.exe";
-
         return new ReleaseData
         {
             ProductType = ProductType.Launcher,
@@ -354,6 +379,7 @@ public static class ReleaseEndpoints
             Notes = meta.Notes,
             FileName = ExeName,
             FilePath = filePath,
+            Url = url,
             Sha256 = meta.File.Sha256,
             SizeBytes = meta.File.Size,
         };

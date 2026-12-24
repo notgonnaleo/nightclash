@@ -30,6 +30,27 @@ public static class ReleaseBuild
     }
 
     /// <summary>
+    /// The version of the last beta or stable built on this PC.
+    /// </summary>
+    public static string GetLastBuilt(string releasesDirectory, ReleaseChannel channel, string buildCommand)
+    {
+        DirectoryInfo releases = new(releasesDirectory);
+        FileInfo? newest = releases.Exists
+            ? releases.GetDirectories()
+                .Where(directory => GetChannel(directory.Name) == channel)
+                .Select(directory => new FileInfo(Path.Combine(directory.FullName, "release.json")))
+                .Where(file => file.Exists)
+                .MaxBy(file => file.LastWriteTimeUtc)
+            : null;
+        if (newest == null)
+        {
+            string channelName = channel.ToString().ToLowerInvariant();
+            throw new FileNotFoundException($"no {channelName} is built: run \"{buildCommand} --{channelName}\" first");
+        }
+        return newest.Directory!.Name;
+    }
+
+    /// <summary>
     /// The API's address, checked: a build that talks to localhost or to nothing must never reach a player.
     /// </summary>
     public static string GetApiUrl(string? apiUrl)
