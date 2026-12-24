@@ -27,8 +27,9 @@ namespace Nightclash.Mod.Modules;
 /// The Battle Royale card has its own queue (Leonardo 2026-12-10): the same steps, the departure on the Battle Royale card's row and
 /// no warp (the card's events and the BR modules run the match).
 /// The Arena warp and its recovery belong only to Arena.
-/// Solo, Duo and Trio (Matchmaking Settings > Number of Players) are separate queues of 2 teams each (Leonardo 2026-12-15): 2, 4
-/// and 6 players (mm_need changes it for a test). A Seamless Co-op party queues together: its host searches and publishes the
+/// Solo, Duo and Trio (Matchmaking Settings > Number of Players) are separate queues. An Arena has 2 teams: 2, 4 and
+/// 6 players (Leonardo 2026-12-15). A Battle Royale always has 6 players: 6, 3 and 2 teams (Leonardo 2026-12-24; fewer only in a
+/// custom room). mm_need changes the count for a test. A Seamless Co-op party queues together: its host searches and publishes the
 /// queue lobby on the party's own lobby (KeyPartyQueue), and the other members follow. Each member's ticket (KeyParty, KeySize)
 /// says which party it belongs to; the queue's owner packs the parties into teams (QueuePacking, never splitting one), fills a
 /// short party with players who came alone, and writes the teams into the roster. The host of the match is the host of the
@@ -45,18 +46,23 @@ namespace Nightclash.Mod.Modules;
 public static partial class MatchmakingModule
 {
     /// <summary>
-    /// Players per match for a test (console mm_need), 0 = the mode's own: two teams.
+    /// Players per match for a test (console mm_need), 0 = the mode's own (GetNeed).
     /// </summary>
     internal static int NeedOverride;
 
-    static int NeedFor(int size) => GetNeed(size, NeedOverride);
-
     /// <summary>
-    /// The players of a match of two teams of `size`; `needOverride` (0 = none) changes it for a test, always with room for a rival.
+    /// The players of a match with teams of `size`: a Battle Royale always has 6, an Arena two teams. `needOverride` (0 = none)
+    /// changes it for a test, always with room for a rival.
     /// </summary>
-    internal static int GetNeed(int size, int needOverride)
+    internal static int GetNeed(Queue queue, int size, int needOverride)
     {
-        return needOverride > 0 ? Math.Max(needOverride, size + 1) : 2 * size;
+        const int BattleRoyalePlayers = 6;
+
+        if (needOverride > 0)
+        {
+            return Math.Max(needOverride, size + 1);
+        }
+        return queue == Queue.BattleRoyale ? BattleRoyalePlayers : 2 * size;
     }
 
     /// <summary>
@@ -531,7 +537,8 @@ public static partial class MatchmakingModule
         }
         ownId = SteamService.GetLocalInstanceSteamId();
         step = Step.Idle;
-        Log.Info($"[MATCHMAKING] ready (Steam id {ownId}, app {SteamService.AppId}, Solo / Duo / Trio: {NeedFor(1)} / {NeedFor(2)} / {NeedFor(3)} players per match)");
+        Log.Info($"[MATCHMAKING] ready (Steam id {ownId}, app {SteamService.AppId}, players per match: Battle Royale {GetNeed(Queue.BattleRoyale, 1, NeedOverride)}, " +
+                 $"Arena Solo / Duo / Trio {GetNeed(Queue.Arena, 1, NeedOverride)} / {GetNeed(Queue.Arena, 2, NeedOverride)} / {GetNeed(Queue.Arena, 3, NeedOverride)})");
         return true;
     }
 
@@ -578,7 +585,7 @@ public static partial class MatchmakingModule
         partyLeader = ownId;
         partySize = lobby == 0 ? 1 : members;
         partyLobby = lobby;
-        need = freeForAll ? FreeForAllNeed(partySize) : NeedFor(size);
+        need = freeForAll ? FreeForAllNeed(partySize) : GetNeed(from, size, NeedOverride);
         BeginSearch();
         ToastRepository.ShowToast(freeForAll && partySize >= FreeForAllMin ? $"{QueueName}: your party of {partySize} plays on its own, starting..."
             : partySize > 1 ? $"{QueueName}: your party of {partySize} is searching for players..."

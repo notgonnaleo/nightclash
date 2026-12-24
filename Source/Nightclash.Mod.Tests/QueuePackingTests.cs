@@ -91,6 +91,18 @@ public class QueuePackingTests
     }
 
     [Fact]
+    public void BattleRoyaleDuoFillsThreeTeams()
+    {
+        QueueTicket[] tickets = [new(Party: 1, Size: 1), new(Party: 2, Size: 2), new(Party: 3, Size: 1), new(Party: 4, Size: 2)];
+
+        Dictionary<ulong, int>? packed = QueuePacking.Pack(tickets, teamSize: 2, teams: QueuePacking.TeamsFor(need: 6, teamSize: 2));
+
+        Assert.NotNull(packed);
+        Assert.Equal(packed[1], packed[3]);
+        Assert.Equal(3, packed.Values.Distinct().Count());
+    }
+
+    [Fact]
     public void EveryPlayerGoesToTheTeamOfTheirParty()
     {
         Dictionary<ulong, int> packed = new Dictionary<ulong, int> { [1] = 0, [2] = 1, [3] = 0 };

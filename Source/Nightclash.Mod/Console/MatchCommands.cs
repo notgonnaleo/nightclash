@@ -41,7 +41,7 @@ internal static class MatchCommands
 
         commands.RegisterVariable("mm_need", () => MatchmakingModule.NeedOverride.ToString(), value =>
         {
-            // Players per queue match for a test on a few instances (0 = two teams: 2 Solo, 4 Duo, 6 Trio). Every game must use the
+            // Players per queue match for a test on a few instances (0 = the queue's own: Battle Royale 6, Arena 2 Solo, 4 Duo, 6 Trio). Every game must use the
             // same value: it is part of the queue's search filter. Takes effect on the next search. In a Free-for-All it is the most
             // players (3 to 6), with which the match starts at once.
             int players = 0;

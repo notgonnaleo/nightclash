@@ -74,6 +74,7 @@ Steam calls, menus and toasts. Those are tested by playing.
 | QueuePacking | A party larger than the team | No match | `PartyLargerThanTheTeamDoesNotFit` |
 | QueuePacking | The parties do not fit | The highest party id is sent away, never the queue owner's | `HighestPartyIsSentAwayButNeverTheOwners` |
 | QueuePacking | A new party wants to come in | Only if it still fits in a team | `QueueTakesOnlyAPartyThatStillFits` |
+| QueuePacking | Battle Royale Duo: two parties of 2 and two solo players | Three teams, the two solo players together | `BattleRoyaleDuoFillsThreeTeams` |
 | QueuePacking | The teams are ready | Every player is in the team of their party | `EveryPlayerGoesToTheTeamOfTheirParty` |
 | QueuePacking | Free-for-All: 7 players for 6 places | The highest party id is sent away | `FreeForAllCountsOnlyPlayers` |
 | QueuePacking | Free-for-All starts | Every player is a team of their own | `FreeForAllPlayersAreEachATeam` |
@@ -249,7 +250,8 @@ Steam calls, menus and toasts. Those are tested by playing.
 | Presence | The Roundtable, or a normal expedition | The menu | `NormalExpeditionIsTheMenu` |
 | Presence | In a custom room | The room's mode and team size | `RoomHasItsModeAndItsTeamSize` |
 | Presence | When it is sent | On a change (at most every 5 s), or every 2 minutes | `HeartbeatGoesOnAChangeOrEveryTwoMinutes` |
-| Queue search | Solo, Duo and Trio | 2, 4 and 6 players | `MatchHasTwoFullTeams` |
+| Queue search | Arena Solo, Duo and Trio | 2, 4 and 6 players | `ArenaHasTwoFullTeams` |
+| Queue search | Battle Royale Solo, Duo and Trio | Always 6 players: 6, 3 and 2 teams | `BattleRoyaleAlwaysHasSixPlayers` |
 | Queue search | `mm_need` smaller than the team | There is still place for a rival | `TestMatchAlwaysHasPlaceForARival` |
 | Queue search | Free-for-All | 6 players, or a party of 3 or more on its own | `FreeForAllTakesSixPlayersOrAWholeParty` |
 | Queue search | Each mode and team size | A queue of its own | `EachQueueMeetsOnlyItself` |

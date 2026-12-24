@@ -1,3 +1,4 @@
+using Nightclash.Mod.Models;
 using Nightclash.Mod.Modules;
 using Nightclash.Shared.ModFlags;
 using Nightclash.Shared.Models;
@@ -14,17 +15,29 @@ public class QueueSearchTests
     [InlineData(1, 2)]
     [InlineData(2, 4)]
     [InlineData(3, 6)]
-    public void MatchHasTwoFullTeams(int teamSize, int players)
+    public void ArenaHasTwoFullTeams(int teamSize, int players)
     {
-        Assert.Equal(players, MatchmakingModule.GetNeed(teamSize, needOverride: 0));
+        Assert.Equal(players, MatchmakingModule.GetNeed(Queue.Arena, teamSize, needOverride: 0));
+    }
+
+    [Theory]
+    [InlineData(1, 6)]
+    [InlineData(2, 3)]
+    [InlineData(3, 2)]
+    public void BattleRoyaleAlwaysHasSixPlayers(int teamSize, int teams)
+    {
+        int players = MatchmakingModule.GetNeed(Queue.BattleRoyale, teamSize, needOverride: 0);
+
+        Assert.Equal(6, players);
+        Assert.Equal(teams, QueuePacking.TeamsFor(players, teamSize));
     }
 
     [Fact]
     public void TestMatchAlwaysHasPlaceForARival()
     {
         // mm_need 2 with a team of 3: the fourth player is the rival.
-        Assert.Equal(4, MatchmakingModule.GetNeed(size: 3, needOverride: 2));
-        Assert.Equal(3, MatchmakingModule.GetNeed(size: 1, needOverride: 3));
+        Assert.Equal(4, MatchmakingModule.GetNeed(Queue.Arena, size: 3, needOverride: 2));
+        Assert.Equal(3, MatchmakingModule.GetNeed(Queue.BattleRoyale, size: 1, needOverride: 3));
     }
 
     [Theory]

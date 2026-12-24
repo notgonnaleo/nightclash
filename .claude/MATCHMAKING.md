@@ -55,7 +55,7 @@ C# mod, step 8 and 9 (2026-12-14): a game counts everybody as there from the Ste
 Custom match rooms use the same steps, with the players pressing Ready first (CUSTOM_MATCHES §5).
 
 C# mod, Duo / Trio (2026-12-15, not yet seen in game): Number of Players picks the queue (`mode` = `battleroyale-N` / `arena-N`, `proto` = the mod's version since 2026-12-20, in the queue and in rooms),
-2 teams per match (2 / 4 / 6 players; dev console `mm_need <n>` for a test, the same on every game). A party's host publishes its search as member data
+players per match: Arena 2 teams (2 / 4 / 6), Battle Royale always 6 (6 x 1, 3 x 2, 2 x 3; since 2026-12-24, before it 2 teams too; fewer only in a custom room; not seen in the game yet with 6; dev console `mm_need <n>` for a test, the same on every game). A party's host publishes its search as member data
 `nrpvp_q` = `queue lobby;queue;team size;need` on the party's Seamless Co-op lobby and the members follow; each member writes its ticket (`party`, `size`)
 on the queue lobby; the owner packs with `QueuePacking` (the §4 packing, `fit`, `bounce`) and writes the teams into `roster` (`id,id;id,id`). The host of
 the largest party hosts the match in its own lobby; other parties leave theirs. After the match only the host's party stays. `mm_search br|arena [1-3]`

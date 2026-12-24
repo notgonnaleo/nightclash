@@ -4,7 +4,6 @@
 - Do not merge into `main` yet: it starts the old mod's release
 - Give testers beta access
 - Sign the zip, so the launcher only installs what came from my PC
-- Battle Royale Solo MM should expect 6 players.
 
 ## Port
 - Bots
