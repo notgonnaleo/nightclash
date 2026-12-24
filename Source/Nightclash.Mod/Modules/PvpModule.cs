@@ -32,13 +32,28 @@ public static class PvpModule
                 continue; // never mark ourselves: Sites of Grace stop working
 
             TeamType? team = GetNewTeam(player, MatchTeams.IsTeammate(player), directArena);
-            if (team == null)
-                continue;
+            if (team != null)
+            {
+                PlayerRepository.UpdateTeamType(player, team.Value);
+                if (team == TeamType.Indiscriminate)
+                    Log.Info($"pvp: slot {player.Slot} (steam {player.SteamId}) is now a rival");
+            }
 
-            PlayerRepository.UpdateTeamType(player, team.Value);
-            if (team == TeamType.Indiscriminate)
-                Log.Info($"pvp: slot {player.Slot} (steam {player.SteamId}) is now a rival");
+            if (IsRival(player, team))
+            {
+                int companions = PlayerRepository.UpdateCompanionTeams(player, TeamType.Indiscriminate);
+                if (companions > 0)
+                    Log.Info($"pvp: {companions} character(s) of slot {player.Slot} (Executor's beast, Revenant's family) are now rivals");
+            }
         }
+    }
+
+    /// <summary>
+    /// Whether another player is a rival: marked before, or just now (`newTeam`).
+    /// </summary>
+    internal static bool IsRival(Player player, TeamType? newTeam)
+    {
+        return newTeam == TeamType.Indiscriminate || player.Team == TeamType.Indiscriminate;
     }
 
     /// <summary>

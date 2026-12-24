@@ -206,6 +206,7 @@ Steam calls, menus and toasts. Those are tested by playing.
 | Rival mark | A player whose data has not arrived | Not marked yet | `PlayerStillLoadingIsNotMarkedYet` |
 | Rival mark | A player who is already a rival | Not marked again | `RivalIsMarkedOnlyOnce` |
 | Rival mark | A player arrives with the Roundtable's team | It is replaced only in the arena | `RoundtableTeamIsReplacedOnlyInTheArena` |
+| Rival mark | The Executor's beast and the Revenant's family | They become rivals only when their owner is one | `OnlyARivalsBeastAndFamilyBecomeRivals` |
 | Rival mark | The HUD during a match | Only the rivals are hidden | `OnlyRivalsAreHiddenFromTheHud` |
 | Rival mark | A rival's marker id is not readable, or is the local player's | No marker is hidden by it | `MarkerIdThatIsNotTheRivalsIsNotHidden` |
 | Revive guard | A rival hits the downed player | The bleed-out loses 3 s per hit | `EachRivalHitTakesThreeSecondsOffTheBleedOut` |

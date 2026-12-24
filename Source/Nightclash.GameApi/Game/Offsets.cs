@@ -577,6 +577,8 @@ internal static class Offsets
         public const int PlayerListCapacity = 0x9A50;
         public const int PlayerListEntries = 0x9A58;
         public const int PlayerListEntrySize = 0x10;
+        public const int CompanionListCapacity = 0x9B00; // the characters that belong to a player: the Executor's beast, the Revenant's family (MEMORY_MAP §39)
+        public const int CompanionListEntries = 0x9B08; // same entries as the player list
     }
 
     /// <summary>
