@@ -821,3 +821,17 @@ Used by `MainMenuRepository`. Without it the two look alike: no player loaded. N
 |---|---|---|
 | The save file's character slots | `NR0000.co2` (and `.sl2`) is a BND4 with 14 entries: `USER_DATA000`..`USER_DATA009` = the 10 character slots (1 MiB each), `USER_DATA010`..`013` = system data. Each entry is encrypted (entropy 7.95/8) | `[VERIFIED: header of a copy of Leonardo's .co2]` |
 | The loaded slot | `[[exe+0x3C13258] + 0xA70]` i32: 0..9, -1 = none. `exe+0x3C13258` is `GameMan` | `[VERIFIED: live, 2026-12-19, testing-log 2026-12-19-save-slot: one number per character, kept after another slot was deleted]`; `[VERIFIED: static, Ghidra]`: getter `exe+0x6AD5A0`, setters `exe+0x6B0110` and `exe+0x6B1640`; the save call `exe+0x6B20E0(slot)` takes -1 as "this value" and only slots `< 10`; `STEP_PlayGame` (`exe+0xC4ADF0`) copies it to `[[GameDataMan+0xA0]+0x1200]` when `>= 0`. Read by console `save_slot` |
+
+## 37. "In battle", and why stamina is free out of it (2026-12-24, exe 1.3.3.0)
+
+The game has one "in battle" answer, and it comes from the music, not from hits: `CSSoundBgmController`. A fight between players never
+turns it on.
+
+| What | Where | Evidence |
+|---|---|---|
+| The question | `exe+0xEF1A50(CSSound)` = u8 `[[exe+0x3C2A3B0] + 0x310] + 4`. Two callers: the stamina rule (`exe+0x521DF0`) and a HUD part's fade (`exe+0x7B9A60`) | `[VERIFIED: static, Ghidra]` |
+| The answer, every frame | `exe+0xEFF8E0`. 1 when any of these is true: field battle level `+0x9C` = 2; music id `+0x124` of a boss (100-105, or any id other than -1, 0, 1 and 46-75); music id 46-75 (a field fight with its own music, threat level 2 and up) with `+0x130` < 3; `+0xD` (`exe+0x68C4D0`: the circle is active and `WorldPlayAreaManager+0x15A` is set, meaning UNKNOWN); `+8` or `+0xA` set (forced; who sets them: UNKNOWN) | `[VERIFIED: static, Ghidra]` |
+| From an event | `2010[10] Set Boss BGM(BGM Boss Conv Param ID, state)`: 0 = start, 1 / 2 = heat up, -1 / -2 = stop. `2010[12] Set Field Battle BGM Heat Up(NPC threat level, on)`. The Tourney's own event 132002800 starts 100500 / 100510 / 100520; our patch of it (§31) removed them, so the arena has no battle music | `[VERIFIED: static, emevd]`; that starting one turns the answer on in the arena `[HYPOTHESIS]` |
+| The stamina rule | u8 `exe+0x398D332`, "GameData.PlayerNoStaminaConsume_onNonBattle", 1 by default. Every frame `exe+0x521DF0` puts "rule on and not in battle" in bit 0 of the local player's data module `+0x189`; with the bit set, the stamina write `exe+0x427F00` ignores every decrease. 0 = always spent | `[VERIFIED: static, Ghidra]`; writing 0 in the arena makes it cost `[VERIFIED: in game, two instances, testing-log 2026-12-24-arena-stamina]` |
+| It also stops the ultimate's charge | With the same bit, `exe+0x48BE30` sets bit 2 of the gauges module `+0x31`, and the gauge's own charge over time (`exe+0x48BE60`) skips that frame. With the rule at 0 the gauge charges by itself, as in any battle | `[VERIFIED: static, Ghidra]` |
+| Other games' players | Only the local player is checked; each game does it for its own | `[VERIFIED: static, Ghidra]` |

@@ -1,5 +1,7 @@
 using Nightclash.GameApi.Models;
 using Nightclash.Mod.Modules;
+using Nightclash.Shared;
+using Nightclash.Shared.Models;
 
 namespace Nightclash.Mod.Tests;
 
@@ -161,6 +163,16 @@ public class ArenaRoundTests
         Player player = new Player { CombatState = (byte)combatState, HealthPoints = healthPoints, MaxHealthPoints = 1000 };
 
         Assert.Equal(isReady, ArenaModule.IsReadyForRound(player));
+    }
+
+    [Theory]
+    [InlineData(MatchMode.Arena, MapIds.RaidersTourney, true)]
+    [InlineData(MatchMode.FreeForAll, MapIds.RaidersTourney, true)]
+    [InlineData(MatchMode.Arena, MapIds.Roundtable, false)] // the card is chosen, the match has not started
+    [InlineData(MatchMode.BattleRoyale, MapIds.RaidersTourney, false)]
+    public void StaminaIsAlwaysSpentInTheArena(MatchMode mode, uint mapId, bool hasCost)
+    {
+        Assert.Equal(hasCost, ArenaModule.HasStaminaCostOutOfBattle(mode, new Player { MapId = mapId }));
     }
 
     [Theory]

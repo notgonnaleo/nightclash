@@ -472,6 +472,23 @@ public static class PlayerRepository
     }
 
     /// <summary>
+    /// Whether attacks, rolls and sprints cost this game's own player stamina out of battle too. The game's default is false. It
+    /// counts a battle by its music (enemies on alert, a boss), never by another player's hits. Returns true when the rule changed.
+    /// </summary>
+    public static bool UpdateStaminaCostOutOfBattle(bool enabled)
+    {
+        nint ruleAddress = GameMemory.ExeBase + Offsets.Executable.NoStaminaCostOutOfBattle;
+        byte wanted = (byte)(enabled ? 0 : 1); // the game's own setting says the opposite: 1 = no cost
+        if (GameMemory.Read<byte>(ruleAddress) == wanted)
+        {
+            return false;
+        }
+
+        GameMemory.Write(ruleAddress, wanted);
+        return true;
+    }
+
+    /// <summary>
     /// GAME THREAD. Sends this game's own player data (level, equipment) to the other games of the session, so they draw the
     /// change. Our changes never send it by themselves. False when the game build does not match (the function is not called).
     /// </summary>

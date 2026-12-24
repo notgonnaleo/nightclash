@@ -110,6 +110,7 @@ Steam calls, menus and toasts. Those are tested by playing.
 | Arena round | Not everyone arrived | The first round waits 30 s for them | `FirstRoundWaitsThirtySecondsForEveryone` |
 | Arena round | No rival is here, or not marked as one yet | The first round does not start | `FirstRoundNeverStartsWithoutARivalToFight` |
 | Arena round | A player before the round | Ready when standing with at least 99% of their HP | `PlayerStandsWithFullHpBeforeTheRound` |
+| Arena round | Arena or Free-for-All, inside the arena | Stamina is always spent; anywhere else the game's own rule stays | `StaminaIsAlwaysSpentInTheArena` |
 | Arena round | The overtime | Takes 2% of the maximum HP per second, never below 0 | `OvertimeDrainsTheHp` |
 | Arena round | The round's clock | Counts down from 180 s and stays at 0 in the overtime | `RoundClockCountsThreeMinutesDown` |
 | Arena round | The player falls | The killer is who hit last, else the only rival, else nobody | `KillerIsWhoHitLastElseTheOnlyRival` |

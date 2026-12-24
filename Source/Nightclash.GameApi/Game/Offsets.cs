@@ -39,6 +39,7 @@ internal static class Offsets
         public const int TitleSteps = 0x39AFD40; // the main menu's step table, entries of {function, name} (MEMORY_MAP §34)
         public const int GameDataMan = 0x3C078D0; // "GameDataMan": what the character's save holds (MEMORY_MAP §24)
         public const int GameMan = 0x3C13258; // "GameMan": among others, which save slot is loaded (MEMORY_MAP §36, game 1.03.3)
+        public const int NoStaminaCostOutOfBattle = 0x398D332; // u8, the game's "PlayerNoStaminaConsume_onNonBattle": 1 (the game's default) = stamina is not spent out of battle (MEMORY_MAP §37, game 1.03.3)
 
     }
 

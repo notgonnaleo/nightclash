@@ -10,7 +10,6 @@
 
 ## Bugs
 - Some ultimates do not work right or deal no damage to rivals (e.g. Duchess, Revenant, Undertaker, Executor)
-- Arena: infinite stamina
 - Arena: spells cast at round end land in the next round (test again, may be fixed)
 - Duchess ultimate
 - Revenant ultimate 

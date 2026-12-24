@@ -147,6 +147,12 @@ public static class ArenaModule
         if (local is null)
             return; // title screen or loading
 
+        bool hasStaminaCost = HasStaminaCostOutOfBattle(MatchModeModule.Current, local);
+        if (PlayerRepository.UpdateStaminaCostOutOfBattle(hasStaminaCost))
+        {
+            Log.Info($"[ARENA] stamina out of battle: {(hasStaminaCost ? "always spent" : "not spent, the game's own rule")}");
+        }
+
         if (local.IsPlayerAtRoundtable)
         {
             if (step != Step.WaitExpedition)
@@ -285,6 +291,14 @@ public static class ArenaModule
             case Step.Done:
                 break;
         }
+    }
+
+    /// <summary>
+    /// The game spends no stamina out of battle, and it never counts a fight between players as a battle: in the arena it always costs.
+    /// </summary>
+    internal static bool HasStaminaCostOutOfBattle(MatchMode mode, Player local)
+    {
+        return mode.IsArena() && local.IsInArena;
     }
 
     /// <summary>
