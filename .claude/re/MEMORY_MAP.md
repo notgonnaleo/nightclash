@@ -835,3 +835,16 @@ turns it on.
 | The stamina rule | u8 `exe+0x398D332`, "GameData.PlayerNoStaminaConsume_onNonBattle", 1 by default. Every frame `exe+0x521DF0` puts "rule on and not in battle" in bit 0 of the local player's data module `+0x189`; with the bit set, the stamina write `exe+0x427F00` ignores every decrease. 0 = always spent | `[VERIFIED: static, Ghidra]`; writing 0 in the arena makes it cost `[VERIFIED: in game, two instances, testing-log 2026-12-24-arena-stamina]` |
 | It also stops the ultimate's charge | With the same bit, `exe+0x48BE30` sets bit 2 of the gauges module `+0x31`, and the gauge's own charge over time (`exe+0x48BE60`) skips that frame. With the rule at 0 the gauge charges by itself, as in any battle | `[VERIFIED: static, Ghidra]` |
 | Other games' players | Only the local player is checked; each game does it for its own | `[VERIFIED: static, Ghidra]` |
+
+## 38. Friend or enemy: the team table (2026-12-24, exe 1.3.3.0)
+
+One table says how every pair of team types (§4) treat each other. Attacks, bullets and special effects ask it whether they reach a target.
+
+| What | Where | Evidence |
+|---|---|---|
+| The table | `exe+0x398D410`, 81 x 81 pointers (8 bytes each): cell = `[owner's team * 81 + target's team]`. In the writable `.data`, set in the file, no code found that changes it | `[VERIFIED: static, Ghidra and the exe's bytes]` |
+| What a cell points to | `exe+0x398D3F0` Friend, `+0x398D3F8` Enemy, `+0x398D400` **both**, `+0x398D408` Neutral (reaches nobody). The attack or effect says whom it wants (`opposeTarget`, `friendlyTarget`, `selfTarget`); Enemy lets only the first through, Friend only the second, "both" either one | `[VERIFIED: static, Ghidra: exe+0x52C900 / 0x52C910 / 0x52C920 / 0x52C930]` |
+| A player (2) and a rival (29) | `[2][29]` = `exe+0x398DA08`, `[29][2]` = `exe+0x3991D88`: **both**. So a rival takes the player's attacks and also everything meant for allies. 2 with 2 = Friend; 2 with 6 = Enemy | `[VERIFIED: static]` |
+| Who asks | `exe+0x52CB90`, `0x52CC60`, `0x52CD30`, `0x52CDA0`, `0x52CE00`, `0x52CE40`: the only six functions that use the table. Asked only "is it an enemy?", "both" and Enemy answer the same | `[VERIFIED: static, Ghidra]` |
+| What reaches a rival by this | 165 bullets want friends. Among them: the Undertaker's bonus ultimate (bullet 30909100, 45 m, effect 709300), Revenant's Immortal March for allies (30905000: immortality 705000), Duchess's Finale (30903010: invisible), Raider's totem (30904004: damage up), Guardian's wings (30901040), and the relics that heal or cure allies | `[VERIFIED: regulation 1.03.3]`; seen in game for the Undertaker (Leonardo, 2026-12-24) |
+| Making a rival only an enemy | Point both cells at Enemy (`exe+0x398D3F8`) | `[HYPOTHESIS]`: not run in the game yet |

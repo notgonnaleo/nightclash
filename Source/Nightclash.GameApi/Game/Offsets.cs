@@ -40,6 +40,9 @@ internal static class Offsets
         public const int GameDataMan = 0x3C078D0; // "GameDataMan": what the character's save holds (MEMORY_MAP §24)
         public const int GameMan = 0x3C13258; // "GameMan": among others, which save slot is loaded (MEMORY_MAP §36, game 1.03.3)
         public const int NoStaminaCostOutOfBattle = 0x398D332; // u8, the game's "PlayerNoStaminaConsume_onNonBattle": 1 (the game's default) = stamina is not spent out of battle (MEMORY_MAP §37, game 1.03.3)
+        public const int TeamRelationEnemy = 0x398D3F8; // the "only an enemy" rule a cell of the team table can point to (MEMORY_MAP §38, game 1.03.3)
+        public const int TeamRelationFriendAndEnemy = 0x398D400; // the "friend and enemy at once" rule (MEMORY_MAP §38, game 1.03.3)
+        public const int TeamRelationTable = 0x398D410; // 81 x 81 pointers, [owner's team * 81 + target's team]: how each team treats the other (MEMORY_MAP §38, game 1.03.3)
 
     }
 

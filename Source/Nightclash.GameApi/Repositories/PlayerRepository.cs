@@ -322,6 +322,37 @@ public static class PlayerRepository
     }
 
     /// <summary>
+    /// Makes rivals (Indiscriminate) and co-op players only enemies of each other on this game. The game's default counts them as
+    /// friends too, so a rival also gets what is meant for allies: heals, buffs, Revenant's immortality, the Undertaker's extra
+    /// ultimate. Returns true when the rule changed.
+    /// </summary>
+    public static bool UpdateRivalsToOnlyEnemies()
+    {
+        bool fromPlayer = UpdateTeamRelationToEnemy(TeamType.Coop, TeamType.Indiscriminate);
+        bool fromRival = UpdateTeamRelationToEnemy(TeamType.Indiscriminate, TeamType.Coop);
+        return fromPlayer || fromRival;
+    }
+
+    /// <summary>
+    /// How the attacks and effects of one team treat another team: from "friend and enemy" to only "enemy".
+    /// </summary>
+    private static bool UpdateTeamRelationToEnemy(TeamType owner, TeamType target)
+    {
+        const int teamCount = 81;
+        int cell = (int)owner * teamCount + (int)target;
+        nint cellAddress = GameMemory.ExeBase + Offsets.Executable.TeamRelationTable + cell * 8;
+
+        // Anything else there means it is already changed, or this is another game version: leave it alone.
+        if (GameMemory.Read<nint>(cellAddress) != GameMemory.ExeBase + Offsets.Executable.TeamRelationFriendAndEnemy)
+        {
+            return false;
+        }
+
+        GameMemory.Write(cellAddress, GameMemory.ExeBase + Offsets.Executable.TeamRelationEnemy);
+        return true;
+    }
+
+    /// <summary>
     /// Adds amount to the player's current HP (negative takes HP away), kept between 0 and the max HP.
     /// Returns the HP after the change, or null when the player is no longer in the game.
     /// </summary>

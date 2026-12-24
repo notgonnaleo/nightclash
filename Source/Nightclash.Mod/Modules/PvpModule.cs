@@ -23,6 +23,9 @@ public static class PvpModule
         else if (local.Team != TeamType.Coop)
             return;
 
+        if (PlayerRepository.UpdateRivalsToOnlyEnemies())
+            Log.Info("pvp: rivals are now only enemies, they no longer get what is meant for allies");
+
         foreach (Player player in players)
         {
             if (player.IsLocalPlayer)
