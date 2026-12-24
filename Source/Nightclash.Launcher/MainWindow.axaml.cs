@@ -60,6 +60,7 @@ public partial class MainWindow : Window
         // Not visible: it is closing, and the new launcher sends the logs.
         if (_player != null && IsVisible)
         {
+            await LogService.SendCrashes(_player.SteamId);
             await LogService.SendNewLogs(_player.SteamId);
         }
     }

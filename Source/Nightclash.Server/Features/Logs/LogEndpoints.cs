@@ -76,7 +76,8 @@ public static class LogEndpoints
         }
 
         Guid code = Guid.NewGuid();
-        string fileName = $"{meta.CreatedAt.UtcDateTime:yyyy-MM-dd_HH-mm}_{code}.zip";
+        string crashMark = meta.IsLauncherCrash ? "crash_" : "";
+        string fileName = $"{meta.CreatedAt.UtcDateTime:yyyy-MM-dd_HH-mm}_{crashMark}{code}.zip";
         string filePath = $"logs/{meta.SteamId}/{fileName}"; // one folder per player
         string fullPath = Path.Combine(BlobStorage.GetDirectory(config, env), filePath);
         string partPath = fullPath + ".part";

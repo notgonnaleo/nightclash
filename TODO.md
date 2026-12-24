@@ -3,10 +3,8 @@
 ## Before the beta
 
 - Do not merge into `main` yet: it starts the old mod's release
-- Separate database for the local server
 - Decide how testers get the launcher (Github Releases?)
 - Give testers beta access
-- Launcher: crash reports
 - Figure out if how we can tell the players "Hey send the guid of the match you played so I can check the bug that happened" and then I check on the logs for the guid he shared.
 
 ## Bugs

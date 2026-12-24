@@ -7,6 +7,6 @@
         <TextBlock Classes="title" Text="NIGHTCLASH" Margin="0,10,0,0" HorizontalAlignment="Center" />
         <TextBlock x:Name="SignInText" Classes="body" Margin="0,18,0,22" HorizontalAlignment="Center" />
         <Button x:Name="SignInButton" Classes="action gold" MinWidth="220" HorizontalAlignment="Center" HorizontalContentAlignment="Center" Click="OnSignInClick" />
-        <TextBlock Classes="hint" Margin="0,26,0,0" MaxWidth="430" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Text="Nightclash sends us its game logs, so we can fix what goes wrong. They have the Steam IDs of the players in your matches." />
+        <TextBlock Classes="hint" Margin="0,26,0,0" MaxWidth="430" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Text="Nightclash sends us its logs, so we can fix what goes wrong. They have the Steam IDs of the players in your matches." />
     </StackPanel>
 </UserControl>

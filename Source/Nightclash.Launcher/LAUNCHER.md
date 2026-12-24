@@ -62,6 +62,12 @@
 - A log over 64 MB is refused by the server and skipped (the biggest we had was 24 MB: 1.1 MB zipped).
 - To find a player's logs on the server: one folder per player, `logs/<Steam ID>/<date>_<time>_<code>.zip`. The date is when the log was written, in UTC (3 hours ahead of Brazil). They are deleted after 30 days.
 
+## Crashes of the launcher
+- An error that closes the launcher is saved in `%LOCALAPPDATA%\Nightclash\crashes`: the launcher's version, the time, the Windows version and the error. The player's Windows name is taken out of the paths.
+- The next time the launcher opens it goes to the same folder as the player's logs, with `crash` in the name (`<date>_<time>_crash_<code>.zip`), and is deleted from the PC.
+- A launcher that breaks before it reaches our server never sends it: ask the player for the files of that folder.
+- It says in which method it broke, not the line: the `.pdb` does not go to the players.
+
 ## PLAY
 PLAY is on when the setup has nothing left to install and the game is closed. It starts the game with the me3 that comes in the mod's zip (`Me3Repository`), never through Steam or `start_protected_game.exe`:
 - The launcher writes `nightclash.me3.toml` in the mod's folder on every start: Seamless Co-op first, then the mod, then the game data. The official servers stay blocked, which is me3's default.
@@ -77,6 +83,7 @@ The launcher keeps its own files in `%LOCALAPPDATA%\Nightclash`:
     - The database only stores the token's SHA-256 (`player_sessions`), good for 90 days.
     - Removed on SIGN OUT, which also deletes the session on the server, or when the server answers that the token is not valid any more.
 - `launcher.json`: the launcher's settings (e.g The game folder chosen by hand, the animated background on or off, stable or beta launcher, up to when the logs were sent). Not encrypted, so never put a secret in it.
+- `crashes`: why the launcher closed by mistake, until it is sent.
 - `update`: the new launcher while it is being installed. Deleted once it is open.
 
 The saves are the game's own, in `%APPDATA%\Nightreign\<Steam ID>`:

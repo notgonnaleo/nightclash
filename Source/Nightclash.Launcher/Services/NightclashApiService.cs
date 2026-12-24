@@ -102,16 +102,15 @@ public static class NightclashApiService
     }
 
     /// <summary>
-    /// Sends the zip of one log and when that log was written. False when it did not arrive and has to be sent again. A log the server
+    /// Sends the zip of one log. False when it did not arrive and has to be sent again. A log the server
     /// does not accept counts as sent: it would never accept it.
     /// </summary>
-    public static async Task<bool> SendLog(long steamId, DateTime writtenAt, byte[] zip)
+    public static async Task<bool> SendLog(LogUploadMeta meta, byte[] zip)
     {
         if (UploadClient == null)
         {
             return false;
         }
-        LogUploadMeta meta = new() { SteamId = steamId, CreatedAt = writtenAt };
         try
         {
             using HttpRequestMessage request = GetRequest(HttpMethod.Post, "/v1/logs");
