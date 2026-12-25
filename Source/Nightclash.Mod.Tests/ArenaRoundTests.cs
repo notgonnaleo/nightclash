@@ -162,7 +162,7 @@ public class ArenaRoundTests
     {
         Player player = new Player { CombatState = (byte)combatState, HealthPoints = healthPoints, MaxHealthPoints = 1000 };
 
-        Assert.Equal(isReady, ArenaModule.IsReadyForRound(player));
+        Assert.Equal(isReady, ArenaStartModule.IsStandingWithFullHealth(player));
     }
 
     [Theory]
@@ -221,14 +221,38 @@ public class ArenaRoundTests
         Assert.Equal((true, 0f, 0f), ArenaRoundModule.GetUltimate(charge: 15, needed: 100, seenFull: true, lowSinceUsed: 0));
     }
 
-    [Theory]
-    [InlineData(0, 0, true)]
-    [InlineData(0, 1000, true)]
-    [InlineData(0, 1001, false)] // the round only just started
-    [InlineData(900, 0, false)] // a team is out: the verdict waits
-    public void HitsCountOnlyWhileTheRoundIsFought(long teamOutSinceMs, long invincibleUntilMs, bool isHurt)
+    [Fact]
+    public void RoundWaitsForEveryPlayerWhoDidNotSayTheyAreReady()
     {
-        Assert.Equal(isHurt, ArenaRoundModule.IsHurtAgain(teamOutSinceMs, invincibleUntilMs, now: 1000));
+        Player ready = new Player { Slot = 1, SteamId = Rival };
+        Player silent = new Player { Slot = 2, SteamId = OtherRival };
+        Player unknown = new Player { Slot = 3 }; // the Steam id is not loaded yet
+        Dictionary<ulong, uint> readyRounds = new Dictionary<ulong, uint> { [Rival] = 1 };
+
+        Assert.Equal([silent, unknown], ArenaStartModule.GetPlayersNotReady([ready, silent, unknown], readyRounds, round: 1));
+        Assert.Empty(ArenaStartModule.GetPlayersNotReady([], readyRounds, round: 1));
+    }
+
+    [Fact]
+    public void ReadyForARoundDoesNotCountForTheNext()
+    {
+        Player rival = new Player { Slot = 1, SteamId = Rival };
+        Dictionary<ulong, uint> readyRounds = new Dictionary<ulong, uint> { [Rival] = 1 };
+
+        Assert.Equal([rival], ArenaStartModule.GetPlayersNotReady([rival], readyRounds, round: 2));
+    }
+
+    [Theory]
+    [InlineData(0, 3)]
+    [InlineData(999, 3)]
+    [InlineData(1000, 2)]
+    [InlineData(2000, 1)]
+    [InlineData(2999, 1)]
+    [InlineData(3000, 0)] // fight
+    [InlineData(9000, 0)]
+    public void CountdownGoesThreeTwoOneFight(long elapsedMs, int count)
+    {
+        Assert.Equal(count, ArenaStartModule.GetCountdown(elapsedMs));
     }
 
     [Fact]

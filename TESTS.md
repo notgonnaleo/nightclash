@@ -115,7 +115,9 @@ Steam calls, menus and toasts. Those are tested by playing.
 | Arena round | The round's clock | Counts down from 180 s and stays at 0 in the overtime | `RoundClockCountsThreeMinutesDown` |
 | Arena round | The player falls | The killer is who hit last, else the only rival, else nobody | `KillerIsWhoHitLastElseTheOnlyRival` |
 | Arena round | The ultimate | Filled once per round; after it is used it never recharges | `UltimateIsFilledOnceAndNeverRecharges` |
-| Arena round | The round just started, or a team is out | The player takes no damage | `HitsCountOnlyWhileTheRoundIsFought` |
+| Arena round | Not every player said they are ready | The round waits for the ones who did not | `RoundWaitsForEveryPlayerWhoDidNotSayTheyAreReady` |
+| Arena round | A player was ready for the last round | They must say it again for the next one | `ReadyForARoundDoesNotCountForTheNext` |
+| Arena round | Everyone is ready | 3, 2, 1, one second each, then fight | `CountdownGoesThreeTwoOneFight` |
 | Arena round | A name with more than 14 letters on the score | It is cut | `LongNameIsCutOnTheScore` |
 | Arena round | The player's level or maximum HP goes below the Arena's | They are given again | `PlayerKeepsTheArenasLevelAndHp` |
 | Battle Royale end | One team is left standing for 2 s | That team wins, also its players who fell before | `LastTeamStandingWinsAlsoForItsFallenPlayers` |

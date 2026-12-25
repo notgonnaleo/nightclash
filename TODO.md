@@ -18,3 +18,16 @@
 - Web app: see matches, players, sessions and who is online
 - End-of-match summary page
 - Custom matches: tell the player on screen when something is not allowed (I dont remember what this is about tbh)
+
+
+Problema #1
+1) Criei loadout novo
+2) Salvei
+3) Cliquei em arena loadout pra setar o novo
+4) Menu de selecao nao aparece
+
+Problema #2
+Vida dos summons pro revenant nao atualiza pro rival, mas o player revenent ve ele caindo o hp
+
+Problema #3
+Os summons do revenant continuam spawnados msm dps da virada do round

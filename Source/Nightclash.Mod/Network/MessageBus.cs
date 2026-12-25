@@ -49,6 +49,11 @@ public static class MessageBus
         /// </summary>
         public const ushort Defeat = 8;
 
+        /// <summary>
+        /// Arena: the sender's player is ready for a round (ArenaStartModule). Key: which round start of the match (1 = the first). Value: 0.
+        /// </summary>
+        public const ushort ArenaReady = 9;
+
         /// <summary>Console `net_test`: key 1, value = the number typed.</summary>
         public const ushort Test = 0xF000;
     }

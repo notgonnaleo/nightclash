@@ -24,14 +24,16 @@ namespace Nightclash.Mod.Modules;
 /// - One ultimate per round: every round starts with the gauge full; once used it does not charge again until the next round.
 /// - The level stays at 15 while the rounds are played (ArenaLoadoutModule.KeepArenaLevel).
 /// - Between rounds the screen goes black (the player frozen), a player who is out waits until they are up again, the player goes back to
-///   its spawn, the loadout is applied again (level 15, the used consumables back, HP / FP / flasks full) and the screen comes back
-///   once every other player is up and healed too (ArenaModule): nobody sees another stand up or heal. The next round starts then.
-/// - From the moment a team is out until InvincibleAfterStartMs into the next round the player takes no damage (InvincibleFlag), so an
+///   its spawn and the loadout is applied again (level 15, the used consumables back, HP / FP / flasks full; ArenaModule).
+/// - Every round, the first too, starts together (ArenaStartModule): behind the black screen each game waits until all the others said
+///   that their player is ready, so nobody sees another stand up or heal. Then the screen comes back with everyone frozen, a countdown
+///   runs (3, 2, 1) and "Fight!" lets them go. A game that never says it is waited for WaitForReadyMs (the first round: WaitForEveryoneMs).
+/// - From the moment a team is out until the next round's "Fight!" the player takes no damage (InvincibleFlag), so an
 ///   attack thrown at the end of a round cannot land in the next; after the last round it stays through the ending. The flag
 ///   is only ever ON in that window and never longer than MaxInvincibleMs: every tick checks it and turns it OFF otherwise.
 /// - Once a side has RoundsToWin the last reset still runs, then each game plays its own ending (WinFlag / LoseFlag: the player
 ///   frozen, the victory or failure banner, 10 s later the expedition result and the way back to the Roundtable).
-/// The messages ("Round 1: fight!", "Round 1: you won (1-0)", ...) are the game's toasts (ToastRepository.ShowToast).
+/// The messages ("Round 1: 3", "Fight!", "Round 1: you won (1-0)", ...) are the game's toasts (ToastRepository.ShowToast).
 /// A Free-for-All (Leonardo 2026-12-04, PROJECT_SCOPE Arena 1b) plays the same rounds with everyone alone: the round ends when one
 /// player (or nobody, a draw) is left standing, and that player won it; a player out earlier watches the ones still standing. The
 /// overtime's end goes to the standing player with the most HP in percent (two within DrawWithin of the top = a draw). Each
@@ -66,9 +68,11 @@ public static class ArenaRoundModule
     const long GoneMs = 10000;
 
     /// <summary>
-    /// The first round waits this long for every player of the match to be here, then starts with who is.
+    /// The first round waits this long for every player of the match to be here and ready, then starts with who is. With no rival to
+    /// fight the screen comes back meanwhile. The later rounds, with everyone loaded, wait WaitForReadyMs.
     /// </summary>
     const long WaitForEveryoneMs = 30000;
+    const long WaitForReadyMs = 15000;
 
     /// <summary>
     /// HP fractions closer than this are a draw when the overtime ends with both teams still up.
@@ -93,18 +97,18 @@ public static class ArenaRoundModule
     const long DeathBannerMs = 2500;
 
     /// <summary>
-    /// The invincibility between rounds ends this long after the next round starts (the screen is back by then), and is
-    /// never held longer than MaxInvincibleMs in all (a round change takes about 6 s, more with the game's respawn of a dead player).
+    /// The invincibility between rounds is never held longer than this from the end of a round, nor from the start of a countdown.
     /// </summary>
-    const long InvincibleAfterStartMs = 1500;
     const long MaxInvincibleMs = 30000;
 
     enum Step
     {
         Off,              // not in an Arena match, or the entry is not over yet
+        WaitingForReady,  // on the spawn behind the black screen: waiting for every player to be ready
+        Countdown,        // everyone ready: the screen is back, the player frozen, 3, 2, 1
         Fighting,         // a round is on
         RoundOver,        // the round is decided: black screen, then back to the spawns
-        ReturningToSpawn, // waiting for ArenaModule to put the player on its spawn and bring the screen back
+        ReturningToSpawn, // waiting for ArenaModule to put the player on its spawn
         MatchOver,        // a side has RoundsToWin: the ending plays
     }
 
@@ -147,7 +151,10 @@ public static class ArenaRoundModule
         ? step.ToString()
         : $"{step}  {localWins}-{rivalWins}  ({ClockSeconds(Environment.TickCount64)}s)";
     static bool everyoneSeenUp; // every player above BeatenHp since this round started
-    static long readySinceMs; // when the local player was ready for the first round, 0 = not yet
+    static long waitingSinceMs; // on the spawn, waiting for every player to be ready
+    static bool screenBackAlone; // no rival came to the first round in time: the screen is back meanwhile
+    static long countdownSinceMs;
+    static int countdownShown; // the last number shown
 
     /// <summary>
     /// Another player of this match, by session id, as this game last saw them.
@@ -174,7 +181,7 @@ public static class ArenaRoundModule
     static bool guardingRevives; // ReviveGuardService is on for the local player
     static bool downSpectateFailed; // the downed body did not reach the bench this round: they stand up first, then watch
     static bool rivalsCame; // since the match started
-    static long fightSinceMs; // when this round started (the screen came back)
+    static long fightSinceMs; // when this round started ("Fight!")
     static long teamOutSinceMs; // a team is out and the verdict waits, 0 = both teams fight
     static bool warned, overtimeSaid;
     static long lastDrainMs;
@@ -182,7 +189,6 @@ public static class ArenaRoundModule
     static long roundOverAtMs;
     static bool screenBlack;
     static long invincibleSinceMs; // when the invincible flag was seen ON, 0 = it is OFF
-    static long invincibleUntilMs; // when the next round's invincibility ends, 0 = no round started since the flag went ON
 
     // The rune counter shows the clock: whose rune count it was (the character and the world it was loaded in) and the count
     // from before the first write, null = not shown.
@@ -215,8 +221,8 @@ public static class ArenaRoundModule
                 TurnOff(GameFlags.Arena.RoundWonBannerFlag, "round won banner");
                 StopGuardingRevives();
             }
-            invincibleSinceMs = invincibleUntilMs = 0;
-            readySinceMs = 0;
+            invincibleSinceMs = 0;
+            ArenaStartModule.Reset();
             ArenaSpectateModule.Stop();
             ArenaLoadoutModule.StopKeepingArenaLevel();
             ResetUltimate();
@@ -234,26 +240,21 @@ public static class ArenaRoundModule
             case Step.Off:
                 if (!ArenaModule.OnSpawn || ArenaLoadoutModule.IsArenaLoadoutPending)
                     return;
-                if (readySinceMs == 0)
-                    readySinceMs = now;
-                if (MatchmakingModule.MatchedMode.IsArena())
-                {
-                    int here = 1 + rivals.Count + team.Count, expected = MatchTeams.PlayerCount ?? 2;
-                    if (!CanStartFirstRound(rivals, here, expected, now - readySinceMs))
-                        return;
-                    if (here < expected)
-                    {
-                        Log.Info($"[ROUND] only {here} of {expected} players after {WaitForEveryoneMs / 1000} s: starting without the others");
-                    }
-                }
-
                 localWins = rivalWins = roundsDecided = roundsPlayed = 0;
                 freeForAll = MatchModeModule.Current == MatchMode.FreeForAll;
                 ffaWins.Clear();
                 fighters.Clear();
                 rivalsCame = false;
                 Log.Info($"[ROUND] {(freeForAll ? "Free-for-All" : "Arena")} match started (first to {RoundsToWin})");
-                StartRound(now);
+                WaitForReady(now);
+                break;
+
+            case Step.WaitingForReady:
+                UpdateWaitingForReady(local, rivals, team, now);
+                break;
+
+            case Step.Countdown:
+                UpdateCountdown(now);
                 break;
 
             case Step.Fighting:
@@ -302,25 +303,14 @@ public static class ArenaRoundModule
                 if (!ArenaModule.OnSpawn || ArenaLoadoutModule.IsArenaLoadoutPending)
                     break;
 
-                if (IsMatchDecided(localWins, rivalWins))
-                {
-                    bool won = localWins > rivalWins;
-                    MatchReportModule.AddMatchEvent(MatchEventType.MatchEnded, null, null, won ? SideSteamIds(true) : MatchWinners(), null);
-                    EventFlagRepository.UpdateFlag(won ? GameFlags.Arena.WinFlag : GameFlags.Arena.LoseFlag, true);
-                    step = Step.MatchOver;
-                    Log.Info($"[ROUND] match over: {(won ? "WON" : "LOST")} {localWins}-{rivalWins}, ending flag {(won ? GameFlags.Arena.WinFlag : GameFlags.Arena.LoseFlag)} ON");
-                    if (freeForAll && !won && ffaWins.FirstOrDefault(entry => entry.Value >= RoundsToWin) is { Key: not 0 } winner)
-                        ToastRepository.ShowToast($"{ShortName(winner.Key)} wins the match");
-                    break;
-                }
-                StartRound(now);
+                WaitForReady(now);
                 break;
 
             case Step.MatchOver:
                 break;
         }
 
-        bool inPlay = step is Step.Fighting or Step.RoundOver or Step.ReturningToSpawn;
+        bool inPlay = step is not (Step.Off or Step.MatchOver);
         ShowClock(local, snapshot.WorldId, inPlay ? ClockSeconds(now) : null);
         if (inPlay)
         {
@@ -331,6 +321,122 @@ public static class ArenaRoundModule
         {
             ArenaLoadoutModule.StopKeepingArenaLevel();
             ResetUltimate();
+        }
+    }
+
+    /// <summary>
+    /// The player stands on its spawn behind the black screen: from now on this game waits for the others.
+    /// </summary>
+    private static void WaitForReady(long now)
+    {
+        waitingSinceMs = now;
+        screenBackAlone = false;
+        step = Step.WaitingForReady;
+    }
+
+    /// <summary>
+    /// Waiting for every player to be ready: then the countdown, or the ending when the match is decided.
+    /// </summary>
+    private static void UpdateWaitingForReady(Player local, List<Player> rivals, List<Player> team, long now)
+    {
+        List<Player> others = [.. rivals, .. team];
+        long waited = now - waitingSinceMs;
+        long limit = WaitForReadyMs;
+
+        if (roundsPlayed == 0 && MatchmakingModule.MatchedMode.IsArena())
+        {
+            limit = WaitForEveryoneMs;
+            int here = 1 + others.Count;
+            int expected = MatchTeams.PlayerCount ?? 2;
+            if (!CanStartFirstRound(rivals, here, expected, waited))
+            {
+                if (waited >= WaitForEveryoneMs && !screenBackAlone)
+                {
+                    screenBackAlone = true;
+                    EventFlagRepository.UpdateFlag(GameFlags.Arena.FadeInFlag, true);
+                    Log.Info($"[ROUND] no rival to fight after {WaitForEveryoneMs / 1000} s: screen back, still waiting");
+                    ToastRepository.ShowToast("Waiting for the other players");
+                }
+                return;
+            }
+            if (screenBackAlone)
+            {
+                // The player walked around meanwhile: black again, and back to the spawn as between two rounds.
+                EventFlagRepository.UpdateFlag(GameFlags.Arena.BlackScreenFlag, true);
+                ArenaModule.ReturnToSpawn(local);
+                step = Step.ReturningToSpawn;
+                return;
+            }
+            if (here < expected && waited >= WaitForEveryoneMs)
+            {
+                Log.Info($"[ROUND] only {here} of {expected} players after {WaitForEveryoneMs / 1000} s: starting without the others");
+            }
+        }
+
+        List<Player> notReady = ArenaStartModule.GetPlayersNotReady(local, others, roundsPlayed + 1, now);
+        if (notReady.Count > 0 && waited < limit)
+        {
+            return;
+        }
+        if (notReady.Count > 0)
+        {
+            string names = string.Join(", ", notReady.Select(player => player.IsLocalPlayer ? "this player" : player.SteamId.ToString()));
+            Log.Error($"[ROUND] not ready after {limit / 1000} s: {names}. Going on anyway");
+        }
+        else
+        {
+            Log.Info($"[ROUND] everyone ready after {waited} ms");
+        }
+
+        if (IsMatchDecided(localWins, rivalWins))
+        {
+            EndMatch();
+            return;
+        }
+
+        Log.Info("[ROUND] screen back, the countdown starts");
+        ProtectPlayer(now);
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.FreezeFlag, true); // the screen back, the player still frozen
+        countdownSinceMs = now;
+        countdownShown = 0;
+        step = Step.Countdown;
+    }
+
+    /// <summary>
+    /// 3, 2, 1, then the player can move and the round is on.
+    /// </summary>
+    private static void UpdateCountdown(long now)
+    {
+        int count = ArenaStartModule.GetCountdown(now - countdownSinceMs);
+        if (count == 0)
+        {
+            EventFlagRepository.UpdateFlag(GameFlags.Arena.FadeInFlag, true); // the screen is clear already: this lets the player go
+            StartRound(now);
+            return;
+        }
+        if (count != countdownShown)
+        {
+            ToastRepository.ShowToast(countdownShown == 0 ? $"Round {RoundNumber()}: {count}" : $"{count}");
+            countdownShown = count;
+        }
+    }
+
+    /// <summary>
+    /// A side has RoundsToWin: this game plays its own ending, which also brings the screen back.
+    /// </summary>
+    private static void EndMatch()
+    {
+        bool won = localWins > rivalWins;
+        uint endingFlag = won ? GameFlags.Arena.WinFlag : GameFlags.Arena.LoseFlag;
+        MatchReportModule.AddMatchEvent(MatchEventType.MatchEnded, null, null, won ? SideSteamIds(true) : MatchWinners(), null);
+        EventFlagRepository.UpdateFlag(endingFlag, true);
+        step = Step.MatchOver;
+        Log.Info($"[ROUND] match over: {(won ? "WON" : "LOST")} {localWins}-{rivalWins}, ending flag {endingFlag} ON");
+
+        ulong winner = ffaWins.FirstOrDefault(entry => entry.Value >= RoundsToWin).Key;
+        if (freeForAll && !won && winner != 0)
+        {
+            ToastRepository.ShowToast($"{ShortName(winner)} wins the match");
         }
     }
 
@@ -769,11 +875,10 @@ public static class ArenaRoundModule
         warned = overtimeSaid = false;
         ResetUltimate(); // the loadout was just applied: the gauge is filled for this round from here
         fightSinceMs = now;
-        invincibleUntilMs = now + InvincibleAfterStartMs;
         step = Step.Fighting;
         roundsPlayed++;
         Log.Info($"[ROUND] round {RoundNumber()} starts, score {localWins}-{rivalWins} (this player first)");
-        ToastRepository.ShowToast($"Round {RoundNumber()}: fight!");
+        ToastRepository.ShowToast("Fight!");
     }
 
     /// <summary>
@@ -783,7 +888,6 @@ public static class ArenaRoundModule
     {
         EventFlagRepository.UpdateFlag(GameFlags.Arena.InvincibleFlag, true);
         invincibleSinceMs = now;
-        invincibleUntilMs = 0;
     }
 
     static void StopRound(long now)
@@ -868,9 +972,9 @@ public static class ArenaRoundModule
     static int RoundNumber() => roundsDecided + 1;
 
     /// <summary>
-    /// The round being played (1 = the first), null outside an Arena match.
+    /// The round being played (1 = the first), null outside an Arena match and before its first round.
     /// </summary>
-    public static int? CurrentRound => step == Step.Off ? null : roundsPlayed;
+    public static int? CurrentRound => step == Step.Off || roundsPlayed == 0 ? null : roundsPlayed;
 
     /// <summary>
     /// The Steam ids of the local player's side (the local player and the teammates), or of every rival.
@@ -1005,9 +1109,9 @@ public static class ArenaRoundModule
     }
 
     /// <summary>
-    /// Every tick in the arena: the invincible flag may be ON only between a team being out and InvincibleAfterStartMs into the next
-    /// round (or the ending, after the last round), and never longer than MaxInvincibleMs. Anything else (the next round is on,
-    /// a flag left from an earlier game) turns it OFF at once.
+    /// Every tick in the arena: the invincible flag may be ON only between a team being out and the next round's "Fight!" (or the
+    /// ending, after the last round), during the first round's countdown, and never longer than MaxInvincibleMs. Anything else (the
+    /// next round is on, a flag left from an earlier game) turns it OFF at once.
     /// </summary>
     static void LimitInvincibility(long now)
     {
@@ -1024,7 +1128,7 @@ public static class ArenaRoundModule
             reason = $"held {MaxInvincibleMs / 1000} s";
         else if (step == Step.Off)
             reason = "no match on";
-        else if (step == Step.Fighting && IsHurtAgain(teamOutSinceMs, invincibleUntilMs, now))
+        else if (step == Step.Fighting && teamOutSinceMs == 0)
             reason = $"round {RoundNumber()} is on";
 
         if (reason is null)
@@ -1033,16 +1137,6 @@ public static class ArenaRoundModule
         EventFlagRepository.UpdateFlag(GameFlags.Arena.InvincibleFlag, false);
         Log.Info($"[ROUND] invincible flag {GameFlags.Arena.InvincibleFlag} OFF: {reason} ({(now - invincibleSinceMs) / 1000.0:F1} s ON)");
         invincibleSinceMs = 0;
-        invincibleUntilMs = 0;
-    }
-
-    /// <summary>
-    /// A round is fought: hits count again, unless a team is out (the verdict waits) or the round only just started.
-    /// `invincibleUntilMs` 0 = this round gave no invincibility.
-    /// </summary>
-    internal static bool IsHurtAgain(long teamOutSinceMs, long invincibleUntilMs, long now)
-    {
-        return teamOutSinceMs == 0 && (invincibleUntilMs == 0 || now >= invincibleUntilMs);
     }
 
     static void TurnOff(uint flag, string name)

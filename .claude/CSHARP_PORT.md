@@ -130,7 +130,7 @@ game (TASKS ARENA-FFA).
 
 1. **Cancel the attacks still in flight at a round end.** A spell cast just before a round ends can land after the reset
    (Leonardo forced it on two instances). Today `ArenaRoundModule` covers this with invincibility (`InvincibleFlag`, event
-   99100911, `Set Character Invincibility` 2004:15) from the round end until 1.5 s into the next round, capped at 15 s.
+   99100911, `Set Character Invincibility` 2004:15) from the round end until the next round's "Fight!" (after the 3 s countdown), capped at 30 s.
    Leonardo wants the real fix: remove every bullet / spell the local player owns at the round end, so nothing carries over.
    - What is known: the NR instruction list (DarkScript3 `nr-common.emedf.json`) has `Shoot Bullet` (2003:5, 2003:125) and
      `Create Bullet Owner` (2004:7), but no instruction that deletes bullets `[SOURCE: emedf]`. So the fix is likely in memory:

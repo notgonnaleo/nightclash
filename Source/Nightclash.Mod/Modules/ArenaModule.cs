@@ -6,9 +6,9 @@ namespace Nightclash.Mod.Modules;
 
 /// <summary>
 /// The Arena match entry, once per match: the screen goes black, the local player is warped into the Nightlord arena,
-/// moved to its team's spawn facing the other team (in a Free-for-All to its spot on a circle, facing the centre), then the screen
-/// comes back. Every game of the session does this for
-/// its own player (the events and the position write touch only the local player).
+/// moved to its team's spawn facing the other team (in a Free-for-All to its spot on a circle, facing the centre) and given the
+/// loadout. The screen stays black: ArenaRoundModule brings it back when the round's countdown starts. Every game of the session does
+/// this for its own player (the events and the position write touch only the local player).
 /// </summary>
 public static class ArenaModule
 {
@@ -61,9 +61,8 @@ public static class ArenaModule
         WaitWarp,       // black screen and warp flag ON, waiting for event 99100900 to take the flag
         WaitArrival,    // warping: waiting for the player to stand at the arrival point
         CheckSpawn,     // moved to the spawn: waiting for the move to hold
-        WaitOthers,     // a round reset: on the spawn with the loadout, the screen stays black until every other player is ready too
         Failed,         // the entry timed out before reaching a spawn
-        Done,           // the screen is back: this match's entry is over
+        Done,           // on the spawn with the loadout, the screen still black: ArenaRoundModule goes on from here
     }
 
     static Step step = Step.WaitExpedition;
@@ -82,12 +81,6 @@ public static class ArenaModule
     /// On its spawn while the arena's events do not run yet (still loading, or waiting for the other player); 0 = not waiting.
     /// </summary>
     static long waitingForEventsSinceMs;
-
-    /// <summary>
-    /// A round reset (not the match entry): the screen comes back only once every other player is ready (WaitOthers).
-    /// </summary>
-    static bool roundReset;
-    static long waitOthersSinceMs;
 
     /// <summary>
     /// Teammates start side by side, this far apart across the arena.
@@ -123,20 +116,19 @@ public static class ArenaModule
     static int Sideways(int place) => place % 2 == 1 ? (place + 1) / 2 : -place / 2;
 
     /// <summary>
-    /// The player stands on its spawn and the screen is back: the match entry, or a round reset, is over.
+    /// The player stands on its spawn with the loadout, behind the black screen: the match entry, or a round reset, is over.
     /// </summary>
     public static bool OnSpawn => step == Step.Done;
 
     /// <summary>
     /// Between two rounds (the screen already black): the player goes back to its spawn, and once the move holds the loadout
-    /// is applied again and the screen comes back, as at the match entry.
+    /// is applied again, as at the match entry.
     /// </summary>
     public static void ReturnToSpawn(Player local)
     {
         long now = Environment.TickCount64;
         warpedAtMs = now; // the give-up timer counts from here
         heldSinceMs = 0;
-        roundReset = true;
         MoveToSpawn(local, now);
         step = Step.CheckSpawn;
     }
@@ -266,25 +258,12 @@ public static class ArenaModule
                 if (heldSinceMs == 0)
                     heldSinceMs = now;
 
-                if (now - heldSinceMs >= OnSpawnHoldMs && roundReset)
-                {
-                    ArenaLoadoutModule.GiveArenaLoadout(local);
-                    waitOthersSinceMs = now;
-                    step = Step.WaitOthers;
-                    break;
-                }
-
                 if (now - heldSinceMs >= OnSpawnHoldMs)
                 {
                     ArenaLoadoutModule.GiveArenaLoadout(local);
-                    EventFlagRepository.UpdateFlag(GameFlags.Arena.FadeInFlag, true);
                     step = Step.Done;
-                    Log.Info($"[ARENA] on spawn {spawnName}: screen back");
+                    Log.Info($"[ARENA] on spawn {spawnName}: the screen stays black until everyone is ready");
                 }
-                break;
-
-            case Step.WaitOthers:
-                WaitForOthers(snapshot, now);
                 break;
 
             case Step.Failed:
@@ -389,41 +368,6 @@ public static class ArenaModule
     /// <summary>
     /// Past EntryTimeoutMs since the warp: bring the screen back wherever the player is, so nobody stays stuck in black.
     /// </summary>
-    /// <summary>
-    /// A round reset: nobody sees another player stand up or heal. The screen comes back once every other player of the match is up
-    /// with their HP full (healed on their spawn by the loadout), or after WaitOthersGiveUpMs.
-    /// </summary>
-    static void WaitForOthers(GameSnapshot snapshot, long now)
-    {
-        const long WaitOthersGiveUpMs = 15000;
-
-        List<Player> waitingFor = [.. snapshot.Players.Where(player => !player.IsLocalPlayer && !IsReadyForRound(player))];
-        bool gaveUp = now - waitOthersSinceMs >= WaitOthersGiveUpMs;
-        if (waitingFor.Count > 0 && !gaveUp)
-        {
-            return;
-        }
-
-        if (gaveUp && waitingFor.Count > 0)
-        {
-            Log.Error($"[ARENA] {waitingFor.Count} player(s) still not ready after {WaitOthersGiveUpMs / 1000} s: screen back anyway");
-        }
-        EventFlagRepository.UpdateFlag(GameFlags.Arena.FadeInFlag, true);
-        step = Step.Done;
-        roundReset = false;
-        Log.Info($"[ARENA] on spawn {spawnName}, everyone ready after {now - waitOthersSinceMs} ms: screen back");
-    }
-
-    /// <summary>
-    /// The player stands (not down, not getting up) with their HP full.
-    /// </summary>
-    internal static bool IsReadyForRound(Player player)
-    {
-        const float FullWithin = 0.99f; // of the maximum HP
-
-        return player.CombatState == 0 && player.HealthPoints >= player.MaxHealthPoints * FullWithin;
-    }
-
     static bool GaveUp(long now)
     {
         if (now - warpedAtMs < EntryTimeoutMs)
@@ -452,7 +396,6 @@ public static class ArenaModule
         inExpeditionSinceMs = 0;
         heldSinceMs = 0;
         waitingForEventsSinceMs = 0;
-        roundReset = false;
     }
 
     static string Format(Vector3 position) => $"({position.X:F1}, {position.Y:F1}, {position.Z:F1})";

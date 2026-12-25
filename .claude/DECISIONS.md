@@ -521,3 +521,8 @@ Replaces "Respawn far is back" (2026-12-10).
   each game decided from what it saw, so two deaths close together gave two answers (testing-log 2026-12-23, run 2).
 - 2026-12-24: the Battle Royale queue always waits for 6 players in Solo, Duo and Trio, with no start with fewer after a time (Leonardo):
   who wants a smaller match opens a custom room. The Arena keeps 2 teams (2 / 4 / 6), Free-for-All 3 to 6.
+- 2026-12-24: every Arena round, the first too, starts together (Leonardo): each game tells the others when its player is ready (on the
+  spawn, loadout given, full HP; MessageBus topic 9), then everyone sees the arena frozen for a 3, 2, 1 and "Fight!" lets them go. The
+  wait gives up after 15 s, 30 s in the first round. Hits count from "Fight!", no longer 1.5 s into the round. Why: a game judged the
+  others by their HP, and a player the game respawned has full HP before they are back on their spawn, so in 6 of 15 round changes
+  the winner started 1.3 to 2.6 s earlier (logs 2026-12-23 and 24).
