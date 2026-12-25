@@ -60,7 +60,7 @@ public static class ArenaEvents
                 WhenFlagOn(ModEventIds.Arena.DeathBannerEvent, GameFlags.Arena.DeathBannerFlag, ShowBanner(Banner.YouDied)),
                 WhenFlagOn(ModEventIds.Arena.RoundWonBannerEvent, GameFlags.Arena.RoundWonBannerFlag, ShowBanner(Banner.RivalFelled)),
                 // The mod points these two banner rows at our countdown and our score for the length of an Arena match.
-                WhenFlagOn(ModEventIds.Arena.CountdownEvent, GameFlags.Arena.CountdownFlag, ShowBanner((Banner)ArenaCountdown.BannerRow)),
+                WhenFlagOn(ModEventIds.Arena.CountdownEvent, GameFlags.Arena.CountdownFlag, Countdown()),
                 WhenFlagOn(ModEventIds.Arena.ScoreEvent, GameFlags.Arena.ScoreFlag,
                     FadeScreen(0.0f, 0.0f, freezePlayer: true), ShowBanner((Banner)ArenaScoreScreen.BannerRow)),
 
@@ -225,6 +225,21 @@ public static class ArenaEvents
             .. actions,
             Restart(),
         ]);
+
+    /// <summary>
+    /// The countdown's banner, which has the sound of its title, with a sound for each number and one for "FIGHT!".
+    /// </summary>
+    static EMEVD.Instruction[] Countdown()
+    {
+        List<EMEVD.Instruction> lines = [ShowBanner((Banner)ArenaCountdown.BannerRow)];
+        for (int number = ArenaCountdown.Seconds; number >= 1; number--)
+        {
+            lines.Add(PlayMenuSound(ArenaCountdown.NumberSoundId));
+            lines.Add(Wait(number > 1 ? 1.0f : 1.0f - ArenaCountdown.FightSoundLeadSeconds));
+        }
+        lines.Add(PlayMenuSound(ArenaCountdown.FightSoundId));
+        return [.. lines];
+    }
 
     /// <summary>
     /// The match mode flag `on` ON (none for null) and the other two OFF, then wait a second and read the card again.

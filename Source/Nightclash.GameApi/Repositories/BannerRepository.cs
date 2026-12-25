@@ -38,15 +38,15 @@ public static class BannerRepository
             return true;
         }
 
-        WriteBannerRow(bannerRow, row, NoneEffect, NoneText, NoneText, NoneText);
+        WriteBannerRow(bannerRow, row, NoneEffect, NoneSound, NoneText, NoneText, NoneText);
         return true;
     }
 
     /// <summary>
-    /// Makes one of the game's banners play another animation with other texts (up to three, one per part of the animation), without
-    /// a sound, until UpdateBannerShown(shown: true) brings its own back. False when the banner table or the row is not there.
+    /// Makes one of the game's banners play another animation with another menu sound and other texts (up to three, one per part of the
+    /// animation), until UpdateBannerShown(shown: true) brings its own back. False when the banner table or the row is not there.
     /// </summary>
-    public static bool UpdateBanner(uint bannerRow, int style, int textId, int secondTextId = NoneText, int thirdTextId = NoneText)
+    public static bool UpdateBanner(uint bannerRow, int style, int soundId, int textId, int secondTextId = NoneText, int thirdTextId = NoneText)
     {
         nint row = GetBannerRowAddress(bannerRow);
         if (row == 0)
@@ -54,11 +54,11 @@ public static class BannerRepository
             return false;
         }
 
-        WriteBannerRow(bannerRow, row, style, textId, secondTextId, thirdTextId);
+        WriteBannerRow(bannerRow, row, style, soundId, textId, secondTextId, thirdTextId);
         return true;
     }
 
-    private static void WriteBannerRow(uint bannerRow, nint row, int style, int textId, int secondTextId, int thirdTextId)
+    private static void WriteBannerRow(uint bannerRow, nint row, int style, int soundId, int textId, int secondTextId, int thirdTextId)
     {
         if (!VanillaRows.ContainsKey(bannerRow))
         {
@@ -68,7 +68,7 @@ public static class BannerRepository
         }
         GameMemory.Write(row + Offsets.BannerRow.Effect, style);
         GameMemory.Write(row + Offsets.BannerRow.TextId, textId);
-        GameMemory.Write(row + Offsets.BannerRow.SoundId, NoneSound);
+        GameMemory.Write(row + Offsets.BannerRow.SoundId, soundId);
         GameMemory.Write(row + Offsets.BannerRow.SecondTextId, secondTextId);
         GameMemory.Write(row + Offsets.BannerRow.ThirdTextId, thirdTextId);
     }

@@ -29,4 +29,9 @@ public static class ArenaScoreScreen
     public const int ScoreTextId = 99100143;
     public const int RivalNameTextId = 99100144;
     public const int PlaceholderLength = 40;
+
+    /// <summary>
+    /// The sound of the game's "OBJECTIVE ACHIEVED" banner: it hits as the score comes up and is gone when the screen is black again.
+    /// </summary>
+    public const int SoundId = 600000001;
 }

@@ -408,7 +408,7 @@ public static class ArenaRoundModule
         step = Step.Countdown;
 
         int textId = GetRoundTitle(RoundNumber(), [localWins, .. RivalSideWins()]);
-        countdownBannerSet = BannerRepository.UpdateBanner(ArenaCountdown.BannerRow, ArenaCountdown.Style, textId);
+        countdownBannerSet = BannerRepository.UpdateBanner(ArenaCountdown.BannerRow, ArenaCountdown.Style, GetRoundSound(textId), textId);
         if (countdownBannerSet)
         {
             EventFlagRepository.UpdateFlag(GameFlags.Arena.CountdownFlag, true);
@@ -506,7 +506,7 @@ public static class ArenaRoundModule
         {
             return false;
         }
-        scoreBannerSet = BannerRepository.UpdateBanner(ArenaScoreScreen.BannerRow, ArenaScoreScreen.Style,
+        scoreBannerSet = BannerRepository.UpdateBanner(ArenaScoreScreen.BannerRow, ArenaScoreScreen.Style, ArenaScoreScreen.SoundId,
             ArenaScoreScreen.LocalNameTextId, ArenaScoreScreen.ScoreTextId, ArenaScoreScreen.RivalNameTextId);
         if (!scoreBannerSet)
         {
@@ -568,6 +568,15 @@ public static class ArenaRoundModule
             return ArenaCountdown.MatchPointTextId;
         }
         return ArenaCountdown.FirstRoundTextId + Math.Min(round, ArenaCountdown.RoundTextCount) - 1;
+    }
+
+    /// <summary>
+    /// The sound with a round's title: a round that can end the match has its own.
+    /// </summary>
+    internal static int GetRoundSound(int titleTextId)
+    {
+        bool canEndTheMatch = titleTextId is ArenaCountdown.MatchPointTextId or ArenaCountdown.FinalRoundTextId;
+        return canEndTheMatch ? ArenaCountdown.DecisiveRoundSoundId : ArenaCountdown.RoundSoundId;
     }
 
     /// <summary>

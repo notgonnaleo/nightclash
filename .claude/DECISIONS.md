@@ -534,9 +534,11 @@ Replaces "Respawn far is back" (2026-12-10).
   mockups; the others: an emblem as in "DAY 1", a dark strip as in "YOU DIED"). How it is made: re/GFX_UI.md §12.
 - 2026-12-25: between two Arena rounds the score fills the screen, "Leo   1 - 0   Sam", for the 3.9 s a downed player needs to stand up, and the
   countdown says "MATCH POINT" when one side can win the match with the round, "FINAL ROUND" when both can (Leonardo). Teams are "YOUR TEAM"
-  and "RIVALS"; a Free-for-All names the best rival. With 2 rounds to win, "ROUND 2" is therefore never shown. Next, once this is approved: a
-  sound for the countdown. A rematch at the end of a match waits: Leonardo has his own plan for it.
+  and "RIVALS"; a Free-for-All names the best rival. With 2 rounds to win, "ROUND 2" is therefore never shown.
+  A rematch at the end of a match waits: Leonardo has his own plan for it.
 - 2026-12-25: in the Arena a player who goes down has lost the round at once, whatever HP they fell with, and the mod never takes a player's HP
   there (Leonardo). Why: a player fell with 681 of 840 HP, the round went on for 15 s, and when they got up the revive guard killed them. The
   downed player still stands up instead of dying and respawning, but 0.5 s after the score comes, so nobody sees it. A real death took the same
   12.5 s from the fall to "FIGHT!" (one case), but goes through the game's loading. "DAY 1" is off in the Arena: it came over the countdown.
+- 2026-12-25: every banner of an Arena round has a sound, all from the game's own menu sounds (Leonardo asked for sounds everywhere; the picks are
+  Claude's, from measurements; he approved them in the game). Which and why: `ArenaCountdown`, `ArenaScoreScreen`, re/GFX_UI.md §12.

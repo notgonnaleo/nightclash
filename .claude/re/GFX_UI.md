@@ -213,6 +213,9 @@ for it in the test).
 | Under a black screen | not seen: the fade of `2004[77]` darkens the HUD and the banners as much as the scene (measured in 3 screenshots of a fade-in: 8 %, 26 % and 47 % of the light left on both) | `[VERIFIED: screenshots of the arena-getup runs]` |
 | Playing | the clip waits on its empty first frame; the game plays it from the label `Normal`, `OneShot` or `FadeIn` (`exe+0x9AAC20`). The clip's own script stops it on its last frame: that number is in the file's script code, not in the clip | `[VERIFIED: static, ffdec]` |
 | How long | 30 frames per second: DAY 1 / 2 / 3 5.3 s, YOU DIED 2.8 s, the FELLED ones 3 s, DEFEAT 6 s, row 3010's YOU DIED 10 s | `[VERIFIED: ffdec]` |
+| The sound | the row's `+0x08`, a menu sound: event `Play_f<id, 9 digits>` in `sd/cs_main.bnk`, which is always loaded (all the rows' ids found there by hash). It starts with the banner (`exe+0x9AAC20`) | `[VERIFIED: static]` |
+| A menu sound alone | event instruction `2010[2]` (entity 10000 = this game's player, type 2 = menu, id), as m10 event 1000009203 does | `[VERIFIED: event dump]` |
+| Sounds with side effects | some also change the volume of the game's music or other sounds for a few seconds: 4500 ("Matchmaking complete"), 7201 ("DAY 1"), 8001, 400000000, 700000010 ("COMMENCE", mutes sound 7100 for 3 s), 800000000. Only play: 340, 2000, 2210, 2220, 8000, 35000, 35005, 35100, 600000000, 600000001, 700000011, 900000000, 900000020 | `[VERIFIED: static, the bank's actions]` |
 | Clips no row plays | `TextEffect_100` and those with a number from 6 to 39 | `[VERIFIED: param dump of 1.03.3]` |
 
 **Ours** (`ArenaBannersPatch`, 125 frames each; the stop frame is one signed byte, so 128 at most). For an Arena match the mod points a row of the

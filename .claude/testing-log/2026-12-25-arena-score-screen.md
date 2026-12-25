@@ -35,3 +35,7 @@ Game 1.3.3.0, Arena 1x1 through the queue, played by Leonardo (logs `nightclash-
 **With the black background** (Leonardo, two lab instances; logs not read)
 
 - PASS (Leonardo): approved, he likes the score on the black screen.
+
+**Sounds on the countdown and the score** (Leonardo; logs not read)
+
+- PASS (Leonardo): approved as they are. Which sounds: `ArenaCountdown`, `ArenaScoreScreen`.

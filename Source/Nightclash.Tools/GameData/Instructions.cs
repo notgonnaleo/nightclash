@@ -86,6 +86,16 @@ public static class Instructions
     /// </summary>
     public static EMEVD.Instruction ShowBanner(Banner banner) => Make(2007, 19, (int)banner);
 
+    /// <summary>
+    /// Plays one of the game's menu sounds, heard by this game only (m10 1000009203 plays its sound 1100 so).
+    /// </summary>
+    public static EMEVD.Instruction PlayMenuSound(int soundId)
+    {
+        const int LocalPlayerEntity = 10000, MenuSound = 2;
+
+        return Make(2010, 2, LocalPlayerEntity, MenuSound, soundId);
+    }
+
     public static EMEVD.Instruction ShowBlinkingMessage(int messageId) => Make(2007, 4, messageId);
 
     /// <summary>

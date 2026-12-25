@@ -33,4 +33,18 @@ public static class ArenaCountdown
     /// </summary>
     public const int MatchPointTextId = 99100140;
     public const int FinalRoundTextId = 99100141;
+
+    /// <summary>
+    /// The game's own menu sounds. With the title: a deep swell, or for "MATCH POINT" and "FINAL ROUND" the one of "The threat of Night
+    /// emerges". A drum hit with each number, and the sound of the game's "COMMENCE" banner with "FIGHT!".
+    /// </summary>
+    public const int RoundSoundId = 600000000;
+    public const int DecisiveRoundSoundId = 2220;
+    public const int NumberSoundId = 900000020;
+    public const int FightSoundId = 700000010;
+
+    /// <summary>
+    /// The "COMMENCE" sound swells before it hits: it starts this long before "FIGHT!", so the hit comes with the text.
+    /// </summary>
+    public const float FightSoundLeadSeconds = 0.3f;
 }

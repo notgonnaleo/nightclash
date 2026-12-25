@@ -121,6 +121,7 @@ Steam calls, menus and toasts. Those are tested by playing.
 | Arena round | A player was ready for the last round | They must say it again for the next one | `ReadyForARoundDoesNotCountForTheNext` |
 | Arena round | Everyone is ready | 3, 2, 1, one second each, then fight | `CountdownGoesThreeTwoOneFight` |
 | Arena round | One side is a round away from winning the match | The countdown says "MATCH POINT", or "FINAL ROUND" when both are | `CountdownSaysWhenTheRoundCanEndTheMatch` |
+| Arena round | The countdown says "MATCH POINT" or "FINAL ROUND" | It has another sound than a normal round | `RoundThatCanEndTheMatchHasItsOwnSound` |
 | Arena round | Free-for-All: some players are a round away | "FINAL ROUND" only when every player is | `FreeForAllRoundIsTheFinalOneOnlyWhenEveryoneCanWin` |
 | Arena round | The score between two rounds | It names the rival with the most rounds, "RIVALS" when several have the same | `ScoreNamesTheRivalWithTheMostRounds` |
 | Arena round | A name with more than 14 letters on the score | It is cut | `LongNameIsCutOnTheScore` |

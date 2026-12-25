@@ -285,6 +285,16 @@ public class ArenaRoundTests
         Assert.Equal(textId, ArenaRoundModule.GetRoundTitle(round, [localWins, rivalWins]));
     }
 
+    [Theory]
+    [InlineData(ArenaCountdown.FirstRoundTextId, ArenaCountdown.RoundSoundId)]
+    [InlineData(ArenaCountdown.FirstRoundTextId + 1, ArenaCountdown.RoundSoundId)]
+    [InlineData(ArenaCountdown.MatchPointTextId, ArenaCountdown.DecisiveRoundSoundId)]
+    [InlineData(ArenaCountdown.FinalRoundTextId, ArenaCountdown.DecisiveRoundSoundId)]
+    public void RoundThatCanEndTheMatchHasItsOwnSound(int titleTextId, int soundId)
+    {
+        Assert.Equal(soundId, ArenaRoundModule.GetRoundSound(titleTextId));
+    }
+
     [Fact]
     public void FreeForAllRoundIsTheFinalOneOnlyWhenEveryoneCanWin()
     {
