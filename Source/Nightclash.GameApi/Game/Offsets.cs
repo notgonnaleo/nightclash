@@ -138,6 +138,8 @@ internal static class Offsets
         public const int Effect = 0x00; // which banner style plays (row 0: 0)
         public const int TextId = 0x04; // a CL_MenuText id (row 0: -1)
         public const int SoundId = 0x08; // the sound with it (row 0: -1)
+        public const int SecondTextId = 0x14; // the text of the part "Text_1", for the styles that have one (-1: none)
+        public const int ThirdTextId = 0x18; // the text of the part "Text_2" (-1: none)
     }
 
     /// <summary>

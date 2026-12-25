@@ -39,7 +39,7 @@ public static class GameDataCommand
                 patch => patch.Apply(eventsIn, eventsOut)),
             () => TextFilePatch.ApplyAll(unpackedDir, targetPath,
                 LoadoutTexts.Patch, CardTexts.Patch, ToastTexts.Patch, MenuTexts.Rows, MenuTexts.Title, RoundtableShortcuts.Texts,
-                MatchmakingEvents.Texts, NumberOfPlayersTexts.Patch),
+                MatchmakingEvents.Texts, NumberOfPlayersTexts.Patch, ArenaCountdownTexts.Patch, ArenaScoreTexts.Patch),
             () => ExpeditionCards.Patch.Apply(unpackedDir, targetPath),
             () =>
             {
@@ -51,6 +51,7 @@ public static class GameDataCommand
             () => MenuArtworkPatch.Apply(repoRoot, unpackedDir, targetPath),
             () => ScreenLayoutPatch.Apply(unpackedDir, targetPath),
             () => StatusScoreboardPatch.Apply(unpackedDir, targetPath),
+            () => ArenaBannersPatch.Apply(unpackedDir, targetPath),
             () => HawkRoutePatch.Apply(unpackedDir, targetPath));
         // RoundtableArmoryPatch.Apply(unpackedDir, targetPath); Removed for now because we added it to round table
 

@@ -14,6 +14,26 @@ public class ArenaRoundTests
     private const ulong Rival = 10;
     private const ulong OtherRival = 11;
 
+    [Theory]
+    [InlineData(0, 0, true)] // dead
+    [InlineData(0, 1, true)] // down
+    [InlineData(681, 1, true)] // down with HP left
+    [InlineData(1, 0, false)]
+    public void PlayerWhoGoesDownIsOutWhateverTheirHp(uint healthPoints, byte combatState, bool isBeaten)
+    {
+        Player player = new Player { HealthPoints = healthPoints, MaxHealthPoints = 840, CombatState = combatState };
+
+        Assert.Equal(isBeaten, ArenaRoundModule.IsBeaten(player));
+    }
+
+    [Fact]
+    public void PlayerStandsUpOnlyOnceTheScoreHidesThem()
+    {
+        Assert.False(ArenaRoundModule.IsSceneHidden(coveredSinceMs: 0, now: 5000));
+        Assert.False(ArenaRoundModule.IsSceneHidden(coveredSinceMs: 5000, now: 5499));
+        Assert.True(ArenaRoundModule.IsSceneHidden(coveredSinceMs: 5000, now: 5500));
+    }
+
     [Fact]
     public void RoundGoesOnWhileATeammateFights()
     {
@@ -253,6 +273,34 @@ public class ArenaRoundTests
     public void CountdownGoesThreeTwoOneFight(long elapsedMs, int count)
     {
         Assert.Equal(count, ArenaStartModule.GetCountdown(elapsedMs));
+    }
+
+    [Theory]
+    [InlineData(0, 0, 1, ArenaCountdown.FirstRoundTextId)]
+    [InlineData(1, 0, 2, ArenaCountdown.MatchPointTextId)]
+    [InlineData(0, 1, 2, ArenaCountdown.MatchPointTextId)]
+    [InlineData(1, 1, 3, ArenaCountdown.FinalRoundTextId)]
+    public void CountdownSaysWhenTheRoundCanEndTheMatch(int localWins, int rivalWins, int round, int textId)
+    {
+        Assert.Equal(textId, ArenaRoundModule.GetRoundTitle(round, [localWins, rivalWins]));
+    }
+
+    [Fact]
+    public void FreeForAllRoundIsTheFinalOneOnlyWhenEveryoneCanWin()
+    {
+        Assert.Equal(ArenaCountdown.MatchPointTextId, ArenaRoundModule.GetRoundTitle(3, [1, 1, 0]));
+        Assert.Equal(ArenaCountdown.FinalRoundTextId, ArenaRoundModule.GetRoundTitle(4, [1, 1, 1]));
+    }
+
+    [Fact]
+    public void ScoreNamesTheRivalWithTheMostRounds()
+    {
+        const ulong Other = Rival + 1;
+
+        Assert.Equal(Rival, ArenaRoundModule.GetNamedRival(new() { [Rival] = 0 }));
+        Assert.Equal(Other, ArenaRoundModule.GetNamedRival(new() { [Rival] = 0, [Other] = 1 }));
+        Assert.Equal(0ul, ArenaRoundModule.GetNamedRival(new() { [Rival] = 1, [Other] = 1 }));
+        Assert.Equal(0ul, ArenaRoundModule.GetNamedRival([]));
     }
 
     [Fact]

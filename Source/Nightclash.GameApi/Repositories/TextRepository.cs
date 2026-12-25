@@ -86,6 +86,28 @@ public static class TextRepository
     }
 
     /// <summary>
+    /// Writes `newText` over one of our placeholder texts: a run of '_' that our game data package adds, `length` long. A longer text
+    /// is cut, so that the last '_' stays and shows that the text is still our placeholder. False when it is not there.
+    /// </summary>
+    public static bool UpdatePlaceholderText(int id, string newText, int length)
+    {
+        try
+        {
+            nint text = GetTextAddress(id);
+            if (text == 0 || GameMemory.Read<char>(text + (length - 1) * sizeof(char)) != '_')
+            {
+                return false;
+            }
+            string line = (newText.Length <= length - 2 ? newText : newText[..(length - 2)]) + '\0';
+            return GameMemory.TryWriteBytes(text, MemoryMarshal.AsBytes(line.AsSpan()));
+        }
+        catch (InvalidOperationException)
+        {
+            return false; // the tables cannot be read yet (a map load)
+        }
+    }
+
+    /// <summary>
     /// The text is in the game's text tables (false while they are not loaded yet, or when our game data package is missing).
     /// </summary>
     public static bool IsTextLoaded(int id)

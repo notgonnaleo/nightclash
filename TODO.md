@@ -31,3 +31,6 @@ Vida dos summons pro revenant nao atualiza pro rival, mas o player revenent ve e
 
 Problema #3
 Os summons do revenant continuam spawnados msm dps da virada do round
+
+- Adicionar sons pras animacoes de round etc
+- Criar tela de scoreboard pra mostrar no final da patida

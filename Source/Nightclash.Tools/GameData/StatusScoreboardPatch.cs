@@ -114,7 +114,7 @@ internal static class StatusScoreboardPatch
     }
 
     /// <summary>The tag at `cursor`: its type and where its body is; `cursor` moves past it.</summary>
-    static (int Type, Range Body) ReadTag(byte[] data, ref int cursor)
+    internal static (int Type, Range Body) ReadTag(byte[] data, ref int cursor)
     {
         ushort header = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(cursor));
         cursor += 2;

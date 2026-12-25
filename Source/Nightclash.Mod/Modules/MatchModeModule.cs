@@ -16,7 +16,7 @@ public static class MatchModeModule
 
     static bool matchToastsOff;
     static bool? matchToastsApplied; // what was last asked of the game, null = not yet
-    static bool? levelLostBannerApplied; // what was last asked of the game, null = not yet
+    static bool? arenaBannersApplied; // what was last asked of the game, null = not yet
 
     /// <summary>
     /// The game's toasts that are off in a match of ours (their toast rows and own texts, game 1.03.3):
@@ -26,9 +26,11 @@ public static class MatchModeModule
     static readonly (uint Row, int VanillaText, string Name)[] MatchToasts = [(12200, 337970, "Memory fragment found"), (5000, 337500, "Near death")];
 
     /// <summary>
-    /// The game's "LEVEL LOST" banner (FeTextEffectParam row, game 1.03.3), shown to a player who died: off in an Arena match.
+    /// The game's banners that are off in an Arena match (their FeTextEffectParam rows, game 1.03.3):
+    /// - "LEVEL LOST": shown to a player who died;
+    /// - "DAY 1": shown when the expedition starts, over the first round's countdown.
     /// </summary>
-    const uint LevelLostBannerRow = 3108;
+    static readonly (uint Row, string Name)[] ArenaBanners = [(3108, "LEVEL LOST"), (4099, "DAY 1")];
 
     public static void Update(GameSnapshot session)
     {
@@ -47,7 +49,7 @@ public static class MatchModeModule
         else if (session.Local is { IsPlayerAtRoundtable: false })
             matchToastsOff = false;
         UpdateMatchToasts(off: matchToastsOff);
-        UpdateLevelLostBanner(off: mode.IsArena());
+        UpdateArenaBanners(off: mode.IsArena());
 
         if (mode == Current)
             return;
@@ -74,19 +76,22 @@ public static class MatchModeModule
         matchToastsApplied = off;
     }
 
-    static void UpdateLevelLostBanner(bool off)
+    static void UpdateArenaBanners(bool off)
     {
-        if (levelLostBannerApplied == off)
+        if (arenaBannersApplied == off)
             return;
-        if (BannerRepository.UpdateBannerShown(LevelLostBannerRow, shown: !off))
+        foreach ((uint row, string name) in ArenaBanners)
         {
-            Log.Info($"[TOAST] \"LEVEL LOST\" banner {(off ? "off" : "on")}");
+            if (BannerRepository.UpdateBannerShown(row, shown: !off))
+            {
+                Log.Info($"[TOAST] \"{name}\" banner {(off ? "off" : "on")}");
+            }
+            else if (arenaBannersApplied is null)
+            {
+                Log.Error($"[TOAST] \"{name}\" banner row not found: that banner stays");
+            }
         }
-        else if (levelLostBannerApplied is null)
-        {
-            Log.Error("[TOAST] \"LEVEL LOST\" banner row not found: that banner stays");
-        }
-        levelLostBannerApplied = off;
+        arenaBannersApplied = off;
     }
 
     static MatchMode ReadMode()

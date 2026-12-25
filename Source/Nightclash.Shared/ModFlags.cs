@@ -117,6 +117,18 @@ public static class GameFlags
         /// this game's screen (the event turns it OFF).
         /// </summary>
         public const uint RoundWonBannerFlag = 10007519;
+
+        /// <summary>
+        /// The mod turns it ON when a round's countdown starts: "ROUND 1", 3, 2, 1, "FIGHT!" on this game's screen (ArenaCountdown;
+        /// the event turns it OFF).
+        /// </summary>
+        public const uint CountdownFlag = 10007520;
+
+        /// <summary>
+        /// The mod turns it ON at the end of a round: the player frozen and the score on black on this game's screen (ArenaScoreScreen;
+        /// the event turns it OFF).
+        /// </summary>
+        public const uint ScoreFlag = 10007521;
     }
 
     /// <summary>

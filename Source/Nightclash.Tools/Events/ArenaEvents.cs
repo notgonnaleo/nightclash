@@ -1,4 +1,5 @@
 using Nightclash.Tools.GameData;
+using Nightclash.Shared;
 using Nightclash.Shared.ModFlags;
 using Nightclash.Tools.Params;
 using SoulsFormats;
@@ -58,6 +59,10 @@ public static class ArenaEvents
                 // A player down in a round: "YOU DIED" on their own screen; a player still up on the side that won the round: "RIVAL FELLED".
                 WhenFlagOn(ModEventIds.Arena.DeathBannerEvent, GameFlags.Arena.DeathBannerFlag, ShowBanner(Banner.YouDied)),
                 WhenFlagOn(ModEventIds.Arena.RoundWonBannerEvent, GameFlags.Arena.RoundWonBannerFlag, ShowBanner(Banner.RivalFelled)),
+                // The mod points these two banner rows at our countdown and our score for the length of an Arena match.
+                WhenFlagOn(ModEventIds.Arena.CountdownEvent, GameFlags.Arena.CountdownFlag, ShowBanner((Banner)ArenaCountdown.BannerRow)),
+                WhenFlagOn(ModEventIds.Arena.ScoreEvent, GameFlags.Arena.ScoreFlag,
+                    FadeScreen(0.0f, 0.0f, freezePlayer: true), ShowBanner((Banner)ArenaScoreScreen.BannerRow)),
 
                 // Immortal (whole match) and invincible (between rounds) while the mod holds the flag ON.
                 WhileFlagOn(ModEventIds.Arena.ImmortalEvent, GameFlags.Arena.ImmortalFlag,
@@ -209,15 +214,17 @@ public static class ArenaEvents
             Restart());
 
     /// <summary>
-    /// An event of this game only: waits for `flag`, turns it OFF, runs `action`, then waits again.
+    /// An event of this game only: waits for `flag`, turns it OFF, runs `actions`, then waits again.
     /// </summary>
-    static EMEVD.Event WhenFlagOn(long eventId, uint flag, EMEVD.Instruction action) =>
+    static EMEVD.Event WhenFlagOn(long eventId, uint flag, params EMEVD.Instruction[] actions) =>
         NewEvent(eventId,
+        [
             NetworkSyncOff(),
             WaitForFlagOn(flag),
             SetFlag(flag, on: false),
-            action,
-            Restart());
+            .. actions,
+            Restart(),
+        ]);
 
     /// <summary>
     /// The match mode flag `on` ON (none for null) and the other two OFF, then wait a second and read the card again.

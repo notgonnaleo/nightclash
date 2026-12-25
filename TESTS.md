@@ -96,6 +96,8 @@ Steam calls, menus and toasts. Those are tested by playing.
 | Console | A command that does not exist | A message says so | `UnknownCommandIsToldToThePlayer` |
 | Console | A command that fails | A message says why, the next command runs | `CommandThatFailsDoesNotStopTheNext` |
 | Arena round | One player of a team is out, a teammate still fights | The round goes on | `RoundGoesOnWhileATeammateFights` |
+| Arena round | A player goes down, also with HP left | They are out of the round | `PlayerWhoGoesDownIsOutWhateverTheirHp` |
+| Arena round | A fallen player at the end of a round | Stands up only once the score hides them (0.5 s) | `PlayerStandsUpOnlyOnceTheScoreHidesThem` |
 | Arena round | Every player of a team is out | The other team wins the round | `TeamWithEveryoneOutLosesTheRound` |
 | Arena round | Both teams are out within 0.6 s | Draw: nobody scores, the round is played again | `BothTeamsOutTogetherIsADraw` |
 | Arena round | A player is not seen for 10 s | They left: their team plays on without them | `PlayerNotSeenForTenSecondsLeft` |
@@ -118,6 +120,9 @@ Steam calls, menus and toasts. Those are tested by playing.
 | Arena round | Not every player said they are ready | The round waits for the ones who did not | `RoundWaitsForEveryPlayerWhoDidNotSayTheyAreReady` |
 | Arena round | A player was ready for the last round | They must say it again for the next one | `ReadyForARoundDoesNotCountForTheNext` |
 | Arena round | Everyone is ready | 3, 2, 1, one second each, then fight | `CountdownGoesThreeTwoOneFight` |
+| Arena round | One side is a round away from winning the match | The countdown says "MATCH POINT", or "FINAL ROUND" when both are | `CountdownSaysWhenTheRoundCanEndTheMatch` |
+| Arena round | Free-for-All: some players are a round away | "FINAL ROUND" only when every player is | `FreeForAllRoundIsTheFinalOneOnlyWhenEveryoneCanWin` |
+| Arena round | The score between two rounds | It names the rival with the most rounds, "RIVALS" when several have the same | `ScoreNamesTheRivalWithTheMostRounds` |
 | Arena round | A name with more than 14 letters on the score | It is cut | `LongNameIsCutOnTheScore` |
 | Arena round | The player's level or maximum HP goes below the Arena's | They are given again | `PlayerKeepsTheArenasLevelAndHp` |
 | Battle Royale end | One team is left standing for 2 s | That team wins, also its players who fell before | `LastTeamStandingWinsAlsoForItsFallenPlayers` |

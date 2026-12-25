@@ -526,3 +526,17 @@ Replaces "Respawn far is back" (2026-12-10).
   wait gives up after 15 s, 30 s in the first round. Hits count from "Fight!", no longer 1.5 s into the round. Why: a game judged the
   others by their HP, and a player the game respawned has full HP before they are back on their spawn, so in 6 of 15 round changes
   the winner started 1.3 to 2.6 s earlier (logs 2026-12-23 and 24).
+- 2026-12-25: finishing a downed player does nothing in the Arena (Leonardo): the hits land, but the down is held until the screen is black
+  and the player's own game stands them up. In a Battle Royale each hit still takes 3 s off the bleed-out. Why: a finished player died and
+  came back through the game's respawn, and in the 3 rounds of the run of 2026-12-25 that made the wait longer. With it the black screen
+  comes 3 s after the round, not 5: as long as the "RIVAL FELLED" banner (3 s) and "YOU DIED" (2.8 s) last.
+- 2026-12-25: the round countdown is in the middle of the screen, "ROUND 2" over a big 3, 2, 1, then "FIGHT!" (Leonardo, picked from three
+  mockups; the others: an emblem as in "DAY 1", a dark strip as in "YOU DIED"). How it is made: re/GFX_UI.md §12.
+- 2026-12-25: between two Arena rounds the score fills the screen, "Leo   1 - 0   Sam", for the 3.9 s a downed player needs to stand up, and the
+  countdown says "MATCH POINT" when one side can win the match with the round, "FINAL ROUND" when both can (Leonardo). Teams are "YOUR TEAM"
+  and "RIVALS"; a Free-for-All names the best rival. With 2 rounds to win, "ROUND 2" is therefore never shown. Next, once this is approved: a
+  sound for the countdown. A rematch at the end of a match waits: Leonardo has his own plan for it.
+- 2026-12-25: in the Arena a player who goes down has lost the round at once, whatever HP they fell with, and the mod never takes a player's HP
+  there (Leonardo). Why: a player fell with 681 of 840 HP, the round went on for 15 s, and when they got up the revive guard killed them. The
+  downed player still stands up instead of dying and respawning, but 0.5 s after the score comes, so nobody sees it. A real death took the same
+  12.5 s from the fall to "FIGHT!" (one case), but goes through the game's loading. "DAY 1" is off in the Arena: it came over the countdown.

@@ -1,4 +1,5 @@
 using Nightclash.Mod.Network;
+using Nightclash.Shared;
 
 namespace Nightclash.Mod.Modules;
 
@@ -77,12 +78,10 @@ public static class ArenaStartModule
     }
 
     /// <summary>
-    /// The number the countdown shows this long after it started: 3, 2, 1, then 0 = fight.
+    /// The number the countdown is at this long after it started: 3, 2, 1, then 0 = fight.
     /// </summary>
     internal static int GetCountdown(long elapsedMs)
     {
-        const int CountFrom = 3;
-
-        return (int)Math.Max(0, CountFrom - elapsedMs / 1000);
+        return (int)Math.Max(0, ArenaCountdown.Seconds - elapsedMs / 1000);
     }
 }

@@ -199,3 +199,28 @@ unsupported character comes back as `*`, after a message of the game. That cance
 
 **Not there yet:** a typing box longer than 16 characters (`02_992_TextInput3`, 18, is `exe+0x874C40`), the decide sound of a button that stays open (listen
 for it in the test).
+
+## 12. The big centre-screen texts, and two of our own (2026-12-25)
+
+"YOU DIED", "DAY 1", "RIVAL FELLED"... are clips in `01_002_fe_notice.gfx`, named `TextEffect_<style>`. An event shows one with `2007[19]`
+(row of `FeTextEffectParam`).
+
+| What | How | Tag |
+|---|---|---|
+| Which clip a row plays | the row's first field as a signed 16-bit number, put in `"TextEffect_%d"` (`exe+0x9AA02B`) | `[VERIFIED: static]` |
+| One after another | the byte at `+2` is the row's queue (0 to 3; `exe+0x8B49B0`, `0x8B4C30`): a banner waits for the one before it in the same queue. "YOU DIED", the "FELLED" ones and ours use 0, "DAY 1" (row 4099) uses 3, so it plays over ours | `[VERIFIED: static]` |
+| The texts | up to three: the ids at `+0x04`, `+0x14` and `+0x18` of the row (`exe+0x9A9510`, `0x2B41A13`) go in the clip's `Text_0`, `Text_1` and `Text_2` (`exe+0x9AB400`), each a clip with a text field. They are read when the banner is asked for | `[VERIFIED: static]` |
+| Under a black screen | not seen: the fade of `2004[77]` darkens the HUD and the banners as much as the scene (measured in 3 screenshots of a fade-in: 8 %, 26 % and 47 % of the light left on both) | `[VERIFIED: screenshots of the arena-getup runs]` |
+| Playing | the clip waits on its empty first frame; the game plays it from the label `Normal`, `OneShot` or `FadeIn` (`exe+0x9AAC20`). The clip's own script stops it on its last frame: that number is in the file's script code, not in the clip | `[VERIFIED: static, ffdec]` |
+| How long | 30 frames per second: DAY 1 / 2 / 3 5.3 s, YOU DIED 2.8 s, the FELLED ones 3 s, DEFEAT 6 s, row 3010's YOU DIED 10 s | `[VERIFIED: ffdec]` |
+| Clips no row plays | `TextEffect_100` and those with a number from 6 to 39 | `[VERIFIED: param dump of 1.03.3]` |
+
+**Ours** (`ArenaBannersPatch`, 125 frames each; the stop frame is one signed byte, so 128 at most). For an Arena match the mod points a row of the
+game at each one (`BannerRepository.UpdateBanner`) and gives the row back afterwards. `[VERIFIED: Arena, two instances, 2026-12-25]`.
+- The countdown: in the place of `TextEffect_100` (stop frame byte at `0x2849F` of the original file), row 1080.
+- The score between two rounds: in the place of `TextEffect_6` (byte at `0x28D10`), row 1070. It has a black background of its own, because of
+  the line above: a stage-sized rectangle placed 3 times as big, since a shape's edge has at most 3276 pixels. The HUD is centred in 16:9 on a wide screen, and whether a banner is seen beside it is UNKNOWN: so nobody is moved until the
+  game's black screen has replaced the score.
+
+To preview a text: `ffdec-cli.exe -format font:ttf -export font <folder> <unpacked>\font\eu_std\font.gfx` gives the menus' font (Agmena); ffdec
+itself draws nothing where a layout uses it.

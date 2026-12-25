@@ -72,7 +72,7 @@ public static class BattleRoyaleCombatModule
         RuneShareService.UpdateKillRuneFilter(true, local!.Handle, rivalHandles, hasTeammate);
 
         TrackHits(local, rivalHandles);
-        if (ReviveGuardService.GuardDownedPlayer(local, rivalHandles, hasTeammate) is { } downedHitBy)
+        if (ReviveGuardService.GuardDownedPlayer(local, rivalHandles, hasTeammate, hitsFinish: true) is { } downedHitBy)
             StampRivalHit(downedHitBy);
         UpdateGraceLock(local, rivals);
     }

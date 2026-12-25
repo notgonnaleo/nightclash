@@ -157,7 +157,7 @@ internal static class ScreenLayoutPatch
         return body.ToArray();
     }
 
-    static byte[] Rectangle(ushort character, int widthPixels, int heightPixels, uint color)
+    internal static byte[] Rectangle(ushort character, int widthPixels, int heightPixels, uint color)
     {
         int width = widthPixels * 20, height = heightPixels * 20;
         using var body = new MemoryStream();
@@ -184,7 +184,13 @@ internal static class ScreenLayoutPatch
 
     static void Edge(BitWriter bits, bool vertical, int length)
     {
+        const int LongestSize = 17; // its length is written in 4 bits, less 2: an edge has at most 3276 pixels
+
         int size = Math.Max(2, BitWriter.SignedSize(length));
+        if (size > LongestSize)
+        {
+            throw new InvalidDataException($"A shape's edge of {Math.Abs(length) / 20} pixels is too long for the file format.");
+        }
         bits.Unsigned(0b11, 2); // a straight edge
         bits.Unsigned((uint)(size - 2), 4);
         bits.Unsigned(0, 1); // along one axis
@@ -192,7 +198,7 @@ internal static class ScreenLayoutPatch
         bits.Signed(length, size);
     }
 
-    internal static byte[] TextField(ushort character, TextShape text)
+    internal static byte[] TextField(ushort character, TextShape text, string initialText = "")
     {
         using var body = new MemoryStream();
         Write16(body, character);
@@ -205,7 +211,7 @@ internal static class ScreenLayoutPatch
         body.WriteByte((byte)text.Align);
         body.Write(new byte[8]); // margins, indent, leading
         WriteName(body, ""); // variable
-        WriteName(body, ""); // the text: the mod writes it
+        WriteName(body, initialText); // empty: the mod writes it
         return body.ToArray();
     }
 
