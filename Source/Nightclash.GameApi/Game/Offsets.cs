@@ -228,6 +228,9 @@ internal static class Offsets
         public const int AddMapPin = 0x9040E0; // (view model, out, marker record + 4, a4) -> bool: false = the pin is not added
         public const int AddWorldMarker = 0x7D7030; // (marker list, marker record): collects the marker drawn in the 3D world
         public const int SyncMarkerBeam = 0xEDBBD0; // (context, u32 index, marker record): the marker's beam of light
+        public const int PlayMarkerReceivedSound = 0xB9DD80; // (marker record): plays sound 7300 for a marker another player placed, and starts the time in which it can be answered
+        public const int ShowMarkerToast = 0xBA0990; // (marker record, character, u8 1 = it answers the marker): the toast of a placed marker, a location or an item (rows 6000-6034 and 6100-6130)
+        public const int PlayMenuSound = 0x870290; // (sound request*: i32 sound id first; a negative id plays nothing)
         public const int CommenceChecks = 0x9EEBFB; // first instruction after the prologue of the Commence checks (mov rcx, [rip+..], 7 bytes; ExpeditionMenuRepository's detour); r14 = the expedition menu
         public const int CommenceNotice = 0x9EEC1D; // the Commence checks' own branch that shows an OK dialog with CL_Dialogues text 506040 and returns
         public const int CommencePartyChecks = 0x9ED0AB; // the same instruction in Commence's party path (menu state 2, exe+0x9ED090); rsi = the expedition menu
@@ -382,6 +385,11 @@ internal static class Offsets
         public const int MarkerOnMap = 0x911B13; // AddMapPin, in the view model's pin sync: a placed marker on the map and the compass
         public const int MarkerInWorld = 0x7D9908; // AddWorldMarker, in the 3D marker producer: the placed marker in the world
         public const int MarkerBeam = 0xEE220B; // SyncMarkerBeam, in the marker sfx sync: the placed marker's green beam
+        public const int MarkerReceivedSound = 0xBA0F7C; // PlayMarkerReceivedSound, where a marker placed by another player arrives
+        public const int MarkerToast = 0xBA1061; // ShowMarkerToast, same place: "Ally is showing location", "Ally desires equipment"
+        public const int MarkerSound = 0xBA108D; // PlayMenuSound, same place: the second sound (7320) of a marker with no toast; rbx = the marker record
+        public const int MarkerAnswerToast = 0xBA1133; // ShowMarkerToast, where a player's answer to a marker arrives: "Ally is also showing location"
+        public const int MarkerAnswerToastOwn = 0xBA12DE; // the same call, where the answer goes through the player who placed the marker
     }
 
     /// <summary>

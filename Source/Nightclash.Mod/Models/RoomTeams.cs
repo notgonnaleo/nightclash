@@ -62,6 +62,18 @@ public sealed class RoomTeams
     }
 
     /// <summary>
+    /// Takes a player out of their team and gives them a new one, alone.
+    /// </summary>
+    public void MoveToNewTeam(ulong player)
+    {
+        foreach (List<ulong> team in teams)
+        {
+            team.Remove(player);
+        }
+        teams.Add([player]);
+    }
+
+    /// <summary>
     /// The places nobody took yet, for each team, as Update would give them to the players still to come.
     /// </summary>
     public int[] OpenPlaces(int teamCount, int places, int roomSize)

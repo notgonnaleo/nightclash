@@ -23,6 +23,10 @@ Memory facts go to [MEMORY_MAP.md](MEMORY_MAP.md) once verified; this file is th
   row (player 2 still asked text 337750 although the hook had fired for that pin). The toast function (`exe+0x86833F`: row id, an object with a vtable, two small
   values) has no direct callers and no obvious owner argument; the way left would be an entry detour on it that skips rival-owned pins (hardware slots are too scarce,
   TRAPS). Dev tool: `toast_trace = true` logs who asks for toast texts (`game/toasttrace.rs`).
+- **Replaced 2026-12-26 (`HudRepository`):** the toast is now cut by the marker's owner, one step before the toast function. `exe+0xBA0990` (marker record,
+  character, u8 is an answer) picks the row, and the record names the owner. Its calls for a marker or an answer that arrives from another player are hooked;
+  a rival's shows nothing, a teammate's is vanilla again, and no toast row is written. It also covers a rival's item markers ("Ally desires equipment", rows
+  60xx), which the -1 text never did. The sound of a marker is not in the toast: MEMORY_MAP §20. `[VERIFIED: static; effect: Leonardo, two instances, 2026-12-26, testing-log]`
 - Requirement (RW-9): a rival must not be locatable by a notification either. Teammates keep the toast.
 
 ## 2. The killfeed (KF-1, built 2026-11-03, Claude's design on Leonardo's delegation, DECISIONS)

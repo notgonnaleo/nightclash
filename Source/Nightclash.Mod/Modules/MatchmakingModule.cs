@@ -226,6 +226,11 @@ public static partial class MatchmakingModule
     internal static RoomTeams? Teams => InMatch ? teams : null;
 
     /// <summary>
+    /// Console `changeteam`: other teams for the match this game is in. The next match brings its own.
+    /// </summary>
+    internal static void UpdateTeams(RoomTeams newTeams) => teams = newTeams;
+
+    /// <summary>
     /// The match this game is in was started by a custom match room (false: by the queue).
     /// </summary>
     internal static bool FromRoom => fromRoom;

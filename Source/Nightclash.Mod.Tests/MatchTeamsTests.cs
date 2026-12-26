@@ -96,6 +96,36 @@ public class MatchTeamsTests
         Assert.Null(MatchTeams.GetPlace(Teams, ownId: 9));
     }
 
+    [Fact]
+    public void RivalBecomesATeammateAndBack()
+    {
+        ulong[] playerIds = [1, 2, 3, 4];
+        Player rival = GetPlayer(steamId: 3);
+
+        RoomTeams together = MatchTeams.GetChangedTeams(Teams, playerIds, OwnId, playerId: 3, becomesTeammate: true);
+        Assert.True(MatchTeams.IsTeammate(rival, together, OwnId));
+        Assert.True(MatchTeams.IsTeammate(GetPlayer(steamId: 2), together, OwnId));
+        Assert.True(MatchTeams.IsRival(GetPlayer(steamId: 4), together, OwnId));
+
+        RoomTeams apart = MatchTeams.GetChangedTeams(together, playerIds, OwnId, playerId: 3, becomesTeammate: false);
+        Assert.True(MatchTeams.IsRival(rival, apart, OwnId));
+        Assert.True(MatchTeams.IsTeammate(GetPlayer(steamId: 2), apart, OwnId));
+
+        // The match's own list does not change.
+        Assert.True(MatchTeams.IsRival(rival, Teams, OwnId));
+    }
+
+    [Fact]
+    public void RivalBecomesATeammateInAMatchWithoutTeams()
+    {
+        ulong[] playerIds = [1, 2, 3];
+
+        RoomTeams changed = MatchTeams.GetChangedTeams(teams: null, playerIds, OwnId, playerId: 2, becomesTeammate: true);
+
+        Assert.True(MatchTeams.IsTeammate(GetPlayer(steamId: 2), changed, OwnId));
+        Assert.True(MatchTeams.IsRival(GetPlayer(steamId: 3), changed, OwnId));
+    }
+
     /// <summary>
     /// Another player (slot 1).
     /// </summary>

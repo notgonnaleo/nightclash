@@ -18,7 +18,7 @@ namespace Nightclash.GameApi.Repositories;
 public static unsafe class ToastRepository
 {
     /// <summary>
-    /// A text id the game shows nothing for (UpdateToastShown, FindToastTexts).
+    /// A text id the game shows nothing for (UpdateToastShown).
     /// </summary>
     private const int NoText = -1;
 
@@ -151,7 +151,7 @@ public static unsafe class ToastRepository
     private static string? FindToastTexts()
     {
         nint row = GetToastRowAddress(OwnLineRow);
-        if (row == 0 || GameMemory.Read<int>(row + Offsets.ToastRow.TextId) is not OwnLineRowText and not NoText) // NoText: RivalHudModule turned that toast off
+        if (row == 0 || GameMemory.Read<int>(row + Offsets.ToastRow.TextId) != OwnLineRowText)
             return $"toast row {OwnLineRow} not found";
 
         var found = new nint[TextCount];

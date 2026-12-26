@@ -552,3 +552,5 @@ Replaces "Respawn far is back" (2026-12-10).
   thing to do (Open room in a room). It replaces the separate "Arena loadout" row of 2026-12-21 (Samuel: choosing and editing were in two
   places; Leonardo agreed). The room screen has a Loadout row too. In a room the choice locks when the match departs, not at Start match.
   The choice is not kept when the game closes (Leonardo). Layout: CUSTOM_MATCHES §3a, §3d.
+- 2026-12-26: a rival's map marker makes no sound and shows no toast, item markers included; a teammate's marker is vanilla, its toast too
+  (Leonardo). It replaces "a teammate's toast goes too" of 2026-11-02. How: re/TOAST_KILLFEED.md §1.

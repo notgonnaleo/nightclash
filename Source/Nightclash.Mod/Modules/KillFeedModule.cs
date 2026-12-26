@@ -73,6 +73,7 @@ public static class KillFeedModule
 
         ReadNames(players);
         teammates.UnionWith(players.Where(MatchTeams.IsTeammate).Select(player => ShortId(player.SessionId)));
+        teammates.ExceptWith(players.Where(MatchTeams.IsRival).Select(player => ShortId(player.SessionId)));
         if (battleRoyale)
         {
             // In the Arena ArenaRoundModule reports the fall that takes the local player out of the round.

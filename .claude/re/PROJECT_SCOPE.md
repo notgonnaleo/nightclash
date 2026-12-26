@@ -210,7 +210,7 @@ progress is in `.claude/CSHARP_PORT.md`.
 | Item drop (weapons, talismans, consumables), level kept | **Built** (`mi-rw3-items`); other item types not dropped (accepted); two-PC check left |
 | Runes discarded on defeat | **Built** (nothing drops them) |
 | Team-only rune sharing | **Built** (`mi-rw8-runes`); Duo / Trio teammate case open |
-| HUD hiding of rivals (map, compass, bars, name tags, pins) | **Built** (`mi-rw9-rivals`, `mi-rw9-markers`); pin toast "Ally is showing location" still leaks the area |
+| HUD hiding of rivals (map, compass, bars, name tags, pins) | **Built** (`mi-rw9-rivals`, `mi-rw9-markers`); a rival marker's sounds and toasts are cut too since 2026-12-26 |
 | Enemy strength by team size | **Built**, accepted by Leonardo (2026-11-01) |
 | Hawk crossing | **Built**, on by default; not run in a Friend Session |
 | Solo / Duo / Trio queue, 6-player matches | Solo queue works over real Steam with 2 players; 6 players and Duo / Trio queues only in automated tests (MM-6) |
