@@ -520,8 +520,8 @@ public static class PlayerRepository
     }
 
     /// <summary>
-    /// GAME THREAD. Sends this game's own player data (level, equipment) to the other games of the session, so they draw the
-    /// change. Our changes never send it by themselves. False when the game build does not match (the function is not called).
+    /// GAME THREAD. Sends this game's own player's equipment to the other games of the session, so they draw the change. Our
+    /// changes never send it by themselves. False when the game build does not match (the function is not called).
     /// </summary>
     public static unsafe bool BroadcastLocalPlayerData()
     {
@@ -536,6 +536,34 @@ public static class PlayerRepository
         }
 
         ((delegate* unmanaged<byte>)(GameMemory.ExeBase + Offsets.GameFunctions.SendPlayerData))();
+        return true;
+    }
+
+    /// <summary>
+    /// GAME THREAD. Tells the other games of the session the level of this game's own player, as the game does after a level up
+    /// at a grace. Without it the others keep the old level, and a Revenant's family has the HP and damage of that level there.
+    /// False when there is no session or the game build does not match (nothing is sent).
+    /// </summary>
+    public static unsafe bool BroadcastLocalPlayerLevel(int level)
+    {
+        const int CharacterMessage = 0x29; // the game's packet for what happens to a character
+        const byte PlayerLevel = 0x0D; // its first byte: "this player's level is now", the level follows
+
+        nint sessionManager = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.SessionManager);
+
+        // The first bytes of the game's function on 1.03.3: a patched game moves it, and calling a wrong address crashes.
+        if (sessionManager == 0
+            || !HasExpectedBytes(Offsets.GameFunctions.SendPacket, [0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57]))
+        {
+            return false;
+        }
+
+        byte* message = stackalloc byte[1 + sizeof(int)];
+        message[0] = PlayerLevel;
+        *(int*)(message + 1) = level;
+
+        var sendPacket = (delegate* unmanaged<nint, int, byte*, int, void>)(GameMemory.ExeBase + Offsets.GameFunctions.SendPacket);
+        sendPacket(sessionManager, CharacterMessage, message, 1 + sizeof(int));
         return true;
     }
 
