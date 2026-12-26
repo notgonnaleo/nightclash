@@ -18,7 +18,6 @@
 - Samuel disse q um item q ele usou e dropou pra mim tava dando uma animacao diferente da q deveria (Prewcisa ser investigado) (C:\Users\Leonardo\Desktop\logs partida battleroyale eu vs samuel)
 - Criar um componente na UI que mostra timer da partida tanto pro Arena (substituir a gambiarra com o contador de runa) e um pro battle royale pro player saber o tempo de partida 
 - talvez colocar um som tipo o de quando o boss da noite spawna na hora que o deathmatch comeca 
-- ver pq q o som de marcador vaza pra rivais (se um rival marcar alguma coisa no mapa, outro rival consegue ouvir q ele marcou mas nao sabe oq foi marcado btw)
 - pedir para o claude analisar a partida de battle royale q eu joguei com o samuel pra ter uma ideia se realmente precisa mudar/adicionar algumna coisa ou se a solucao eh realmente jogar com mais jogadores pra ficar mais "animada" (C:\Users\Leonardo\Desktop\logs partida battleroyale eu vs samuel)
 
 
