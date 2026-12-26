@@ -8,17 +8,10 @@
 ## Port
 - Bots
 
-## Bugs
-- Arena: spells cast at round end land in the next round (test again, may be fixed)
-
-## Launcher
-- Unit and integration tests
-
 ## Improvements
 - Web app: see matches, players, sessions and who is online
 - End-of-match summary page
 - Custom matches: tell the player on screen when something is not allowed (I dont remember what this is about tbh)
-
 
 Problema #1
 1) Criei loadout novo

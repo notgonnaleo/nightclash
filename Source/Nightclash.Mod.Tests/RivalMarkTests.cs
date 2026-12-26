@@ -56,6 +56,16 @@ public class RivalMarkTests
         Assert.Equal(expected, PvpModule.IsRival(GetPlayer(team), newTeam));
     }
 
+    [Theory]
+    [InlineData(TeamType.RoundtablePlayer, true)] // the Executor's beast
+    [InlineData(TeamType.SpiritSummon, true)] // the Revenant's family
+    [InlineData(TeamType.Indiscriminate, false)] // changed before
+    [InlineData(TeamType.Enemy, false)] // one we do not understand
+    public void CompanionIsChangedOnlyWhileItHasItsFirstTeam(TeamType team, bool expected)
+    {
+        Assert.Equal(expected, PvpModule.IsFriendOfEveryPlayer(team));
+    }
+
     [Fact]
     public void OnlyRivalsAreHiddenFromTheHud()
     {

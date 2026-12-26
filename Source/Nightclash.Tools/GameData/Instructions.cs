@@ -25,6 +25,8 @@ public static class Instructions
 
     public static EMEVD.Instruction WaitForFlagOn(uint flag) => Make(3, 0, MainGroup, On, (byte)0, flag);
 
+    public static EMEVD.Instruction WaitForFlagOff(uint flag) => Make(3, 0, MainGroup, Off, (byte)0, flag);
+
     public static EMEVD.Instruction SetFlag(uint flag, bool on) => Make(2003, 66, (byte)0, flag, on ? On : Off);
 
     public static EMEVD.Instruction WarpPlayer(byte area, byte block, byte region, byte index, uint entity) =>
@@ -80,6 +82,11 @@ public static class Instructions
     /// While ON, hits do no damage at all ("Set Character Invincibility").
     /// </summary>
     public static EMEVD.Instruction SetCharacterInvincibility(int entity, bool on) => Make(2004, 15, entity, on ? On : Off);
+
+    /// <summary>
+    /// Gives the character an effect (a SpEffectParam row), or takes it away ("Set SpEffect", "Clear SpEffect").
+    /// </summary>
+    public static EMEVD.Instruction SetCharacterEffect(int entity, int effectId, bool on) => Make(2004, on ? 8 : 21, entity, effectId);
 
     /// <summary>
     /// Shows a big banner on this game's screen (a TextEffectParam row: 4000 victory, 4010 failure, as the Nightlord maps use them).

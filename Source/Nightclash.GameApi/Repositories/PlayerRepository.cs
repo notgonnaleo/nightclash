@@ -322,60 +322,6 @@ public static class PlayerRepository
     }
 
     /// <summary>
-    /// Sets the team of the characters that belong to a player, on this game only: the beast the Executor turns into and the
-    /// Revenant's family. The game counts them as friends of every player, so a rival's would not hurt us. The game can create
-    /// them again during a match, with the old team, so this must be repeated. Returns how many changed.
-    /// </summary>
-    public static int UpdateCompanionTeams(Player owner, TeamType team)
-    {
-        const int reservedGroups = 2; // the list starts with two groups that belong to no player
-        const int groupSize = 10; // each player has a group of 10 places: 0 to 2 the family, 3 the beast, 4 to 9 copies of other characters
-
-        int changed = 0;
-        try
-        {
-            nint worldCharacterManager = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldChrManSlot);
-            nint gameData = GetGameDataAddress(owner.Address);
-            if (worldCharacterManager == 0 || gameData == 0)
-            {
-                return 0;
-            }
-
-            uint capacity = GameMemory.Read<uint>(worldCharacterManager + Offsets.WorldCharacterManager.CompanionListCapacity);
-            nint entries = GameMemory.Read<nint>(worldCharacterManager + Offsets.WorldCharacterManager.CompanionListEntries);
-            byte ownerNumber = GameMemory.Read<byte>(gameData + Offsets.PlayerGameData.MapId); // the game uses only this byte too
-            int group = (ownerNumber + reservedGroups) * groupSize;
-            if (entries == 0 || group + groupSize > capacity)
-            {
-                return 0;
-            }
-
-            for (int place = 0; place < groupSize; place++)
-            {
-                nint address = GameMemory.Read<nint>(entries + (group + place) * Offsets.WorldCharacterManager.PlayerListEntrySize);
-                if (address == 0)
-                {
-                    continue;
-                }
-
-                TeamType current = GameMemory.Read<TeamType>(address + Offsets.Character.Team);
-                if (current != TeamType.RoundtablePlayer && current != TeamType.SpiritSummon)
-                {
-                    continue; // already changed, or something we do not understand: leave it alone
-                }
-
-                GameMemory.Write(address + Offsets.Character.Team, team);
-                changed++;
-            }
-        }
-        catch (InvalidOperationException)
-        {
-            // The player or the character left the game while we were reading it: try again next tick.
-        }
-        return changed;
-    }
-
-    /// <summary>
     /// Makes rivals (Indiscriminate) and co-op players only enemies of each other on this game. The game's default counts them as
     /// friends too, so a rival also gets what is meant for allies: heals, buffs, Revenant's immortality, the Undertaker's extra
     /// ultimate. Returns true when the rule changed.

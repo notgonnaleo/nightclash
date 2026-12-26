@@ -129,6 +129,12 @@ public static class GameFlags
         /// the event turns it OFF).
         /// </summary>
         public const uint ScoreFlag = 10007521;
+
+        /// <summary>
+        /// The mod holds it ON from the score of a round's end until the next countdown: the Revenant's family is sent away if it is
+        /// summoned. Once OFF the three have full HP and she can summon them again. Nothing happens to the other Nightfarers.
+        /// </summary>
+        public const uint DismissSummonsFlag = 10007522;
     }
 
     /// <summary>

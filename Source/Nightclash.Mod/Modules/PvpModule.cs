@@ -41,11 +41,37 @@ public static class PvpModule
 
             if (IsRival(player, team))
             {
-                int companions = PlayerRepository.UpdateCompanionTeams(player, TeamType.Indiscriminate);
+                int companions = UpdateCompanionsToRivals(player);
                 if (companions > 0)
                     Log.Info($"pvp: {companions} character(s) of slot {player.Slot} (Executor's beast, Revenant's family) are now rivals");
             }
         }
+    }
+
+    /// <summary>
+    /// Makes the companions of a rival (the Executor's beast, the Revenant's family) rivals too: the game counts them as friends
+    /// of every player. Returns how many changed.
+    /// </summary>
+    private static int UpdateCompanionsToRivals(Player rival)
+    {
+        int changed = 0;
+        foreach (Companion companion in CompanionRepository.GetCompanions(rival))
+        {
+            if (IsFriendOfEveryPlayer(companion.Team) && CompanionRepository.UpdateTeamType(companion, TeamType.Indiscriminate))
+            {
+                changed++;
+            }
+        }
+        return changed;
+    }
+
+    /// <summary>
+    /// Whether a companion still has the team the game gave it. Any other team is one we already changed or do not understand,
+    /// so it stays.
+    /// </summary>
+    internal static bool IsFriendOfEveryPlayer(TeamType companionTeam)
+    {
+        return companionTeam == TeamType.RoundtablePlayer || companionTeam == TeamType.SpiritSummon;
     }
 
     /// <summary>

@@ -542,3 +542,9 @@ Replaces "Respawn far is back" (2026-12-10).
   12.5 s from the fall to "FIGHT!" (one case), but goes through the game's loading. "DAY 1" is off in the Arena: it came over the countdown.
 - 2026-12-25: every banner of an Arena round has a sound, all from the game's own menu sounds (Leonardo asked for sounds everywhere; the picks are
   Claude's, from measurements; he approved them in the game). Which and why: `ArenaCountdown`, `ArenaScoreScreen`, re/GFX_UI.md §12.
+- 2026-12-25: `CompanionRepository` holds what is the same for every character that belongs to a player (the Executor's beast, the Revenant's
+  family). A repository per Nightfarer (`RevenantRepository`, `ExecutorRepository`, `DuchessRepository`) is created with the first thing only
+  that Nightfarer has, not before (Leonardo). He plans such changes soon, e.g. the damage of the Revenant's family and how Duchess's
+  invisibility works. Rules for every player stay in the modules of the mode.
+- 2026-12-25: at every Arena round change the Revenant's family is sent away, whoever won, and comes back to full HP (Leonardo): she starts each
+  round without it and summons it again.

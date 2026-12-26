@@ -35,6 +35,7 @@ public static class ModEventIds
         public const int RoundWonBannerEvent = 99100919; // RoundWonBannerFlag: the "RIVAL FELLED" banner on this game's screen
         public const int CountdownEvent = 99100920;    // CountdownFlag: the round's countdown on this game's screen
         public const int ScoreEvent = 99100921;        // ScoreFlag: the player frozen, the score on black on this game's screen
+        public const int DismissSummonsEvent = 99100922; // DismissSummonsFlag: the Revenant's family away while the flag is ON
 
         // The Arena map: the Raider's Tourney arena m13_20_00_00 (MEMORY_MAP §31).
         public const uint TourneyStartPoint = 13202100; // the remembrance's start point, given to our warp (it lands at the map's player part, (0, 0, -24))

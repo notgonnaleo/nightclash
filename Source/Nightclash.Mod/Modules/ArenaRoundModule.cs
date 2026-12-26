@@ -26,6 +26,7 @@ namespace Nightclash.Mod.Modules;
 /// - The level stays at 15 while the rounds are played (ArenaLoadoutModule.KeepArenaLevel).
 /// - Between rounds the score covers the scene (ArenaScoreScreen, the player frozen) while a player who is out stands up; then the screen
 ///   goes black, the player goes back to its spawn and the loadout is applied again (level 15, the used consumables back, HP / FP / flasks full; ArenaModule).
+/// - Behind the score the Revenant's family is sent away (DismissSummonsFlag), with full HP: she summons them again in the next round.
 /// - Every round, the first too, starts together (ArenaStartModule): behind the black screen each game waits until all the others said
 ///   that their player is ready, so nobody sees another stand up or heal. Then the screen comes back with everyone frozen, a countdown
 ///   runs (3, 2, 1) and "Fight!" lets them go. A game that never says it is waited for WaitForReadyMs (the first round: WaitForEveryoneMs).
@@ -228,6 +229,7 @@ public static class ArenaRoundModule
                 TurnOff(GameFlags.Arena.RoundWonBannerFlag, "round won banner");
                 TurnOff(GameFlags.Arena.CountdownFlag, "countdown");
                 TurnOff(GameFlags.Arena.ScoreFlag, "score");
+                TurnOff(GameFlags.Arena.DismissSummonsFlag, "dismiss summons");
                 StopGuardingRevives();
             }
             invincibleSinceMs = 0;
@@ -282,6 +284,7 @@ public static class ArenaRoundModule
                 if (ArenaSpectateModule.IsOn)
                     Spectate(local, freeForAll ? rivals : team);
                 UpdateSceneCover(now);
+                DismissSummons(now);
                 if (localOut && !localBack)
                 {
                     if (IsSceneHidden(sceneCoveredSinceMs, now) && ArenaSpectateModule.IsOn)
@@ -394,6 +397,8 @@ public static class ArenaRoundModule
             Log.Info($"[ROUND] everyone ready after {waited} ms");
         }
 
+        TurnOff(GameFlags.Arena.DismissSummonsFlag, "dismiss summons"); // full HP for them, and she can summon them again
+
         if (IsMatchDecided(localWins, rivalWins))
         {
             EndMatch();
@@ -469,6 +474,22 @@ public static class ArenaRoundModule
         const long CoveredWithinMs = 500; // the score's fade-in takes about 0.25 s, and a rival's screen shows it a little later
 
         return coveredSinceMs != 0 && now - coveredSinceMs >= CoveredWithinMs;
+    }
+
+    /// <summary>
+    /// Behind the score this game's player loses what they had summoned (the Revenant's family), so the next round starts without it.
+    /// The game does it by itself only when she is too far from them, which the way back to the spawn is not.
+    /// </summary>
+    private static void DismissSummons(long now)
+    {
+        if (!IsSceneHidden(sceneCoveredSinceMs, now) || EventFlagRepository.IsFlagOn(GameFlags.Arena.DismissSummonsFlag) == true)
+        {
+            return;
+        }
+        if (EventFlagRepository.UpdateFlag(GameFlags.Arena.DismissSummonsFlag, true))
+        {
+            Log.Info($"[ROUND] dismiss summons flag {GameFlags.Arena.DismissSummonsFlag} ON");
+        }
     }
 
     private static void TurnScreenBlack(long now)

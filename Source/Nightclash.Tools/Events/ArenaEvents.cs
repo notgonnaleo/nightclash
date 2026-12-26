@@ -78,6 +78,8 @@ public static class ArenaEvents
                 WhileFlagOnOnly(ModEventIds.Arena.HideEvent, GameFlags.Arena.HideFlag,
                     on: [SetCharacterEnabled(LocalPlayerEntity, on: false)], off: [SetCharacterEnabled(LocalPlayerEntity, on: true)]),
 
+                DismissSummons(),
+
                 // The match ending of this game: frozen, the banner, then the return to the Roundtable.
                 MatchEnding(ModEventIds.Arena.WinEvent, GameFlags.Arena.WinFlag, Banner.Victory, ExpeditionWonFlag),
                 MatchEnding(ModEventIds.Arena.LoseEvent, GameFlags.Arena.LoseFlag, Banner.Defeat, ExpeditionLostFlag),
@@ -192,6 +194,23 @@ public static class ArenaEvents
             Label(0),
             Restart(),
         ]);
+
+    /// <summary>
+    /// An event of this game only: sends the Revenant's family away while the mod holds the flag ON, with the effect the game uses for
+    /// it at the Roundtable (m10 1000002220). When the effect ends the game gives the three full HP, and she can summon them again.
+    /// </summary>
+    private static EMEVD.Event DismissSummons()
+    {
+        const int familyAwayEffect = 9621; // MEMORY_MAP §39
+
+        return NewEvent(ModEventIds.Arena.DismissSummonsEvent,
+            NetworkSyncOff(),
+            WaitForFlagOn(GameFlags.Arena.DismissSummonsFlag),
+            SetCharacterEffect(LocalPlayerEntity, familyAwayEffect, on: true),
+            WaitForFlagOff(GameFlags.Arena.DismissSummonsFlag),
+            SetCharacterEffect(LocalPlayerEntity, familyAwayEffect, on: false),
+            Restart());
+    }
 
     /// <summary>
     /// An event of this game only: waits for `flag`, freezes the player with the screen clear, shows the banner, and after
