@@ -446,9 +446,7 @@ public static partial class MatchmakingModule
                         sessionLost = false;
                         ToastRepository.ShowToast(SessionLostNews);
                     }
-                    // A room's party ends once its other players are back too (CustomRoomModule). A queue's party stays only
-                    // when its host was the match's host: the others in that lobby were strangers, and leave it.
-                    if (fromRoom ? host != ownId : !keepsParty)
+                    if (!StaysInParty(fromRoom, keepsParty))
                         LeaveMatchLobby("back from a matchmade match (the others are not party members)");
                     else if (!fromRoom)
                         Log.Info("[MATCHMAKING] back with the own party: staying in its lobby");
@@ -466,6 +464,16 @@ public static partial class MatchmakingModule
             Step.Matched or Step.Departing or Step.InMatch => CommenceService.Phase.Matched,
             _ => CustomRoomModule.IsBusy ? CommenceService.Phase.InRoom : CommenceService.Phase.Idle,
         };
+    }
+
+    /// <summary>
+    /// Back from a match, whether the players stay together at the Roundtable. A room's always do: they leave the party only with
+    /// the room (CustomRoomModule). A queue's party stays only when its host was the match's host: the others in that lobby were
+    /// strangers, and leave it.
+    /// </summary>
+    internal static bool StaysInParty(bool fromRoom, bool keepsParty)
+    {
+        return fromRoom || keepsParty;
     }
 
     static void UpdateSearchMessage(long now, bool show)
@@ -794,10 +802,10 @@ public static partial class MatchmakingModule
     /// </summary>
     static (ulong Lobby, int Members) SeamlessParty()
     {
-        for (int index = enteredLobbies.Count - 1; index >= 0; index--)
+        // A room's next match forgets the lobbies entered before it, but goes on in the last one's party (gameLobby).
+        foreach (ulong lobby in Enumerable.Reverse(enteredLobbies).Append(gameLobby).Distinct())
         {
-            ulong lobby = enteredLobbies[index];
-            if (lobby == queueLobby || SteamService.GetData(lobby, SeamlessLobbyKey) == "" || SteamService.GetData(lobby, "inviteParam") == "")
+            if (lobby == 0 || lobby == queueLobby || SteamService.GetData(lobby, SeamlessLobbyKey) == "" || SteamService.GetData(lobby, "inviteParam") == "")
                 continue;
             List<ulong> inside = SteamService.GetMembers(lobby);
             if (inside.Contains(ownId))
@@ -1945,11 +1953,11 @@ public static partial class MatchmakingModule
     });
 
     /// <summary>
-    /// Back from a match whose other players are not this game's party: leaves the match's lobby. The game's own leave works only
+    /// Leaves the lobby of a match whose other players are not, or no longer, this game's party. The game's own leave works only
     /// for the lobby's owner (only the owner sees the game's lobby as held), so a player who joined it also leaves its Seamless
     /// Co-op lobby on Steam, as the old build did after a match with random teammates.
     /// </summary>
-    static void LeaveMatchLobby(string why)
+    internal static void LeaveMatchLobby(string why)
     {
         LeaveGameLobby(why);
         (ulong lobby, int members) = SeamlessParty();

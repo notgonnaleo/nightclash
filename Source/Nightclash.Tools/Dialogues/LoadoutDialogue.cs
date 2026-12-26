@@ -11,9 +11,11 @@ public static class LoadoutDialogue
     const int FirstDetails = 920;
     const int CreateMenu = 905;
     const int FirstEdit = 940;
-    const int CurrentEquipmentChoice = Flags.SlotCount + 2;
-    const int CreateChoice = Flags.SlotCount + 1;
-    const int StartingWeaponsChoice = Flags.SlotCount + 3;
+
+    // The game shows the rows by their number: these come after the saved loadouts, in this order.
+    const int StartingWeaponsChoice = Flags.SlotCount + 1;
+    const int CreateChoice = Flags.SlotCount + 2;
+    const int CurrentEquipmentChoice = Flags.SlotCount + 3;
 
     internal const string OpenSideMenu = "ShowShopMessageAlt(TalkOptionsType.Regular, True)";
     internal static readonly string MarkCustomSideMenu = Set(Flags.CustomSideMenu, true);

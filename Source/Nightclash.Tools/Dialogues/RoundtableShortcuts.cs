@@ -56,6 +56,7 @@ internal static class RoundtableShortcuts
         // The first row is always the main thing to do (Commence, Open room in a room, Ready while a custom match waits for its
         // players: matches start from the room) and Loadouts is always the second. While a match waits, the rows that start something
         // else are gone, and Force start is away from Ready.
+        // The game shows the rows by their number (the first argument), whatever the order of the calls: keep them going up.
         // Commence on an Arena card with saved loadouts: the mod closes the expedition menu and the talk ends there (no table menu
         // again), so the mod's loadout list can open. The "else: pass" there is needed: without it esdtool compiles the "if" as a
         // wait for the flag, and the table stays dead after the expedition menu is closed.
@@ -76,15 +77,15 @@ internal static class RoundtableShortcuts
                     ClearTalkListData()
                     AddTalkListDataAltIf(GetEventFlag({{Flags.MatchWaiting}}) and not GetEventFlag({{Flags.IsReady}}), 1, {{Ready}}, -1, 1, False)
                     AddTalkListDataAltIf(GetEventFlag({{Flags.MatchWaiting}}) and GetEventFlag({{Flags.IsReady}}), 1, {{CancelReady}}, -1, 1, False)
-                    AddTalkListDataAltIf(not GetEventFlag({{Flags.MatchWaiting}}) and not GetEventFlag({{Flags.InRoom}}), 3, {{Expedition}}, -1, 3, False)
-                    AddTalkListDataAltIf(not GetEventFlag({{Flags.MatchWaiting}}) and GetEventFlag({{Flags.InRoom}}), 7, {{OpenRoom}}, -1, 7, False)
-                    AddTalkListDataAlt(6, {{Loadouts}}, -1, 6, False)
-                    AddTalkListDataAlt(4, {{Character}}, -1, 4, False)
-                    AddTalkListDataAlt(5, {{Relics}}, -1, 5, False)
+                    AddTalkListDataAltIf(not GetEventFlag({{Flags.MatchWaiting}}) and not GetEventFlag({{Flags.InRoom}}), 2, {{Expedition}}, -1, 2, False)
+                    AddTalkListDataAltIf(not GetEventFlag({{Flags.MatchWaiting}}) and GetEventFlag({{Flags.InRoom}}), 3, {{OpenRoom}}, -1, 3, False)
+                    AddTalkListDataAlt(4, {{Loadouts}}, -1, 4, False)
+                    AddTalkListDataAlt(5, {{Character}}, -1, 5, False)
+                    AddTalkListDataAlt(6, {{Relics}}, -1, 6, False)
                     AddTalkListDataAltIf(not GetEventFlag({{Flags.MatchWaiting}}) and not GetEventFlag({{Flags.InRoom}}), 7, {{CustomMatches}}, -1, 7, False)
-                    AddTalkListDataAltIf(GetEventFlag({{Flags.MatchWaiting}}) and GetEventFlag({{Flags.IsOwner}}), 2, {{ForceStart}}, -1, 2, False)
-                    AddTalkListDataAltIf(GetEventFlag({{Flags.MatchWaiting}}) and GetEventFlag({{Flags.IsOwner}}), 8, {{CancelMatch}}, -1, 8, False)
-                    AddTalkListDataAltIf(GetEventFlag({{Flags.MatchWaiting}}) and not GetEventFlag({{Flags.IsOwner}}), 8, {{LeaveRoom}}, -1, 8, False)
+                    AddTalkListDataAltIf(GetEventFlag({{Flags.MatchWaiting}}) and GetEventFlag({{Flags.IsOwner}}), 8, {{ForceStart}}, -1, 8, False)
+                    AddTalkListDataAltIf(GetEventFlag({{Flags.MatchWaiting}}) and GetEventFlag({{Flags.IsOwner}}), 9, {{CancelMatch}}, -1, 9, False)
+                    AddTalkListDataAltIf(GetEventFlag({{Flags.MatchWaiting}}) and not GetEventFlag({{Flags.IsOwner}}), 9, {{LeaveRoom}}, -1, 9, False)
                     {{LoadoutDialogue.MarkCustomSideMenu}}
                     {{LoadoutDialogue.OpenSideMenu}}
                     {{LoadoutDialogue.WaitSideMenuClosed}}
@@ -92,28 +93,28 @@ internal static class RoundtableShortcuts
                     if GetTalkListEntryResult() == 1:
                         assert t600001000_x953()
                         return 0
-                    elif GetTalkListEntryResult() == 2:
+                    elif GetTalkListEntryResult() == 8:
                         assert t600001000_x954()
                         return 0
-                    elif GetTalkListEntryResult() == 8:
+                    elif GetTalkListEntryResult() == 9:
                         assert t600001000_x955()
                         return 0
-                    elif GetTalkListEntryResult() == 3:
+                    elif GetTalkListEntryResult() == 2:
                         assert t600001000_x4()
                         if GetEventFlag({{LoadoutFlags.ArenaChoiceWaiting}}):
                             return 0
                         else:
                             pass
-                    elif GetTalkListEntryResult() == 4:
+                    elif GetTalkListEntryResult() == 5:
                         ClearTalkActionState()
                         OpenChangeCharacterMenu()
                         assert not (CheckSpecificPersonMenuIsOpen(35, 0) and not CheckSpecificPersonGenericDialogIsOpen(0))
-                    elif GetTalkListEntryResult() == 5:
+                    elif GetTalkListEntryResult() == 6:
                         OpenRelicMenu()
                         assert not (CheckSpecificPersonMenuIsOpen(37, 0) and not CheckSpecificPersonGenericDialogIsOpen(0))
-                    elif GetTalkListEntryResult() == 6:
+                    elif GetTalkListEntryResult() == 4:
                         assert t600001000_x951()
-                    elif GetTalkListEntryResult() == 7:
+                    elif GetTalkListEntryResult() == 3 or GetTalkListEntryResult() == 7:
                         assert t600001000_x952()
                     else:
                         return 0

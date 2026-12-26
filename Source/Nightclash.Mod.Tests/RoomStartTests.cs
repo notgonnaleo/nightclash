@@ -41,4 +41,13 @@ public class RoomStartTests
         Assert.Null(start.Value.MatchGuid);
         Assert.True(start.Value.Teams.Has(2));
     }
+
+    [Theory]
+    [InlineData(true, false, true)] // a room's players, owner or guest
+    [InlineData(false, true, true)] // the queue, in the party of the match's host
+    [InlineData(false, false, false)] // the queue, with strangers
+    public void PlayersOfARoomStayTogetherAfterAMatch(bool fromRoom, bool keepsParty, bool stays)
+    {
+        Assert.Equal(stays, MatchmakingModule.StaysInParty(fromRoom, keepsParty));
+    }
 }
