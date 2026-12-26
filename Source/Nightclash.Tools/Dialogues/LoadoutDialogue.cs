@@ -13,6 +13,7 @@ public static class LoadoutDialogue
     const int FirstEdit = 940;
     const int CurrentEquipmentChoice = Flags.SlotCount + 2;
     const int CreateChoice = Flags.SlotCount + 1;
+    const int StartingWeaponsChoice = Flags.SlotCount + 3;
 
     internal const string OpenSideMenu = "ShowShopMessageAlt(TalkOptionsType.Regular, True)";
     internal static readonly string MarkCustomSideMenu = Set(Flags.CustomSideMenu, true);
@@ -76,6 +77,7 @@ public static class LoadoutDialogue
         create.AddRange(["else:", "    pass", "return 0"]);
         source += Machine(CreateMenu, create);
 
+        rows.Add(Choice(StartingWeaponsChoice, Nightclash.Shared.LoadoutMenuText.StartingWeaponsRowId, Flag(Flags.MenuReady)));
         rows.Add(Choice(CreateChoice, LoadoutTexts.NewLoadout,
             $"{Flag(Flags.MenuReady)} and ({string.Join(" or ", emptySlots)})"));
         rows.Add(Choice(CurrentEquipmentChoice, LoadoutTexts.ChangeEquipment));
@@ -84,6 +86,8 @@ public static class LoadoutDialogue
         library.Add($"    assert {Script}_x{CreateMenu}()");
         library.Add($"elif GetTalkListEntryResult() == {CurrentEquipmentChoice}:");
         library.Add($"    assert {Script}_x{StockEquipmentMenu}()");
+        library.Add($"elif GetTalkListEntryResult() == {StartingWeaponsChoice}:");
+        library.AddRange(Indent(Request(Flags.StartingWeaponsRequest)));
         for (int slot = 0; slot < Flags.SlotCount; slot++)
         {
             library.Add($"elif GetTalkListEntryResult() == {slot + 1}:");

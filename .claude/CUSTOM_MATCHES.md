@@ -109,7 +109,16 @@ player walks around and reopens it at the table.
 
 ### 3a. Roundtable table menu
 
-One more row under Armory: **Custom Matches**, out of a room; it opens 3b. The dialogue sets flag
+The first row is always the main thing to do and **Loadouts: <selected one>** is always the second (Leonardo and Samuel, 2026-12-26):
+
+| Out of a room | In a room | A match waits for Ready |
+|---|---|---|
+| Commence expedition | Open room | Ready / Cancel ready |
+| Loadouts | Loadouts | Loadouts |
+| Change character, Relic Rites | Change character, Relic Rites | Change character, Relic Rites |
+| Custom Matches | | Force start (owner), then Cancel match (owner) / Leave room (guests) |
+
+**Custom Matches** is there out of a room; it opens 3b. The dialogue sets flag
 10007950 and waits while the mod holds 10007951 (a screen is open), so the table's own button does nothing under our screens.
 The room screen also opens by itself when the player gets into a room, by invite too.
 
@@ -117,21 +126,12 @@ In a room the first row is **Open room** (the room screen at once), in Commence'
 party the game's own Commence never reaches our check, so it started a plain party expedition outside the room `[VERIFIED: two instances
 2026-12-14, 22:32]`. Matches start from the room; to search the queue, leave the room first.
 
-In an Arena or Free-for-All room (flag 10007959, mod -> dialogue) the menu also has **Arena loadout: <choice>** (Leonardo, 2026-12-21),
-before and during the wait for players: the mod writes the current choice into the row's text ("2. Bleed build" or "Starting
-weapons"). Pressing it (flag 10007960) opens the same loadout list as Commence on an Arena card; the table waits while it is open
-(10007951) and then shows its menu again. Ready stays one press. The choice locks when the match starts, and a toast then says
-which loadout the match uses.
+**Loadouts** is one menu for everything: make, edit and select. Putting a loadout on, or saving one, selects it for the next Arena or
+Free-for-All match; "Starting weapons" (flag 10007961) selects none. The mod writes the selected one into the table's row and marks it
+"Selected" in the menu. The room screen has the same choice (3d). In a room the choice stays open until the match departs, so it can
+change while the players get ready; a toast then says which loadout the match uses.
 
-While a started match waits for its players the same menu changes (flag 10007952; pressed rows reach the mod as flags 10007955..10007957):
-
-| Row | Who |
-|---|---|
-| **Ready** / Cancel ready (first row) | All |
-| Force start | Owner |
-| Change character, Relic Rites, Armory | All, as always |
-| Cancel match | Owner |
-| Leave room | Guests |
+While a started match waits for its players the same menu changes, the third column above (flag 10007952; pressed rows reach the mod as flags 10007955..10007957).
 
 "Commence expedition" and "Custom Matches" are gone until the match loads or is called off.
 
@@ -161,6 +161,7 @@ how many are in, what wins, and what is missing ("Waiting for a rival", "Everyon
 | Row | Who | Does |
 |---|---|---|
 | Start match | Owner | Starts; while something is missing it only says what (our rows cannot be greyed yet) |
+| Loadout: <selected one> | All, always the second row | Opens the list of saved loadouts and comes back; Battle Royale uses none and says so. Loadouts are made and edited at the table, whose menu opens the game's own equipment window |
 | Teams: Solo / Duo / Trio | Owner | Battle Royale only; the Arena always has two teams and says so |
 | Room size: 2 to 6 | Owner | Next size, never under the players inside |
 | Change team | All | Goes to the next team with a place. The owner swaps places with a player when all are full (in 1v1, always). In Solo it only says there are no teams |
@@ -327,7 +328,7 @@ Only Steam's own invite window and the join link stay for real Steam.
 | 3 | L | Start match | Both meet at L's Roundtable: "Everyone is here: press Ready at the table" |
 | 4 | S | Table: the first row is Ready, press it | L sees "Samuel is ready (1/2)"; L's own row still says Ready. **Main question 2** |
 | 5 | L | Table, Ready | The match loads |
-| 6 | Both | After the match, same room: L starts again. S opens Armory, Change equipment and stays in it; L presses Force start | The match loads at once, with no countdown. **Main question 3** |
+| 6 | Both | After the match, same room: L starts again. S opens Loadouts, Edit current equipment and stays in it; L presses Force start | The match loads at once, with no countdown. **Main question 3** |
 | 7 | L | After the match: start again, then Cancel match | Both are told; S is back at the own Roundtable; the room is still open |
 | 8 | L | Mode: Battle Royale, start, both Ready | A Battle Royale loads |
 

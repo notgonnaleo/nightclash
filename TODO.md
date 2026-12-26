@@ -19,11 +19,4 @@ Problema #1
 3) Cliquei em arena loadout pra setar o novo
 4) Menu de selecao nao aparece
 
-Problema #2
-Vida dos summons pro revenant nao atualiza pro rival, mas o player revenent ve ele caindo o hp
-
-Problema #3
-Os summons do revenant continuam spawnados msm dps da virada do round
-
-- Adicionar sons pras animacoes de round etc
 - Criar tela de scoreboard pra mostrar no final da patida

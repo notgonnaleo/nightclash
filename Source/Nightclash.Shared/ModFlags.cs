@@ -189,12 +189,13 @@ public static class GameFlags
         public const uint NameRequestActive = 10007837;
         public const uint RequestCancelled = 10007838;
         public const uint ArenaChoiceWaiting = 10007839; // mod -> dialogue: Commence on an Arena card waits for the loadout list: the table's talk ends when the expedition menu closes
-        public const uint FirstEquippedSlot = 10007880;
+        public const uint FirstEquippedSlot = 10007880; // mod -> dialogue: slot N is on and selected for the next match: nothing left to equip
         public const uint FirstReviewRequest = 10007890;
         public const uint FirstCreateRequest = 10007840;
         public const uint FirstRenameRequest = 10007850;
         public const uint FirstDeleteRequest = 10007860;
         public const uint FirstDetailTitle = 10007870;
+        public const uint StartingWeaponsRequest = 10007961; // dialogue -> mod: select the starting weapons for the next match
 
     }
 
@@ -220,11 +221,6 @@ public static class GameFlags
         // Mod -> dialogue: this player is in a room. Open room takes Commence's place at the table: with the room's party held, the
         // game's own Commence would start a party expedition outside the room.
         public const uint InRoom = 10007958;
-
-        // The table's "Arena loadout" row: shown in an Arena or Free-for-All room (mod -> dialogue); pressed (dialogue -> mod, the mod
-        // turns it OFF and opens the loadout list, MenuOpen ON while it is open).
-        public const uint InArenaRoom = 10007959;
-        public const uint LoadoutPressed = 10007960;
     }
 }
 

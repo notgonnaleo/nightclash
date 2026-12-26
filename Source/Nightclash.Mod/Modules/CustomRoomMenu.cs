@@ -36,6 +36,7 @@ public static class CustomRoomMenu
     static long noticeAtMs;
 
     static readonly Button Start = Action("Start match", CustomRoomModule.Start);
+    static readonly Button Loadout = new("", OpenLoadouts);
     static readonly Button Match = Action("", CustomRoomModule.NextMatch);
     static readonly Button Split = Action("", CustomRoomModule.NextSplit);
     static readonly Button Size = Action("", CustomRoomModule.NextSize);
@@ -61,16 +62,6 @@ public static class CustomRoomMenu
             SetFlag(GameFlags.CustomMatch.MenuOpen, true);
             EventFlagRepository.UpdateFlag(GameFlags.CustomMatch.OpenRequested, false);
             OpenFirst();
-        }
-
-        if (EventFlagRepository.IsFlagOn(GameFlags.CustomMatch.LoadoutPressed) == true)
-        {
-            // The same handshake as OpenRequested: the table waits while the list is open, then shows its menu with the new choice.
-            busyAtMs = Environment.TickCount64;
-            SetFlag(GameFlags.CustomMatch.MenuOpen, true);
-            EventFlagRepository.UpdateFlag(GameFlags.CustomMatch.LoadoutPressed, false);
-            Log.Info("[ROOM] table: Arena loadout");
-            Show(LoadoutModule.GetArenaLoadoutMenu(() => { }, () => { }));
         }
 
         OnTableRow(GameFlags.CustomMatch.ReadyPressed, "Ready", MatchmakingModule.ToggleReady);
@@ -236,8 +227,8 @@ public static class CustomRoomMenu
         notice = "";
         var screen = new Screen(ScreenLayouts.Room, "CUSTOM MATCH");
         Button[] rows = CustomRoomModule.IsOwner
-            ? [Start, Match, Split, Size, Team, Invite, Access, new Button("Players", OpenPlayers), new Button("Close room", AskToClose)]
-            : [Team, Invite, new Button("Leave room", Leave)];
+            ? [Start, Loadout, Match, Split, Size, Team, Invite, Access, new Button("Players", OpenPlayers), new Button("Close room", AskToClose)]
+            : [Team, Loadout, Invite, new Button("Leave room", Leave)];
         foreach (Button row in rows)
             screen.Add(row);
         Write(screen, room);
@@ -247,6 +238,7 @@ public static class CustomRoomMenu
 
     static void Write(Screen screen, CustomRoom room)
     {
+        Loadout.Text = room.Mode.Match == MatchMode.BattleRoyale ? "Loadout: not in Battle Royale" : $"Loadout: {LoadoutModule.GetSelectedLoadoutText()}";
         Match.Text = $"Mode: {room.Mode.MatchName}";
         Split.Text = $"Teams: {room.Mode.Split}";
         Size.Text = $"Room size: {room.Size}";
@@ -312,6 +304,25 @@ public static class CustomRoomMenu
                 if (!visible)
                     label.Text = "";
             }
+        }
+    }
+
+    /// <summary>
+    /// The "Loadout" row: which saved loadout this player takes to the room's match. Loadouts are made and edited at the table.
+    /// </summary>
+    static void OpenLoadouts()
+    {
+        if (CustomRoomModule.Current is { Mode.Match: MatchMode.BattleRoyale })
+        {
+            BackToRoom("Battle Royale does not use a loadout");
+        }
+        else if (!LoadoutModule.HasSavedLoadouts)
+        {
+            BackToRoom("No saved loadouts yet: make one at the table, in Loadouts");
+        }
+        else
+        {
+            Show(LoadoutModule.GetArenaLoadoutMenu(OpenRoom, OpenRoom));
         }
     }
 
@@ -402,8 +413,6 @@ public static class CustomRoomMenu
         SetFlag(GameFlags.CustomMatch.IsReady, MatchmakingModule.WaitsForReady && MatchmakingModule.IsReady);
         SetFlag(GameFlags.CustomMatch.IsOwner, MatchmakingModule.WaitsForReady && CustomRoomModule.IsOwner);
         SetFlag(GameFlags.CustomMatch.InRoom, CustomRoomModule.IsBusy);
-        CustomRoom? room = CustomRoomModule.Current;
-        SetFlag(GameFlags.CustomMatch.InArenaRoom, room != null && room.Mode.Match != MatchMode.BattleRoyale);
     }
 
     static void SetFlag(uint flag, bool on)

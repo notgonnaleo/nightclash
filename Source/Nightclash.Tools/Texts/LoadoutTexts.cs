@@ -40,6 +40,7 @@ public static class LoadoutTexts
             [DiscardEdits] = "Discard changes",
             [ContinueEditing] = "Keep editing",
             [KeepLoadout] = "Keep loadout",
+            [LoadoutMenuText.StartingWeaponsRowId] = LoadoutMenuText.StartingWeaponsLabel(selected: true),
             [RequestFailed] = "Could not complete the loadout request.",
         };
 

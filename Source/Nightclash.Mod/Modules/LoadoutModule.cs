@@ -30,7 +30,7 @@ public static class LoadoutModule
     static bool arenaLocked; // a match was found: the Arena loadout of this match is lockedArenaLoadout, whatever happens until it ends
     static Loadout? lockedArenaLoadout;
     static int lockedArenaSlot = -1;
-    static string? publishedArenaRow; // the text last written into the table's "Arena loadout" row
+    static string? publishedTableRow; // the text last written into the table's "Loadouts" row
 
     /// <summary>
     /// The slot an Arena match gives (1 to 10), null when none (the starting weapons).
@@ -62,10 +62,14 @@ public static class LoadoutModule
     /// </summary>
     public static Loadout? GetArenaLoadout()
     {
-        if (arenaLocked)
-        {
-            return lockedArenaLoadout;
-        }
+        return arenaLocked ? lockedArenaLoadout : GetSelectedLoadout();
+    }
+
+    /// <summary>
+    /// The saved loadout selected for the next Arena or Free-for-All match, null for the starting weapons.
+    /// </summary>
+    static Loadout? GetSelectedLoadout()
+    {
         Loadout?[]? saved = slots;
         if (arenaSlot < 0 || saved == null)
         {
@@ -75,8 +79,16 @@ public static class LoadoutModule
     }
 
     /// <summary>
-    /// The list Commence on an Arena card opens before the search: every saved loadout, then the starting weapons. A row sets the
-    /// Arena slot and runs `picked`; backing out runs `cancelled`.
+    /// The selected loadout in words: "2. Bleed build", or "Starting weapons".
+    /// </summary>
+    public static string GetSelectedLoadoutText()
+    {
+        return GetArenaChoiceText(arenaSlot, GetSelectedLoadout());
+    }
+
+    /// <summary>
+    /// The list Commence on an Arena card opens before the search, and the "Loadout" row of a room: every saved loadout, then the
+    /// starting weapons. A row sets the Arena slot and runs `picked`; backing out runs `cancelled`.
     /// </summary>
     public static Menu GetArenaLoadoutMenu(Action picked, Action cancelled)
     {
@@ -120,35 +132,37 @@ public static class LoadoutModule
     }
 
     /// <summary>
-    /// Writes the current Arena choice into the table's "Arena loadout" row (shown in Arena and Free-for-All rooms), when it changed.
+    /// Writes the selected loadout into the table's "Loadouts" row, when it changed.
     /// </summary>
-    static void PublishArenaRow()
+    static void PublishTableRow()
     {
-        string label = LoadoutMenuText.ArenaRowLabel(GetArenaChoiceText(arenaSlot, GetArenaLoadout()));
-        if (label == publishedArenaRow)
+        string label = LoadoutMenuText.TableRowLabel(GetSelectedLoadoutText());
+        if (label == publishedTableRow)
         {
             return;
         }
-        if (TextRepository.UpdateText(TalkTextCategory, LoadoutMenuText.ArenaRowId, LoadoutMenuText.ArenaRowPrefix, label))
+        if (TextRepository.UpdateText(TalkTextCategory, LoadoutMenuText.TableRowId, LoadoutMenuText.TableRowPrefix, label))
         {
-            publishedArenaRow = label;
+            publishedTableRow = label;
         }
     }
 
     static void UpdateArenaSlot(int slot)
     {
         arenaSlot = slot;
+        menuPublished = false; // the loadout menu marks the selected one
         Log.Info($"[LOADOUT] Arena loadout: {(slot < 0 ? "the starting weapons" : $"slot {slot + 1}")}");
     }
 
     /// <summary>
     /// Every tick: a found match locks the Arena loadout until the match ends (the expedition start swaps the weapons, and nothing
-    /// done during the departure changes this match's loadout).
+    /// done during the departure changes this match's loadout). A room's match locks it when it departs: until then its players are
+    /// at the Roundtable getting ready, and may still change it.
     /// </summary>
     static void UpdateArenaLock()
     {
         var activity = MatchmakingModule.Activity;
-        bool matched = activity != null && activity.Value.Matched;
+        bool matched = activity != null && activity.Value.Matched && !MatchmakingModule.WaitsForReady;
         if (matched == arenaLocked)
         {
             return;
@@ -161,18 +175,35 @@ public static class LoadoutModule
             Log.Info($"[LOADOUT] match found: Arena loadout locked ({(lockedArenaSlot < 0 ? "the starting weapons" : $"slot {lockedArenaSlot + 1}")})");
             if (activity != null && activity.Value.Mode != MatchMode.BattleRoyale)
             {
-                ToastRepository.ShowToast($"Arena loadout: {GetArenaChoiceText(lockedArenaSlot, lockedArenaLoadout)}");
+                ToastRepository.ShowToast($"Your loadout: {GetArenaChoiceText(lockedArenaSlot, lockedArenaLoadout)}");
             }
         }
     }
 
     /// <summary>
-    /// Searching for an Arena or Free-for-All match (not found yet): a load now changes the Arena loadout of that match.
+    /// What a loadout put on now is for: an Arena or Free-for-All match this player searches for, or the one of their room.
     /// </summary>
-    static bool IsSearchingArena()
+    static bool HasArenaMatchAhead()
     {
+        if (arenaLocked)
+        {
+            return false;
+        }
+        CustomRoom? room = CustomRoomModule.Current;
+        if (room != null)
+        {
+            return room.Mode.Match != MatchMode.BattleRoyale;
+        }
         var activity = MatchmakingModule.Activity;
-        return activity != null && !activity.Value.Matched && activity.Value.Mode != MatchMode.BattleRoyale;
+        return activity != null && activity.Value.Mode != MatchMode.BattleRoyale;
+    }
+
+    /// <summary>
+    /// "Loadout created.", or "Loadout created: your match uses it." with a match ahead that gives it.
+    /// </summary>
+    internal static string GetSelectedToast(string done, bool hasMatchAhead)
+    {
+        return hasMatchAhead ? $"{done}: your match uses it." : $"{done}.";
     }
 
     enum Operation { Create, Equip, Rename, Update, Delete, Review }
@@ -228,7 +259,7 @@ public static class LoadoutModule
             roundtableWorld = world;
             equippedSlot = -1;
             menuPublished = false;
-            publishedArenaRow = null;
+            publishedTableRow = null;
             Log.Info("[LOADOUT] Roundtable detected");
         }
 
@@ -248,7 +279,7 @@ public static class LoadoutModule
 
         CheckEquipped(local, slots);
         PublishMenu(slots);
-        PublishArenaRow();
+        PublishTableRow();
         ReplyWhenLoadDone();
         ReplyWhenNameDone(local);
         HandleOneRequest(local, world, slots!);
@@ -266,11 +297,14 @@ public static class LoadoutModule
         for (int slot = 0; slot < SlotCount; slot++)
         {
             string name = slots[slot] is { } saved ? saved.Name?.Trim() ?? LoadoutMenuText.DefaultName : LoadoutMenuText.EmptyName;
-            PublishSlotName(slot, name, slot == equippedSlot);
-            EventFlagRepository.UpdateFlag(GameFlags.Loadout.FirstEquippedSlot + (uint)slot, slot == equippedSlot);
+            PublishSlotName(slot, name, slot == arenaSlot);
+            EventFlagRepository.UpdateFlag(GameFlags.Loadout.FirstEquippedSlot + (uint)slot, slot == equippedSlot && slot == arenaSlot);
 
             EventFlagRepository.UpdateFlag(GameFlags.Loadout.FirstOccupiedSlot + (uint)slot, slots[slot] is not null);
         }
+
+        TextRepository.UpdateText(TalkTextCategory, LoadoutMenuText.StartingWeaponsRowId,
+            prefix: LoadoutMenuText.StartingWeaponsName, newText: LoadoutMenuText.StartingWeaponsLabel(selected: arenaSlot < 0));
 
         PublishMenuTitles(slots);
         EventFlagRepository.UpdateFlag(GameFlags.Loadout.MenuReady, true);
@@ -278,16 +312,16 @@ public static class LoadoutModule
         Log.Info($"[LOADOUT] menu published in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1} ms");
     }
 
-    static void PublishSlotName(int slot, string name, bool equipped)
+    static void PublishSlotName(int slot, string name, bool selected)
     {
         // Only a label of this slot reserved by the current game-data build; identical labels are left alone.
         TextRepository.UpdateText(TalkTextCategory, LoadoutMenuText.FirstSavedSlotId + slot,
-            prefix: LoadoutMenuText.SlotPrefix(slot + 1), newText: LoadoutMenuText.SavedLabel(slot + 1, name, equipped));
+            prefix: LoadoutMenuText.SlotPrefix(slot + 1), newText: LoadoutMenuText.SavedLabel(slot + 1, name, selected));
     }
 
     /// <summary>
     /// The texts at the top of the loadout menus: in a loadout's menu its name and "2 weapons · 3 pouch slots" (with
-    /// "Equipped" in front for the one the player wears), and in the slot list "3 of 10 saved".
+    /// "Selected" in front for the one the next match gives), and in the slot list "3 of 10 saved".
     /// </summary>
     static void PublishMenuTitles(Loadout?[] slots)
     {
@@ -301,7 +335,7 @@ public static class LoadoutModule
             }
 
             saved++;
-            headers[slot] = GetMenuHeader(loadout, slot == equippedSlot);
+            headers[slot] = GetMenuHeader(loadout, slot == arenaSlot);
         }
 
         SideMenuTitleService.UpdateLoadoutHeaders(headers, $"{saved} of {slots.Length} saved");
@@ -310,12 +344,12 @@ public static class LoadoutModule
     /// <summary>
     /// The name and the summary line of a loadout's menu.
     /// </summary>
-    internal static LoadoutMenuHeader GetMenuHeader(Loadout loadout, bool isEquipped)
+    internal static LoadoutMenuHeader GetMenuHeader(Loadout loadout, bool isSelected)
     {
         string name = loadout.Name?.Trim() ?? LoadoutMenuText.DefaultName;
         string weapons = loadout.Weapons.Count == 1 ? "1 weapon" : $"{loadout.Weapons.Count} weapons";
         string pouch = loadout.QuickItems.Count == 1 ? "1 pouch slot" : $"{loadout.QuickItems.Count} pouch slots";
-        string summary = isEquipped ? $"Equipped  ·  {weapons}  ·  {pouch}" : $"{weapons}  ·  {pouch}";
+        string summary = isSelected ? $"Selected  ·  {weapons}  ·  {pouch}" : $"{weapons}  ·  {pouch}";
         return new LoadoutMenuHeader { Title = name, Summary = summary };
     }
 
@@ -373,7 +407,7 @@ public static class LoadoutModule
         if (status == LoadSucceeded)
         {
             SetEquipped(pendingLoad.Slot);
-            ToastRepository.ShowToast(IsSearchingArena() ? "Loadout equipped: your Arena match uses it." : "Loadout equipped.");
+            ToastRepository.ShowToast(GetSelectedToast("Loadout equipped", HasArenaMatchAhead()));
         }
         EventFlagRepository.UpdateFlag(status == LoadSucceeded ? GameFlags.Loadout.RequestSucceeded : GameFlags.Loadout.RequestFailed, true);
         pendingLoad = null;
@@ -395,15 +429,16 @@ public static class LoadoutModule
 
     static void SetEquipped(int slot)
     {
-        if (slot >= 0)
+        if (slot >= 0 && slot != arenaSlot)
         {
+            menuPublished = false; // the menu marks the selected one
             arenaSlot = slot; // put on: the Arena's slot from now on (taking it off by a change of weapons does not undo this)
         }
-        if (equippedSlot == slot)
-            return;
-
-        equippedSlot = slot;
-        menuPublished = false;
+        if (equippedSlot != slot)
+        {
+            equippedSlot = slot;
+            menuPublished = false;
+        }
         PublishMenu(slots!);
     }
 
@@ -411,6 +446,16 @@ public static class LoadoutModule
     {
         if (pendingLoad is not null || pendingName is not null)
             return;
+
+        if (EventFlagRepository.IsFlagOn(GameFlags.Loadout.StartingWeaponsRequest) == true)
+        {
+            EventFlagRepository.UpdateFlag(GameFlags.Loadout.StartingWeaponsRequest, false);
+            UpdateArenaSlot(-1);
+            PublishMenu(slots); // before the answer: the menu opens again at once
+            EventFlagRepository.UpdateFlag(GameFlags.Loadout.RequestSucceeded, true);
+            ToastRepository.ShowToast(GetSelectedToast("Starting weapons selected", HasArenaMatchAhead()));
+            return;
+        }
 
         foreach (var (action, firstFlag) in Requests)
         {
@@ -439,10 +484,10 @@ public static class LoadoutModule
                         case Operation.Update:
                             Loadout current = RequireCurrentLoadout(local);
                             SaveSlot(slot, new Loadout { Name = existing!.Name, Weapons = current.Weapons, QuickItems = current.QuickItems },
-                                "Changes saved.", equipped: true);
+                                "Changes saved", equipped: true);
                             break;
                         case Operation.Delete:
-                            SaveSlot(slot, null, "Loadout deleted.");
+                            SaveSlot(slot, null, "Loadout deleted");
                             break;
                         case Operation.Review:
                             ReviewEdits(local, existing!);
@@ -497,7 +542,7 @@ public static class LoadoutModule
                 ? RequireCurrentLoadout(local)
                 : slots![request.Slot] ?? throw new InvalidOperationException("The loadout has been removed.");
             SaveSlot(request.Slot, new Loadout { Name = name, Weapons = loadout.Weapons, QuickItems = loadout.QuickItems },
-                create ? "Loadout created." : "Loadout renamed.", equipped: create);
+                create ? "Loadout created" : "Loadout renamed", equipped: create);
         }
         catch (Exception error)
         {
@@ -530,7 +575,7 @@ public static class LoadoutModule
         EventFlagRepository.UpdateFlag(GameFlags.Loadout.RequestSucceeded, true);
     }
 
-    static void SaveSlot(int slot, Loadout? loadout, string message, bool equipped = false)
+    static void SaveSlot(int slot, Loadout? loadout, string done, bool equipped = false)
     {
         var updated = (Loadout?[])slots!.Clone();
         updated[slot] = loadout;
@@ -554,7 +599,7 @@ public static class LoadoutModule
         menuPublished = false;
         PublishMenu(updated);
         EventFlagRepository.UpdateFlag(GameFlags.Loadout.RequestSucceeded, true);
-        ToastRepository.ShowToast(message);
+        ToastRepository.ShowToast(GetSelectedToast(done, equipped && HasArenaMatchAhead()));
     }
 
     /// <summary>
@@ -577,8 +622,13 @@ public static class LoadoutModule
 
         if (GetCurrentLoadout(local) is { } current && LoadoutService.IsSameLoadout(current, loadout))
         {
+            bool isNewChoice = slot != arenaSlot;
             SetEquipped(slot);
             EventFlagRepository.UpdateFlag(GameFlags.Loadout.RequestSucceeded, true);
+            if (isNewChoice)
+            {
+                ToastRepository.ShowToast(GetSelectedToast("Loadout equipped", HasArenaMatchAhead()));
+            }
             return;
         }
 
@@ -670,5 +720,6 @@ public static class LoadoutModule
         foreach (var (_, firstFlag) in Requests)
             for (uint slot = 0; slot < SlotCount; slot++)
                 EventFlagRepository.UpdateFlag(firstFlag + slot, false);
+        EventFlagRepository.UpdateFlag(GameFlags.Loadout.StartingWeaponsRequest, false);
     }
 }

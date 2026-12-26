@@ -15,17 +15,17 @@ public class LoadoutMenuTests
     {
         Loadout loadout = GetLoadout(" Bow ", weapons: 1, quickItems: 2);
 
-        LoadoutMenuHeader header = LoadoutModule.GetMenuHeader(loadout, isEquipped: false);
+        LoadoutMenuHeader header = LoadoutModule.GetMenuHeader(loadout, isSelected: false);
 
         Assert.Equal("Bow", header.Title);
         Assert.Equal("1 weapon  ·  2 pouch slots", header.Summary);
-        Assert.Equal("Equipped  ·  1 weapon  ·  2 pouch slots", LoadoutModule.GetMenuHeader(loadout, isEquipped: true).Summary);
+        Assert.Equal("Selected  ·  1 weapon  ·  2 pouch slots", LoadoutModule.GetMenuHeader(loadout, isSelected: true).Summary);
     }
 
     [Fact]
     public void LoadoutWithoutANameHasTheDefaultOne()
     {
-        Assert.Equal("Saved loadout", LoadoutModule.GetMenuHeader(GetLoadout(null, weapons: 2, quickItems: 1), isEquipped: false).Title);
+        Assert.Equal("Saved loadout", LoadoutModule.GetMenuHeader(GetLoadout(null, weapons: 2, quickItems: 1), isSelected: false).Title);
         Assert.Equal("1. Saved loadout", LoadoutModule.GetArenaChoiceText(slot: 0, GetLoadout(null, weapons: 1, quickItems: 0)));
     }
 
@@ -40,7 +40,7 @@ public class LoadoutMenuTests
     }
 
     [Fact]
-    public void ArenaRowSaysTheChosenLoadout()
+    public void TableRowSaysTheChosenLoadout()
     {
         Assert.Equal("2. Bow", LoadoutModule.GetArenaChoiceText(slot: 1, GetLoadout("Bow", weapons: 1, quickItems: 0)));
         Assert.Equal("Starting weapons", LoadoutModule.GetArenaChoiceText(slot: -1, GetLoadout("Bow", weapons: 1, quickItems: 0)));
@@ -60,13 +60,23 @@ public class LoadoutMenuTests
         // The game reserves the row's text once, so a new text always takes the same room.
         string longest = new string('W', LoadoutMenuText.MaxNameLength);
 
-        Assert.Equal(LoadoutMenuText.ArenaRowLength, LoadoutMenuText.ArenaRowLabel("1. Bow").Length);
-        Assert.Equal(LoadoutMenuText.ArenaRowLength, LoadoutMenuText.ArenaRowLabel($"10. {longest}").Length);
-        Assert.Equal($"Arena loadout: 10. {longest}", LoadoutMenuText.ArenaRowLabel($"10. {longest}"));
-        Assert.Equal(LoadoutMenuText.ArenaRowLength, LoadoutMenuText.ArenaRowLabel(new string('W', 100)).Length);
+        Assert.Equal(LoadoutMenuText.TableRowLength, LoadoutMenuText.TableRowLabel("1. Bow").Length);
+        Assert.Equal(LoadoutMenuText.TableRowLength, LoadoutMenuText.TableRowLabel($"10. {longest}").Length);
+        Assert.Equal($"Loadouts: 10. {longest}", LoadoutMenuText.TableRowLabel($"10. {longest}"));
+        Assert.Equal(LoadoutMenuText.TableRowLength, LoadoutMenuText.TableRowLabel(new string('W', 100)).Length);
 
         Assert.Equal(LoadoutMenuText.SavedLabelLength, LoadoutMenuText.SavedLabel(1, "Bow").Length);
-        Assert.Equal(LoadoutMenuText.SavedLabelLength, LoadoutMenuText.SavedLabel(10, longest, equipped: true).Length);
+        Assert.Equal(LoadoutMenuText.SavedLabelLength, LoadoutMenuText.SavedLabel(10, longest, selected: true).Length);
+
+        Assert.Equal(LoadoutMenuText.StartingWeaponsRowLength, LoadoutMenuText.StartingWeaponsLabel(selected: false).Length);
+        Assert.Equal(LoadoutMenuText.StartingWeaponsRowLength, LoadoutMenuText.StartingWeaponsLabel(selected: true).Length);
+    }
+
+    [Fact]
+    public void ToastSaysWhenTheNextMatchUsesTheLoadout()
+    {
+        Assert.Equal("Loadout created.", LoadoutModule.GetSelectedToast("Loadout created", hasMatchAhead: false));
+        Assert.Equal("Loadout created: your match uses it.", LoadoutModule.GetSelectedToast("Loadout created", hasMatchAhead: true));
     }
 
     [Fact]

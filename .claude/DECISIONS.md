@@ -548,3 +548,7 @@ Replaces "Respawn far is back" (2026-12-10).
   invisibility works. Rules for every player stay in the modules of the mode.
 - 2026-12-25: at every Arena round change the Revenant's family is sent away, whoever won, and comes back to full HP (Leonardo): she starts each
   round without it and summons it again.
+- 2026-12-26: one Loadouts menu at the Roundtable table makes, edits and selects, always the second row, and the first row is always the main
+  thing to do (Open room in a room). It replaces the separate "Arena loadout" row of 2026-12-21 (Samuel: choosing and editing were in two
+  places; Leonardo agreed). The room screen has a Loadout row too. In a room the choice locks when the match departs, not at Start match.
+  The choice is not kept when the game closes (Leonardo). Layout: CUSTOM_MATCHES §3a, §3d.
