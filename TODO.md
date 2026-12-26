@@ -14,10 +14,7 @@
 - Custom matches: tell the player on screen when something is not allowed (I dont remember what this is about tbh)
 
 ## QoL e prioridades
-- Open room ainda nao ficou em primeira posicao no menu de custom rooms
 - Criar tela de scoreboard pra mostrar no final da patida
-- Depois que uma custom match acabar nao pode dar disband o certo eh quem estava na sala custom match se manter na mesma roundtable/session 
-- Open room tem q ficar em primeiro lugar (Nao ficou durante o teste)
 - Samuel disse q um item q ele usou e dropou pra mim tava dando uma animacao diferente da q deveria (Prewcisa ser investigado) (C:\Users\Leonardo\Desktop\logs partida battleroyale eu vs samuel)
 - Criar um componente na UI que mostra timer da partida tanto pro Arena (substituir a gambiarra com o contador de runa) e um pro battle royale pro player saber o tempo de partida 
 - talvez colocar um som tipo o de quando o boss da noite spawna na hora que o deathmatch comeca 

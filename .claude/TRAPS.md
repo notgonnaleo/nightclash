@@ -189,6 +189,6 @@ Read when you touch the area named in a bullet, or before debugging something od
   `if GetEventFlag(X): return 0` at the end of a branch as "wait until X is ON". The Roundtable's table stayed dead (no menu, no prompt)
   after Q in the expedition menu, from 2026-12-21 on. Walking more than 14 m away reset it `[HYPOTHESIS: from the script]`. After
   changing a talk script, decompile the built one and look for an `assert GetEventFlag(...)` nobody wrote.
-- **Rows of a talk menu** (`AddTalkListDataAlt`): the game seems to show them by their number (first argument), not in the order of the calls
-  `[HYPOTHESIS: "Open room", called first with number 7, was not the first row (Leonardo and Samuel, 2026-12-26); the vanilla menus of t600001000 and
-  t607001000 all count up]`. Give the rows numbers that go up from top to bottom.
+- **Rows of a talk menu** (`AddTalkListDataAlt`): the game shows them by their number (first argument), not in the order of the calls
+  `[VERIFIED: in game 2026-12-26: "Open room", called first with number 7, was not the first row; numbered 3, below the others' numbers, it is
+  (Leonardo)]`. Give the rows numbers that go up from top to bottom.

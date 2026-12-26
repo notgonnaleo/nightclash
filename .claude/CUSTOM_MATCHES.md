@@ -77,7 +77,7 @@ other at the owner's Roundtable `[VERIFIED: owner's log 21:48:40, "players: 2" u
 "Team disbanded". A new party is made only when somebody in the old one is not in the next match (left the room, closed the game), or when a
 game stays stuck (§5.4). Who leaves the room leaves the party too, owner or guest. From 2026-12-15 to 0.5.0-beta.5 each guest left the party
 on the way back from a match and was alone in the own Roundtable about 1 s later `[VERIFIED: logs of both players, 2026-12-24 and 2026-12-26]`;
-changed 2026-12-26, not seen in game yet.
+changed 2026-12-26: both stay together after the match `[VERIFIED: two instances, 2026-12-26, emulated Steam; real Steam not seen yet]`.
 
 This keeps the rule "a match is never joined through a lobby our mod made": only the room is ours, the match is the game's.
 
