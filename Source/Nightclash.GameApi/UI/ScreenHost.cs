@@ -76,10 +76,7 @@ public static unsafe class ScreenHost
         if (menu is Screen screen)
         {
             layout = screen.Layout.FileName;
-            screen.Appeared = false;
-            screen.Question = null;
-            foreach (Part part in screen.Parts)
-                part.Forget();
+            Forget(screen);
         }
         nextFileName = FileName(layout);
         try
@@ -92,6 +89,37 @@ public static unsafe class ScreenHost
         finally
         {
             nextFileName = 0;
+        }
+    }
+
+    /// <summary>
+    /// GAME THREAD, for a Screen once IsLayoutLoaded. MenuRepository.CreateChoiceListJob with the screen's layout. False when the game made
+    /// no window, or one with a layout of its own.
+    /// </summary>
+    internal static bool CreateJob(Screen screen, nint job, nint components, int titleId, ReadOnlySpan<int> rowTextIds)
+    {
+        Forget(screen);
+        nextFileName = FileName(screen.Layout.FileName);
+        try
+        {
+            return MenuRepository.CreateChoiceListJob(job, components, titleId, rowTextIds) && nextFileName == 0;
+        }
+        finally
+        {
+            nextFileName = 0;
+        }
+    }
+
+    /// <summary>
+    /// The screen's next window is a new one: nothing is written in it yet.
+    /// </summary>
+    private static void Forget(Screen screen)
+    {
+        screen.Appeared = false;
+        screen.Question = null;
+        foreach (Part part in screen.Parts)
+        {
+            part.Forget();
         }
     }
 
@@ -111,7 +139,10 @@ public static unsafe class ScreenHost
     {
         try
         {
-            MenuHost.WithShownMenu(window, &UpdateScreen);
+            if (!ResultScreenHost.UpdateWindow(window))
+            {
+                MenuHost.WithShownMenu(window, &UpdateScreen);
+            }
         }
         catch (Exception error)
         {
@@ -125,6 +156,7 @@ public static unsafe class ScreenHost
     {
         try
         {
+            ResultScreenHost.OnRowChosen(window);
             if (MenuHost.PressStayingButton(window, ListWindowRepository.GetCurrentRow(window)))
                 return;
         }
@@ -135,7 +167,7 @@ public static unsafe class ScreenHost
         ((delegate* unmanaged<nint, nint, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.ChooseListRow))(window, row, close);
     }
 
-    private static void UpdateScreen(Screen screen, nint window)
+    internal static void UpdateScreen(Screen screen, nint window)
     {
         WriteChanges(screen, window);
         if (screen.Question is { } question)

@@ -272,6 +272,15 @@ public static class ModThread
 
         try
         {
+            ResultScreenHost.InstallResultScreen();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[RESULT] the game's own Result screen stays after a match: {e.Message}");
+        }
+
+        try
+        {
             ExpeditionMenuRepository.InstallCommenceLock(CommenceService.IsCommenceLocked);
         }
         catch (Exception e)

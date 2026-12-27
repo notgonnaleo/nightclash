@@ -562,3 +562,5 @@ Replaces "Respawn far is back" (2026-12-10).
   The letters have a black halo, the effect the game puts on the names over the heads: over a bright scene the plain text was hard to read.
 - 2026-12-27: a match ends with a scoreboard at the Roundtable that stays until Continue (Leonardo, from a mockup of 2026-12-26). It replaces the Rust build's
   paged dialog. The list is sorted by place, not by kills; the Arena shows the rounds in the title and no places. Details: SCOREBOARD §11.
+- 2026-12-27: the scoreboard takes the place of the game's Result screen in our matches; a normal expedition keeps it (Leonardo). The map with everyone's
+  route is no longer shown after a match. The scoreboard at the Roundtable stays as the fallback.

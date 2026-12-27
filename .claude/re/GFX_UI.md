@@ -28,7 +28,7 @@ Uses: [SCOREBOARD.md](../SCOREBOARD.md) §8b (why), TASKS SB-5.
 | `02_000_ingametop.gfx` | The pause menu's top | |
 | `02_013_equip.gfx` | The pause menu's Equipment screen, **with its own `KeyGuide`** | every menu screen has its own key guide (50 files contain one) |
 | `01_950_systemtoast.gfx` | The toasts (our killfeed) | |
-| `05_100_result.gfx`, `05_110_reward.gfx` | The end-of-expedition result and reward screens | a place for a future scoreboard screen |
+| `05_100_result.gfx`, `05_110_reward.gfx` | The end-of-expedition result and reward screens | our scoreboard comes in the Result's place after a match (§11) |
 
 - The scripts are timeline code only (`stop`, `gotoAndPlay` per frame); there are no functions the game calls. The game's C++ side
   finds elements by name and writes into them: the names are plain strings in `nightreign.exe` (`PlayerHUD`, `SoulLv`, `EnemyTag`,
@@ -208,6 +208,24 @@ unsupported character comes back as `*`, after a message of the game. That cance
 
 **Not there yet:** a typing box longer than 16 characters (`02_992_TextInput3`, 18, is `exe+0x874C40`), the decide sound of a button that stays open (listen
 for it in the test).
+
+
+### In the Result's place (2026-12-27)
+
+After an expedition the game builds a row of jobs in `exe+0xC29340` (`InGameStep`, "STEP_Result"): the Result, the rewards, the Depths of Night rating.
+`[VERIFIED: static]` for the table; our window runs there `[VERIFIED: Arena, two instances, 2026-12-27]`.
+
+| What | Where |
+|---|---|
+| Makes the Result job | `exe+0x878070(job** out, ComponentStack*)`: layout `05_100_result`, class `ResultDialog` (`exe+0xA50200`). Its only call is `exe+0xC299BE`; the stack is `InGameStep+0x3D038` |
+| The same for a saved result | another path (`exe+0xA576C0`), so the result history is not touched |
+| Makes a list window as a job | `exe+0x865960(request*, job** out, ComponentStack*)`, request = `{choice list*, i32 title id, u8 title table, u8 kind}`. `exe+0x86BB90` runs it through `exe+0x86CBB0` |
+| Around the row of jobs | `exe+0x870620(10)` runs before it and `exe+0x8709F0` after: what they do is UNKNOWN |
+| The background | the Result draws its own; behind our window the screen is black `[VERIFIED: screenshot, 2026-12-27]` |
+
+`ResultScreenHost` points that one call at itself. With a screen of ours waiting it makes a list window there, else the game's Result. So the Result's
+shortcuts (map zoom, equipment, footprints) do not exist behind ours. The window is not one of `ctrl` (MEMORY_MAP §33): `IsWindowOpen` says nothing about it.
+The chosen row is still written to `ctrl+0x190`, and `ResultScreenHost` puts -1 back.
 
 ## 12. The big centre-screen texts, and two of our own (2026-12-25)
 

@@ -236,7 +236,8 @@ changed nothing]`. `exe+0xA9ABE0` fills the right panel from the selected item t
 
 ## 11. The screen at the end of a match (C#, Leonardo approved the look 2026-12-26)
 
-**What the player sees.** Back at the Roundtable after a match that was decided, a screen of our own opens and stays until Continue:
+**What the player sees.** When a decided match ends, a screen of our own comes in the place of the game's Result (the map with everyone's route) and stays until
+Continue; then the game goes on to its rewards. A normal expedition keeps the game's Result.
 - "Victory" in gold or "Defeat" in red, in the Arena with the rounds ("Victory   2 – 1"; in a Free-for-All against the best rival). At the
   right the mode ("Battle Royale Duo"; an Arena room with uneven teams says "Arena 1v3") and the match time, until the decision.
 - One row per player: place, the Nightfarer's emblem, the character's name with the Nightfarer under it, kills, deaths. A blue bar for the own team, red for rivals,
@@ -246,9 +247,12 @@ changed nothing]`. `exe+0xA9ABE0` fills the right panel from the selected item t
 **Order:** the winning team, then the team whose last player died later (a Free-for-All: more rounds won), then more kills. In a team, more kills first.
 
 **How.** `MatchResultModule` keeps everyone it saw in the match by Steam id; `BattleRoyaleEndModule` and `ArenaRoundModule` call `DecideMatch`
-where they decide it (who won, when each player died or the rounds each won); kills and deaths count on until the player is back. `ScoreboardMenu` opens the
-screen after 1 s with no window of the game open, and closes it when the player's next match is found. Layout: `ScreenLayouts.Scoreboard`
-(GFX_UI §11). Each game shows its own count, as on the Status page. A match left before its decision shows nothing.
+where they decide it (who won, when each player died or the rounds each won); kills and deaths count on until the player is back. `ScoreboardMenu` gives
+the screen to `ResultScreenHost` at the decision (GFX_UI §11, "In the Result's place"). If the player did not see it there, it opens at the Roundtable
+after 1 s with no window of the game open, and closes when the player's next match is found. Layout: `ScreenLayouts.Scoreboard`
+(GFX_UI §11). Each game shows its own count, as on the Status page. A match left before its decision (also with F10 while
+watching) has no scoreboard and shows the game's Result.
 
 **Limits:** the Scholar and the Undertaker show no emblem (their pictures are in the DLC's textures, GFX_UI §11), only the name.
-**State:** works in the Arena `[VERIFIED: two instances, testing-log 2026-12-27]`; a Battle Royale's end not seen yet. Console: `scoreboard_test`.
+**State:** at the Roundtable it works in the Arena `[VERIFIED: two instances, testing-log 2026-12-27]`. In the Result's place it
+works in the Arena too `[VERIFIED: two instances, testing-log 2026-12-27, second test]`. A Battle Royale's end not seen yet. Console: `scoreboard_test`.

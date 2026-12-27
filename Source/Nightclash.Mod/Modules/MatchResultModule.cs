@@ -6,7 +6,7 @@ namespace Nightclash.Mod.Modules;
 
 /// <summary>
 /// The result of a match for the scoreboard at its end (ScoreboardMenu, SCOREBOARD.md §11): who was in it, how far each team got and everyone's kills and
-/// deaths. The Battle Royale and the Arena say when their match is decided (DecideMatch); the result is ready once this game's player is
+/// deaths. The Battle Royale and the Arena say when their match is decided (DecideMatch); the result is final once this game's player is
 /// back at the Roundtable. A match that was never decided (the player left, the connection was lost) has none.
 /// </summary>
 public static class MatchResultModule
@@ -100,6 +100,14 @@ public static class MatchResultModule
             DecidedAt = SteamClockService.GetTime().ToUnixTimeMilliseconds(),
             Seconds = (long)Stopwatch.GetElapsedTime(startedAt).TotalSeconds,
         };
+    }
+
+    /// <summary>
+    /// The result of the match this game's player is still in, null until it is decided. A last kill can still change its numbers.
+    /// </summary>
+    public static MatchResult? GetDecidedResult()
+    {
+        return inMatch && decision != null ? GetResult(decision) : null;
     }
 
     /// <summary>

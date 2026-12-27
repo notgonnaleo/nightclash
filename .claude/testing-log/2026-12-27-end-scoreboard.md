@@ -14,3 +14,20 @@ Leonardo, 11:54 to 11:59, on the code of `f172ae46`. One Arena match from the qu
 | Red deathmatch clock | the same | not tested |
 
 No error in either log but the known "no join link (emulated Steam)".
+
+## Second test: the scoreboard in the place of the game's Result (12:12 to 12:16)
+
+On `41dbfedb` plus the uncommitted `ResultScreenHost`. One Arena match from the queue. Logs: `nightclash-i1-27148c50`, `nightclash-i2-48b3f162`.
+
+| What | Evidence | Result |
+|---|---|---|
+| Our window instead of the map | both logs: `[RESULT] "Arena" takes the place of the game's Result screen`, 10.8 s after the ending flag; Leonardo's screenshot of both games | PASS |
+| Same match in both | leo (Duchess) 2/0, GabrielChupeta (Wylder) 0/2, 77 s; "Victory 2 - 0" and "Defeat 0 - 2" | PASS |
+| Emblems | both shown (screenshot) | PASS |
+| Continue goes on to the Roundtable | back 4.0 s and 4.2 s after the row, i1 and i2 | PASS |
+| Does not open again at the Roundtable | no window in the 8 s both logs still cover | PASS |
+| Closing with Q | both used Continue | not tested |
+| The game's rewards after it | the log does not say; not asked yet | not tested |
+| Battle Royale | no such match | not tested |
+
+No new error: only the known "no join link (emulated Steam)" in i1.

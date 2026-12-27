@@ -5,14 +5,16 @@ using Nightclash.Shared;
 namespace Nightclash.Mod.Modules;
 
 /// <summary>
-/// The scoreboard at the end of a match (SCOREBOARD.md §11): who won, everyone's place, kills and deaths. It opens once the player is back at
-/// the Roundtable and stays until they press Continue. It goes away by itself when their next match is found.
+/// The scoreboard at the end of a match (SCOREBOARD.md §11): who won, everyone's place, kills and deaths. It takes the place of the
+/// game's own Result screen, the map after an expedition. If it could not, it opens once the player is back at the Roundtable. It stays until they
+/// press Continue; at the Roundtable it also goes away by itself when their next match is found.
 /// </summary>
 public static class ScoreboardMenu
 {
     private static MatchResult? waiting; // not shown yet
     private static long calmSinceMs; // no window of the game is open since, 0 = one is
     private static Screen? screen;
+    private static Screen? resultScreen; // the one for the Result's place, from the decision until the player is back
 
     public static void Update(GameSnapshot snapshot)
     {
@@ -26,9 +28,22 @@ public static class ScoreboardMenu
 
         if (snapshot.Local == null || !snapshot.Local.IsPlayerAtRoundtable)
         {
+            if (snapshot.Local != null)
+            {
+                UpdateResultScreen();
+            }
             Close();
             calmSinceMs = 0;
             return;
+        }
+        if (resultScreen != null)
+        {
+            if (ResultScreenHost.WasShown)
+            {
+                waiting = null;
+            }
+            resultScreen = null;
+            ResultScreenHost.UpdateResultScreen(null);
         }
         if (MatchmakingModule.InMatch)
         {
@@ -56,8 +71,7 @@ public static class ScoreboardMenu
             return;
         }
 
-        screen = new Screen(ScreenLayouts.Scoreboard, waiting.ModeText) { new Button("Continue") };
-        UpdateTexts(screen, waiting);
+        screen = GetScreen(waiting);
         screen.Open();
         waiting = null;
         calmSinceMs = 0;
@@ -69,6 +83,35 @@ public static class ScoreboardMenu
     public static void Show(MatchResult result)
     {
         waiting = result;
+    }
+
+    /// <summary>
+    /// The match is decided, or still counts a last kill: the screen that comes instead of the Result.
+    /// </summary>
+    private static void UpdateResultScreen()
+    {
+        MatchResult? decided = MatchResultModule.GetDecidedResult();
+        if (decided == null)
+        {
+            return;
+        }
+
+        if (resultScreen == null)
+        {
+            resultScreen = GetScreen(decided);
+            ResultScreenHost.UpdateResultScreen(resultScreen);
+        }
+        else
+        {
+            UpdateTexts(resultScreen, decided);
+        }
+    }
+
+    private static Screen GetScreen(MatchResult result)
+    {
+        var board = new Screen(ScreenLayouts.Scoreboard, result.ModeText) { new Button("Continue") };
+        UpdateTexts(board, result);
+        return board;
     }
 
     private static void Close()
