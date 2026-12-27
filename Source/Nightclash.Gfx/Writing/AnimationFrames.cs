@@ -1,3 +1,4 @@
+using System.Drawing;
 using Nightclash.Shared.UI.Models;
 
 namespace Nightclash.Gfx.Writing;
@@ -37,5 +38,23 @@ internal static class AnimationFrames
             _ => part,
         };
         return before.Value + (after.Value - before.Value) * eased;
+    }
+
+    /// <summary>
+    /// The same for a color. Null without marks: the piece keeps its own.
+    /// </summary>
+    public static Color? GetColor(ColorMark[] marks, int frame)
+    {
+        if (marks.Length == 0)
+        {
+            return null;
+        }
+        return Color.FromArgb(GetPart(color => color.R), GetPart(color => color.G), GetPart(color => color.B));
+
+        int GetPart(Func<Color, byte> getPart)
+        {
+            AnimationMark[] values = [.. marks.Select(mark => new AnimationMark { Frame = mark.Frame, Value = getPart(GameTags.GetColor(mark.Value)), Ease = mark.Ease })];
+            return (int)Math.Round(GetValue(values, frame, 0));
+        }
     }
 }

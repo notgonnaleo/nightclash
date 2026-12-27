@@ -1,5 +1,7 @@
 import { make } from "../shared/dom.js";
-import { ROW, ROWS, getChildKey } from "./document.js";
+import { getShown } from "./animation.js";
+import { ROW, ROWS, getChildKey, getMiddle } from "./document.js";
+import { getFilter } from "./game-draw.js";
 
 // Draws pieces as the game would, as close as a browser gets. Each piece is an element with its key in data-key.
 
@@ -16,6 +18,35 @@ export function drawPieces(pieces, parentKey, selection, exceptions = []) {
 }
 
 function drawPiece(piece, key, selection, exceptions) {
+  const elements = drawStill(piece, key, selection, exceptions);
+  if (piece.animate != null || piece.rotation) {
+    elements.forEach(element => updateShown(element, piece));
+  }
+  return elements;
+}
+
+/** Turns, moves, fades and colors the element of a piece as its animation has it at this frame. */
+export function updateShown(element, piece) {
+  const { x, y, scale, rotation, opacity, color } = getShown(piece);
+  const middle = getMiddle(piece);
+  element.style.transformOrigin = `${middle.x}px ${middle.y}px`;
+  element.style.transform = `translate(${x}px, ${y}px) rotate(${rotation}deg) scale(${scale})`;
+  element.style.opacity = (piece.type === "group" ? 1 : piece.opacity ?? 1) * opacity;
+  element.style.pointerEvents = opacity === 0 ? "none" : ""; // the mouse takes what can be seen
+  if (color === null) {
+    return;
+  }
+  if (piece.type === "text") {
+    element.firstChild.style.color = color;
+  } else if (piece.type === "fill") {
+    element.style.background = color;
+  } else {
+    const [red, green, blue] = [1, 3, 5].map(at => parseInt(color.slice(at, at + 2), 16) / 255);
+    element.style.filter = `url(#${getFilter([red, green, blue, 1, 0, 0, 0, 0], true)})`;
+  }
+}
+
+function drawStill(piece, key, selection, exceptions) {
   if (piece.type === "group") {
     return Array.from({ length: piece.repeat?.count ?? 1 }, (_, copy) => {
       const x = piece.x + copy * (piece.repeat?.x ?? 0);

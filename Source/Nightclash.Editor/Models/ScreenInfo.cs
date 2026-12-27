@@ -16,7 +16,7 @@ public sealed class ScreenInfo
     public required string File { get; init; }
 
     /// <summary>
-    /// True for the changes to a screen of the game, false for a screen of ours.
+    /// What it is.
     /// </summary>
-    public required bool IsChange { get; init; }
+    public required ScreenKind Kind { get; init; }
 }

@@ -1,4 +1,5 @@
 using Nightclash.GameApi.Repositories;
+using Nightclash.Shared.UI;
 using Nightclash.Shared.UI.Models;
 
 namespace Nightclash.GameApi.UI;
@@ -163,14 +164,16 @@ public sealed class Screen : Menu
         {
             return new Animation(name, piece.X, piece.Y, piece.Animate);
         }
+        (double cornerX, double cornerY) = PieceShape.GetCorner(piece, 1, piece.Rotation);
+        var corner = new PartPosition { X = (int)Math.Round(cornerX), Y = (int)Math.Round(cornerY) };
         if (piece is TextPiece)
         {
-            return new Label(name, piece.X, piece.Y);
+            return new Label(name, piece.X, piece.Y) { Corner = corner };
         }
         if (piece is PicturePiece)
         {
-            return new Picture(name, piece.X, piece.Y);
+            return new Picture(name, piece.X, piece.Y) { Corner = corner };
         }
-        return new Part(name, piece.X, piece.Y);
+        return new Part(name, piece.X, piece.Y) { Corner = corner };
     }
 }

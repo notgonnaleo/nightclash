@@ -22,6 +22,7 @@
   <button id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
   <label class="check"><input type="checkbox" id="snap" checked> Snap</label>
   <label class="check" id="menu-choice"><input type="checkbox" id="menu" checked> Game's menu</label>
+  <button id="toggle-timeline" title="Show or hide the timeline" aria-controls="timeline">Timeline</button>
   <select id="backdrop" aria-label="Behind the screen">
     <option value="scene">Scene behind</option>
     <option value="dark">Black behind</option>
@@ -67,6 +68,8 @@
 </main>
 
 <aside id="right" aria-label="Properties"></aside>
+
+<section id="timeline" aria-label="Timeline" hidden></section>
 
 <script src="gallery/textures.js"></script>
 <script src="gallery/groups.js"></script>

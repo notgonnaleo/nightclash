@@ -101,7 +101,7 @@ Rules:
 - **What is in front:** the last one in `pieces`.
 - **To move a piece while the screen is open:** `screen.Find(name).MoveTo(x, y)`. `Find(name).X` and `.Y` are its place in the file.
 - **Things that repeat** (a row per player) go in a `group` with `repeat`. The mod can move or hide a whole row: `screen.Find(ScoreboardNames.GetRow(2)).Visible = false`.
-- **An animation** is an `animate` in the piece. With `"repeats": true` the game repeats it from the moment the screen opens; without it, `screen.Animation(name).Play()` plays it once. Example: `animation-test.json`.
+- **An animation** is an `animate` in the piece, made in the editor's timeline ([UI_EDITOR.md](UI_EDITOR.md) §5). With `"repeats": true` the game repeats it from the moment the screen opens; without it, `screen.Animation(name).Play()` plays it once. Example: `animation-test.json`.
 - **A text's color does not change.** For two colors, put two texts in the same place and leave one empty ("Victory" and "Defeat").
 - **A text's height** is at least its size x 1.14 + 4, or the build stops: the letters would be cut.
 - **A texture** is stretched to the size in the file. A frame stretched too much gets ugly corners.
@@ -126,7 +126,7 @@ Check that the place is free: the game puts runes, its notices and the save icon
 
 "YOU DIED" and "DAY 1" are **banners**: small animations in `01_002_fe_notice`. The game shows one when an event asks for a row of its banner table. For a text of the game's own, an event with `ShowBanner(Banner.X)` is enough. For an animation of ours, as in the 3, 2, 1:
 
-1. **The animation:** `UI/Banners/countdown.json` takes the place of one that the game never plays. Free ones: re/GFX_UI.md §12.
+1. **The animation:** `UI/Banners/countdown.json`, changed in the editor's timeline ([UI_EDITOR.md](UI_EDITOR.md) §5), takes the place of one that the game never plays. Free ones: re/GFX_UI.md §12.
 2. **The texts:** `ArenaCountdownTexts` (Tools) adds "ROUND 1" and the others to the game's texts, each with an id.
 3. **The event:** `ArenaEvents.Countdown` (Tools) shows the banner and plays the sounds when a flag turns on.
 4. **The rule:** `ArenaRoundModule` (Mod) points a banner row at our animation (`BannerRepository.UpdateBanner`) and turns the flag on.

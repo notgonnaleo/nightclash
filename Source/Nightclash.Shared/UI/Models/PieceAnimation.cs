@@ -35,13 +35,23 @@ public sealed class PieceAnimation
     public AnimationMark[] Scale { get; set; } = [];
 
     /// <summary>
+    /// How far it is turned to the right, in degrees, on top of its own rotation. It turns around the point it grows from.
+    /// </summary>
+    public AnimationMark[] Rotation { get; set; } = [];
+
+    /// <summary>
     /// From 0 (not seen) to 1.
     /// </summary>
     public AnimationMark[] Opacity { get; set; } = [];
 
     /// <summary>
+    /// The color of a text or a plain color, in the place of its own. Over anything else it is a colored glass: white = as it is.
+    /// </summary>
+    public ColorMark[] Color { get; set; } = [];
+
+    /// <summary>
     /// How many frames it has: up to its last mark.
     /// </summary>
     [JsonIgnore]
-    public int FrameCount => new[] { X, Y, Scale, Opacity }.SelectMany(marks => marks).Max(mark => mark.Frame) + 1;
+    public int FrameCount => new[] { X, Y, Scale, Rotation, Opacity }.SelectMany(marks => marks).Select(mark => mark.Frame).Concat(Color.Select(mark => mark.Frame)).Max() + 1;
 }

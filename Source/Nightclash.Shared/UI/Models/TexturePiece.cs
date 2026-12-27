@@ -10,7 +10,7 @@ public sealed class TexturePiece : Piece
     /// <summary>
     /// The texture's name. Only the ones of the common menu textures (01_common) are always in memory: the UI gallery shows them.
     /// </summary>
-    [JsonPropertyOrder(-5)]
+    [JsonPropertyOrder(-6)]
     public required string Texture { get; init; }
 
     /// <summary>

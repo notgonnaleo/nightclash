@@ -27,9 +27,21 @@ public static class BannerWriter
         foreach (BannerFile banner in banners)
         {
             ScreenChecks.CheckPieces(banner.Pieces, textures);
+            foreach (GroupPiece group in banner.Pieces.OfType<GroupPiece>().Where(HasMovement))
+            {
+                throw new InvalidDataException($"\"{group.Name}\": in a banner a group can move, but not one piece inside it");
+            }
             WriteBanner(game, banner, writer);
         }
         return game.Write();
+    }
+
+    /// <summary>
+    /// Whether something inside a group has an animation of its own. The game would play it over and over, and not with the banner.
+    /// </summary>
+    private static bool HasMovement(GroupPiece group)
+    {
+        return group.Pieces.Any(piece => piece.Animate != null || (piece is GroupPiece inside && HasMovement(inside)));
     }
 
     /// <summary>

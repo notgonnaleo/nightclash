@@ -94,13 +94,24 @@ public sealed class ScreenRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void ABigTextCanBeOpened()
+    {
+        Directory.CreateDirectory(Path.Combine(folder, "UI", "Banners"));
+        File.WriteAllText(Path.Combine(folder, "UI", "Banners", "countdown.json"),
+            """{ "kind": "banner", "file": "01_test", "original": "00", "replaces": "TextEffect_100", "frames": 90, "pieces": [] }""");
+
+        Assert.Equal(ScreenKind.Banner, Assert.Single(repository.GetScreens()).Kind);
+        Assert.Equal(90, repository.GetScreen("countdown")!.Content.GetProperty("frames").GetInt32());
+    }
+
+    [Fact]
     public void ChangesToAGameScreenHaveTheirOwnFile()
     {
         OpenScreen made = repository.CreateScreen("list-place", GetChanges("""{ "piece": "List/Row", "x": 12 }"""));
         repository.UpdateScreen("list-place", new ScreenChange { Version = made.Version, Content = GetChanges("""{ "piece": "List/Row", "hidden": true }""") });
 
         ScreenInfo listed = Assert.Single(repository.GetScreens());
-        Assert.True(listed.IsChange);
+        Assert.Equal(ScreenKind.Change, listed.Kind);
         Assert.Equal("01_test", listed.File);
         Assert.Contains("\"hidden\": true", File.ReadAllText(Path.Combine(folder, "UI", "GameChanges", "list-place.json")));
     }

@@ -34,6 +34,10 @@ export class History {
     this.#taggedAt = now;
   }
 
+  get now() {
+    return this.#entries[this.#now];
+  }
+
   /** Changes the moment we are at, without making a step. */
   update(entry) {
     this.#entries[this.#now] = entry;

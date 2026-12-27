@@ -1,5 +1,6 @@
 import { History } from "../shared/history.js";
 import { SAME, getArea, invert, multiply } from "../shared/matrix.js";
+import { getShown, getValue, isMarked, setMark, time } from "./animation.js";
 import { GAME, getGameMatrix, getGamePiece, getGamePieces, getPieceOfPath, isGameKey, setGame } from "./game.js";
 
 // The file that is open: its pieces, what is selected, undo and redo. A piece is known by its key, the numbers of its place in the lists:
@@ -72,6 +73,9 @@ export function getFile() {
 /** Whether this is a file with changes to a screen of the game, and not a screen of ours. */
 export const isChange = () => screen.content.kind === "change";
 
+/** Whether this is a big animated text. */
+export const isBanner = () => screen.content.kind === "banner";
+
 /** What the file is called here, also before it has a name. */
 export const getScreenTitle = () => screen.name !== "" ? screen.name : screen.content.file;
 
@@ -93,6 +97,9 @@ export const canUndo = () => history.canUndo;
 export const canRedo = () => history.canRedo;
 export const undo = () => goTo(history.undo());
 export const redo = () => goTo(history.redo());
+
+/** Takes back what changed since the last step (a drag that did not end). */
+export const takeBack = () => goTo(history.now);
 
 const getMoment = () => ({ content: JSON.stringify(screen.content), selection: screen.selection });
 
@@ -174,6 +181,30 @@ export function getBounds(piece) {
   };
 }
 
+/** The point a piece of ours grows from and turns around, from its place (PieceShape in Nightclash.Shared). */
+export function getMiddle(piece) {
+  const MIDDLE_OF_LETTERS = 0.55; // from the top of the text, in text sizes
+
+  if (piece.type === "text") {
+    return { x: piece.width / 2, y: Math.round(piece.size * MIDDLE_OF_LETTERS) };
+  }
+  const { x, y, width, height } = getBounds(piece);
+  return { x: x + width / 2 - piece.x, y: y + height / 2 - piece.y };
+}
+
+/** How a piece of ours is turned, and made larger or moved by its animation, in the list it is in. SAME when it is as it stands. */
+export function getOwnMatrix(piece) {
+  const { x, y, scale, rotation } = getShown(piece);
+  if (x === 0 && y === 0 && scale === 1 && rotation === 0) {
+    return SAME;
+  }
+  const middle = getMiddle(piece);
+  const angle = rotation * Math.PI / 180;
+  const [a, b] = [scale * Math.cos(angle), scale * Math.sin(angle)];
+  const [left, top] = [piece.x + middle.x, piece.y + middle.y];
+  return [a, b, -b, a, left + x - a * left + b * top, top + y - b * left - a * top];
+}
+
 export function getUnion(rectangles) {
   if (rectangles.length === 0) {
     return { x: 0, y: 0, width: 0, height: 0 };
@@ -183,7 +214,7 @@ export function getUnion(rectangles) {
   return { x, y, width: Math.max(...rectangles.map(one => one.x + one.width)) - x, height: Math.max(...rectangles.map(one => one.y + one.height)) - y };
 }
 
-/** How what is in a list is stretched and moved on the stage. Only the game's own pieces can stretch what is in them. */
+/** How what is in a list is stretched, turned and moved on the stage. */
 function getMatrix(parentKey) {
   if (parentKey === "" || parentKey === GAME) {
     return SAME;
@@ -191,12 +222,16 @@ function getMatrix(parentKey) {
   if (isGameKey(parentKey)) {
     return getGameMatrix(parentKey);
   }
-  const { parent, x, y } = getPiece(parentKey);
+  const group = getPiece(parentKey);
+  const { parent, x, y } = group;
   if (!parentKey.includes(".") && isChange()) {
     return parent == null ? SAME : getGameMatrix(getPieceOfPath(parent)?.key ?? GAME);
   }
-  return multiply(getMatrix(getParentKey(parentKey)), [1, 0, 0, 1, x, y]);
+  return multiply(getMatrix(getParentKey(parentKey)), multiply(getOwnMatrix(group), [1, 0, 0, 1, x, y]));
 }
+
+/** The same for a piece of ours itself: from the list it is in, where getBounds() counts from. */
+export const getPieceMatrix = key => multiply(getMatrix(getParentKey(key)), getOwnMatrix(getPiece(key)));
 
 /** A rectangle of the stage, from the corner of a list's group. Null inside something that has no size. */
 export function getInnerArea(parentKey, area) {
@@ -211,7 +246,7 @@ export function getStageBounds(key) {
     const inside = parent != null ? getPieceOfPath(parent) : null;
     return inside != null ? getStageBounds(inside.key) : { x: 0, y: 0, ...STAGE };
   }
-  return getArea(key === ROWS ? SAME : getMatrix(getParentKey(key)), getBounds(getPiece(key)));
+  return getArea(key === ROWS ? SAME : isGameKey(key) ? getMatrix(getParentKey(key)) : getPieceMatrix(key), getBounds(getPiece(key)));
 }
 
 // ---- Selecting ----
@@ -335,18 +370,27 @@ export function rename(key, name) {
   }
 }
 
-/** Where the selected pieces are now, for moveFrom(). */
-export const getPlaces = () => screen.selection.filter(key => getPiece(key).canChange !== false).map(key => ({ key, x: getPiece(key).x, y: getPiece(key).y }));
+/** Where the selected pieces are now, for moveFrom(). `marked`: how far away their animation has them, where it says so. */
+export const getPlaces = () => screen.selection.filter(key => getPiece(key).canChange !== false).map(key => {
+  const piece = getPiece(key);
+  const marked = Object.fromEntries(["x", "y"].filter(axis => isMarked(piece, axis)).map(axis => [axis, getValue(piece, axis, time.frame)]));
+  return { key, x: piece.x, y: piece.y, marked };
+});
 
-/** Moves pieces some pixels of the stage away from where they were. */
+/** Moves pieces some pixels of the stage away from where they were. What has marks moves only at the frame that shows. */
 export function moveFrom(places, x, y) {
   for (const place of places) {
     const piece = getPiece(place.key);
     const [a, b, c, d] = (place.key === ROWS ? null : invert(getMatrix(getParentKey(place.key)))) ?? SAME;
     const right = a * x + c * y;
     const down = b * x + d * y;
-    piece.x = piece.type === "game" ? place.x + right : Math.round(place.x + right);
-    piece.y = piece.type === "game" ? place.y + down : Math.round(place.y + down);
+    for (const [axis, by] of [["x", right], ["y", down]]) {
+      if (place.marked[axis] != null) {
+        setMark(piece, axis, time.frame, Math.round(place.marked[axis] + by));
+      } else {
+        piece[axis] = piece.type === "game" ? place[axis] + by : Math.round(place[axis] + by);
+      }
+    }
   }
 }
 

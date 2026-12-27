@@ -13,14 +13,15 @@ using Nightclash.Shared.UI.Models;
 namespace Nightclash.Editor.Repositories;
 
 /// <summary>
-/// The files of our screens (UI/Screens) and of our changes to the game's (UI/GameChanges). It never writes anywhere else, except the names
-/// of their pieces (UI/Names).
+/// The files of our screens (UI/Screens), of our changes to the game's (UI/GameChanges) and of our big animated texts (UI/Banners). It never
+/// writes anywhere else, except the names of their pieces (UI/Names).
 /// Throws InvalidDataException with the reason when a screen cannot be saved.
 /// </summary>
 public sealed partial class ScreenRepository
 {
     private const string ScreenFolder = "Screens";
     private const string ChangeFolder = "GameChanges";
+    private const string BannerFolder = "Banners";
 
     private readonly string uiFolder;
     private readonly TextureRepository textures;
@@ -40,8 +41,7 @@ public sealed partial class ScreenRepository
     public List<ScreenInfo> GetScreens()
     {
         return [.. UiFolder.GetFiles(uiFolder)
-            .Where(file => file.Value is ScreenFile or ChangeFile)
-            .Select(file => new ScreenInfo { Name = Path.GetFileNameWithoutExtension(file.Key), File = file.Value.File, IsChange = file.Value is ChangeFile })
+            .Select(file => new ScreenInfo { Name = Path.GetFileNameWithoutExtension(file.Key), File = file.Value.File, Kind = GetKind(file.Value) })
             .OrderBy(screen => screen.Name, StringComparer.Ordinal)];
     }
 
@@ -106,7 +106,7 @@ public sealed partial class ScreenRepository
     }
 
     /// <summary>
-    /// Throws when the build would stop at it. Changes are really made to the game's file, together with the others to the same screen.
+    /// Throws when the build would stop at it. Changes and banners are really put in the game's file, together with the others to the same one.
     /// </summary>
     private void CheckScreen(string name, UiFile screen)
     {
@@ -147,8 +147,7 @@ public sealed partial class ScreenRepository
         try
         {
             using var json = new MemoryStream(Encoding.UTF8.GetBytes(content.GetRawText()));
-            UiFile file = UiJson.GetFile(json);
-            return file is ScreenFile or ChangeFile ? file : throw new InvalidDataException("this is not a screen");
+            return UiJson.GetFile(json);
         }
         catch (JsonException error)
         {
@@ -166,7 +165,7 @@ public sealed partial class ScreenRepository
     }
 
     /// <summary>
-    /// The file of a screen or of changes, from the folder of all. Null when there is none, or the name is not one.
+    /// The file with this name, from the folder of all. Null when there is none, or the name is not one.
     /// </summary>
     private string? FindPath(string name)
     {
@@ -174,13 +173,29 @@ public sealed partial class ScreenRepository
         {
             return null;
         }
-        string[] paths = [$"{ScreenFolder}/{name}.json", $"{ChangeFolder}/{name}.json"];
+        string[] paths = [$"{ScreenFolder}/{name}.json", $"{ChangeFolder}/{name}.json", $"{BannerFolder}/{name}.json"];
         return paths.FirstOrDefault(path => File.Exists(GetFullPath(path)));
     }
 
     private static string GetPath(string name, UiFile file)
     {
-        return $"{(file is ScreenFile ? ScreenFolder : ChangeFolder)}/{name}.json";
+        string folder = GetKind(file) switch
+        {
+            ScreenKind.Change => ChangeFolder,
+            ScreenKind.Banner => BannerFolder,
+            _ => ScreenFolder,
+        };
+        return $"{folder}/{name}.json";
+    }
+
+    private static ScreenKind GetKind(UiFile file)
+    {
+        return file switch
+        {
+            ChangeFile => ScreenKind.Change,
+            BannerFile => ScreenKind.Banner,
+            _ => ScreenKind.Screen,
+        };
     }
 
     private string GetFullPath(string path)

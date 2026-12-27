@@ -2,7 +2,7 @@ import { ask, askChoice, askText } from "../shared/ask.js";
 import { find, isWriting, make } from "../shared/dom.js";
 import { createScreen, getGameScreen, getGameScreenNames, getScreen, getScreens, updateScreen } from "./api.js";
 import {
-  add, bring, canRedo, canUndo, change, copy, duplicate, getFile, getInnerArea, getKeys, getMainList, getNewScope, getPiece, getPlaces, getScope, getScreenTitle, group, isChange,
+  add, bring, canRedo, canUndo, change, copy, duplicate, getFile, getInnerArea, getKeys, getMainList, getNewScope, getPiece, getPlaces, getScope, getScreenTitle, group, isBanner, isChange,
   isChanged, isInside, markSaved, moveFrom, onChange, open, paste, redo, remove, screen, select, show, undo, ungroup,
 } from "./document.js";
 import { getGame, getPieceOfPath } from "./game.js";
@@ -11,6 +11,8 @@ import { GAME_NAMES } from "./game-names.js";
 import { drawPieceList } from "./piece-list.js";
 import { drawProperties } from "./properties.js";
 import { drawStage, fit, getMiddle, markChosenInList, zoomBy } from "./stage.js";
+import { time } from "./animation.js";
+import { drawTimeline, goTo, goToEnd, isTimelineOpen, removeChosenMark, startTimeline, togglePlay, toggleTimeline } from "./timeline.js";
 import { openTab, showTextures } from "./textures.js";
 
 // Starts the editor: the buttons at the top, the keys, opening and saving.
@@ -18,16 +20,17 @@ import { openTab, showTextures } from "./textures.js";
 const UNSAVED = "game/"; // in the list and the address: a screen of the game without a file of ours yet
 
 let isAsking = false; // a question about the file is open
-let screens = []; // our files: { name, file, isChange }
+let screens = []; // our files: { name, file, kind }
 
 // ---- The bar at the top ----
 
 function drawBar() {
   const changed = isChanged();
   document.title = `${changed ? "• " : ""}${getScreenTitle()} - Nightclash UI editor`;
-  find("menu-choice").hidden = isChange();
-  find("add").querySelector("[data-add=box]").hidden = isChange(); // its background is only in our screens
+  find("menu-choice").hidden = isChange() || isBanner();
+  find("add").querySelector("[data-add=box]").hidden = isChange() || isBanner(); // its background is only in our screens
   find("save").disabled = !changed;
+  find("toggle-timeline").setAttribute("aria-pressed", isTimelineOpen());
   find("undo").disabled = !canUndo();
   find("redo").disabled = !canRedo();
 }
@@ -59,8 +62,9 @@ function drawChoices() {
   };
   const isUnsaved = isChange() && screen.name === "";
   find("screen").replaceChildren(
-    getGroup("Our screens", screens.filter(one => !one.isChange).map(({ name }) => new Option(name, name))),
-    getGroup("Changes to the game's screens", screens.filter(one => one.isChange).map(({ name, file }) => new Option(`${name} (${file})`, name))),
+    getGroup("Our screens", screens.filter(one => one.kind === "screen").map(({ name }) => new Option(name, name))),
+    getGroup("Big animated texts", screens.filter(one => one.kind === "banner").map(({ name }) => new Option(name, name))),
+    getGroup("Changes to the game's screens", screens.filter(one => one.kind === "change").map(({ name, file }) => new Option(`${name} (${file})`, name))),
     ...(isUnsaved ? [getGroup("Not changed yet", [new Option(screen.content.file, UNSAVED + screen.content.file)])] : []));
   find("screen").value = getAddress();
 }
@@ -86,6 +90,7 @@ async function openScreen(address) {
     body.content.original = game.body.original;
   }
   open(body, game.body);
+  startTimeline();
   drawChoices();
   history.replaceState(null, "", `#${address}`);
   const lost = (body.content.change ?? []).map(change => change.piece).concat((body.content.add ?? []).map(added => added.parent ?? [])).flat().filter(path => getPieceOfPath(path) === null);
@@ -107,11 +112,11 @@ async function openGameScreen() {
     return;
   }
   const file = await askChoice("The game's screens", "Search, such as status or map", body.map(name => {
-    const ours = screens.filter(one => one.isChange && one.file === name).map(one => one.name);
+    const ours = screens.filter(one => one.kind === "change" && one.file === name).map(one => one.name);
     return { value: name, text: GAME_NAMES[name] ?? name.replace(/^[\d_]+/, "").replaceAll("_", " "), note: ours.length > 0 ? `${name}, changed in ${ours.join(", ")}` : name };
   }));
   if (file !== null && await canLeave()) {
-    await openScreen(screens.find(one => one.isChange && one.file === file)?.name ?? UNSAVED + file);
+    await openScreen(screens.find(one => one.kind === "change" && one.file === file)?.name ?? UNSAVED + file);
   }
 }
 
@@ -223,6 +228,7 @@ find("zoom-in").onclick = () => zoomBy(1.25);
 find("zoom-out").onclick = () => zoomBy(0.8);
 find("zoom-fit").onclick = fit;
 find("menu").onchange = show;
+find("toggle-timeline").onclick = toggleTimeline;
 find("backdrop").onchange = () => find("stage").className = find("backdrop").value;
 find("tab-pieces").onclick = () => openTab("pieces");
 find("tab-textures").onclick = () => openTab("textures");
@@ -298,7 +304,8 @@ addEventListener("keydown", event => {
   };
   const step = event.shiftKey ? 10 : 1;
   const alone = {
-    delete: remove, backspace: remove,
+    delete: () => removeChosenMark() || remove(), backspace: () => removeChosenMark() || remove(),
+    ...(isTimelineOpen() ? { p: togglePlay, ",": () => goTo(time.frame - 1), ".": () => goTo(time.frame + 1), home: () => goTo(0), end: goToEnd } : {}),
     escape: () => {
       const scope = getScope();
       markChosenInList();
@@ -332,6 +339,7 @@ onChange(drawStage);
 onChange(drawPieceList);
 onChange(drawGameList);
 onChange(drawProperties);
+onChange(drawTimeline);
 onChange(drawBar);
 find("stage").className = find("backdrop").value;
 showTextures();

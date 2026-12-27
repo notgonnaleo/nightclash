@@ -184,13 +184,16 @@ function paint(color, change) {
 const filters = make("div", { style: "position:absolute;width:0;height:0;overflow:hidden" });
 document.body.append(filters);
 
-/** The browser has no simple way to tint a picture: this makes a filter for each tint that is used. Gives its id. */
-function getFilter(color) {
-  const id = `tint${color.map(value => Math.round(value * 1000)).join("_")}`;
+/**
+ * The browser has no simple way to tint a picture: this makes a filter for each tint that is used. Gives its id. `isWide`: for something that is
+ * larger than its own element, such as a group.
+ */
+export function getFilter(color, isWide = false) {
+  const id = `tint${isWide ? "wide" : ""}${color.map(value => Math.round(value * 1000)).join("_")}`;
   if (document.getElementById(id) === null) {
     const [red, green, blue, opacity, moreRed, moreGreen, moreBlue, moreOpacity] = color;
     const picture = document.createElementNS(SVG, "svg");
-    picture.innerHTML = `<filter id="${id}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix values="
+    picture.innerHTML = `<filter id="${id}" ${isWide ? 'filterUnits="userSpaceOnUse" x="-2000" y="-2000" width="6000" height="6000"' : 'x="0" y="0" width="1" height="1"'} color-interpolation-filters="sRGB"><feColorMatrix values="
       ${red} 0 0 0 ${moreRed}  0 ${green} 0 0 ${moreGreen}  0 0 ${blue} 0 ${moreBlue}  0 0 0 ${opacity} ${moreOpacity}"/></filter>`;
     filters.append(picture);
   }

@@ -57,28 +57,59 @@ internal static class GameTags
     }
 
     /// <summary>
-    /// Changes the place, size and opacity of what stands at `depth`.
+    /// Changes the place and the color of what stands at `depth`.
     /// </summary>
-    public static GFX.PlaceObject GetMove(ushort depth, double x, double y, double scale, double opacity)
+    public static GFX.PlaceObject GetMove(ushort depth, GFX.Matrix matrix, GFX.ColorTransform color)
     {
         return new GFX.PlaceObject
         {
             Code = GFX.TagCode.PlaceObject2,
             Move = true,
             Depth = depth,
-            Matrix = GetMatrix(x, y, scale, scale),
-            ColorTransform = GetOpacity(opacity),
+            Matrix = matrix,
+            ColorTransform = color,
         };
     }
 
     /// <summary>
-    /// A color change that only makes a part see-through. 1 = as it is.
+    /// A color change that makes a part see-through (1 = as it is) and shows it through a glass of a color. Black stays black, also a halo's.
     /// </summary>
-    public static GFX.ColorTransform GetOpacity(double opacity)
+    public static GFX.ColorTransform GetOpacity(double opacity, Color? glass = null)
     {
-        const int AsItIs = 256;
+        Color color = glass ?? Color.White;
+        return new GFX.ColorTransform
+        {
+            HasMult = true,
+            RedMult = GetTimes(color.R / 255.0),
+            GreenMult = GetTimes(color.G / 255.0),
+            BlueMult = GetTimes(color.B / 255.0),
+            AlphaMult = GetTimes(opacity),
+        };
 
-        return new GFX.ColorTransform { HasMult = true, RedMult = AsItIs, GreenMult = AsItIs, BlueMult = AsItIs, AlphaMult = (int)Math.Round(opacity * AsItIs) };
+        int GetTimes(double times)
+        {
+            const int AsItIs = 256;
+
+            return (int)Math.Round(times * AsItIs);
+        }
+    }
+
+    /// <summary>
+    /// A place with its size and how far it is turned to the right, in degrees.
+    /// </summary>
+    public static GFX.Matrix GetTurned(double x, double y, double scale, double rotation)
+    {
+        GFX.Matrix matrix = GetMatrix(x, y, scale, scale);
+        if (rotation != 0)
+        {
+            (double sin, double cos) = Math.SinCos(double.DegreesToRadians(rotation));
+            matrix.HasScale = true;
+            matrix.ScaleX = matrix.ScaleY = GetScale(scale * cos);
+            matrix.HasRotate = true;
+            matrix.RotateSkew0 = GetScale(scale * sin);
+            matrix.RotateSkew1 = GetScale(-scale * sin);
+        }
+        return matrix;
     }
 
     /// <summary>

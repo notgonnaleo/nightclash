@@ -1,5 +1,6 @@
 using System.Drawing;
 using Nightclash.Gfx.Models;
+using Nightclash.Shared.UI;
 using Nightclash.Shared.UI.Models;
 using SoulsFormats;
 
@@ -98,29 +99,45 @@ internal sealed class PieceWriter
             else if (piece is TextPiece text)
             {
                 string color = exceptions.FirstOrDefault(exception => exception.Piece == text.Name)?.Color ?? text.Color;
-                placements.Add(GameTags.GetPlacement(depth++, WriteText(text, color), text.Name, text.X, text.Y, halo: text.Halo));
+                placements.Add(GetTurned(GameTags.GetPlacement(depth++, WriteText(text, color), text.Name, text.X, text.Y, halo: text.Halo), text));
             }
             else
             {
-                placements.Add(GameTags.GetPlacement(depth++, WriteStill(piece), piece.Name, piece.X, piece.Y));
+                placements.Add(GetTurned(GameTags.GetPlacement(depth++, WriteStill(piece), piece.Name, piece.X, piece.Y), piece));
             }
         }
         return placements;
     }
 
     /// <summary>
-    /// The piece as it is without its animation. Returns its number.
+    /// The placement of a piece without an animation, turned as the piece is. The piece keeps its own name, so the mod finds it as any other.
+    /// </summary>
+    private static GFX.PlaceObject GetTurned(GFX.PlaceObject placement, Piece piece)
+    {
+        if (piece.Rotation != 0)
+        {
+            (double x, double y) = PieceShape.GetCorner(piece, 1, piece.Rotation);
+            placement.Matrix = GameTags.GetTurned(piece.X + x, piece.Y + y, 1, piece.Rotation);
+        }
+        return placement;
+    }
+
+    /// <summary>
+    /// The piece as it is without its animation. Returns its number. One with an animated color is white: the color is a glass over it.
     /// </summary>
     private ushort WriteStill(Piece piece)
     {
+        const string White = "#FFFFFF";
+
+        bool hasColors = piece.Animate?.Color.Length > 0;
         return piece switch
         {
             TexturePiece texture => WriteTexture(texture),
             PicturePiece => WriteRectangle(piece.Width, piece.Height, Color.FromArgb(0x33, 0x33, 0x33)), // never seen: a picture without an icon is hidden
-            FillPiece fill => WriteFill(fill),
+            FillPiece fill => WriteFill(fill, hasColors ? White : fill.Color),
             BoxPiece => WriteBox(piece),
             GroupPiece group => WriteGroup(group, 0),
-            TextPiece text => WriteClip(GameTags.GetPlacement(1, WriteText(text, text.Color), InnerText, 0, 0, halo: text.Halo)),
+            TextPiece text => WriteClip(GameTags.GetPlacement(1, WriteText(text, hasColors ? White : text.Color), InnerText, 0, 0, halo: text.Halo)),
             _ => throw new InvalidDataException($"\"{piece.Name}\": unknown type of piece"),
         };
     }
@@ -163,12 +180,12 @@ internal sealed class PieceWriter
     /// <summary>
     /// A shape cannot be drawn larger than about one and a half screens, so a small one is made larger.
     /// </summary>
-    private ushort WriteFill(FillPiece piece)
+    private ushort WriteFill(FillPiece piece, string color)
     {
         const int Side = 100;
 
         ushort shape = nextCharacter++;
-        definitions.Add(GameTags.GetRectangle(shape, Side, Side, GameTags.GetColor(piece.Color)));
+        definitions.Add(GameTags.GetRectangle(shape, Side, Side, GameTags.GetColor(color)));
         return WriteClip(GameTags.GetPlacement(1, shape, null, 0, 0, (double)piece.Width / Side, (double)piece.Height / Side, piece.Opacity));
     }
 
@@ -219,27 +236,32 @@ internal sealed class PieceWriter
     /// </summary>
     private static void AddFrames(List<GFX.Tag>[] frames, Piece piece, PieceAnimation animation, ushort still, string? name, ushort depth, int x, int y, int firstFrame)
     {
-        const double MiddleOfLetters = 0.55; // of the game's font, from the top of the field, in text sizes
-
-        double middleX = piece.Width / 2.0;
-        double middleY = piece is TextPiece text ? Math.Round(text.Size * MiddleOfLetters) : piece.Height / 2.0;
-        (double X, double Y, double Scale, double Opacity) shown = default;
+        (double X, double Y, double Scale, double Rotation, double Opacity, Color? Color) shown = default;
         for (int index = 0; index < frames.Length; index++)
         {
             int frame = firstFrame + index;
             double scale = AnimationFrames.GetValue(animation.Scale, frame, 1);
+            double rotation = piece.Rotation + AnimationFrames.GetValue(animation.Rotation, frame, 0);
             double opacity = AnimationFrames.GetValue(animation.Opacity, frame, 1);
-            double left = x + AnimationFrames.GetValue(animation.X, frame, 0) + middleX * (1 - scale);
-            double top = y + AnimationFrames.GetValue(animation.Y, frame, 0) + middleY * (1 - scale);
+            Color? color = AnimationFrames.GetColor(animation.Color, frame);
+            (double cornerX, double cornerY) = PieceShape.GetCorner(piece, scale, rotation);
+            double left = x + AnimationFrames.GetValue(animation.X, frame, 0) + cornerX;
+            double top = y + AnimationFrames.GetValue(animation.Y, frame, 0) + cornerY;
             if (index == 0)
             {
-                frames[index].Add(GameTags.GetPlacement(depth, still, name, left, top, scale, scale, opacity));
+                GFX.PlaceObject first = GameTags.GetPlacement(depth, still, name, left, top, opacity: opacity);
+                first.Matrix = GameTags.GetTurned(left, top, scale, rotation);
+                if (color != null)
+                {
+                    first.ColorTransform = GameTags.GetOpacity(opacity, color);
+                }
+                frames[index].Add(first);
             }
-            else if (shown != (left, top, scale, opacity))
+            else if (shown != (left, top, scale, rotation, opacity, color))
             {
-                frames[index].Add(GameTags.GetMove(depth, left, top, scale, opacity));
+                frames[index].Add(GameTags.GetMove(depth, GameTags.GetTurned(left, top, scale, rotation), GameTags.GetOpacity(opacity, color)));
             }
-            shown = (left, top, scale, opacity);
+            shown = (left, top, scale, rotation, opacity, color);
         }
     }
 

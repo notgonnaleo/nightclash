@@ -24,7 +24,9 @@
       "animate": {
         "repeats": true,
         "x": [ { "frame": 0, "value": -240 }, { "frame": 30, "value": 240 }, { "frame": 59, "value": -240 } ],
-        "opacity": [ { "frame": 0, "value": 0.4 }, { "frame": 30, "value": 1 }, { "frame": 59, "value": 0.4 } ]
+        "rotation": [ { "frame": 0, "value": 180 }, { "frame": 30, "value": 360 }, { "frame": 59, "value": 720 } ],
+        "opacity": [ { "frame": 0, "value": 0.4 }, { "frame": 30, "value": 1 }, { "frame": 59, "value": 0.4 } ],
+        "color": [ { "frame": 0, "value": "#00CCFF" } ]
       }
     },
     {

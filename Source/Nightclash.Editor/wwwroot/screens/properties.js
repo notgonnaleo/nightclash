@@ -1,9 +1,10 @@
 import { find, make } from "../shared/dom.js";
 import { checkField, colorField, numberField, selectField, textField } from "../shared/fields.js";
 import {
-  ROWS, STAGE, add, bring, change, duplicate, getBounds, getInnerArea, getListInside, getParentKey, getPiece, getStageBounds, getTitle, getUnion, group, isChange, isInside, remove, rename, screen,
-  select, show, ungroup,
+  ROWS, STAGE, add, bring, change, duplicate, getBounds, getInnerArea, getListInside, getParentKey, getPiece, getStageBounds, getTitle, getUnion, group, isBanner, isChange, isInside, remove,
+  rename, screen, select, show, ungroup,
 } from "./document.js";
+import { isTimelineOpen, toggleTimeline } from "./timeline.js";
 import { getPieceOfPath, getPlaceCount, isGameKey } from "./game.js";
 import { isUsualView, showUsual, showOnly } from "./game-view.js";
 import { askTexture, getTextureSize } from "./textures.js";
@@ -22,11 +23,11 @@ export function drawProperties() {
   const { selection, content } = screen;
   const pieces = selection.map(getPiece);
   const now = JSON.stringify([screen.name, content.file, selection, content.rows != null, isChange() && selection.length === 0 ? [content.change, isUsualView()] : null, pieces.map(piece => [
-    piece.type, piece.isRemoved, piece.change != null, piece.repeat != null, piece.exceptions?.length, piece.halo != null, piece.texture, piece.animate != null, piece.pieces?.map(child => child.name)])]);
+    piece.type, piece.isRemoved, piece.change != null, piece.repeat != null, piece.exceptions?.length, piece.halo != null, piece.texture, piece.animate != null, piece.animate?.repeats, piece.name == null, isTimelineOpen(), piece.pieces?.map(child => child.name)])]);
   if (now !== shape) {
     shape = now;
     fields = [];
-    panel.replaceChildren(...(selection.length === 0 ? (isChange() ? getChangePanel() : getScreenPanel()) : selection.length > 1 ? getManyPanel() : selection[0] === ROWS ? getRowsPanel() : isGameKey(selection[0]) ? getGamePanel(selection[0]) : getPiecePanel(selection[0])));
+    panel.replaceChildren(...(selection.length === 0 ? (isChange() ? getChangePanel() : isBanner() ? getBannerPanel() : getScreenPanel()) : selection.length > 1 ? getManyPanel() : selection[0] === ROWS ? getRowsPanel() : isGameKey(selection[0]) ? getGamePanel(selection[0]) : getPiecePanel(selection[0])));
   }
   for (const field of fields) {
     field.refresh();
@@ -63,6 +64,19 @@ function getScreenPanel() {
   ];
 }
 
+/** With nothing selected, for a big animated text. */
+function getBannerPanel() {
+  const { file, replaces } = screen.content;
+  return [
+    make("h2", {}, screen.name),
+    note(`A big animated text, in ${file}.gfx. It takes the place of the game's ${replaces}.`),
+    block(number("Frames, 30 a second", () => screen.content, "frames", { min: 1, max: 127 })),
+    note("The game writes in the texts called Text_0, Text_1 and Text_2."),
+    note("The sounds, and when the players can move again, are not in this file: they stay where they are when you move the marks."),
+    ...getKeysHelp(),
+  ];
+}
+
 /** With nothing selected, for changes to a screen of the game: what is changed so far. */
 function getChangePanel() {
   const { change: changes, file } = screen.content;
@@ -91,7 +105,7 @@ function getKeysHelp() {
       ["Arrows", "1 pixel, with Shift 10"], ["Shift + click", "select several"], ["Double click", "into a group, Esc out"], ["Ctrl + click", "the smallest piece there"],
       ["Alt while dragging", "no snap"],
       ["Shift while resizing", "the same shape"], ["Ctrl + wheel", "zoom"], ["Space + drag", "move the view"], ["Ctrl + D", "duplicate"], ["Ctrl + C, X, V", "also between screens"],
-      ["Ctrl + G", "group, with Shift ungroup"], ["Ctrl + ] and [", "to the front, to the back"], ["Delete", "remove"],
+      ["Ctrl + G", "group, with Shift ungroup"], ["Ctrl + ] and [", "to the front, to the back"], ["Delete", "remove"], ["P", "play, pause"], ["Comma, full stop", "one frame back, on"],
     ].flatMap(([keys, what]) => [make("dt", {}, keys), make("dd", {}, what)])),
   ];
 }
@@ -197,7 +211,7 @@ function putInside(piece) {
 
 function getPiecePanel(key) {
   const piece = () => getPiece(key);
-  const { type, animate } = piece();
+  const { type } = piece();
   const inGroup = isInside(getParentKey(key));
   const getGroupTitle = () => {
     const group = getPiece(getParentKey(key));
@@ -208,6 +222,15 @@ function getPiecePanel(key) {
   if (type !== "group") {
     place.push(number("Width", piece, "width", { min: 1 }), number("Height", piece, "height", { min: 1 }));
   }
+  if (piece().repeat == null) {
+    place.push(numberField("Turned (degrees)", () => piece().rotation ?? 0, value => change(() => {
+      if (value === 0) {
+        delete piece().rotation;
+      } else {
+        piece().rotation = value;
+      }
+    }, `rotation${key}`), { min: -360, max: 360, isWhole: false }));
+  }
   return [
     make("h2", {}, TYPES[type]),
     block(textField("Name", () => piece().name ?? "", name => change(() => rename(key, cleanName(name)), `name${key}`), { placeholder: "none: the mod does not touch it" })),
@@ -216,10 +239,36 @@ function getPiecePanel(key) {
     make("h3", {}, "On the stage"),
     getAlignButtons(() => [piece()], () => getInnerArea(getParentKey(key), { x: 0, y: 0, ...STAGE }) ?? getBounds(piece())),
     ...{ texture: getTextureFields, text: getTextFields, fill: getFillFields, group: getGroupFields, picture: getPictureFields, box: () => [] }[type](piece, key),
-    ...(animate != null ? [make("h3", {}, "Animation"), note("It moves in the game. The editor keeps its marks, but cannot show or change them yet.")] : []),
+    ...(piece().repeat != null ? [] : getAnimationFields(piece, inGroup)),
     make("h3", {}, "Piece"),
     make("div", { class: "buttons" }, button("Forward", () => bring(1), "Ctrl+]"), button("Back", () => bring(-1), "Ctrl+["), button("Duplicate", duplicate, "Ctrl+D"),
       type === "group" ? button("Ungroup", ungroup, "Ctrl+Shift+G") : button("Group", group, "Ctrl+G"), button("Remove", remove, "Delete")),
+  ];
+}
+
+function getAnimationFields(piece, inGroup) {
+  const { animate, name } = piece();
+  const title = make("h3", {}, "Animation");
+  const openButton = isTimelineOpen() ? null : button("Open the timeline", toggleTimeline);
+  if (isBanner() && inGroup) {
+    return [title, note("In a big text a group can move, but not one piece inside it.")];
+  }
+  if (animate == null) {
+    return [title, note(isTimelineOpen() ? "It stands still. Change one of its values in the timeline to begin." : "It stands still."), make("div", { class: "buttons" }, openButton)];
+  }
+  return [
+    title,
+    ...(isBanner() || isChange() ? [] : [block(checkField("The game plays it over and over", () => piece().animate.repeats ?? false, isOn => change(() => {
+      if (isOn) {
+        piece().animate.repeats = true;
+      } else {
+        delete piece().animate.repeats;
+      }
+    })))]),
+    ...(isChange() ? [note("On a screen of the game it always plays over and over.")] : []),
+    ...(!isBanner() && !isChange() && !animate.repeats ? [note(name != null ? `It waits until the mod plays it: Animation("${name}").Play().` : "It waits until the mod plays it, so it needs a name.")] : []),
+    note("The place above is where it starts from. The marks are in the timeline."),
+    make("div", { class: "buttons" }, openButton, button("Take the animation out", () => change(() => delete piece().animate))),
   ];
 }
 

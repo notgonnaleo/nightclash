@@ -33,6 +33,11 @@ public class Part
     /// </summary>
     public int Y { get; }
 
+    /// <summary>
+    /// Where the top left corner of a turned part really is, from X and Y.
+    /// </summary>
+    internal PartPosition Corner { get; init; } = new() { X = 0, Y = 0 };
+
     public bool Visible
     {
         get => visible;
@@ -40,11 +45,12 @@ public class Part
     }
 
     /// <summary>
-    /// Puts the top left corner of the part somewhere else, counted as X and Y are. What is in a group goes with it.
+    /// Puts the top left corner of the part somewhere else, counted as X and Y are; of a turned part, the corner it has before it is turned.
+    /// What is in a group goes with it.
     /// </summary>
     public void MoveTo(int x, int y)
     {
-        position = new PartPosition { X = x, Y = y };
+        position = new PartPosition { X = x + Corner.X, Y = y + Corner.Y };
     }
 
     private protected virtual bool ShouldShow => visible;

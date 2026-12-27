@@ -1,12 +1,15 @@
 import { find, isWriting, make } from "../shared/dom.js";
 import {
-  ROWS, STAGE, fill, getChildKey, getKeys, getList, getMainList, getParentKey, getPiece, getPlaces, getScope, getStageBounds, getUnion, isChange, isInside, keep, moveFrom,
-  screen, select, show, toggle,
+  ROWS, STAGE, fill, getBounds, getKeys, getList, getMainList, getMiddle as getPieceMiddle, getOwnMatrix, getParentKey, getPiece, getPieceMatrix, getPlaces, getScope, getStageBounds, getUnion,
+  isBanner, isChange, isInside, keep, moveFrom, screen, select, show, takeBack, toggle,
 } from "./document.js";
+import { getValue, isMarked, setMark, time } from "./animation.js";
+import { onFrame, pause } from "./playback.js";
+import { SAME, getPlace } from "../shared/matrix.js";
 import { GAME, getPieceOfPath, isGameKey } from "./game.js";
 import { drawGame, getInside } from "./game-draw.js";
 import { isDrawn } from "./game-view.js";
-import { drawMenu, drawPieces } from "./draw.js";
+import { drawMenu, drawPieces, updateShown } from "./draw.js";
 import { getLines, snap } from "./snap.js";
 import { isLocked } from "./locks.js";
 
@@ -37,7 +40,7 @@ export function markChosenInList() {
 export function drawStage() {
   const { content, selection } = screen;
   drawGame(find("game"));
-  const menu = !isChange() && (find("menu").checked || content.rows) ? drawMenu(content.rows) : [];
+  const menu = !isChange() && !isBanner() && (find("menu").checked || content.rows) ? drawMenu(content.rows) : [];
   const pieces = drawPieces(getList(getMainList()), getMainList(), selection);
   ours.replaceChildren(...(content.rows ? [...pieces, ...menu] : [...menu, ...pieces])); // buttons with a place of their own are in front
   for (const [index, { parent, pieces: inside }] of (content.add ?? []).entries()) {
@@ -51,12 +54,28 @@ export function drawStage() {
   drawOverlay();
 }
 
+/** Only what moves, when nothing but the frame changed. */
+function drawFrame() {
+  for (const element of stage.querySelectorAll("[data-key]")) {
+    const { key } = element.dataset;
+    const piece = key === ROWS || isGameKey(key) ? null : getPiece(key);
+    if (piece?.animate != null) {
+      updateShown(element, piece);
+    }
+  }
+  drawOverlay();
+}
+onFrame(drawFrame);
+
 function drawOverlay() {
   const place = ({ x, y, width, height }) => `left:${x * zoom}px;top:${y * zoom}px;width:${width * zoom}px;height:${height * zoom}px`;
   const { selection } = screen;
-  const parts = selection.map(key => make("div", { class: "chosen", style: place(getStageBounds(key)) }));
-  if (selection.length === 1 && canResize(selection[0])) {
+  const parts = time.isPlaying ? [] : selection.map(key => make("div", { class: "chosen", style: isOurs(key) ? getTurnedPlace(key) : place(getStageBounds(key)) }));
+  if (parts.length === 1 && canResize(selection[0])) {
     parts[0].append(...HANDLES.map(side => make("i", { class: side, data: { handle: side } })));
+  }
+  if (parts.length === 1 && canTurn(selection[0])) {
+    parts[0].append(make("i", { class: "turn", title: "Turn it. Shift: 15 degrees at a time", data: { handle: "turn" } }));
   }
   if (isInside(getScope())) {
     parts.push(make("div", { class: "scope", style: place(getStageBounds(getScope())) }));
@@ -70,8 +89,23 @@ function drawOverlay() {
   overlay.replaceChildren(...parts);
 }
 
+const isOurs = key => key !== ROWS && !isGameKey(key);
+
+/** The frame of a piece of ours, turned as the piece is. */
+function getTurnedPlace(key) {
+  const matrix = getPieceMatrix(key);
+  const { x, y, width, height } = getBounds(getPiece(key));
+  const corner = getPlace(matrix, { x, y });
+  const [a, b, c, d] = matrix;
+  return `left:${corner.x * zoom}px;top:${corner.y * zoom}px;width:${width * Math.hypot(a, b) * zoom}px;height:${height * Math.hypot(c, d) * zoom}px;`
+    + `transform-origin:0 0;transform:rotate(${Math.atan2(b, a)}rad)`;
+}
+
+const canTurn = key => isOurs(key) && !isLocked(key) && getPiece(key).repeat == null;
+
+/** A piece that is turned, or that its animation moves away from its own size and place, is resized with the numbers at the right. */
 function canResize(key) {
-  if (key === ROWS || isLocked(key)) {
+  if (key === ROWS || isLocked(key) || (isOurs(key) && (getOwnMatrix(getPiece(key)) !== SAME || Math.abs(getPieceMatrix(key)[1]) > 0.001))) {
     return false;
   }
   const piece = getPiece(key);
@@ -172,7 +206,12 @@ view.addEventListener("pointerdown", event => {
   }
   event.preventDefault();
 
+  pause();
   const handle = event.target.dataset.handle;
+  if (handle === "turn") {
+    turn(event);
+    return;
+  }
   if (handle != null) {
     resize(event, handle);
     return;
@@ -327,7 +366,42 @@ function drag(start, onClick = () => {}) {
     moveFrom(places, wanted.x, wanted.y);
     moved = wanted;
     show();
-  }, isDone => endChange(hasStarted, moved.x !== 0 || moved.y !== 0, isDone, () => moveFrom(places, 0, 0), onClick));
+  }, isDone => endChange(hasStarted, moved.x !== 0 || moved.y !== 0, isDone, onClick));
+}
+
+/** Turns the selected piece with the mouse, around its middle. */
+function turn(start) {
+  const STEP = 15;
+
+  const key = screen.selection[0];
+  const piece = getPiece(key);
+  const middle = getPieceMiddle(piece);
+  const center = getPlace(getPieceMatrix(key), { x: piece.x + middle.x, y: piece.y + middle.y });
+  const getAngle = event => {
+    const point = getPoint(event);
+    return Math.atan2(point.y - center.y, point.x - center.x) * 180 / Math.PI;
+  };
+  const inMarks = isMarked(piece, "rotation");
+  const before = inMarks ? getValue(piece, "rotation", time.frame) : piece.rotation ?? 0;
+  let last = getAngle(start);
+  let turned = 0;
+  let hasStarted = false;
+  follow(event => {
+    hasStarted ||= isFar(event, start);
+    if (!hasStarted) {
+      return;
+    }
+    const angle = getAngle(event);
+    turned += ((angle - last + 540) % 360) - 180; // the short way, so it can go around more than once
+    last = angle;
+    const wanted = event.shiftKey ? Math.round((before + turned) / STEP) * STEP : Math.round(before + turned);
+    if (inMarks) {
+      setMark(getPiece(key), "rotation", time.frame, wanted);
+    } else {
+      getPiece(key).rotation = ((wanted + 180) % 360 + 360) % 360 - 180;
+    }
+    show();
+  }, isDone => endChange(hasStarted, hasStarted, isDone, () => {}));
 }
 
 function resize(start, side) {
@@ -375,16 +449,15 @@ function resize(start, side) {
       y: side.includes("n") ? before.y + before.height - height : before.y, height: isHigh ? height : before.height,
     });
     show();
-  }, isDone => endChange(hasStarted, hasStarted, isDone, () => fill(key, before), () => {}));
+  }, isDone => endChange(hasStarted, hasStarted, isDone, () => {}));
 }
 
-function endChange(hasStarted, hasChanged, isDone, takeBack, onClick) {
+function endChange(hasStarted, hasChanged, isDone, onClick) {
   guides = [];
   if (!hasStarted) {
     onClick();
   } else if (!isDone) {
     takeBack();
-    show();
   } else if (hasChanged) {
     keep();
   } else {

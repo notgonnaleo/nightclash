@@ -1,4 +1,5 @@
 using Nightclash.Gfx.Models;
+using Nightclash.Gfx.Writing;
 using Nightclash.Shared.UI.Models;
 
 namespace Nightclash.Gfx.Checks;
@@ -75,9 +76,9 @@ public static class ScreenChecks
 
     private static void CheckGroup(GroupPiece group, string shown)
     {
-        if (group.Repeat != null && (group.Repeat.Count < 1 || group.Animate != null))
+        if (group.Repeat != null && (group.Repeat.Count < 1 || group.Animate != null || group.Rotation != 0))
         {
-            throw new InvalidDataException($"\"{shown}\": a repeated group has one copy or more and no animation");
+            throw new InvalidDataException($"\"{shown}\": a repeated group has one copy or more, no animation and no rotation");
         }
         if (group.Repeat != null && group.Pieces.Any(piece => piece is GroupPiece { Repeat: not null }))
         {
@@ -94,18 +95,27 @@ public static class ScreenChecks
 
     private static void CheckAnimation(PieceAnimation animation, string shown)
     {
-        AnimationMark[][] values = [animation.X, animation.Y, animation.Scale, animation.Opacity];
-        if (values.All(marks => marks.Length == 0))
+        AnimationMark[][] values = [animation.X, animation.Y, animation.Scale, animation.Rotation, animation.Opacity];
+        int[][] frames = [.. values.Select(marks => marks.Select(mark => mark.Frame).ToArray()), [.. animation.Color.Select(mark => mark.Frame)]];
+        if (frames.All(marks => marks.Length == 0))
         {
             throw new InvalidDataException($"\"{shown}\" has an animation without marks");
         }
-        foreach (AnimationMark[] marks in values)
+        if (animation.FrameCount < 1)
+        {
+            throw new InvalidDataException($"\"{shown}\" has an animation that ends before its first frame");
+        }
+        foreach (ColorMark mark in animation.Color)
+        {
+            GameTags.GetColor(mark.Value); // throws when it is not one
+        }
+        foreach (int[] marks in frames)
         {
             for (int index = 1; index < marks.Length; index++)
             {
-                if (marks[index].Frame <= marks[index - 1].Frame)
+                if (marks[index] <= marks[index - 1])
                 {
-                    throw new InvalidDataException($"\"{shown}\": the mark at frame {marks[index].Frame} is not after the one before it");
+                    throw new InvalidDataException($"\"{shown}\": the mark at frame {marks[index]} is not after the one before it");
                 }
             }
         }

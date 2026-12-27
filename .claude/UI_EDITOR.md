@@ -1,6 +1,6 @@
 # The UI editor (definition)
 
-**Status: approved by Leonardo on 2026-12-27. Stage 1 is done. Stage 2 works at the Roundtable and still needs one match (§7). Stage 3 is done. Stage 4 is done; stage 5 is next.**
+**Status: approved by Leonardo on 2026-12-27. Stage 1 is done. Stage 2 works at the Roundtable and still needs one match (§7). Stage 3 is done. Stage 4 is done. Stage 5 works at the Roundtable; a changed 3, 2, 1 still needs one Arena round (§7).**
 **Owner of:** the drag-and-drop editor for menus, HUD and animated texts: the file format, the parts, the stages, what is still open.
 How to make UI today, without the editor: [UI_GUIDE.md](UI_GUIDE.md). Facts about the game's files: [re/GFX_UI.md](re/GFX_UI.md).
 
@@ -89,9 +89,10 @@ A `banner` can only replace `TextEffect_100` and `TextEffect_6` until we find wh
 | `fill` | one plain color, such as the black behind the score between rounds | `color`, `opacity` |
 | `group` | pieces that go together | `pieces`, `repeat`, `exceptions` |
 
-All have `name`, `x`, `y`, `width`, `height`; `x` and `y` are the top left corner. The name is how the mod finds the piece; one the mod never touches needs none.
+All have `name`, `x`, `y`, `width`, `height`, `rotation`; `x` and `y` are the top left corner. The name is how the mod finds the piece; one the mod never touches needs none.
 
 - **`halo`** is the black shade around a text: `{ "blur": 6, "strength": 4 }` on the HUD, `{ "blur": 10, "strength": 2 }` for big texts.
+- **`rotation`** is in degrees, to the right, around the middle; a text turns around the middle of its first line. `x` and `y` stay the corner it has before it is turned. A repeated group cannot be turned.
 - **`box`** is only for screens of ours. A group has no size of its own.
 
 - **`text`** is fixed and goes into the game. **`sample`** shows only in the editor, for a text the mod writes ("Samuel", "1:24").
@@ -144,7 +145,10 @@ The scoreboard draws its row once and repeats it:
 ```
 
 - Each value has marks in time, and the build works out the frames between two marks.
-- `x`, `y`, `scale` and `opacity` can have marks; `rotation` and `color` come with stage 5. A piece without `animate` stands still.
+- `x`, `y`, `scale`, `rotation`, `opacity` and `color` can have marks. A piece without `animate` stands still.
+- `rotation` in `animate` goes on top of the piece's own.
+- `color` in `animate` takes the place of the color of a text or a `fill`. On anything else it is a colored glass: `#FFFFFF` = as it is.
+- In a banner a group can move, but not one piece inside it: the game would play that one by itself, over and over. On a screen of the game (`change`) every animation plays over and over.
 - `x` and `y` in `animate` are how far the piece is from its place. `scale` grows from its middle; a text from the middle of its first line.
 - On a screen, `"repeats": true` makes the game play it over and over from the start. Without it, the mod plays it once (`screen.Animation(name).Play()`).
 - `ease`: nothing = steady, `out` = slows down at the end, `in` = starts slowly, `hold` = jumps.
@@ -177,11 +181,21 @@ The game's screens are read from the unpacked game, `Z:\Tools\nr-unpacked\1.03.3
 - **Stage:** drag, resize, snap to other pieces, zoom, select several, arrow keys for one pixel.
 - **Left:** the list of pieces (order, hide, lock), and the gallery of textures to drag in.
 - **Right:** the numbers, color, text and sample of the selected piece.
-- **Bottom:** the timeline, from stage 5.
+- **Bottom:** the timeline. It opens by itself for a file with something that moves; the button "Timeline" shows or hides it.
 - **Always:** undo and redo, and save with Ctrl+S. It never saves by itself.
 - **A file changed outside** (Claude, git) shows by itself when nothing here is unsaved. If something is, saving asks which one stays.
-- **Rotating** comes with stage 5: the format has no rotation yet.
+- **Rotating:** the round handle above the selected piece, or the number at the right. A turned piece is resized with the numbers.
 - **See it in the game:** save, F5, and `screen_show <name>` in the console opens any screen with its examples, also one the mod does not use yet.
+
+The timeline:
+
+- **A row for each piece that moves,** with a bar from its first mark to the last one. Drag the bar to move the whole animation in time.
+- **The selected piece shows its six values.** Writing a number makes a mark at the frame that shows; the diamond next to it puts a mark in or takes it out; double click on the line puts one there.
+- **A mark** is dragged to another frame. Click it to choose how the value gets there, or press Delete to take it out.
+- **While the timeline is open, the stage shows one frame.** Dragging a piece that has marks for its place changes the mark of that frame; without them, the piece's own place. With the timeline closed, every piece stands in its own place.
+- **Keys:** P plays and pauses, comma and full stop go one frame, Home and End to the start and the end.
+- **Banners** are in the list as "Big animated texts". There is no new one: both places we can use are taken (§4). A banner has 127 frames at most.
+- **Only the picture changes.** The sounds of the 3, 2, 1 and the moment the players can move again are in the code (UI_GUIDE §6), so moving the marks does not move them.
 
 A screen of the game:
 
@@ -237,6 +251,10 @@ Our repo and Smithbox have the same license (GPL 3), so using its code is fine.
 | In the editor, the match clock is dragged over the real HUD, and the game's pieces are moved, resized and hidden | `[VERIFIED: in the browser, 2026-12-27]` |
 | A game screen changed in the editor (one piece moved, one hidden, a text inside another) becomes a file of the game with only that different | `[VERIFIED: the pause menu, both files compared frame by frame, 2026-12-27]` |
 | The same in the game: the tabs of the pause menu, dragged to the bottom, are there | `[VERIFIED: in game, testing-log/2026-12-27-ui-editor-game-screens.md]` |
+| A frame in the editor is the frame of the game's file: place, size, turn, color and opacity, for a text, a group and a color, in 10 frames | `[VERIFIED: the numbers of both compared, at most 0.03 pixel away, 2026-12-27]` |
+| The 3, 2, 1 is opened, changed with the mouse and saved | `[VERIFIED: in the browser, 2026-12-27]` |
+| An animation changed in the timeline works in the game: a text that turns, in the color of its mark | `[VERIFIED: in game, testing-log/2026-12-27-ui-editor-timeline.md]` |
+| A color that changes from one mark to the next, and a changed 3, 2, 1, seen in the game | not tested yet; the second needs an Arena round |
 | The match clock, the save icon, the Status page and the two banners work in the game | not tested yet: needs a match |
 | JPEXS is no base: 4 of 4 screens came back slightly different, and the HUD took 26 s to read | `[VERIFIED: ffdec 26.4.0]` |
 | JPEXS is no preview: it does not draw a picture placed straight on the stage | `[VERIFIED: same]` |
@@ -263,7 +281,7 @@ Done = Leonardo makes a new screen from nothing and sees it in the game without 
 **4. HUD and the game's screens (done 2026-12-27).** Open any of the 106, move or hide its pieces, add ours. The editor shows every piece of the file, also the ones the game shows only at times, so it needs hiding and searching.
 Done = the match clock moves by dragging it over the real HUD.
 
-**5. Timeline.** Marks, easing, play and pause, banners.
+**5. Timeline (written 2026-12-27; the 3, 2, 1 is still to be seen in a round).** Marks, rotation, color, easing, play and pause, banners.
 Done = the 3, 2, 1 is changed in the editor and plays in the game.
 
 **Later, not planned:**
@@ -275,7 +293,7 @@ Done = the 3, 2, 1 is changed in the editor and plays in the game.
 ## 9. Limits
 
 - At most 20 buttons in a screen, in one column, as today.
-- The mod can move, show and hide a piece while the game runs. Its color changes only in an animation.
+- The mod can move, show and hide a piece while the game runs, but not turn it. Its color changes only in an animation.
 - Only textures that are always in memory. A picture of our own in the middle of a screen is possible in the format of the file, but is not in the plan.
 - After a game patch, `change` and `banner` files stop the build until someone checks them, as the patches do today.
 
