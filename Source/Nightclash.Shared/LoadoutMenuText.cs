@@ -2,7 +2,6 @@ namespace Nightclash.Shared;
 
 public static class LoadoutMenuText
 {
-    public const string SummaryField = "NightclashLoadoutSummary";
     public const int FirstSavedSlotId = 99101030;
     public const int MaxNameLength = 32;
     public const string EmptyName = "Create loadout";

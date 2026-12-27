@@ -11,6 +11,7 @@ public sealed class ScreenRepositoryTests : IDisposable
 {
     private readonly string folder = Directory.CreateTempSubdirectory("nightclash-editor").FullName;
     private readonly string screens;
+    private readonly GameScreenRepository gameScreens;
     private readonly ScreenRepository repository;
 
     public ScreenRepositoryTests()
@@ -21,7 +22,11 @@ public sealed class ScreenRepositoryTests : IDisposable
         Directory.CreateDirectory(screens);
         Directory.CreateDirectory(Path.Combine(folder, "UI", "Names"));
         File.WriteAllText(Path.Combine(gallery, "textures.js"), """const textures = [{"name":"MENU_Line","width":100,"height":8,"screens":[]}];""");
-        repository = new ScreenRepository(Path.Combine(folder, "UI"), new TextureRepository(gallery));
+        Directory.CreateDirectory(Path.Combine(folder, "UI", "GameChanges"));
+        Directory.CreateDirectory(Path.Combine(folder, "game", "menu"));
+        File.WriteAllBytes(Path.Combine(folder, "game", "menu", "01_test.gfx"), GameScreenTests.GetGame());
+        gameScreens = new GameScreenRepository(Path.Combine(folder, "game"));
+        repository = new ScreenRepository(Path.Combine(folder, "UI"), new TextureRepository(gallery), gameScreens);
     }
 
     public void Dispose()
@@ -36,7 +41,7 @@ public sealed class ScreenRepositoryTests : IDisposable
         OpenScreen second = repository.CreateScreen("match-found");
 
         Assert.Equal("99_001_match_found", second.Content.GetProperty("file").GetString());
-        Assert.Equal(["match-found", "room"], repository.GetScreenNames());
+        Assert.Equal(["match-found", "room"], repository.GetScreens().Select(screen => screen.Name));
     }
 
     [Theory]
@@ -86,6 +91,35 @@ public sealed class ScreenRepositoryTests : IDisposable
 
         Assert.Null(Save(screen, "")); // still with the version of the empty screen
         Assert.Equal(text, File.ReadAllText(Path.Combine(screens, "room.json")));
+    }
+
+    [Fact]
+    public void ChangesToAGameScreenHaveTheirOwnFile()
+    {
+        OpenScreen made = repository.CreateScreen("list-place", GetChanges("""{ "piece": "List/Row", "x": 12 }"""));
+        repository.UpdateScreen("list-place", new ScreenChange { Version = made.Version, Content = GetChanges("""{ "piece": "List/Row", "hidden": true }""") });
+
+        ScreenInfo listed = Assert.Single(repository.GetScreens());
+        Assert.True(listed.IsChange);
+        Assert.Equal("01_test", listed.File);
+        Assert.Contains("\"hidden\": true", File.ReadAllText(Path.Combine(folder, "UI", "GameChanges", "list-place.json")));
+    }
+
+    [Theory]
+    [InlineData("""{ "piece": "List/Row", "x": 2 }""")] // what the other file already does
+    [InlineData("""{ "piece": "List/Nothing", "x": 2 }""")]
+    public void ChangesTheBuildWouldStopAtAreNotSaved(string change)
+    {
+        repository.CreateScreen("first", GetChanges("""{ "piece": "List/Row", "x": 1 }"""));
+
+        Assert.Throws<InvalidDataException>(() => repository.CreateScreen("second", GetChanges(change)));
+        Assert.Null(repository.GetScreen("second"));
+    }
+
+    private JsonElement GetChanges(string change)
+    {
+        string original = gameScreens.GetScreen("01_test")!.Original;
+        return JsonSerializer.Deserialize<JsonElement>($$"""{ "kind": "change", "file": "01_test", "original": "{{original}}", "change": [ {{change}} ] }""");
     }
 
     [Fact]

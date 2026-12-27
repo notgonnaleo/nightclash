@@ -6,35 +6,43 @@ using Nightclash.Editor.Models;
 using Nightclash.Gfx.Checks;
 using Nightclash.Gfx.Files;
 using Nightclash.Gfx.Models;
+using Nightclash.Gfx.Writing;
 using Nightclash.Shared.UI;
 using Nightclash.Shared.UI.Models;
 
 namespace Nightclash.Editor.Repositories;
 
 /// <summary>
-/// The files of our screens (UI/Screens). It never writes anywhere else, except the names of their pieces (UI/Names).
+/// The files of our screens (UI/Screens) and of our changes to the game's (UI/GameChanges). It never writes anywhere else, except the names
+/// of their pieces (UI/Names).
 /// Throws InvalidDataException with the reason when a screen cannot be saved.
 /// </summary>
 public sealed partial class ScreenRepository
 {
-    private const string Folder = "Screens";
+    private const string ScreenFolder = "Screens";
+    private const string ChangeFolder = "GameChanges";
 
     private readonly string uiFolder;
     private readonly TextureRepository textures;
+    private readonly GameScreenRepository gameScreens;
     private readonly Lock oneAtATime = new();
 
-    public ScreenRepository(string uiFolder, TextureRepository textures)
+    public ScreenRepository(string uiFolder, TextureRepository textures, GameScreenRepository gameScreens)
     {
+        this.gameScreens = gameScreens;
         this.uiFolder = uiFolder;
         this.textures = textures;
     }
 
     /// <summary>
-    /// The names of all the screens.
+    /// All the files, in the order of their names.
     /// </summary>
-    public List<string> GetScreenNames()
+    public List<ScreenInfo> GetScreens()
     {
-        return [.. Directory.EnumerateFiles(Path.Combine(uiFolder, Folder), "*.json").Select(path => Path.GetFileNameWithoutExtension(path)).Order(StringComparer.Ordinal)];
+        return [.. UiFolder.GetFiles(uiFolder)
+            .Where(file => file.Value is ScreenFile or ChangeFile)
+            .Select(file => new ScreenInfo { Name = Path.GetFileNameWithoutExtension(file.Key), File = file.Value.File, IsChange = file.Value is ChangeFile })
+            .OrderBy(screen => screen.Name, StringComparer.Ordinal)];
     }
 
     /// <summary>
@@ -42,11 +50,8 @@ public sealed partial class ScreenRepository
     /// </summary>
     public OpenScreen? GetScreen(string name)
     {
-        if (!IsName(name) || !File.Exists(GetPath(name)))
-        {
-            return null;
-        }
-        return GetScreen(name, File.ReadAllText(GetPath(name)));
+        string? path = FindPath(name);
+        return path != null ? GetScreen(name, File.ReadAllText(GetFullPath(path))) : null;
     }
 
     /// <summary>
@@ -57,12 +62,13 @@ public sealed partial class ScreenRepository
         lock (oneAtATime)
         {
             OpenScreen current = GetScreen(name) ?? throw new InvalidDataException($"there is no screen \"{name}\"");
-            ScreenFile screen = GetScreenFile(change.Content);
-            if (screen.File != GetScreenFile(current.Content).File)
+            UiFile screen = GetFile(change.Content);
+            UiFile before = GetFile(current.Content);
+            if (screen.File != before.File || screen.GetType() != before.GetType())
             {
                 throw new InvalidDataException("the name of the game's file cannot be changed here");
             }
-            ScreenChecks.CheckPieces(screen.Pieces, textures.GetSizes());
+            CheckScreen(name, screen);
             if (current.Version != change.Version)
             {
                 return null;
@@ -72,9 +78,9 @@ public sealed partial class ScreenRepository
     }
 
     /// <summary>
-    /// Makes an empty screen, with the next free number in the game's files.
+    /// Makes a file for changes to a screen of the game, or without `content` an empty screen with the next free number in the game's files.
     /// </summary>
-    public OpenScreen CreateScreen(string name)
+    public OpenScreen CreateScreen(string name, JsonElement? content = null)
     {
         lock (oneAtATime)
         {
@@ -82,9 +88,15 @@ public sealed partial class ScreenRepository
             {
                 throw new InvalidDataException("a screen's name has small letters, digits and \"-\", and starts with a letter");
             }
-            if (File.Exists(GetPath(name)))
+            if (FindPath(name) != null)
             {
                 throw new InvalidDataException($"there is already a screen \"{name}\"");
+            }
+            if (content != null)
+            {
+                ChangeFile change = GetFile(content.Value) as ChangeFile ?? throw new InvalidDataException("these are not changes to a screen of the game");
+                CheckScreen(name, change);
+                return WriteScreen(name, change);
             }
 
             IEnumerable<int> numbers = UiFolder.GetFiles(uiFolder).Values.OfType<ScreenFile>().Select(screen => GetNumber(screen.File));
@@ -93,15 +105,29 @@ public sealed partial class ScreenRepository
         }
     }
 
-    private OpenScreen WriteScreen(string name, ScreenFile screen)
+    /// <summary>
+    /// Throws when the build would stop at it. Changes are really made to the game's file, together with the others to the same screen.
+    /// </summary>
+    private void CheckScreen(string name, UiFile screen)
     {
-        string path = $"{Folder}/{name}.json";
+        if (screen is ScreenFile ours)
+        {
+            ScreenChecks.CheckPieces(ours.Pieces, textures.GetSizes());
+            return;
+        }
+        IEnumerable<UiFile> others = UiFolder.GetFiles(uiFolder).Where(file => file.Value.File == screen.File && file.Key != GetPath(name, screen)).Select(file => file.Value);
+        UiFileWriter.GetGameFile([.. others, screen], gameScreens.GetFile, textures.GetSizes());
+    }
+
+    private OpenScreen WriteScreen(string name, UiFile screen)
+    {
+        string path = GetPath(name, screen);
         string text = UiFileText.GetText(screen);
         UiFolder.UpdateNames(uiFolder, path, screen); // first: it throws when two names clash, before the file changes
         // The whole file at once: one that is cut in the middle would be lost work.
-        string half = GetPath(name) + ".tmp";
+        string half = GetFullPath(path) + ".tmp";
         File.WriteAllText(half, text.ReplaceLineEndings("\r\n"));
-        File.Move(half, GetPath(name), overwrite: true);
+        File.Move(half, GetFullPath(path), overwrite: true);
         return GetScreen(name, text);
     }
 
@@ -116,12 +142,13 @@ public sealed partial class ScreenRepository
         };
     }
 
-    private static ScreenFile GetScreenFile(JsonElement content)
+    private static UiFile GetFile(JsonElement content)
     {
         try
         {
             using var json = new MemoryStream(Encoding.UTF8.GetBytes(content.GetRawText()));
-            return UiJson.GetFile(json) as ScreenFile ?? throw new InvalidDataException("this is not a screen");
+            UiFile file = UiJson.GetFile(json);
+            return file is ScreenFile or ChangeFile ? file : throw new InvalidDataException("this is not a screen");
         }
         catch (JsonException error)
         {
@@ -138,9 +165,27 @@ public sealed partial class ScreenRepository
         return parts.Length > 1 && int.TryParse(parts[1], out int number) ? number : 0;
     }
 
-    private string GetPath(string name)
+    /// <summary>
+    /// The file of a screen or of changes, from the folder of all. Null when there is none, or the name is not one.
+    /// </summary>
+    private string? FindPath(string name)
     {
-        return Path.Combine(uiFolder, Folder, name + ".json");
+        if (!IsName(name))
+        {
+            return null;
+        }
+        string[] paths = [$"{ScreenFolder}/{name}.json", $"{ChangeFolder}/{name}.json"];
+        return paths.FirstOrDefault(path => File.Exists(GetFullPath(path)));
+    }
+
+    private static string GetPath(string name, UiFile file)
+    {
+        return $"{(file is ScreenFile ? ScreenFolder : ChangeFolder)}/{name}.json";
+    }
+
+    private string GetFullPath(string path)
+    {
+        return Path.Combine(uiFolder, path);
     }
 
     /// <summary>

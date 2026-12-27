@@ -1,13 +1,15 @@
 // The editor's server (Nightclash.Editor). Every call gives { status, body }; body.message says what is wrong.
 
-export const getScreenNames = () => call("GET", "");
-export const getScreen = name => call("GET", `/${name}`);
-export const createScreen = name => call("POST", "", { name });
-export const updateScreen = (name, version, content) => call("PUT", `/${name}`, { version, content });
+export const getScreens = () => call("GET", "screens");
+export const getScreen = name => call("GET", `screens/${name}`);
+export const createScreen = (name, content) => call("POST", "screens", { name, content });
+export const updateScreen = (name, version, content) => call("PUT", `screens/${name}`, { version, content });
+export const getGameScreenNames = () => call("GET", "game-screens");
+export const getGameScreen = file => call("GET", `game-screens/${file}`);
 
 async function call(method, path, body) {
   try {
-    const answer = await fetch(`/api/screens${path}`, {
+    const answer = await fetch(`/api/${path}`, {
       method,
       headers: body ? { "Content-Type": "application/json" } : {},
       body: body ? JSON.stringify(body) : undefined,

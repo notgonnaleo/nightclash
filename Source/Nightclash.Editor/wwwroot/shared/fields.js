@@ -3,12 +3,13 @@ import { make } from "./dom.js";
 // The fields of a properties panel. Each one is { element, refresh }: `get` gives what it shows, `set` runs at every change.
 // refresh() leaves alone a field that is being written in.
 
-export function numberField(label, get, set, { min = -20000, max = 20000, step = 1 } = {}) {
+/** `isWhole`: only whole numbers, as usual when a step is 1. */
+export function numberField(label, get, set, { min = -20000, max = 20000, step = 1, isWhole = step === 1 } = {}) {
   const input = make("input", { type: "number", min, max, step });
   input.oninput = () => {
     const value = Number(input.value);
     if (input.value !== "" && Number.isFinite(value) && value >= min && value <= max) {
-      set(step === 1 ? Math.round(value) : value);
+      set(isWhole ? Math.round(value) : value);
     }
   };
   return wrap(label, input, [input], () => input.value = get());

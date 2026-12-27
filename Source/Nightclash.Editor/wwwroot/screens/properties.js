@@ -1,8 +1,11 @@
 import { find, make } from "../shared/dom.js";
 import { checkField, colorField, numberField, selectField, textField } from "../shared/fields.js";
 import {
-  ROWS, STAGE, bring, change, duplicate, getBounds, getOrigin, getParentKey, getPiece, getTitle, getUnion, group, remove, rename, screen, ungroup,
+  ROWS, STAGE, add, bring, change, duplicate, getBounds, getInnerArea, getListInside, getParentKey, getPiece, getStageBounds, getTitle, getUnion, group, isChange, isInside, remove, rename, screen,
+  select, show, ungroup,
 } from "./document.js";
+import { getPieceOfPath, getPlaceCount, isGameKey } from "./game.js";
+import { isUsualView, showUsual, showOnly } from "./game-view.js";
 import { askTexture, getTextureSize } from "./textures.js";
 
 // The panel at the right: the numbers, colors and texts of what is selected. It is built again only when something else is selected, so a field
@@ -18,12 +21,12 @@ let fields = [];
 export function drawProperties() {
   const { selection, content } = screen;
   const pieces = selection.map(getPiece);
-  const now = JSON.stringify([screen.name, selection, content.rows != null, pieces.map(piece => [
-    piece.type, piece.repeat != null, piece.exceptions?.length, piece.halo != null, piece.texture, piece.animate != null, piece.pieces?.map(child => child.name)])]);
+  const now = JSON.stringify([screen.name, content.file, selection, content.rows != null, isChange() && selection.length === 0 ? [content.change, isUsualView()] : null, pieces.map(piece => [
+    piece.type, piece.isRemoved, piece.change != null, piece.repeat != null, piece.exceptions?.length, piece.halo != null, piece.texture, piece.animate != null, piece.pieces?.map(child => child.name)])]);
   if (now !== shape) {
     shape = now;
     fields = [];
-    panel.replaceChildren(...(selection.length === 0 ? getScreenPanel() : selection.length > 1 ? getManyPanel() : selection[0] === ROWS ? getRowsPanel() : getPiecePanel(selection[0])));
+    panel.replaceChildren(...(selection.length === 0 ? (isChange() ? getChangePanel() : getScreenPanel()) : selection.length > 1 ? getManyPanel() : selection[0] === ROWS ? getRowsPanel() : isGameKey(selection[0]) ? getGamePanel(selection[0]) : getPiecePanel(selection[0])));
   }
   for (const field of fields) {
     field.refresh();
@@ -56,9 +59,37 @@ function getScreenPanel() {
       }
     }))),
     note("Without it they stay in the game's menu at the left, with its title and background."),
+    ...getKeysHelp(),
+  ];
+}
+
+/** With nothing selected, for changes to a screen of the game: what is changed so far. */
+function getChangePanel() {
+  const { change: changes, file } = screen.content;
+  return [
+    make("h2", {}, screen.name !== "" ? screen.name : "Not changed yet"),
+    note(`${screen.name !== "" ? "Changes to" : "This is"} ${file}.gfx, a screen of the game.`),
+    ...(isUsualView() ? [] : [make("div", { class: "buttons" }, button("Show the usual pieces again", () => {
+      showUsual();
+      show();
+    }))]),
+    make("h3", {}, "The game's pieces that are different"),
+    ...(changes.length === 0 ? [note("None yet. Drag one, or press Delete to hide it in the game.")] : [make("ul", { class: "changes" }, ...changes.map(one => {
+      const piece = getPieceOfPath(one.piece);
+      const what = [one.hidden && "hidden", (one.x != null || one.y != null) && "moved", (one.scaleX != null || one.scaleY != null) && "another size"].filter(Boolean).join(", ");
+      return make("li", {}, make("button", { class: "plain", title: one.piece, disabled: piece === null, onclick: () => select([piece.key]) }, one.piece.split("/").at(-1), make("small", {}, ` ${what}`)));
+    }))]),
+    note("The game shows many of its pieces only at times. The eye in the list puts one away or brings it back, only here in the editor."),
+    ...getKeysHelp(),
+  ];
+}
+
+function getKeysHelp() {
+  return [
     make("h3", {}, "Keys"),
     make("dl", { class: "keys" }, ...[
-      ["Arrows", "1 pixel, with Shift 10"], ["Shift + click", "select several"], ["Double click", "into a group, Esc out"], ["Alt while dragging", "no snap"],
+      ["Arrows", "1 pixel, with Shift 10"], ["Shift + click", "select several"], ["Double click", "into a group, Esc out"], ["Ctrl + click", "the smallest piece there"],
+      ["Alt while dragging", "no snap"],
       ["Shift while resizing", "the same shape"], ["Ctrl + wheel", "zoom"], ["Space + drag", "move the view"], ["Ctrl + D", "duplicate"], ["Ctrl + C, X, V", "also between screens"],
       ["Ctrl + G", "group, with Shift ungroup"], ["Ctrl + ] and [", "to the front, to the back"], ["Delete", "remove"],
     ].flatMap(([keys, what]) => [make("dt", {}, keys), make("dd", {}, what)])),
@@ -112,10 +143,66 @@ function spread(pieces, axis, size) {
   });
 }
 
+/** A piece of the game. */
+function getGamePanel(key) {
+  const piece = () => getPiece(key);
+  const { part, canChange, isTurned, isRemoved } = piece();
+  const what = { clip: "Pieces", text: "Text", texture: "Texture", shape: "Shape", other: "Something the editor cannot draw" }[part.type];
+  const places = getPlaceCount(piece().clip);
+  const free = { isWhole: false };
+  const parts = [
+    make("h2", {}, `The game's: ${getTitle(piece())}`),
+    note(`${what}. ${key.slice(2).replaceAll("/", " / ")}`),
+  ];
+  if (part.texture != null) {
+    parts.push(note(`Texture ${part.texture}, ${part.width} x ${part.height}.`));
+  }
+  if (!canChange) {
+    parts.push(note("The game puts several pieces here one after the other, and none has a name, so it cannot be changed. What it is in can."));
+  } else {
+    parts.push(
+      make("h3", {}, "Place"),
+      block(number("X", piece, "x", free), number("Y", piece, "y", free),
+        ...(isTurned ? [] : [number("Times as wide", piece, "scaleX", { step: 0.01 }), number("Times as high", piece, "scaleY", { step: 0.01 })])),
+      ...(part.moves ? [note("It moves in the game. This is where it rests; the rest of its way goes along.")] : []),
+      ...(places > 1 ? [note(`The game shows it in ${places} places: a change counts for all of them.`)] : []),
+      make("h3", {}, "In the game"),
+      ...(part.cutsTo != null ? [note("It is not seen: it cuts the pieces in front of it, so it cannot be hidden.")]
+        : [block(checkField("Hide it in the game", () => piece().isRemoved, isOn => change(() => piece().isRemoved = isOn)))]));
+  }
+  if (!part.isShown) {
+    parts.push(note("The game shows it only at times."));
+  }
+  parts.push(
+    make("h3", {}, "Piece"),
+    make("div", { class: "buttons" },
+      button("Show only this", () => {
+        showOnly(piece());
+        show();
+      }, "Only here in the editor"),
+      canChange && part.clip != null ? button("+ Text inside", () => putInside(piece()), "A text of ours that goes along with this piece") : null,
+      piece().change != null ? button("As the game has it", () => change(() => piece().reset())) : null));
+  if (isRemoved) {
+    parts.push(note("It shows here only while it is selected."));
+  }
+  return parts;
+}
+
+/** Puts a text at the corner of a piece, or of the stage when the piece begins outside of it. */
+function putInside(piece) {
+  const { x, y } = getStageBounds(piece.key);
+  const corner = getInnerArea(piece.key, { x: Math.max(0, x), y: Math.max(0, y), width: 0, height: 0 }) ?? { x: 0, y: 0 };
+  add([{ type: "text", name: "Text1", x: Math.round(corner.x), y: Math.round(corner.y), width: 200, height: 34, size: 24, color: "#E8E2D0", sample: "Text" }], () => getListInside(piece));
+}
+
 function getPiecePanel(key) {
   const piece = () => getPiece(key);
   const { type, animate } = piece();
-  const inGroup = getParentKey(key) !== "";
+  const inGroup = isInside(getParentKey(key));
+  const getGroupTitle = () => {
+    const group = getPiece(getParentKey(key));
+    return group.parent != null ? group.parent.split("/").at(-1) : getTitle(group);
+  };
   const cleanName = name => name.replace(/[^A-Za-z0-9_]/g, "").replace(/^[^A-Za-z]+/, "").replace(/^[a-z]/, letter => letter.toUpperCase());
   const place = [number("X", piece, "x"), number("Y", piece, "y")];
   if (type !== "group") {
@@ -124,13 +211,10 @@ function getPiecePanel(key) {
   return [
     make("h2", {}, TYPES[type]),
     block(textField("Name", () => piece().name ?? "", name => change(() => rename(key, cleanName(name)), `name${key}`), { placeholder: "none: the mod does not touch it" })),
-    make("h3", {}, inGroup ? `Place in ${getTitle(getPiece(getParentKey(key)))}` : "Place"),
+    make("h3", {}, inGroup ? `Place in ${getGroupTitle()}` : "Place"),
     block(...place),
     make("h3", {}, "On the stage"),
-    getAlignButtons(() => [piece()], () => {
-      const origin = getOrigin(getParentKey(key));
-      return { x: -origin.x, y: -origin.y, ...STAGE };
-    }),
+    getAlignButtons(() => [piece()], () => getInnerArea(getParentKey(key), { x: 0, y: 0, ...STAGE }) ?? getBounds(piece())),
     ...{ texture: getTextureFields, text: getTextFields, fill: getFillFields, group: getGroupFields, picture: getPictureFields, box: () => [] }[type](piece, key),
     ...(animate != null ? [make("h3", {}, "Animation"), note("It moves in the game. The editor keeps its marks, but cannot show or change them yet.")] : []),
     make("h3", {}, "Piece"),

@@ -1,9 +1,9 @@
 import { find, make } from "../shared/dom.js";
-import { ROWS, change, getChildKey, getIndex, getParentKey, getPiece, getTitle, reorder, screen, select, show, toggle } from "./document.js";
+import { ROWS, change, getChildKey, getIndex, getMainList, getParentKey, getPiece, getTitle, isChange, reorder, screen, select, show, toggle } from "./document.js";
 import { isLocked, toggleLock } from "./locks.js";
 import { markChosenInList } from "./stage.js";
 
-// The list of pieces at the left: the front one first. A click selects, the eye hides in the editor, the lock lets the mouse through.
+// The list of our pieces at the left: the front one first. A click selects, the eye hides in the editor, the lock lets the mouse through.
 
 const ICONS = { texture: "▦", picture: "☻", text: "T", box: "▭", fill: "■", group: "▸" };
 
@@ -12,7 +12,9 @@ let dragged = null; // the key of the row being dragged
 
 export function drawPieceList() {
   const rows = screen.content.rows != null ? [make("li", {}, make("button", { class: getClass(ROWS), onclick: () => choose(ROWS) }, "☰ The game's buttons"))] : [];
-  list.replaceChildren(...rows, ...getRows(screen.content.pieces, "", 0));
+  const lists = isChange() ? screen.content.add.map(({ parent, pieces }, index) => ({ key: `a${index}`, pieces, parent })) : [{ key: getMainList(), pieces: screen.content.pieces }];
+  list.replaceChildren(...rows, ...lists.flatMap(({ key, pieces, parent }) => [
+    ...(parent != null && pieces.length > 0 ? [make("li", { class: "note", title: parent }, `Inside ${parent.split("/").at(-1)}`)] : []), ...getRows(pieces, key, 0)]));
 }
 
 const getClass = key => screen.selection.includes(key) ? "name chosen" : "name";

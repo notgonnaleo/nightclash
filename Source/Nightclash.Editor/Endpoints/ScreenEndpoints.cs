@@ -1,16 +1,17 @@
 using Nightclash.Editor.Models;
 using Nightclash.Editor.Repositories;
+using Nightclash.Gfx.Models;
 
 namespace Nightclash.Editor.Endpoints;
 
 /// <summary>
-/// Open, make and save our screens.
+/// Open, make and save our screens and our changes to the game's.
 /// </summary>
 public static class ScreenEndpoints
 {
     public static void MapScreens(this WebApplication app)
     {
-        RouteGroupBuilder screens = app.MapGroup("/api/screens").AddEndpointFilter(async (context, next) =>
+        RouteGroupBuilder api = app.MapGroup("/api").AddEndpointFilter(async (context, next) =>
         {
             try
             {
@@ -22,17 +23,25 @@ public static class ScreenEndpoints
             }
         });
 
-        screens.MapGet("/", (ScreenRepository repository) => repository.GetScreenNames());
+        api.MapGet("/game-screens", (GameScreenRepository repository) => repository.GetNames());
 
-        screens.MapGet("/{name}", (string name, ScreenRepository repository) =>
+        api.MapGet("/game-screens/{name}", (string name, GameScreenRepository repository) =>
+        {
+            GameScreen? screen = repository.GetScreen(name);
+            return screen != null ? Results.Ok(screen) : Results.NotFound(new Problem { Message = $"the unpacked game has no screen \"{name}\"" });
+        });
+
+        api.MapGet("/screens", (ScreenRepository repository) => repository.GetScreens());
+
+        api.MapGet("/screens/{name}", (string name, ScreenRepository repository) =>
         {
             OpenScreen? screen = repository.GetScreen(name);
             return screen != null ? Results.Ok(screen) : Results.NotFound(new Problem { Message = $"there is no screen \"{name}\"" });
         });
 
-        screens.MapPost("/", (NewScreen screen, ScreenRepository repository) => repository.CreateScreen(screen.Name));
+        api.MapPost("/screens", (NewScreen screen, ScreenRepository repository) => repository.CreateScreen(screen.Name, screen.Content));
 
-        screens.MapPut("/{name}", (string name, ScreenChange change, ScreenRepository repository) =>
+        api.MapPut("/screens/{name}", (string name, ScreenChange change, ScreenRepository repository) =>
         {
             OpenScreen? saved = repository.UpdateScreen(name, change);
             return saved != null ? Results.Ok(saved) : Results.Conflict(new Problem { Message = "the file changed outside the editor" });

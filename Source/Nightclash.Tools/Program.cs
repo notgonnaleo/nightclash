@@ -66,7 +66,7 @@ else if (command is "build" or "upload")
 }
 bool isModBuild = command == "build" && productType == ProductType.Mod;
 
-string unpacked = GameDataCommand.DefaultUnpacked;
+string unpacked = UnpackedGame.DefaultFolder;
 string esdTool = EsdTool.DefaultPath;
 string me3 = BuildReleaseCommand.DefaultMe3Directory;
 for (int i = firstOption; i < args.Length; i++)

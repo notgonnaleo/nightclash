@@ -25,7 +25,7 @@ internal static class UiFiles
             string shown = string.Join(", ", names.Select(name => $"UI/{name}"));
             try
             {
-                byte[] made = GetGameFile([.. group.Select(file => file.Value)], menuDir, textures);
+                byte[] made = UiFileWriter.GetGameFile([.. group.Select(file => file.Value)], name => UnpackedGame.GetScreen(unpackedDir, name), textures);
                 File.WriteAllBytes(Path.Combine(menuOut, group.Key + ".gfx"), made);
             }
             catch (InvalidDataException error)
@@ -41,30 +41,5 @@ internal static class UiFiles
                 Console.WriteLine($"names of UI/{path} written");
             }
         }
-    }
-
-    private static byte[] GetGameFile(UiFile[] files, string menuDir, IReadOnlyDictionary<string, TextureSize> textures)
-    {
-        string name = files[0].File;
-        string original = Path.Combine(menuDir, name + ".gfx");
-        if (files[0] is ScreenFile screen)
-        {
-            if (File.Exists(original) || files.Length > 1)
-            {
-                throw new InvalidDataException($"the name {name} is taken");
-            }
-            return ScreenWriter.GetFile(screen, File.ReadAllBytes(Path.Combine(menuDir, ScreenWriter.Template + ".gfx")), textures);
-        }
-
-        byte[] game = File.ReadAllBytes(original);
-        if (files.All(file => file is ChangeFile))
-        {
-            return ChangeWriter.GetFile([.. files.Cast<ChangeFile>()], game, textures);
-        }
-        if (files.All(file => file is BannerFile))
-        {
-            return BannerWriter.GetFile([.. files.Cast<BannerFile>()], game, textures);
-        }
-        throw new InvalidDataException($"only files of one kind can change {name}");
     }
 }

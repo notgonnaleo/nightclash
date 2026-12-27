@@ -12,6 +12,7 @@
 <header>
   <select id="screen" aria-label="Screen"></select>
   <button id="new-screen">New screen</button>
+  <button id="game-screens">Game's screens...</button>
   <span class="gap"></span>
   <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
   <button id="redo" title="Redo (Ctrl+Y)">Redo</button>
@@ -20,7 +21,7 @@
   <button id="zoom-fit" title="Fit the whole stage (Ctrl+0)">100%</button>
   <button id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
   <label class="check"><input type="checkbox" id="snap" checked> Snap</label>
-  <label class="check"><input type="checkbox" id="menu" checked> Game's menu</label>
+  <label class="check" id="menu-choice"><input type="checkbox" id="menu" checked> Game's menu</label>
   <select id="backdrop" aria-label="Behind the screen">
     <option value="scene">Scene behind</option>
     <option value="dark">Black behind</option>
@@ -44,6 +45,11 @@
     </div>
     <p class="note">The first one is in front. Drag to change the order.</p>
     <ul id="piece-list"></ul>
+    <section id="game-pieces" aria-label="The game's pieces" hidden>
+      <h3>The game's own</h3>
+      <input id="game-search" type="search" placeholder="Search a name, a texture or a text" aria-label="Search the game's pieces">
+      <ul id="game-list"></ul>
+    </section>
   </section>
   <section id="textures" role="tabpanel" aria-labelledby="tab-textures" hidden>
     <input id="texture-search" type="search" placeholder="Name, such as Line or Cursor" aria-label="Search the textures">
@@ -55,7 +61,7 @@
 
 <main id="view" tabindex="0" aria-label="The screen">
   <div id="canvas">
-    <div id="stage"></div>
+    <div id="stage"><div id="game"></div><div id="ours"></div></div>
     <div id="overlay"></div>
   </div>
 </main>

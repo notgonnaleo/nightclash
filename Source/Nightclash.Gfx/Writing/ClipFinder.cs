@@ -1,4 +1,5 @@
 using Nightclash.Gfx.Models;
+using Nightclash.Gfx.Reading;
 using SoulsFormats;
 
 namespace Nightclash.Gfx.Writing;
@@ -16,7 +17,7 @@ internal static class ClipFinder
         ClipPath? found = null;
         foreach (string name in path.Split('/'))
         {
-            GFX.DefineSprite? clip = found == null ? null : GetClip(game, found.Character)
+            GFX.DefineSprite? clip = found == null ? null : GetClip(game, found.Part.Character)
                 ?? throw new InvalidDataException($"\"{path}\": nothing can be inside the piece before \"{name}\"");
             found = GetPiece(game, clip, name) ?? throw new InvalidDataException($"\"{path}\": there is no \"{name}\"");
         }
@@ -31,23 +32,9 @@ internal static class ClipFinder
         return game.Tags.OfType<GFX.DefineSprite>().FirstOrDefault(clip => clip.Id == id);
     }
 
-    private static ClipPath? GetPiece(GFX game, GFX.DefineSprite? clip, string name)
+    private static ClipPath? GetPiece(GFX game, GFX.DefineSprite? clip, string piece)
     {
-        List<GFX.PlaceObject> placements = [.. (clip?.Tags ?? game.Tags).OfType<GFX.PlaceObject>()];
-        GFX.PlaceObject? first = name.StartsWith('[') && name.EndsWith(']') && ushort.TryParse(name[1..^1], out ushort number)
-            ? placements.FirstOrDefault(placement => placement.Depth == number && placement.CharacterId != null)
-            : placements.FirstOrDefault(placement => placement.Name == name && placement.CharacterId != null);
-        if (first == null)
-        {
-            return null;
-        }
-        // Later frames change the piece by its depth, without its name. Another piece can take the same depth later.
-        return new ClipPath
-        {
-            Clip = clip,
-            Depth = first.Depth,
-            Character = first.CharacterId!.Value,
-            Placements = [.. placements.Where(placement => placement.Depth == first.Depth && placement.Matrix != null && (placement.Name == null || placement.Name == first.Name))],
-        };
+        ClipPart? part = ClipReader.GetPart(ClipReader.GetParts(clip?.Tags ?? game.Tags), piece);
+        return part != null ? new ClipPath { Clip = clip, Part = part } : null;
     }
 }

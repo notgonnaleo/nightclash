@@ -19,7 +19,6 @@ public static class BannerWriter
         byte[] file = [.. original];
         foreach (BannerFile banner in banners)
         {
-            GameFile.CheckOriginal(original, banner.File, banner.Original);
             UpdateStopFrame(file, banner);
         }
 

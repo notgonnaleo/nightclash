@@ -10,14 +10,11 @@ namespace Nightclash.Tools.GameData;
 /// </summary>
 public static class GameDataCommand
 {
-    // TODO: Change this to appsettings or user-secrets maybe will be easier for setting up.
-    public const string DefaultUnpacked = @"Z:\Tools\nr-unpacked\1.03.3";
-
     /// <summary>
     /// Runs the gamedata packing for the specified path (Build/gamedata) and requires the actual unpacked game (You need this on your own.)
     /// </summary>
     /// <param name="repoRoot">The repository root to path Build/gamedata.</param>
-    /// <param name="unpackedDir">The unpacked game folder (DefaultUnpacked unless --unpacked is given).</param>
+    /// <param name="unpackedDir">The unpacked game folder (UnpackedGame.DefaultFolder unless --unpacked is given).</param>
     /// <param name="esdToolPath">esdtool.exe, for the talk scripts (EsdTool.DefaultPath unless --esdtool is given).</param>
     public static void Run(string repoRoot, string unpackedDir, string esdToolPath)
     {
@@ -48,8 +45,12 @@ public static class GameDataCommand
                 LoadoutDialogue.Patch.Apply(unpackedDir, targetPath, esdTool);
                 RoundtableShortcuts.Talk.Apply(unpackedDir, targetPath, esdTool);
             },
-            () => MenuArtworkPatch.Apply(repoRoot, unpackedDir, targetPath),
-            () => UiFiles.Apply(repoRoot, unpackedDir, targetPath),
+            () =>
+            {
+                // Both can write the same screen. The second one starts from what the first one wrote.
+                UiFiles.Apply(repoRoot, unpackedDir, targetPath);
+                MenuArtworkPatch.Apply(repoRoot, unpackedDir, targetPath);
+            },
             () => HawkRoutePatch.Apply(unpackedDir, targetPath));
         // RoundtableArmoryPatch.Apply(unpackedDir, targetPath); Removed for now because we added it to round table
 

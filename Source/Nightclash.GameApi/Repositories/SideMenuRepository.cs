@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Nightclash.GameApi.Game;
 using Nightclash.GameApi.Models;
-using Nightclash.Shared;
+using Nightclash.Shared.UI.Names;
 
 namespace Nightclash.GameApi.Repositories;
 
@@ -20,7 +20,7 @@ public static unsafe class SideMenuRepository
     /// The name of our summary field (OnTitleLookedUp). Made once: the hook runs while the menu is drawn and must not allocate.
     /// The game takes the name as a format string, so it is ASCII and ends with a zero.
     /// </summary>
-    private static readonly byte[] SummaryPartName = Encoding.UTF8.GetBytes(LoadoutMenuText.SummaryField + '\0');
+    private static readonly byte[] SummaryPartName = Encoding.UTF8.GetBytes(LoadoutSummaryNames.NightclashLoadoutSummary + '\0');
 
     /// <summary>
     /// Startup, once: points the side menu's title calls at the hooks. `whatToShow` is asked on the game thread every time the

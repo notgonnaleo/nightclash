@@ -1,0 +1,13 @@
+{
+  "kind": "change",
+  "file": "03_000_shoptop",
+  "original": "9375C8D55FE4964CC133C2D7584019DAA02738424CACBB303BBDF8BD73E6193A",
+  "add": [
+    {
+      "parent": "Base",
+      "pieces": [
+        { "type": "text", "name": "NightclashLoadoutSummary", "x": 40, "y": 196, "width": 475, "height": 27, "size": 20, "color": "#D6CAA8", "sample": "Selected: Loadout 1" }
+      ]
+    }
+  ]
+}

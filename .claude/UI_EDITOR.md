@@ -1,6 +1,6 @@
 # The UI editor (definition)
 
-**Status: approved by Leonardo on 2026-12-27. Stage 1 is done. Stage 2 works at the Roundtable and still needs one match (§7). Stage 3 is done; stage 4 is next.**
+**Status: approved by Leonardo on 2026-12-27. Stage 1 is done. Stage 2 works at the Roundtable and still needs one match (§7). Stage 3 is done. Stage 4 is written; Leonardo's test is missing.**
 **Owner of:** the drag-and-drop editor for menus, HUD and animated texts: the file format, the parts, the stages, what is still open.
 How to make UI today, without the editor: [UI_GUIDE.md](UI_GUIDE.md). Facts about the game's files: [re/GFX_UI.md](re/GFX_UI.md).
 
@@ -24,7 +24,7 @@ The JSON is the project, as in a video editor; the `.gfx` is the exported video.
 | Part | Does | Made by |
 |---|---|---|
 | `Andre.SoulsFormats` (Smithbox 3.0) | reads and writes `.gfx` files | Smithbox |
-| `Nightclash.Gfx` | turns our JSON into `.gfx` (exists); a game screen into something the editor can draw (stage 4) | us |
+| `Nightclash.Gfx` | turns our JSON into `.gfx`, and a game screen into something the editor can draw | us |
 | `Nightclash.Editor` | the page and the small local server that opens and saves our screens | us |
 | `Nightclash.Tools` | builds the game data on F5, from the JSON | exists |
 | `Nightclash.Mod` | opens the screen and fills its texts and icons by name | exists |
@@ -36,20 +36,20 @@ Source/
   Nightclash.Shared/UI/
     Screens/        screens of ours             scoreboard.json, room.json, animation-test.json
     Banners/        big animated texts          countdown.json, round-score.json
-    GameChanges/    changes to a game screen    match-clock.json, save-icon.json, status-scoreboard.json
+    GameChanges/    changes to a game screen    match-clock.json, save-icon.json, status-scoreboard.json, loadout-summary.json
     Models/         the format in C#, one file per model
     Names/          written by the build: the names of the pieces as C# constants
   Nightclash.Gfx/
     Models/         the size of a texture, a piece found in a game file
-    Reading/        a game screen into pieces, for the editor (stage 4)
+    Reading/        a game screen into pieces, for the editor
     Writing/        our JSON into a game file: screens, changes, banners
-    Files/          the JSON files themselves: where they are, reading, writing them always in the same form
+    Files/          our JSON files (where they are, reading, writing them always in the same form) and the unpacked game's screens
     Checks/         what stops the build: two pieces with one name, a texture that does not exist
   Nightclash.Tools/GameData/UiFiles.cs    reads every JSON on F5, writes the `.gfx` files and Names/
   Nightclash.Editor/
     Program.cs
-    Endpoints/      open, make and save a screen
-    Repositories/   the screen files, the sizes of the textures
+    Endpoints/      open, make and save a screen; read one of the game's
+    Repositories/   the screen files, the game's screens, the sizes of the textures
     wwwroot/
       index.html
       shared/       undo, fields, questions: what a future map editor would use too
@@ -125,7 +125,9 @@ The scoreboard draws its row once and repeats it:
 ```
 
 - A piece inside others is a path, as the game writes it: `ItemList/ItemList/Item_0_0/Level`. One without a name is its depth: `[18]`.
-- A change can set `x`, `y`, `scaleX` and `scaleY`; hiding comes with stage 4. What it does not say stays as the game has it.
+- A change can set `x`, `y`, `scaleX` and `scaleY`, or `"hidden": true`. What it does not say stays as the game has it.
+- `hidden` in a change hides the piece **in the game** (it becomes transparent in every frame). A piece that cuts others (a mask) cannot be hidden.
+- `x` and `y` are the piece's own corner or middle, as the game has it, inside the piece it is in. For a piece that moves, they are its place at rest: its whole way moves with it.
 - A piece the game uses in several places is one: a change to `Item_0_0/Cursor` counts for every row.
 - `add` can say `"parent"`, the piece the new ones go in, as the kills and deaths in each player's row of the Status page.
 - Several files can change the same screen. Two that change the same thing of the same piece stop the build.
@@ -160,6 +162,7 @@ dotnet run -c Release --project Source/Nightclash.Editor
 
 It starts the server and opens the browser; Ctrl+C stops it. `-c Release` matters: a program that is open keeps its files locked, and Visual Studio builds the Debug ones.
 The textures and the game's letters come from the gallery, so run `uigallery` once before ([UI_GUIDE.md](UI_GUIDE.md) §3). The letters need JPEXS; without it, the browser shows others.
+The game's screens are read from the unpacked game, `Z:\Tools\nr-unpacked\1.03.3`; for another folder, add `-- --unpacked <folder>`.
 
 ```
 +-----------+------------------------------+-------------+
@@ -172,7 +175,7 @@ The textures and the game's letters come from the gallery, so run `uigallery` on
 ```
 
 - **Stage:** drag, resize, snap to other pieces, zoom, select several, arrow keys for one pixel.
-- **Left:** the list of pieces (order, hide, lock), and the gallery of textures to drag in. The game's screens come with stage 4.
+- **Left:** the list of pieces (order, hide, lock), and the gallery of textures to drag in.
 - **Right:** the numbers, color, text and sample of the selected piece.
 - **Bottom:** the timeline, from stage 5.
 - **Always:** undo and redo, and save with Ctrl+S. It never saves by itself.
@@ -180,15 +183,25 @@ The textures and the game's letters come from the gallery, so run `uigallery` on
 - **Rotating** comes with stage 5: the format has no rotation yet.
 - **See it in the game:** save, F5, and `screen_show <name>` in the console opens any screen with its examples, also one the mod does not use yet.
 
+A screen of the game:
+
+- **"Game's screens..."** lists all 106, with a search. A file of ours is made only at the first save, which asks its name. Our changes are in the list at the top.
+- **What it shows:** our pieces, and below them the game's own as a tree, with a search by name, texture or text. Each piece shows as it rests, after it has faded in.
+- **Two ways to hide.** The eye in the list hides a piece only here, to see what is behind it, and this PC remembers it. Delete, or "Hide it in the game", goes into the file.
+- **What starts hidden here:** on the HUD, pieces the game shows only at times (the other players' tags, the boss bars); on all, the plain green and pink blocks that mark where the mouse clicks.
+- **Going in:** double click goes into a piece, Esc comes out, Ctrl+click takes the smallest piece there. "Show only this" puts the rest away.
+- **"+ Text inside"** adds a text that goes with a piece of the game. A piece used in several places changes in all of them, and the panel says so.
+- **Some pieces cannot be changed,** and the panel says so: the pictures of a frame-by-frame animation, which the file gives no way to point at.
+
 Rules:
 
 - The server answers only this PC (127.0.0.1) and writes only inside `Nightclash.Shared/UI`.
 - **JavaScript only draws and drags.** Reading, checking, saving and everything about `.gfx` is C#.
 - Plain JavaScript files, no npm and no build step, no libraries: the stage is ordinary HTML elements. The timeline will be ours too: the ready one we found has had no release since 2024.
 - The game's textures come from the gallery's folder in `Build/`, outside git.
-- What the server checks before saving: names (a capital letter first, then letters, digits and `_`; no two the same), textures that exist, text boxes too low for their letters.
+- What the server checks before saving: names (a capital letter first, then letters, digits and `_`; no two the same), textures that exist, text boxes too low for their letters. For a change it builds the game's file with all our changes to it, so what the F5 would stop at is not saved.
 
-**The picture is close to the game, not equal.** The letters and the glow can differ a little. The last check is always in the game.
+**The picture is close to the game, not equal.** The letters and the glow can differ a little. In the game's screens, gradients show as one color, and blend modes and stretched frames are simpler; the texts are the examples in the file (`99`, Japanese), because the game writes the real ones. The last check is always in the game.
 
 ## 6. Why these choices
 
@@ -220,6 +233,10 @@ Our repo and Smithbox have the same license (GPL 3), so using its code is fine.
 | A new screen made with the mouse becomes a file of the game, and the others stay the same | `[VERIFIED: in the browser, then the game data, 2026-12-27]` |
 | Leonardo makes a new screen in the editor, with a text and a texture, and it becomes a file of the game | `[VERIFIED: leotest, 2026-12-27]` |
 | A screen made in the editor works in the game | `[VERIFIED: in game, testing-log/2026-12-27-ui-editor.md]` |
+| Every named piece of the game's 106 screens can be moved, stretched and hidden: 8567 pieces, read back with the right place, size and visibility | `[VERIFIED: test program, 2026-12-27]` |
+| In the editor, the match clock is dragged over the real HUD, and the game's pieces are moved, resized and hidden | `[VERIFIED: in the browser, 2026-12-27]` |
+| A game screen changed in the editor (one piece moved, one hidden, a text inside another) becomes a file of the game with only that different | `[VERIFIED: the pause menu, both files compared frame by frame, 2026-12-27]` |
+| The same, seen in the game | not tested yet |
 | The match clock, the save icon, the Status page and the two banners work in the game | not tested yet: needs a match |
 | JPEXS is no base: 4 of 4 screens came back slightly different, and the HUD took 26 s to read | `[VERIFIED: ffdec 26.4.0]` |
 | JPEXS is no preview: it does not draw a picture placed straight on the stage | `[VERIFIED: same]` |
@@ -243,7 +260,7 @@ The five patch classes that repeated the `.gfx` code are gone.
 **3. The editor for screens (done 2026-12-27).** Everything of §5 without the timeline, rotation and the game's screens.
 Done = Leonardo makes a new screen from nothing and sees it in the game without writing a position.
 
-**4. HUD and the game's screens.** Open any of the 106, move or hide its pieces, add ours. The editor shows every piece of the file, also the ones the game shows only at times, so it needs hiding and searching.
+**4. HUD and the game's screens (written 2026-12-27; to be tested by Leonardo).** Open any of the 106, move or hide its pieces, add ours. The editor shows every piece of the file, also the ones the game shows only at times, so it needs hiding and searching.
 Done = the match clock moves by dragging it over the real HUD.
 
 **5. Timeline.** Marks, easing, play and pause, banners.

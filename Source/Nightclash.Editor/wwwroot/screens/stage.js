@@ -1,18 +1,23 @@
 import { find, isWriting, make } from "../shared/dom.js";
 import {
-  ROWS, STAGE, getBounds, getList, getOrigin, getParentKey, getPiece, getScope, getStageBounds, getUnion, getChildKey, keep, move, screen, select, show, toggle,
+  ROWS, STAGE, fill, getChildKey, getKeys, getList, getMainList, getParentKey, getPiece, getPlaces, getScope, getStageBounds, getUnion, isChange, isInside, keep, moveFrom,
+  screen, select, show, toggle,
 } from "./document.js";
+import { GAME, getPieceOfPath, isGameKey } from "./game.js";
+import { drawGame, getInside } from "./game-draw.js";
+import { isDrawn } from "./game-view.js";
 import { drawMenu, drawPieces } from "./draw.js";
 import { getLines, snap } from "./snap.js";
 import { isLocked } from "./locks.js";
 
 // The 1920x1080 stage: shows the screen, and selects, drags and resizes its pieces. #stage is made larger or smaller as a whole; #overlay, with
-// the frames and handles, is not, so they are always as easy to grab.
+// the frames and handles, is not, so they are always as easy to grab. The game's own screen (#game) is behind our pieces (#ours).
 
 const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
 const view = find("view");
 const stage = find("stage");
+const ours = find("ours");
 const overlay = find("overlay");
 let zoom = 0.5;
 let isFit = true;
@@ -31,10 +36,16 @@ export function markChosenInList() {
 
 export function drawStage() {
   const { content, selection } = screen;
-  const menu = find("menu").checked || content.rows ? drawMenu(content.rows) : [];
-  const pieces = drawPieces(content.pieces, "", selection);
-  stage.replaceChildren(...(content.rows ? [...pieces, ...menu] : [...menu, ...pieces])); // buttons with a place of their own are in front
-  for (const text of stage.querySelectorAll(".text")) {
+  drawGame(find("game"));
+  const menu = !isChange() && (find("menu").checked || content.rows) ? drawMenu(content.rows) : [];
+  const pieces = drawPieces(getList(getMainList()), getMainList(), selection);
+  ours.replaceChildren(...(content.rows ? [...pieces, ...menu] : [...menu, ...pieces])); // buttons with a place of their own are in front
+  for (const [index, { parent, pieces: inside }] of (content.add ?? []).entries()) {
+    for (const place of parent != null ? getInside(getPieceOfPath(parent)?.part.clip) : []) {
+      place.replaceChildren(...drawPieces(inside, `a${index}`, selection));
+    }
+  }
+  for (const text of stage.querySelectorAll(".piece.text")) {
     text.classList.toggle("cut", text.firstChild.scrollHeight > text.clientHeight + 1 || text.firstChild.scrollWidth > text.clientWidth + 1);
   }
   drawOverlay();
@@ -47,7 +58,7 @@ function drawOverlay() {
   if (selection.length === 1 && canResize(selection[0])) {
     parts[0].append(...HANDLES.map(side => make("i", { class: side, data: { handle: side } })));
   }
-  if (getScope() !== "") {
+  if (isInside(getScope())) {
     parts.push(make("div", { class: "scope", style: place(getStageBounds(getScope())) }));
   }
   for (const { axis, line } of guides) {
@@ -59,7 +70,16 @@ function drawOverlay() {
   overlay.replaceChildren(...parts);
 }
 
-const canResize = key => key !== ROWS && getPiece(key).type !== "group" && !isLocked(key);
+function canResize(key) {
+  if (key === ROWS || isLocked(key)) {
+    return false;
+  }
+  const piece = getPiece(key);
+  return piece.type === "game" ? piece.canChange && !piece.isTurned && piece.bounds.width > 0 && piece.bounds.height > 0 : piece.type !== "group";
+}
+
+/** Pieces no path leads to stay where the game has them. */
+const canMove = key => !isLocked(key) && (!isGameKey(key) || getPiece(key).canChange);
 
 // ---- Zoom ----
 
@@ -112,15 +132,27 @@ export function getMiddle() {
   return { x: Math.min(STAGE.width, Math.max(0, x)), y: Math.min(STAGE.height, Math.max(0, y)) };
 }
 
-/** The piece under the mouse: of the group being worked on, or else of the screen. Null for none. */
+/** The piece that has `key` in it: of the group being worked on, or else of the screen. */
+function getPieceIn(scope, key) {
+  if (key === ROWS) {
+    return key;
+  }
+  const mark = isGameKey(key) ? "/" : ".";
+  const list = isGameKey(key) ? GAME : isChange() ? key.split(".")[0] : "";
+  const from = scope !== "" && key.startsWith(scope + mark) ? scope : list;
+  const start = from === "" ? 0 : from.length + 1;
+  const end = key.indexOf(mark, start);
+  return end < 0 ? key : key.slice(0, end);
+}
+
+/**
+ * The piece under the mouse: of the group being worked on, or else of the screen. Null for none. With Ctrl, the smallest one. Ours come before the
+ * game's, which have many parts that can hardly be seen.
+ */
 function getKeyAt(event, scope = getScope()) {
-  for (const element of document.elementsFromPoint(event.clientX, event.clientY)) {
-    const key = element.closest("#stage [data-key]")?.dataset.key;
-    if (key == null) {
-      continue;
-    }
-    const isInScope = scope !== "" && key.startsWith(`${scope}.`);
-    const found = key === ROWS ? key : isInScope ? getChildKey(scope, key.slice(scope.length + 1).split(".")[0]) : key.split(".")[0];
+  const keys = document.elementsFromPoint(event.clientX, event.clientY).map(element => element.closest("#stage [data-key]")?.dataset.key).filter(key => key != null);
+  for (const key of [...keys.filter(one => !isGameKey(one)), ...keys.filter(isGameKey)]) {
+    const found = event.ctrlKey ? key : getPieceIn(scope, key);
     if (!isLocked(found)) {
       return found;
     }
@@ -160,7 +192,7 @@ view.addEventListener("pointerdown", event => {
   }
 
   const point = getPoint(event);
-  const isOnSelection = screen.selection.some(other => !isLocked(other) && isInside(point, getStageBounds(other)));
+  const isOnSelection = screen.selection.some(other => !isLocked(other) && isOver(point, getStageBounds(other)));
   if (key != null && screen.selection.includes(key)) {
     drag(event, () => select([key]));
   } else if (wasChosenInList && isOnSelection) {
@@ -183,9 +215,9 @@ function isSecondClick(event) {
   return isSecond;
 }
 
-/** Selects the piece under the mouse inside a group. False when there is none. */
+/** Selects the piece under the mouse inside a group, or inside a piece of the game. False when there is none. */
 function enterGroup(event, key) {
-  if (key === null || key === ROWS || getPiece(key).type !== "group") {
+  if (key === null || key === ROWS || event.ctrlKey) {
     return false;
   }
   const inside = getKeyAt(event, key);
@@ -219,7 +251,7 @@ addEventListener("keyup", event => event.code === "Space" && stopMovingView());
 addEventListener("blur", stopMovingView);
 new ResizeObserver(() => isFit && fit()).observe(view);
 
-const isInside = (point, box) => point.x >= box.x && point.x <= box.x + box.width && point.y >= box.y && point.y <= box.y + box.height;
+const isOver = (point, box) => point.x >= box.x && point.x <= box.x + box.width && point.y >= box.y && point.y <= box.y + box.height;
 
 function selectOnStage(key) {
   wasChosenInList = false;
@@ -261,13 +293,14 @@ const isFar = (event, start) => Math.hypot(event.clientX - start.clientX, event.
 
 /** Moves the selection with the mouse. `onClick` runs when the mouse did not move. */
 function drag(start, onClick = () => {}) {
-  const keys = screen.selection.filter(key => !isLocked(key));
+  const keys = screen.selection.filter(canMove);
   if (keys.length !== screen.selection.length || keys.length === 0) {
     return;
   }
   const from = getPoint(start);
   const box = getUnion(keys.map(getStageBounds));
   const lines = getSnapLines(keys);
+  const places = getPlaces();
   let moved = { x: 0, y: 0 };
   let hasStarted = false;
   follow(event => {
@@ -291,17 +324,15 @@ function drag(start, onClick = () => {}) {
         }
       }
     }
-    move(wanted.x - moved.x, wanted.y - moved.y);
+    moveFrom(places, wanted.x, wanted.y);
     moved = wanted;
     show();
-  }, isDone => endChange(hasStarted, moved.x !== 0 || moved.y !== 0, isDone, () => move(-moved.x, -moved.y), onClick));
+  }, isDone => endChange(hasStarted, moved.x !== 0 || moved.y !== 0, isDone, () => moveFrom(places, 0, 0), onClick));
 }
 
 function resize(start, side) {
   const key = screen.selection[0];
-  const piece = getPiece(key);
-  const origin = getOrigin(getParentKey(key));
-  const before = getBounds(piece);
+  const before = getStageBounds(key);
   const lines = getSnapLines([key]);
   const from = getPoint(start);
   let hasStarted = false;
@@ -316,7 +347,7 @@ function resize(start, side) {
     const pull = (edge, axis, by) => {
       edges[edge] += by;
       if (isSnapping(event)) {
-        const found = snap([edges[edge] + origin[axis]], lines[axis], getReach());
+        const found = snap([edges[edge]], lines[axis], getReach());
         edges[edge] += found.by;
         if (found.line !== null) {
           guides.push({ axis, line: found.line });
@@ -337,12 +368,14 @@ function resize(start, side) {
       height = Math.max(1, Math.round(before.height * scale));
       guides = [];
     }
-    piece.x = side.includes("w") ? before.x + before.width - width : before.x;
-    piece.y = side.includes("n") ? before.y + before.height - height : before.y;
-    piece.width = width;
-    piece.height = height;
+    const isWide = side.includes("w") || side.includes("e") || event.shiftKey;
+    const isHigh = side.includes("n") || side.includes("s") || event.shiftKey;
+    fill(key, { // a side that is not pulled stays as it is, also when it is not a whole number
+      x: side.includes("w") ? before.x + before.width - width : before.x, width: isWide ? width : before.width,
+      y: side.includes("n") ? before.y + before.height - height : before.y, height: isHigh ? height : before.height,
+    });
     show();
-  }, isDone => endChange(hasStarted, hasStarted, isDone, () => Object.assign(piece, before), () => {}));
+  }, isDone => endChange(hasStarted, hasStarted, isDone, () => fill(key, before), () => {}));
 }
 
 function endChange(hasStarted, hasChanged, isDone, takeBack, onClick) {
@@ -382,14 +415,17 @@ const getReach = () => 6 / zoom;
 
 /** The pieces of a list that show, but not `keys`. */
 function getOthers(parentKey, keys) {
-  return getList(parentKey).map((_, index) => getChildKey(parentKey, index)).filter(key => !keys.includes(key) && !getPiece(key).hidden);
+  return getKeys(parentKey === "" ? getMainList() : parentKey).filter(key => {
+    const piece = getPiece(key);
+    return !keys.includes(key) && (piece.type === "game" ? piece.part.cutsTo == null && isDrawn(piece) && piece.bounds.width > 0 : !piece.hidden);
+  });
 }
 
 function getSnapLines(keys) {
   const parentKey = keys[0] === ROWS ? "" : getParentKey(keys[0]);
   const others = getOthers(parentKey, keys);
-  if (parentKey !== "") {
-    others.push(...getOthers("", [parentKey.split(".")[0]])); // a piece in a group also goes with the rest of the screen
+  if (isInside(parentKey)) {
+    others.push(...getOthers("", [getPieceIn("", parentKey)])); // a piece in a group also goes with the rest of the screen
   }
   if (screen.content.rows != null && keys[0] !== ROWS) {
     others.push(ROWS);

@@ -33,6 +33,9 @@ Uses: [SCOREBOARD.md](../SCOREBOARD.md) §8b (why), TASKS SB-5.
   `KeyGuide`; `RemotePCTag%d` is built) `[VERIFIED: strings in the exe]`. The exe holds the Scaleform runtime (`Scaleform::Render::D3D12`,
   `ScaleformValue`, `ScaleformSwfPlayer`, `GFx_PlaceObject3Loader`...) `[VERIFIED: strings]`.
 
+- **How a clip rests:** most fade in, stand still at the frame labelled `Normal` or `Loop`, and fade out; frame 0 is often empty, so a drawing of it shows nothing.
+  One clip can be placed in several others, and a change to it shows in all. `[VERIFIED: all 106 screens read with Nightclash.Gfx, 2026-12-27]`
+
 ## 3. The tool
 
 - **JPEXS Free Flash Decompiler 26.4.0** at `Z:\Tools\FFDJPEXS` (Leonardo downloaded it, 2026-11-07); needs Java (Java 25 is installed).

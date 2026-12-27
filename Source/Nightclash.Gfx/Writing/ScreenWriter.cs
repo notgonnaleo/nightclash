@@ -29,7 +29,7 @@ public static class ScreenWriter
         ScreenChecks.CheckPieces(screen.Pieces, textures);
 
         GFX game = GFX.Read(template);
-        GFX.DefineSprite menu = ClipFinder.GetClip(game, ClipFinder.GetPiece(game, "Base").Character)!;
+        GFX.DefineSprite menu = ClipFinder.GetClip(game, ClipFinder.GetPiece(game, "Base").Part.Character)!;
         var writer = new PieceWriter(game, textures, Background);
         ushort depth = (ushort)(menu.Tags.OfType<GFX.PlaceObject>().Max(placement => placement.Depth) + 1);
         menu.Tags.InsertRange(0, writer.GetPlacements(screen.Pieces, depth)); // first, so they are there from its first frame on
@@ -56,8 +56,8 @@ public static class ScreenWriter
         MoveTo("Base/BG", OffScreen, 0);
         MoveTo("Base/MenuTitle", OffScreen, 0);
         MoveTo("Base/ItemList", rows.X, rows.Y);
-        ClipPath list = ClipFinder.GetPiece(game, "Base/ItemList");
-        ClipPath keyGuide = ClipFinder.GetPiece(game, "Base/StatusBar");
+        ClipPart list = ClipFinder.GetPiece(game, "Base/ItemList").Part;
+        ClipPart keyGuide = ClipFinder.GetPiece(game, "Base/StatusBar").Part;
         foreach (GFX.PlaceObject placement in list.Placements.Concat(keyGuide.Placements).ToList())
         {
             placement.Depth += InFront;
@@ -68,7 +68,7 @@ public static class ScreenWriter
 
         void MoveTo(string piece, int x, int y)
         {
-            foreach (GFX.PlaceObject placement in ClipFinder.GetPiece(game, piece).Placements)
+            foreach (GFX.PlaceObject placement in ClipFinder.GetPiece(game, piece).Part.Placements.Where(placement => placement.Matrix != null))
             {
                 placement.Matrix.TranslateX = GameTags.GetUnits(x);
                 placement.Matrix.TranslateY = GameTags.GetUnits(y);

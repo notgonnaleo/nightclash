@@ -18,17 +18,7 @@ internal sealed class ClipPath
     public int ClipId => Clip?.Id ?? 0;
 
     /// <summary>
-    /// Where it stands among the pieces of its clip: a higher one is in front.
+    /// The piece itself.
     /// </summary>
-    public required ushort Depth { get; init; }
-
-    /// <summary>
-    /// What says where it is and how large, in every frame that does.
-    /// </summary>
-    public required IReadOnlyList<GFX.PlaceObject> Placements { get; init; }
-
-    /// <summary>
-    /// The number of what is shown there.
-    /// </summary>
-    public required ushort Character { get; init; }
+    public required ClipPart Part { get; init; }
 }

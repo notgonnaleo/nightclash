@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Nightclash.Shared.UI.Models;
 
 /// <summary>
@@ -12,7 +14,7 @@ public sealed class PieceChange
     public required string Piece { get; init; }
 
     /// <summary>
-    /// From the left.
+    /// From the left. For a piece that moves in the game, where it is while nothing happens; the rest of its way moves along.
     /// </summary>
     public double? X { get; init; }
 
@@ -30,4 +32,10 @@ public sealed class PieceChange
     /// Its height: 1 = the size it was drawn with.
     /// </summary>
     public double? ScaleY { get; init; }
+
+    /// <summary>
+    /// The game never shows it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Hidden { get; init; }
 }

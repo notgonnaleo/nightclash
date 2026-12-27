@@ -12,7 +12,7 @@ public readonly struct SideMenuText
     public string? Title { get; init; }
 
     /// <summary>
-    /// The line in our summary field under the title (LoadoutMenuText.SummaryField), null = left as it is.
+    /// The line in our summary field under the title (UI/GameChanges/loadout-summary.json), null = left as it is.
     /// </summary>
     public string? Summary { get; init; }
 }

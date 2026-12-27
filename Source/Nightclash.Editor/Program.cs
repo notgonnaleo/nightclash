@@ -1,15 +1,19 @@
 using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.HostFiltering;
 using Microsoft.Extensions.FileProviders;
 using Nightclash.Editor.Endpoints;
 using Nightclash.Editor.Repositories;
 using Nightclash.Gfx.Files;
 
-// The UI editor (UI_EDITOR.md): a page to make and change our screens by dragging their pieces.
-// Nightclash.Editor [--no-browser] = starts it and opens it in the browser; Ctrl+C stops it
+// The UI editor (UI_EDITOR.md): a page to make our screens and change the game's by dragging their pieces.
+// Nightclash.Editor [--no-browser] [--unpacked <unpacked game folder>] = starts it and opens it in the browser; Ctrl+C stops it
 
 const string Address = "http://127.0.0.1:5190"; // this PC only
 
+int unpackedAt = Array.IndexOf(args, "--unpacked");
+string unpackedFolder = unpackedAt >= 0 && unpackedAt + 1 < args.Length ? args[unpackedAt + 1] : UnpackedGame.DefaultFolder;
 string repoRoot = RepoPaths.FindRoot(AppContext.BaseDirectory);
 WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
@@ -22,7 +26,14 @@ builder.Services.Configure<HostFilteringOptions>(options => options.AllowedHosts
 
 var textures = new TextureRepository(Path.Combine(repoRoot, "Build", "ui-gallery"));
 builder.Services.AddSingleton(textures);
-builder.Services.AddSingleton(new ScreenRepository(UiFolder.GetPath(repoRoot), textures));
+var gameScreens = new GameScreenRepository(unpackedFolder);
+builder.Services.AddSingleton(gameScreens);
+builder.Services.AddSingleton(new ScreenRepository(UiFolder.GetPath(repoRoot), textures, gameScreens));
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull; // a game screen has thousands of pieces
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
+});
 
 WebApplication app = builder.Build();
 app.UseHostFiltering();

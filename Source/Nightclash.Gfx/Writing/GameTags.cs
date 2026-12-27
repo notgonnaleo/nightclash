@@ -16,6 +16,11 @@ internal static class GameTags
     public const int PerPixel = 20;
 
     /// <summary>
+    /// The size something was drawn with, as a matrix of the file has it.
+    /// </summary>
+    private const double FullScale = 65536;
+
+    /// <summary>
     /// The end of a frame.
     /// </summary>
     public static GFX.Tag GetFrameEnd()
@@ -89,9 +94,54 @@ internal static class GameTags
     /// </summary>
     public static int GetScale(double scale)
     {
-        const int One = 65536;
+        return (int)Math.Round(scale * FullScale);
+    }
 
-        return (int)Math.Round(scale * One);
+    /// <summary>
+    /// The same place, to change without changing the other one. Null = the corner.
+    /// </summary>
+    public static GFX.Matrix GetCopy(GFX.Matrix? matrix)
+    {
+        if (matrix == null)
+        {
+            return new GFX.Matrix();
+        }
+        return new GFX.Matrix
+        {
+            HasScale = matrix.HasScale,
+            ScaleX = matrix.ScaleX,
+            ScaleY = matrix.ScaleY,
+            HasRotate = matrix.HasRotate,
+            RotateSkew0 = matrix.RotateSkew0,
+            RotateSkew1 = matrix.RotateSkew1,
+            TranslateX = matrix.TranslateX,
+            TranslateY = matrix.TranslateY,
+        };
+    }
+
+    /// <summary>
+    /// Makes what a matrix shows so many times as wide and as high, along its own sides.
+    /// </summary>
+    public static void UpdateScale(GFX.Matrix matrix, double timesWidth, double timesHeight)
+    {
+        (double scaleX, double skewY, double skewX, double scaleY) = GetTurn(matrix);
+        matrix.HasScale = true;
+        matrix.ScaleX = GetScale(scaleX * timesWidth);
+        matrix.ScaleY = GetScale(scaleY * timesHeight);
+        matrix.RotateSkew0 = GetScale(skewY * timesWidth);
+        matrix.RotateSkew1 = GetScale(skewX * timesHeight);
+    }
+
+    /// <summary>
+    /// How a matrix stretches and turns, without the place: the first four numbers of matrix() in CSS. What the file leaves out is as usual.
+    /// </summary>
+    public static (double ScaleX, double SkewY, double SkewX, double ScaleY) GetTurn(GFX.Matrix matrix)
+    {
+        double scaleX = matrix.HasScale ? matrix.ScaleX / FullScale : 1;
+        double scaleY = matrix.HasScale ? matrix.ScaleY / FullScale : 1;
+        double skewY = matrix.HasRotate ? matrix.RotateSkew0 / FullScale : 0;
+        double skewX = matrix.HasRotate ? matrix.RotateSkew1 / FullScale : 0;
+        return (scaleX, skewY, skewX, scaleY);
     }
 
     /// <summary>

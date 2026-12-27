@@ -1,13 +1,18 @@
 import { History } from "../shared/history.js";
+import { SAME, getArea, invert, multiply } from "../shared/matrix.js";
+import { GAME, getGameMatrix, getGamePiece, getGamePieces, getPieceOfPath, isGameKey, setGame } from "./game.js";
 
-// The screen that is open: its pieces, what is selected, undo and redo. A piece is known by its key, the numbers of its place in the lists:
+// The file that is open: its pieces, what is selected, undo and redo. A piece is known by its key, the numbers of its place in the lists:
 // "3" is the fourth piece, "11.0" the first one inside the twelfth. "rows" is the place of the game's buttons.
+// Changes to a screen of the game have several lists, one for each place where ours go: "a0.3" is the fourth piece of the first one. The game's own
+// pieces are in game.js, and their keys start with "g/".
 
 export const ROWS = "rows";
 export const ROW = { width: 490, height: 52, step: 54 };
 export const STAGE = { width: 1920, height: 1080 };
 
 export const screen = {
+  /** Empty for changes that were never saved. */
   name: "",
   version: "",
   /** The file, as in UI_EDITOR.md §4. */
@@ -31,11 +36,20 @@ export function show() {
   }
 }
 
-export function open({ name, version, content }) {
-  const isSame = name === screen.name;
+/** `gameScreen`: the game's own, for a file with changes to one. */
+export function open({ name, version, content }, gameScreen = null) {
+  const isSame = name === screen.name && content.file === screen.content.file;
+  if (content.kind === "change") {
+    content.change ??= [];
+    content.add ??= [];
+    if (!content.add.some(added => added.parent == null)) {
+      content.add.push({ pieces: [] }); // where new pieces go
+    }
+  }
   Object.assign(screen, { name, version, content });
+  setGame(gameScreen);
   screen.selection = isSame ? screen.selection.filter(exists) : [];
-  savedText = JSON.stringify(content);
+  savedText = JSON.stringify(getFile());
   history = new History(getMoment());
   show();
 }
@@ -47,7 +61,19 @@ export function markSaved(version, text) {
   show();
 }
 
-export const isChanged = () => JSON.stringify(screen.content) !== savedText;
+export const isChanged = () => JSON.stringify(getFile()) !== savedText;
+
+/** What is saved: the lists with nothing in them stay here. */
+export function getFile() {
+  const { content } = screen;
+  return isChange() ? { ...content, add: content.add.filter(added => added.pieces.length > 0) } : content;
+}
+
+/** Whether this is a file with changes to a screen of the game, and not a screen of ours. */
+export const isChange = () => screen.content.kind === "change";
+
+/** What the file is called here, also before it has a name. */
+export const getScreenTitle = () => screen.name !== "" ? screen.name : screen.content.file;
 
 // ---- Changes ----
 
@@ -80,27 +106,48 @@ function goTo(moment) {
 
 // ---- Finding pieces ----
 
-export const getParentKey = key => key.includes(".") ? key.slice(0, key.lastIndexOf(".")) : "";
+export const getParentKey = key => isGameKey(key) ? key.slice(0, Math.max(0, key.lastIndexOf("/"))) : key.includes(".") ? key.slice(0, key.lastIndexOf(".")) : "";
 export const getIndex = key => Number(key.slice(key.lastIndexOf(".") + 1));
 export const getChildKey = (parentKey, index) => parentKey === "" ? String(index) : `${parentKey}.${index}`;
 
 /** The pieces of a group, or of the screen for "". */
 export const getList = parentKey => parentKey === "" ? screen.content.pieces : getPiece(parentKey).pieces;
 
+/** The list that belongs to the screen itself: "", or for changes to the game's, the one that is not inside a piece of it. */
+export const getMainList = () => isChange() ? `a${screen.content.add.findIndex(added => added.parent == null)}` : "";
+
+/** The keys of the pieces in a list, a group or a clip of the game. */
+export const getKeys = parentKey => isGameKey(parentKey) ? getGamePieces(parentKey).map(piece => piece.key) : getList(parentKey).map((_, index) => getChildKey(parentKey, index));
+
+/** Whether a list is a thing one can go into, and not the screen itself. */
+export const isInside = parentKey => parentKey !== "" && parentKey !== GAME && parentKey !== getMainList();
+
 export function getPiece(key) {
   if (key === ROWS) {
     return screen.content.rows;
   }
-  return key.split(".").reduce((piece, index) => piece?.pieces?.[index], screen.content);
+  if (isGameKey(key)) {
+    return getGamePiece(key);
+  }
+  const [first, ...rest] = key.split(".");
+  const start = first.startsWith("a") ? screen.content.add?.[first.slice(1)] : screen.content.pieces?.[first];
+  return rest.reduce((piece, index) => piece?.pieces?.[index], start);
 }
 
 export const exists = key => getPiece(key) != null;
 
-/** The list new pieces go in: the one of what is selected. */
+/** The list of what is selected. */
 export const getScope = () => screen.selection.length > 0 && screen.selection[0] !== ROWS ? getParentKey(screen.selection[0]) : "";
+
+/** The list new pieces go in: the one of what is selected, when it is ours. */
+export const getNewScope = () => getScope() === "" || isGameKey(getScope()) ? getMainList() : getScope();
 
 /** What the lists show for a piece. */
 export function getTitle(piece) {
+  if (piece.type === "game") {
+    const { piece: name, texture, depth } = piece.part;
+    return name != null && !name.startsWith("[") ? name : texture ?? `[${depth}]`;
+  }
   return piece.name ?? piece.texture ?? { text: piece.text ?? "Text", box: "Box", fill: "Color", picture: "Picture" }[piece.type];
 }
 
@@ -108,6 +155,9 @@ export function getTitle(piece) {
 
 /** The rectangle of a piece, from the corner of what it is in. A group's is the one of all its pieces and copies. */
 export function getBounds(piece) {
+  if (piece.type === "game") {
+    return piece.bounds;
+  }
   if (piece === screen.content.rows) {
     return { x: piece.x, y: piece.y, width: ROW.width, height: ROW.height };
   }
@@ -133,22 +183,35 @@ export function getUnion(rectangles) {
   return { x, y, width: Math.max(...rectangles.map(one => one.x + one.width)) - x, height: Math.max(...rectangles.map(one => one.y + one.height)) - y };
 }
 
-/** Where on the stage the corner of a list's group is. */
-export function getOrigin(parentKey) {
-  let x = 0;
-  let y = 0;
-  for (let key = parentKey; key !== ""; key = getParentKey(key)) {
-    x += getPiece(key).x;
-    y += getPiece(key).y;
+/** How what is in a list is stretched and moved on the stage. Only the game's own pieces can stretch what is in them. */
+function getMatrix(parentKey) {
+  if (parentKey === "" || parentKey === GAME) {
+    return SAME;
   }
-  return { x, y };
+  if (isGameKey(parentKey)) {
+    return getGameMatrix(parentKey);
+  }
+  const { parent, x, y } = getPiece(parentKey);
+  if (!parentKey.includes(".") && isChange()) {
+    return parent == null ? SAME : getGameMatrix(getPieceOfPath(parent)?.key ?? GAME);
+  }
+  return multiply(getMatrix(getParentKey(parentKey)), [1, 0, 0, 1, x, y]);
+}
+
+/** A rectangle of the stage, from the corner of a list's group. Null inside something that has no size. */
+export function getInnerArea(parentKey, area) {
+  const matrix = invert(getMatrix(parentKey));
+  return matrix === null ? null : getArea(matrix, area);
 }
 
 /** The rectangle of a piece on the stage. */
 export function getStageBounds(key) {
-  const origin = key === ROWS ? { x: 0, y: 0 } : getOrigin(getParentKey(key));
-  const bounds = getBounds(getPiece(key));
-  return { ...bounds, x: bounds.x + origin.x, y: bounds.y + origin.y };
+  if (!key.includes(".") && getPiece(key).pieces != null && isChange()) { // a list of ours: what it is in
+    const { parent } = getPiece(key);
+    const inside = parent != null ? getPieceOfPath(parent) : null;
+    return inside != null ? getStageBounds(inside.key) : { x: 0, y: 0, ...STAGE };
+  }
+  return getArea(key === ROWS ? SAME : getMatrix(getParentKey(key)), getBounds(getPiece(key)));
 }
 
 // ---- Selecting ----
@@ -187,9 +250,9 @@ function getFreeName(list, name) {
 }
 
 /** Puts pieces in front of the list that is being worked on. Their places are the ones of that list. */
-export function add(pieces, tag = null) {
+export function add(pieces, getListKey = getNewScope) {
   change(() => {
-    const parentKey = getScope();
+    const parentKey = getListKey();
     const list = getList(parentKey);
     const first = list.length;
     for (const piece of pieces) {
@@ -199,10 +262,11 @@ export function add(pieces, tag = null) {
       list.push(piece);
     }
     screen.selection = pieces.map((_, index) => getChildKey(parentKey, first + index));
-  }, tag);
+  });
 }
 
-const getSelected = () => screen.selection.filter(key => key !== ROWS).toSorted((a, b) => getIndex(a) - getIndex(b));
+/** What is selected and ours, the front one last. */
+const getSelected = () => screen.selection.filter(key => key !== ROWS && !isGameKey(key)).toSorted((a, b) => getIndex(a) - getIndex(b));
 
 export function copy() {
   const pieces = getSelected().map(getPiece);
@@ -227,7 +291,12 @@ export function duplicate() {
   }
 }
 
+/** Takes ours out. A piece of the game stays in the file, and is not seen in the game any more. */
 export function remove() {
+  const hidden = screen.selection.filter(isGameKey).map(getGamePiece).filter(piece => piece.canChange && piece.part.cutsTo == null);
+  if (hidden.length > 0) {
+    change(() => hidden.forEach(piece => piece.isRemoved = true));
+  }
   const keys = getSelected();
   if (keys.length > 0) {
     change(() => {
@@ -243,7 +312,7 @@ export function remove() {
 
 /** A group cannot say what is different in a piece it does not have. */
 function removeExceptionsOf(name) {
-  const group = getScope() === "" ? null : getPiece(getScope());
+  const group = isInside(getScope()) ? getPiece(getScope()) : null;
   if (group?.exceptions != null) {
     group.exceptions = group.exceptions.filter(exception => exception.piece !== name);
   }
@@ -252,7 +321,7 @@ function removeExceptionsOf(name) {
 /** Gives a piece another name, also where its group says what is different in a copy. */
 export function rename(key, name) {
   const piece = getPiece(key);
-  const group = getParentKey(key) === "" ? null : getPiece(getParentKey(key));
+  const group = isInside(getParentKey(key)) ? getPiece(getParentKey(key)) : null;
   for (const exception of group?.exceptions ?? []) {
     if (exception.piece === piece.name && name !== "") {
       exception.piece = name;
@@ -266,13 +335,40 @@ export function rename(key, name) {
   }
 }
 
-/** Moves the selected pieces by some pixels. */
-export function move(x, y) {
-  for (const key of screen.selection) {
-    const piece = getPiece(key);
-    piece.x += x;
-    piece.y += y;
+/** Where the selected pieces are now, for moveFrom(). */
+export const getPlaces = () => screen.selection.filter(key => getPiece(key).canChange !== false).map(key => ({ key, x: getPiece(key).x, y: getPiece(key).y }));
+
+/** Moves pieces some pixels of the stage away from where they were. */
+export function moveFrom(places, x, y) {
+  for (const place of places) {
+    const piece = getPiece(place.key);
+    const [a, b, c, d] = (place.key === ROWS ? null : invert(getMatrix(getParentKey(place.key)))) ?? SAME;
+    const right = a * x + c * y;
+    const down = b * x + d * y;
+    piece.x = piece.type === "game" ? place.x + right : Math.round(place.x + right);
+    piece.y = piece.type === "game" ? place.y + down : Math.round(place.y + down);
   }
+}
+
+/** Makes a piece fill a rectangle of the stage. */
+export function fill(key, area) {
+  const piece = getPiece(key);
+  const inner = getInnerArea(getParentKey(key), area);
+  if (inner === null) {
+    return;
+  }
+  if (piece.type === "game") {
+    piece.bounds = inner;
+  } else {
+    Object.assign(piece, { x: Math.round(inner.x), y: Math.round(inner.y), width: Math.max(1, Math.round(inner.width)), height: Math.max(1, Math.round(inner.height)) });
+  }
+}
+
+/** The list of ours inside a piece of the game: a new one when there is none yet. */
+export function getListInside(piece) {
+  const { add } = screen.content;
+  const index = add.findIndex(added => added.parent != null && getPieceOfPath(added.parent)?.part.clip === piece.part.clip);
+  return `a${index >= 0 ? index : add.push({ parent: piece.path, pieces: [] }) - 1}`;
 }
 
 /** Puts a piece somewhere else in its list; `index` counts with the piece still in its old place. */
@@ -291,7 +387,7 @@ export function reorder(key, index) {
 
 /** One step to the front (1) or to the back (-1), or all the way. */
 export function bring(step, isAllTheWay = false) {
-  if (screen.selection.length !== 1 || screen.selection[0] === ROWS) {
+  if (screen.selection.length !== 1 || getSelected().length === 0) {
     return;
   }
   const key = screen.selection[0];

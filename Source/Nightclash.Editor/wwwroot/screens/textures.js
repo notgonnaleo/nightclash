@@ -1,5 +1,5 @@
 import { find, make } from "../shared/dom.js";
-import { STAGE, add, change, getOrigin, getPiece, getScope } from "./document.js";
+import { STAGE, add, change, getInnerArea, getNewScope, getPiece } from "./document.js";
 import { getMiddle, getPoint } from "./stage.js";
 
 // The game's textures at the left (Nightclash.Tools uigallery makes the files). A click or a drag puts one on the screen.
@@ -78,8 +78,8 @@ function put(texture, point) {
   const scale = Math.min(1, STAGE.width / texture.width, STAGE.height / texture.height);
   const width = Math.round(texture.width * scale);
   const height = Math.round(texture.height * scale);
-  const origin = getOrigin(getScope());
-  add([{ type: "texture", texture: texture.name, x: Math.round(point.x - width / 2 - origin.x), y: Math.round(point.y - height / 2 - origin.y), width, height }]);
+  const { x, y } = getInnerArea(getNewScope(), { ...point, width: 0, height: 0 }) ?? point;
+  add([{ type: "texture", texture: texture.name, x: Math.round(x - width / 2), y: Math.round(y - height / 2), width, height }]);
 }
 
 find("view").addEventListener("dragover", event => {

@@ -20,6 +20,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The library of Nightclash.Gfx, to make small game screens for the tests. SmithboxDir: Directory.Build.props. -->
+    <Reference Include="$(SmithboxDir)\Libs\Andre.SoulsFormats.dll" />
     <ProjectReference Include="..\Nightclash.Editor\Nightclash.Editor.csproj" />
     <ProjectReference Include="..\Nightclash.Gfx\Nightclash.Gfx.csproj" />
     <ProjectReference Include="..\Nightclash.Mod\Nightclash.Mod.csproj" />

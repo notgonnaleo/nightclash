@@ -11,7 +11,7 @@ public sealed class ChangeFile : UiFile
     public required string Original { get; init; }
 
     /// <summary>
-    /// The game's pieces that move or get another size.
+    /// The game's pieces that move, get another size or are hidden.
     /// </summary>
     public PieceChange[] Change { get; set; } = [];
 

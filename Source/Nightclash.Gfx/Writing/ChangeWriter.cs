@@ -6,24 +6,20 @@ using SoulsFormats;
 namespace Nightclash.Gfx.Writing;
 
 /// <summary>
-/// Changes a screen of the game: moves its pieces and adds ours.
+/// Changes a screen of the game: moves and hides its pieces and adds ours.
 /// </summary>
 public static class ChangeWriter
 {
     /// <summary>
     /// The game's file with all the changes made to it, which may come from several files of ours.
     /// </summary>
-    public static byte[] GetFile(IReadOnlyList<ChangeFile> changes, byte[] original, IReadOnlyDictionary<string, TextureSize> textures)
+    public static byte[] GetFile(IReadOnlyList<ChangeFile> changes, byte[] file, IReadOnlyDictionary<string, TextureSize> textures)
     {
-        GFX game = GFX.Read(original);
-        var changed = new HashSet<(int Clip, ushort Depth, string Value)>();
-        foreach (ChangeFile file in changes)
+        GFX game = GFX.Read(file);
+        var changed = new HashSet<(int Clip, ushort Depth, ushort Character, string? Name, string Value)>();
+        foreach (PieceChange change in changes.SelectMany(file => file.Change))
         {
-            GameFile.CheckOriginal(original, file.File, file.Original);
-            foreach (PieceChange change in file.Change)
-            {
-                UpdatePiece(ClipFinder.GetPiece(game, change.Piece), change, changed);
-            }
+            UpdatePiece(ClipFinder.GetPiece(game, change.Piece), change, changed);
         }
 
         var writer = new PieceWriter(game, textures);
@@ -36,36 +32,83 @@ public static class ChangeWriter
     }
 
     /// <summary>
-    /// Changes the piece in every frame that says where it is. Throws when another change already did the same.
+    /// Changes the piece in every frame that says something about it, so one that moves in the game goes on moving, only from another place.
+    /// Throws when another change already did the same.
     /// </summary>
-    private static void UpdatePiece(ClipPath piece, PieceChange change, HashSet<(int Clip, ushort Depth, string Value)> changed)
+    private static void UpdatePiece(ClipPath path, PieceChange change, HashSet<(int Clip, ushort Depth, ushort Character, string? Name, string Value)> changed)
     {
-        Update("x", change.X, (matrix, value) => matrix.TranslateX = GameTags.GetUnits(value));
-        Update("y", change.Y, (matrix, value) => matrix.TranslateY = GameTags.GetUnits(value));
-        Update("scaleX", change.ScaleX, (matrix, value) => matrix.ScaleX = GameTags.GetScale(value));
-        Update("scaleY", change.ScaleY, (matrix, value) => matrix.ScaleY = GameTags.GetScale(value));
-
-        void Update(string name, double? value, Action<GFX.Matrix, double> update)
+        ClipPart part = path.Part;
+        List<GFX.Matrix> matrices = GetMatrices(part);
+        (double scaleX, double skewY, double skewX, double scaleY) = GameTags.GetTurn(part.Matrix!);
+        if (change.X != null)
         {
-            if (value == null)
+            Claim("x");
+            int right = GameTags.GetUnits(change.X.Value) - part.Matrix!.TranslateX;
+            matrices.ForEach(matrix => matrix.TranslateX += right);
+        }
+        if (change.Y != null)
+        {
+            Claim("y");
+            int down = GameTags.GetUnits(change.Y.Value) - part.Matrix!.TranslateY;
+            matrices.ForEach(matrix => matrix.TranslateY += down);
+        }
+        if (change.ScaleX != null)
+        {
+            Claim("scaleX");
+            double times = GetTimes(change.ScaleX.Value, scaleX, skewY);
+            matrices.ForEach(matrix => GameTags.UpdateScale(matrix, times, 1));
+        }
+        if (change.ScaleY != null)
+        {
+            Claim("scaleY");
+            double times = GetTimes(change.ScaleY.Value, scaleY, skewX);
+            matrices.ForEach(matrix => GameTags.UpdateScale(matrix, 1, times));
+        }
+        if (change.Hidden)
+        {
+            Claim("hidden");
+            if (part.ClipDepth != null)
             {
-                return;
+                throw new InvalidDataException($"\"{change.Piece}\" cuts other pieces, so it cannot be hidden");
             }
-            if (!changed.Add((piece.ClipId, piece.Depth, name)))
+            foreach (GFX.PlaceObject placement in part.Placements)
             {
-                throw new InvalidDataException($"two changes set the {name} of \"{change.Piece}\"");
-            }
-            foreach (GFX.PlaceObject placement in piece.Placements)
-            {
-                if (name.StartsWith("scale") && !placement.Matrix.HasScale)
-                {
-                    placement.Matrix.HasScale = true;
-                    placement.Matrix.ScaleX = GameTags.GetScale(1);
-                    placement.Matrix.ScaleY = GameTags.GetScale(1);
-                }
-                update(placement.Matrix, value.Value);
+                placement.ColorTransform = GameTags.GetOpacity(0);
             }
         }
+
+        void Claim(string value)
+        {
+            if (!changed.Add((path.ClipId, part.Depth, part.Character, part.Name, value)))
+            {
+                throw new InvalidDataException($"two changes set the {value} of \"{change.Piece}\"");
+            }
+        }
+
+        double GetTimes(double wanted, double scale, double skew)
+        {
+            // Along its own side, whatever way it is turned. Not turned, it can also be upside down: less than 0.
+            double now = skew == 0 ? scale : double.Hypot(scale, skew);
+            if (now == 0)
+            {
+                throw new InvalidDataException($"\"{change.Piece}\" has no size, so it cannot get another one");
+            }
+            return wanted / now;
+        }
+    }
+
+    /// <summary>
+    /// Every place the piece has. One that never says any stands at the corner, or where the piece before it was, and gets a place of its own
+    /// to change.
+    /// </summary>
+    private static List<GFX.Matrix> GetMatrices(ClipPart part)
+    {
+        if (part.Placements[0].Matrix == null)
+        {
+            part.Matrix = GameTags.GetCopy(part.Matrix);
+            part.Placements[0].Matrix = part.Matrix;
+        }
+        return [.. part.Placements.Where(placement => placement.Matrix != null).Select(placement => placement.Matrix).Distinct()];
     }
 
     /// <summary>
@@ -76,7 +119,7 @@ public static class ChangeWriter
         GFX.DefineSprite? parent = null;
         if (added.Parent != null)
         {
-            parent = ClipFinder.GetClip(game, ClipFinder.GetPiece(game, added.Parent).Character)
+            parent = ClipFinder.GetClip(game, ClipFinder.GetPiece(game, added.Parent).Part.Character)
                 ?? throw new InvalidDataException($"nothing can be put inside \"{added.Parent}\"");
         }
 

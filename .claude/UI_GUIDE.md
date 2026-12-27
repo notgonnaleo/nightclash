@@ -118,7 +118,7 @@ The combat screen (the HUD) is one file of the game, `01_000_fe`. We add empty t
 2. **The writing:** `HudTimerRepository` (GameApi) writes them right after the game updates its HUD, only when something changed.
 3. **The rule:** `HudTimerModule` (Mod) decides what to show and when.
 
-To change the clock, change the fields in 1. A new thing on the HUD needs its own file in `UI/GameChanges` (several files can change the same screen of the game), a model with its content and a module; today `HudTimerRepository` writes only the clock, so it must be opened to more fields first.
+To change the clock, open `match-clock` in the editor and drag it: the game's HUD is behind it ([UI_EDITOR.md](UI_EDITOR.md) §5). To move or hide a piece of the game's HUD, do it there too. A new thing on the HUD needs its own file in `UI/GameChanges` (several files can change the same screen of the game), a model with its content and a module; today `HudTimerRepository` writes only the clock, so it must be opened to more fields first.
 
 Check that the place is free: the game puts runes, its notices and the save icon at the top right.
 

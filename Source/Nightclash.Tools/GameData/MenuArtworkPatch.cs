@@ -14,10 +14,12 @@ internal static class MenuArtworkPatch
     {
         var resources = Path.Combine(repoRoot, "Source", "Nightclash.Tools", "Resources", "Nightclash");
         var menuOut = Directory.CreateDirectory(Path.Combine(targetPath, "menu")).FullName;
-        var menuIn = Path.Combine(unpackedDir, "menu");
+        // A screen that a UI file also changed (UiFiles) keeps those changes.
+        string GetMenuIn(string movie) => File.Exists(Path.Combine(menuOut, movie)) ? menuOut : Path.Combine(unpackedDir, "menu");
         // The title movie places the bitmap at stage X=186 and half scale.
         // Align the artwork with the menu's stage center (960): (960 - 186) * 2.
-        ReplaceImages(menuIn, menuOut, "05_001_title_logo.gfx", new Dictionary<string, string>
+        const string TitleMovie = "05_001_title_logo.gfx";
+        ReplaceImages(GetMenuIn(TitleMovie), menuOut, TitleMovie, new Dictionary<string, string>
         {
             ["MENU_TitleScene"] = Path.Combine(resources, "Mainmenu", "mainmenu.png"),
         }, fitArtwork: true, centerX: 1548);
@@ -30,8 +32,8 @@ internal static class MenuArtworkPatch
             loadingFrames.Add(name, Path.Combine(resources, "Loading", name + ".png"));
         }
 
-        ReplaceImages(menuIn, menuOut, "02_904_nowloading3.gfx", loadingFrames, fitArtwork: false);
-        LoadoutMenuArtwork.Apply(unpackedDir, targetPath);
+        const string LoadingMovie = "02_904_nowloading3.gfx";
+        ReplaceImages(GetMenuIn(LoadingMovie), menuOut, LoadingMovie, loadingFrames, fitArtwork: false);
     }
 
     private static SKRectI FindArtworkBounds(SKBitmap artwork)
