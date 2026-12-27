@@ -225,7 +225,7 @@ game at each one (`BannerRepository.UpdateBanner`) and gives the row back afterw
   the line above: a stage-sized rectangle placed 3 times as big, since a shape's edge has at most 3276 pixels. The HUD is centred in 16:9 on a wide screen, and whether a banner is seen beside it is UNKNOWN: so nobody is moved until the
   game's black screen has replaced the score.
 - The same for a Free-for-All (`free-for-all-score.json`, 2026-12-27): in the place of `TextEffect_9` (byte at `0x29348`), also with row 1070. Its script in the built file stops on
-  the last frame `[VERIFIED: ffdec]`; not seen in the game yet. Still free: `TextEffect_7` and `_18` (one clip), `_17`, and `_20`, `_21`, `_30` to `_39` (one clip).
+  the last frame `[VERIFIED: ffdec, and in the game with three instances (testing-log/2026-12-27-free-for-all-score.md)]`. Still free: `TextEffect_7` and `_18` (one clip), `_17`, and `_20`, `_21`, `_30` to `_39` (one clip).
 
 To preview a text: `ffdec-cli.exe -format font:ttf -export font <folder> <unpacked>\font\eu_std\font.gfx` gives the menus' font (Agmena); ffdec
 itself draws nothing where a layout uses it.
