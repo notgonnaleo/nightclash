@@ -560,3 +560,5 @@ Replaces "Respawn far is back" (2026-12-10).
   rune counter shows runes again. It replaces the rune counter as the clock (2026-11-17). Fields: `HudTimerLayout`.
   The game's save icon showed right over the corner clock: it moves down, under the clock (`SaveIconPatch`), in every mode.
   The letters have a black halo, the effect the game puts on the names over the heads: over a bright scene the plain text was hard to read.
+- 2026-12-27: a match ends with a scoreboard at the Roundtable that stays until Continue (Leonardo, from a mockup of 2026-12-26). It replaces the Rust build's
+  paged dialog. The list is sorted by place, not by kills; the Arena shows the rounds in the title and no places. Details: SCOREBOARD §11.

@@ -13,17 +13,16 @@ internal static class ScreenTest
     const int JoinEveryMs = 2_000;
 
     static readonly string[] Rivals = ["Wylder", "João & Zoë", "<Recluse>"];
-    static readonly string[] Heroes = ["Wylder", "Guardian", "Ironeye", "Duchess", "Raider", "Revenant", "Recluse", "Executor"];
 
     static long openAtMs, openedMs;
     static bool ready, inTeamB;
-    static int hero;
+    static Hero hero = GameApi.Models.Hero.Wylder;
     static string roomName = "Arena";
     static Screen? room;
 
     static readonly Button Ready = new("", () => ready = !ready) { StaysOpen = true };
     static readonly Button Team = new("", () => inTeamB = !inTeamB) { StaysOpen = true };
-    static readonly Button Hero = new("", () => hero = (hero + 1) % Heroes.Length) { StaysOpen = true };
+    static readonly Button Hero = new("", () => hero = hero == GameApi.Models.Hero.Executor ? GameApi.Models.Hero.Wylder : hero + 1) { StaysOpen = true };
     static readonly Button Name = new("", () => room?.AskText("Info", roomName, typed => roomName = typed)) { StaysOpen = true };
     static readonly Button Close = new("");
 
@@ -69,7 +68,7 @@ internal static class ScreenTest
 
         Ready.Text = ready ? "Ready: YES" : "Ready: no";
         Team.Text = inTeamB ? "Team: B" : "Team: A";
-        Hero.Text = $"Hero: {Heroes[hero]}";
+        Hero.Text = $"Hero: {hero}";
         Name.Text = $"Room name: {roomName}";
         Close.Text = $"Close (open for {open / 1000} s)";
 
@@ -78,7 +77,7 @@ internal static class ScreenTest
         screen.Label("TeamBTitle").Text = $"TEAM B  {teamB.Length}/4";
         screen.Label("TeamBPlayers").Text = string.Join('\n', teamB);
         screen.Label("Info").Text = $"{roomName}  ·  best of 5";
-        screen.Picture("TeamAHero").Icon = inTeamB ? null : Icon.HeroPortrait(hero + 1);
-        screen.Picture("TeamBHero").Icon = inTeamB ? Icon.HeroEmblem(hero + 1) : null;
+        screen.Picture("TeamAHero").Icon = inTeamB ? null : Icon.HeroPortrait(hero);
+        screen.Picture("TeamBHero").Icon = inTeamB ? Icon.HeroEmblem(hero) : null;
     }
 }

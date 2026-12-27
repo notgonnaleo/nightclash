@@ -133,7 +133,7 @@ internal static class StatusScoreboardPatch
     /// A clip with the matrix of every placement at a depth in `moves` replaced (in every frame where one is given); the rest of
     /// each tag (character, colour, name) is kept as it is.
     /// </summary>
-    static byte[] MoveParts(ReadOnlySpan<byte> clip, Dictionary<ushort, Place> moves)
+    internal static byte[] MoveParts(ReadOnlySpan<byte> clip, Dictionary<ushort, Place> moves)
     {
         byte[] tags = clip[4..].ToArray();
         using var body = new MemoryStream();

@@ -5,7 +5,7 @@ every game gets the numbers, the UI options and their cost, the plan (TASKS "Sco
 The killfeed it builds on is owned by [re/TOAST_KILLFEED.md](re/TOAST_KILLFEED.md); bots by [BOTS.md](BOTS.md); match rules by
 `features/br_match/` and [re/PROJECT_SCOPE.md](re/PROJECT_SCOPE.md). Tags: `[VERIFIED: how]`, `[SOURCE]`, `[HYPOTHESIS]`, `UNKNOWN`.
 
-**Current design (C# port, 2026-12-16): §10**, the scoreboard in the pause menu's Status page. §1–§9 are the Rust-era design and
+**Current design (C# port): §10**, the scoreboard in the pause menu's Status page, and **§11**, the screen at the end of a match. §1–§9 are the Rust-era design and
 history; the in-match options of §5 and the blinking message of §1 are superseded by §10. The counting rules of §3 still hold.
 
 ## 1. What Leonardo asked (2026-11-07)
@@ -233,3 +233,22 @@ changed nothing]`. `exe+0xA9ABE0` fills the right panel from the selected item t
 - Not yet: 6 rows (the layout has 3: what the game does with a 4th member is UNKNOWN), sorting by kills, the compact rows of the mockup,
   a header with the mode, dimming eliminated rows, Arena's rounds. Not checked yet: that a rival's row shows the local player's equipment
   and right panel, Battle Royale, real Steam.
+
+## 11. The screen at the end of a match (C#, Leonardo approved the look 2026-12-26)
+
+**What the player sees.** Back at the Roundtable after a match that was decided, a screen of our own opens and stays until Continue:
+- "Victory" in gold or "Defeat" in red, in the Arena with the rounds ("Victory   2 – 1"; in a Free-for-All against the best rival). At the
+  right the mode ("Battle Royale Duo"; an Arena room with uneven teams says "Arena 1v3") and the match time, until the decision.
+- One row per player: place, the Nightfarer's emblem, the character's name with the Nightfarer under it, kills, deaths. A blue bar for the own team, red for rivals,
+  the own row lighter, a gap between teams of more than one. The place is on the team's first row; the Arena has none.
+- Who left before the decision stays in the list, with "left" under the name.
+
+**Order:** the winning team, then the team whose last player died later (a Free-for-All: more rounds won), then more kills. In a team, more kills first.
+
+**How.** `MatchResultModule` keeps everyone it saw in the match by Steam id; `BattleRoyaleEndModule` and `ArenaRoundModule` call `DecideMatch`
+where they decide it (who won, when each player died or the rounds each won); kills and deaths count on until the player is back. `ScoreboardMenu` opens the
+screen after 1 s with no window of the game open, and closes it when the player's next match is found. Layout: `ScreenLayouts.Scoreboard`
+(GFX_UI §11). Each game shows its own count, as on the Status page. A match left before its decision shows nothing.
+
+**Limits:** the Scholar and the Undertaker show no emblem (their pictures are in the DLC's textures, GFX_UI §11), only the name.
+**State:** built 2026-12-27, unit-tested, not yet seen in the game. Console: `scoreboard_test`.

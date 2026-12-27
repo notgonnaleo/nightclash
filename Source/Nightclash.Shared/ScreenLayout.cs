@@ -9,6 +9,17 @@ namespace Nightclash.Shared;
 public sealed record ScreenLayout(string FileName, BoxShape[] Boxes, PictureShape[] Pictures, TextShape[] Texts)
 {
     /// <summary>
+    /// Plain colored rectangles, in front of the boxes and behind the pictures and texts, the last one in front.
+    /// </summary>
+    public BarShape[] Bars { get; init; } = [];
+
+    /// <summary>
+    /// Where the rows go, with their text in the middle. Then the side menu's title and background are not shown. Null = the side menu as
+    /// the game has it.
+    /// </summary>
+    public RowsPlace? Rows { get; init; }
+
+    /// <summary>
     /// The top left corner of a part. Throws when the layout has no part with that name.
     /// </summary>
     public (int X, int Y) PositionOf(string name) =>
@@ -24,6 +35,20 @@ public sealed record ScreenLayout(string FileName, BoxShape[] Boxes, PictureShap
 /// The side menu's background scaled to fit behind the pictures and text.
 /// </summary>
 public sealed record BoxShape(string Name, int X, int Y, int Width, int Height);
+
+/// <summary>
+/// A plain rectangle. Color is 0xAARRGGBB.
+/// </summary>
+public sealed record BarShape(string Name, int X, int Y, int Width, int Height, uint Color);
+
+/// <summary>
+/// The top left corner of the first row; the others go under it, 54 pixels apart. A row is RowWidth x RowHeight.
+/// </summary>
+public sealed record RowsPlace(int X, int Y)
+{
+    public const int RowWidth = 490;
+    public const int RowHeight = 52;
+}
 
 /// <summary>
 /// A place for one of the game's icons, stretched to this size. Which icon is up to the mod (Nightclash.GameApi.UI.Picture).

@@ -621,7 +621,14 @@ public static class ArenaRoundModule
     {
         bool won = localWins > rivalWins;
         uint endingFlag = won ? GameFlags.Arena.WinFlag : GameFlags.Arena.LoseFlag;
-        MatchReportModule.AddMatchEvent(MatchEventType.MatchEnded, null, null, won ? SideSteamIds(true) : MatchWinners(), null);
+        List<ulong> winners = won ? SideSteamIds(true) : MatchWinners();
+        MatchReportModule.AddMatchEvent(MatchEventType.MatchEnded, null, null, winners, null);
+        Dictionary<ulong, long> roundsWon = ffaWins.ToDictionary(entry => entry.Key, entry => (long)entry.Value);
+        if (freeForAll)
+        {
+            roundsWon[SteamService.GetLocalInstanceSteamId()] = localWins;
+        }
+        MatchResultModule.DecideMatch(won, winners, $"{localWins} – {rivalWins}", roundsWon);
         EventFlagRepository.UpdateFlag(endingFlag, true);
         step = Step.MatchOver;
         Log.Info($"[ROUND] match over: {(won ? "WON" : "LOST")} {localWins}-{rivalWins}, ending flag {endingFlag} ON");

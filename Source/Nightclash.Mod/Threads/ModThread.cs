@@ -69,6 +69,7 @@ public static class ModThread
                 KillFeedModule.Update(session);
                 ScoreboardModule.Update(session);
                 BattleRoyaleEndModule.Update(session);
+                MatchResultModule.Update(session);
                 BattleRoyaleSpectateModule.Update(session);
                 BattleRoyaleRespawnModule.Update(session);
                 RivalHudModule.Update(session);
@@ -81,6 +82,7 @@ public static class ModThread
                 ToastRepository.UpdateWaitingToasts();
                 MenuHost.UpdateMenus();
                 CustomRoomMenu.Update(session);
+                ScoreboardMenu.Update(session);
                 MenuTest.Update();
                 ScreenTest.Update();
 

@@ -169,6 +169,7 @@ public static class BattleRoyaleEndModule
         if (won)
             winners.Add(SteamService.GetLocalInstanceSteamId());
         MatchReportModule.AddMatchEvent(MatchEventType.MatchEnded, null, null, winners, null);
+        MatchResultModule.DecideMatch(won, winners, null, GetDeathTimes(now));
         if (won && !defeated)
             EventFlagRepository.UpdateFlag(GameFlags.Arena.ImmortalFlag, true); // the tide must not kill the winner under the banner
         EventFlagRepository.UpdateFlag(won ? GameFlags.Arena.WinFlag : GameFlags.Arena.LoseFlag, true);
@@ -193,11 +194,35 @@ public static class BattleRoyaleEndModule
         ];
         foreach ((ulong sessionId, Seen entry) in seen)
         {
-            long diedAt = entry.DiedAt ?? GetSteamTime(entry.DeadSince ?? entry.LastSeen, now);
-            fallen.Add(new Fallen { Side = entry.Side, SteamId = entry.SteamId, DiedAt = diedAt, Kills = ScoreboardModule.GetScore(sessionId).Kills });
+            fallen.Add(new Fallen { Side = entry.Side, SteamId = entry.SteamId, DiedAt = GetDiedAt(entry, now), Kills = ScoreboardModule.GetScore(sessionId).Kills });
         }
         Log.Info($"[BR] nobody is left standing: {string.Join(", ", fallen.Select(player => $"team {player.Side:X} died at {player.DiedAt} with {player.Kills} kill(s)"))}");
         return fallen;
+    }
+
+    /// <summary>
+    /// When a player who is out died (Unix ms, Steam's clock): as their own game told it, or as this game saw it.
+    /// </summary>
+    private static long GetDiedAt(Seen entry, long now)
+    {
+        return entry.DiedAt ?? GetSteamTime(entry.DeadSince ?? entry.LastSeen, now);
+    }
+
+    /// <summary>
+    /// When each player of the deathmatch who is out died, by Steam id: their places in the match.
+    /// </summary>
+    private static Dictionary<ulong, long> GetDeathTimes(long now)
+    {
+        var times = new Dictionary<ulong, long>();
+        if (defeated)
+        {
+            times[SteamService.GetLocalInstanceSteamId()] = localDiedAt;
+        }
+        foreach (Seen entry in seen.Values.Where(entry => IsOut(entry, now)))
+        {
+            times[entry.SteamId] = GetDiedAt(entry, now);
+        }
+        return times;
     }
 
     /// <summary>

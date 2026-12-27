@@ -34,6 +34,11 @@ public class Player : Character
     /// </summary>
     public string? GameName { get; init; }
 
+    /// <summary>
+    /// The Nightfarer the player plays, null until the player's data is loaded.
+    /// </summary>
+    public Hero? Hero { get; init; }
+
 
     /// <summary>
     /// 0 normal, 1 downed (HP 0 while waiting for a revive), 2 getting up after a revive (MEMORY_MAP §6).

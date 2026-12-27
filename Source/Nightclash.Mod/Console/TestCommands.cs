@@ -1,3 +1,4 @@
+using Nightclash.Mod.Modules;
 using Nightclash.Mod.Services;
 
 namespace Nightclash.Mod.Console;
@@ -18,6 +19,11 @@ internal static class TestCommands
         {
             ConsoleWindow.Close();
             ScreenTest.OpenAfterConsole();
+        });
+        commands.Register("scoreboard_test", "Open a made-up end of match at the Roundtable: scoreboard_test [solo|duo|trio|arena] (closes the console)", args =>
+        {
+            ConsoleWindow.Close();
+            ScoreboardMenu.Show(ScoreboardTest.GetResult(args.Length > 0 ? args[0] : ""));
         });
     }
 }

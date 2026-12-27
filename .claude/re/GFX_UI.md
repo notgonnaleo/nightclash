@@ -183,6 +183,12 @@ with it. A box is a clip with one rectangle inside, as a picture is: only a clip
 hidden (`Part.Visible`) `[HYPOTHESIS for the boxes: seen hidden in the game only for pictures]`. Checked with JPEXS: tags, names and the drawn boxes `[VERIFIED: ffdec dump and frame export]`. To see one without the game:
 `ffdec-cli.exe -format frame:png -export frame <out folder> <file>` (no fonts, the game's images show red).
 
+**Plain rectangles and rows somewhere else (2026-12-27):** a layout can have colored bars (`Bars`), and its own place for the rows (`Rows`): then
+`ScreenLayoutPatch` moves the clip `ItemList` there (490x52 a row, 54 apart), brings it in front of our parts (depth 7 -> 10000, they start at 100),
+centers the row's text field (character 12) and puts `BG` and `MenuTitle` off the screen. A part cannot be moved while the game runs, so a layout
+whose rows change places has each of them at every place, and the mod hides the ones it does not use (`99_001_scoreboard`).
+`[VERIFIED: the built file's parts read back; not yet seen in the game]`
+
 ### Changing rows, typing and icons (2026-12-13)
 
 `[VERIFIED: static, Ghidra + capstone, exe 1.3.3.0]` for the addresses. `[VERIFIED: in game

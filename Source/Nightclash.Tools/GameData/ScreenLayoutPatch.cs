@@ -19,6 +19,10 @@ internal static class ScreenLayoutPatch
     const ushort BackgroundClip = 5;
     const int BackgroundSize = 794;
     const int BaseClip = 21; // the clip named "Base": everything the side menu shows
+    const ushort RowText = 12; // the text field of a row
+    const int RowTextX = 48; // where a row has it
+    const ushort BackgroundDepth = 1, RowsDepth = 7, TitleDepth = 75; // in "Base"
+    const int OffScreen = -5000;
     const int FirstFreeCharacter = 100; // the original uses 1..21
     const int FirstFreeDepth = 100; // in "Base" the original uses up to 75; a higher depth is drawn in front
 
@@ -40,7 +44,7 @@ internal static class ScreenLayoutPatch
             if (File.Exists(Path.Combine(unpackedDir, "menu", file)))
                 throw new InvalidDataException($"The game has a {file} of its own.");
             File.WriteAllBytes(Path.Combine(menuOut, file), Build(original, layout));
-            Console.WriteLine($"menu/{file}: {layout.Boxes.Length} boxes, {layout.Pictures.Length} pictures, {layout.Texts.Length} texts");
+            Console.WriteLine($"menu/{file}: {layout.Boxes.Length} boxes, {layout.Bars.Length} bars, {layout.Pictures.Length} pictures, {layout.Texts.Length} texts");
         }
     }
 
@@ -56,6 +60,14 @@ internal static class ScreenLayoutPatch
         foreach (BoxShape box in layout.Boxes)
         {
             WriteTag(placements, PlaceObject2, Placement(panel, depth++, box.Name, box.X, box.Y, box));
+        }
+        foreach (BarShape bar in layout.Bars)
+        {
+            // Only a clip or a text has a name the game finds.
+            ushort shape = character++;
+            WriteTag(definitions, DefineShape3, Rectangle(shape, bar.Width, bar.Height, bar.Color));
+            WriteTag(definitions, DefineSprite, ClipAround(character, shape));
+            WriteTag(placements, PlaceObject2, Placement(character++, depth++, bar.Name, bar.X, bar.Y));
         }
         foreach (PictureShape picture in layout.Pictures)
         {
@@ -94,7 +106,13 @@ internal static class ScreenLayoutPatch
                 // Clip: id, frame count, then its own tags. Ours go first, so they are there from its first frame on.
                 found = true;
                 definitions.WriteTo(output);
-                WriteTag(output, DefineSprite, [.. body[..4], .. placements.ToArray(), .. body[4..]]);
+                ReadOnlySpan<byte> clip = layout.Rows == null ? body : MoveSideMenu(body, layout.Rows);
+                WriteTag(output, DefineSprite, [.. clip[..4], .. placements.ToArray(), .. clip[4..]]);
+            }
+            else if (layout.Rows != null && header >> 6 == DefineEditText && BinaryPrimitives.ReadUInt16LittleEndian(body) == RowText)
+            {
+                var text = new TextShape("", 0, 0, RowsPlace.RowWidth - 2 * RowTextX, 36, 24, Align: TextAlign.Center);
+                WriteTag(output, DefineEditText, TextField(RowText, text));
             }
             else
             {
@@ -110,11 +128,39 @@ internal static class ScreenLayoutPatch
     }
 
     /// <summary>
+    /// "Base" with the rows at their own place, in front of our parts, and the side menu's title and background off the screen: the game
+    /// still fills them.
+    /// </summary>
+    static byte[] MoveSideMenu(ReadOnlySpan<byte> clip, RowsPlace rows)
+    {
+        const ushort InFront = 10000;
+
+        byte[] moved = StatusScoreboardPatch.MoveParts(clip, new Dictionary<ushort, StatusScoreboardPatch.Place>
+        {
+            [BackgroundDepth] = new(OffScreen, 0),
+            [RowsDepth] = new(rows.X, rows.Y),
+            [TitleDepth] = new(OffScreen, 0),
+        });
+
+        int cursor = 4; // after the clip's id and frame count
+        while (cursor < moved.Length)
+        {
+            (int type, Range range) = StatusScoreboardPatch.ReadTag(moved, ref cursor);
+            Span<byte> tag = moved.AsSpan(range);
+            if (type == PlaceObject2 && BinaryPrimitives.ReadUInt16LittleEndian(tag[1..]) == RowsDepth)
+            {
+                BinaryPrimitives.WriteUInt16LittleEndian(tag[1..], InFront);
+            }
+        }
+        return moved;
+    }
+
+    /// <summary>
     /// The game finds a part by a path that is also a format string, so a name is letters and digits only.
     /// </summary>
     static void CheckNames(ScreenLayout layout)
     {
-        string[] names = [.. layout.Boxes.Select(box => box.Name), .. layout.Pictures.Select(picture => picture.Name), .. layout.Texts.Select(text => text.Name)];
+        string[] names = [.. layout.Boxes.Select(box => box.Name), .. layout.Bars.Select(bar => bar.Name), .. layout.Pictures.Select(picture => picture.Name), .. layout.Texts.Select(text => text.Name)];
         foreach (string name in names)
             if (name.Length == 0 || !name.All(char.IsAsciiLetterOrDigit))
                 throw new InvalidDataException($"{layout.FileName}: \"{name}\" is not a valid part name.");

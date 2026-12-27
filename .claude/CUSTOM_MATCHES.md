@@ -173,8 +173,8 @@ how many are in, what wins, and what is missing ("Waiting for a rival", "Everyon
 | Players | Owner | Pick a player, then: Move to Team A, B, C / Remove from the room |
 | Leave room / Close room | Guest / owner | Asks to confirm for the owner when somebody else is inside |
 
-Names are the players' Steam names, with the characters the game cannot show cleaned. Hero portraits are drawn in the layout but need
-the player's hero number, whose place in memory is UNKNOWN in the C# mod: the first version goes without them if it is not cheap to find.
+Names are the players' Steam names, with the characters the game cannot show cleaned. Hero portraits are drawn in the layout but not used:
+the hero number is known since 2026-12-27 (`Player.Hero`, MEMORY_MAP §5), for the players this game has loaded.
 
 Toasts, so the player can stay out of the screen: joined, left, removed, "you can start" (owner only), the mode changed, who is ready (1/2), who
 is still missing, cancelled, room closed.
@@ -309,7 +309,6 @@ Leonardo played in a 2v2 on four instances on 2026-11-25. Samuel works on Duo / 
   hung, and a closed game stayed in the room (testing-log 2026-12-14, fifth part): both changed since, not seen in the game yet (§10c).
 - Whether the main menu is noticed now (MEMORY_MAP §34): the log lines `[MAIN-MENU]`.
 - What lies 120 m beside the Arena, where a beaten player is put before they are hidden (the same distance worked in the old arena map).
-- The hero number in player data, for the portraits of the room screen.
 
 ## 10. Test (two PCs, real Steam, Leonardo L + Samuel S)
 

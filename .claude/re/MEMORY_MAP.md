@@ -73,6 +73,7 @@ written this way was never reset by the game or by Seamless Co-op (held 15+ minu
 | `PlayerIns+0xBA0` | u32 | Copy of health | Follows the real value. Writing it does nothing lasting | FS-0 runs 7–9 |
 | `[PlayerIns+0x5A0]+0x10` | u32 | Copy of health inside `CS::PlayerGameData` | Follows the real value; a write is overwritten immediately | FS-0 run 8 |
 | `[PlayerIns+0x5A0]+0x9C` | UTF-16, 16 units | The character's name (the save's name), for every player a game has loaded | Read `leo` on LOCAL with `peek`; `GabrielChupeta` on the rival's game, read there from the rival's copy (`mi-killfeed`). Puppets have none | `[VERIFIED: live, two instances, 2026-11-03]` |
+| `[PlayerIns+0x5A0]+0xC7` | u8 | The Nightfarer's number = `HeroParam` row id = `HERO_TYPE`: 1 Wylder, 2 Guardian, 3 Ironeye, 4 Duchess, 5 Raider, 6 Revenant, 7 Recluse, 8 Executor, 9 Scholar, 10 Undertaker | The player's vfunc `+0x178` (`exe+0x66C320`) returns it; the party bar (`exe+0x7DA8B0`) and the player rows (`exe+0x8679DC`) look their portrait up with it in param `0xDA` (`exe+0xE785B0`) | `[VERIFIED: static, Ghidra, exe 1.3.3.0, 2026-12-27]`, not yet read in the game |
 
 Seen values: 240 full, 0 while downed, 120 right after a revive (half), full again after a respawn.
 

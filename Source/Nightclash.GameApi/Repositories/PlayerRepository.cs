@@ -218,6 +218,7 @@ public static class PlayerRepository
             LastAttacker = GetAttackerPlayerHandle(address + Offsets.Character.LastAttacker),
             DowningAttacker = GetAttackerPlayerHandle(address + Offsets.Character.DowningAttacker),
             GameName = gameData == 0 ? null : GetGameName(gameData),
+            Hero = gameData == 0 ? null : GameMemory.Read<Hero>(gameData + Offsets.PlayerGameData.Hero),
             Stats = gameData == 0 ? null : new Stats
             {
                 Level = GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.Level),
