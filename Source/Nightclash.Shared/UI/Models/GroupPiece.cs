@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Nightclash.Shared.UI.Models;
 
 /// <summary>
@@ -8,6 +10,7 @@ public sealed class GroupPiece : Piece
     /// <summary>
     /// The pieces, the last one in front. Their places start at the group's.
     /// </summary>
+    [JsonPropertyOrder(3)]
     public required Piece[] Pieces { get; init; }
 
     /// <summary>

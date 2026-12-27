@@ -16,6 +16,7 @@ public sealed class PieceAnimation
     /// The game plays it from the moment the screen opens, over and over. If not, it waits on its first frame until the mod plays it, once.
     /// Not for a banner: the game plays those once.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Repeats { get; init; }
 
     /// <summary>

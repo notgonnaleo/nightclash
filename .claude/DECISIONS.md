@@ -567,3 +567,4 @@ Replaces "Respawn far is back" (2026-12-10).
 - 2026-12-27: the scoreboard takes the whole screen and uses the game's own menu textures and painted portraits, not plain colors (Leonardo, from a mockup). SCOREBOARD §11.
 - 2026-12-27: a drag-and-drop UI editor of our own (Leonardo): a local web page in JavaScript, with JSON files in the repo as the source. `Nightclash.Gfx`
   turns them into the game's files with Smithbox 3.0's library. The HUD comes before the timeline, and all layouts in C# become JSON at once. UI_EDITOR.md.
+- 2026-12-27: the editor's stage is plain HTML, without the Konva library of the first plan (Claude): it had nothing left to do. UI_EDITOR §6.

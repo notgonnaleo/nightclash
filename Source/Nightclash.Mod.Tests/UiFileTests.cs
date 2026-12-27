@@ -1,8 +1,10 @@
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using Nightclash.GameApi.Repositories;
 using Nightclash.GameApi.UI;
 using Nightclash.Gfx.Checks;
+using Nightclash.Gfx.Files;
 using Nightclash.Gfx.Models;
 using Nightclash.Gfx.Writing;
 using Nightclash.Shared;
@@ -41,6 +43,30 @@ public class UiFileTests
         Piece[] pieces = GetPieces(GetFile(path));
 
         ScreenChecks.CheckPieces(pieces, GetTexturesOf(pieces));
+    }
+
+    [Theory]
+    [MemberData(nameof(Files))]
+    public void SavingAFileAsItIsChangesNothing(string path)
+    {
+        string text = File.ReadAllText(Path.Combine(Folder, path)).ReplaceLineEndings("\n");
+
+        Assert.Equal(text, UiFileText.GetText(GetFile(path)).ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void TwoPiecesWithTheSameConstantAreAnError()
+    {
+        const string Json = """
+            { "kind": "screen", "file": "99_900_test", "pieces": [
+              { "type": "picture", "name": "RowName", "width": 10, "height": 10 },
+              { "type": "group", "name": "Row", "pieces": [{ "type": "picture", "name": "Name", "width": 10, "height": 10 }] }
+            ] }
+            """;
+        using var json = new MemoryStream(Encoding.UTF8.GetBytes(Json));
+        UiFile file = UiJson.GetFile(json);
+
+        Assert.Throws<InvalidDataException>(() => PieceNames.GetCode(file, "Screens/test.json"));
     }
 
     [Fact]

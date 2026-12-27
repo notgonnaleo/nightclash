@@ -30,6 +30,10 @@ public static class ScreenChecks
             {
                 throw new InvalidDataException($"\"{shown}\" has no size");
             }
+            if (piece is TextPiece text)
+            {
+                CheckText(text, shown);
+            }
             if (piece.Animate != null)
             {
                 CheckAnimation(piece.Animate, shown);
@@ -43,17 +47,29 @@ public static class ScreenChecks
     }
 
     /// <summary>
-    /// The game finds a piece by a path that is also a format string.
+    /// The game finds a piece by a path that is also a format string, and the mod by a C# constant.
     /// </summary>
     private static void CheckName(Piece piece, string shown)
     {
-        if (piece.Name != null && (piece.Name == "" || !piece.Name.All(letter => char.IsAsciiLetterOrDigit(letter) || letter == '_')))
+        if (piece.Name != null && (piece.Name == "" || !char.IsAsciiLetterUpper(piece.Name[0]) || !piece.Name.All(letter => char.IsAsciiLetterOrDigit(letter) || letter == '_')))
         {
-            throw new InvalidDataException($"\"{shown}\" is not a name: letters, digits and \"_\" only");
+            throw new InvalidDataException($"\"{shown}\" is not a name: a capital letter, then letters, digits and \"_\" only");
         }
         if (piece.Name == null && piece is GroupPiece)
         {
             throw new InvalidDataException("a group has no name");
+        }
+    }
+
+    private static void CheckText(TextPiece text, string shown)
+    {
+        const double LineHeight = 1.14; // of the game's letters, in text sizes
+        const int Border = 4; // the empty pixels the game leaves above and below, together
+
+        double lowest = text.Size * LineHeight + Border;
+        if (text.Size <= 0 || text.Height < lowest)
+        {
+            throw new InvalidDataException($"\"{shown}\": the letters of size {text.Size} are cut, the height must be {Math.Ceiling(lowest)} or more");
         }
     }
 

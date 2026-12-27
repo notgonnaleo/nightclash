@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Nightclash.Shared.UI.Models;
 
 /// <summary>
@@ -18,6 +20,7 @@ public sealed class TextPiece : Piece
     /// <summary>
     /// The side its lines start from.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public TextAlign Align { get; init; }
 
     /// <summary>

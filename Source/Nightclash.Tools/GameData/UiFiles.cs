@@ -1,7 +1,6 @@
-using System.Text.Json;
+using Nightclash.Gfx.Files;
 using Nightclash.Gfx.Models;
 using Nightclash.Gfx.Writing;
-using Nightclash.Shared.UI;
 using Nightclash.Shared.UI.Models;
 
 namespace Nightclash.Tools.GameData;
@@ -11,34 +10,12 @@ namespace Nightclash.Tools.GameData;
 /// </summary>
 internal static class UiFiles
 {
-    /// <summary>
-    /// Every file, by its path from the UI folder ("Screens/room.json").
-    /// </summary>
-    public static SortedDictionary<string, UiFile> GetAll(string repoRoot)
-    {
-        string uiDir = GetFolder(repoRoot);
-        var files = new SortedDictionary<string, UiFile>(StringComparer.Ordinal);
-        foreach (string path in Directory.EnumerateFiles(uiDir, "*.json", SearchOption.AllDirectories))
-        {
-            string name = Path.GetRelativePath(uiDir, path).Replace('\\', '/');
-            using FileStream json = File.OpenRead(path);
-            try
-            {
-                files.Add(name, UiJson.GetFile(json));
-            }
-            catch (JsonException error)
-            {
-                throw new InvalidDataException($"UI/{name}: {error.Message}");
-            }
-        }
-        return files;
-    }
-
     public static void Apply(string repoRoot, string unpackedDir, string targetPath)
     {
         string menuDir = Path.Combine(unpackedDir, "menu");
         string menuOut = Directory.CreateDirectory(Path.Combine(targetPath, "menu")).FullName;
-        SortedDictionary<string, UiFile> files = GetAll(repoRoot);
+        string uiFolder = UiFolder.GetPath(repoRoot);
+        SortedDictionary<string, UiFile> files = UiFolder.GetFiles(uiFolder);
         Dictionary<string, TextureSize> textures = CommonTextures.GetSizes(menuDir);
 
         // Several of our files can change the same file of the game.
@@ -57,7 +34,13 @@ internal static class UiFiles
             }
             Console.WriteLine($"menu/{group.Key}.gfx: {shown}");
         });
-        WriteNames(repoRoot, files);
+        foreach ((string path, UiFile file) in files)
+        {
+            if (UiFolder.UpdateNames(uiFolder, path, file))
+            {
+                Console.WriteLine($"names of UI/{path} written");
+            }
+        }
     }
 
     private static byte[] GetGameFile(UiFile[] files, string menuDir, IReadOnlyDictionary<string, TextureSize> textures)
@@ -83,28 +66,5 @@ internal static class UiFiles
             return BannerWriter.GetFile([.. files.Cast<BannerFile>()], game, textures);
         }
         throw new InvalidDataException($"only files of one kind can change {name}");
-    }
-
-    /// <summary>
-    /// The names of the pieces as C# constants. A file that did not change is left alone, so the mod is not built again for nothing.
-    /// </summary>
-    private static void WriteNames(string repoRoot, SortedDictionary<string, UiFile> files)
-    {
-        string namesDir = Path.Combine(GetFolder(repoRoot), "Names");
-        foreach ((string path, UiFile file) in files.Where(file => PieceNames.HasNames(file.Value)))
-        {
-            string target = Path.Combine(namesDir, PieceNames.GetClassName(Path.GetFileNameWithoutExtension(path)) + ".cs");
-            string code = PieceNames.GetCode(file, path);
-            if (!File.Exists(target) || File.ReadAllText(target) != code)
-            {
-                File.WriteAllText(target, code);
-                Console.WriteLine($"names: {Path.GetFileName(target)}");
-            }
-        }
-    }
-
-    private static string GetFolder(string repoRoot)
-    {
-        return Path.Combine(repoRoot, "Source", "Nightclash.Shared", "UI");
     }
 }

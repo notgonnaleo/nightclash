@@ -33,7 +33,7 @@ The name of a piece is what joins the two. What can be written in the JSON: [UI_
 dotnet run --project Source/Nightclash.Tools -- uigallery
 ```
 
-It writes `Build/ui-gallery/index.html` in a few seconds; open it in the browser. It has every texture that is always in memory, with its size. Run it again only after a game patch or a new screen of ours.
+It writes `Build/ui-gallery/index.html` in a few seconds; open it in the browser. The editor uses the same folder. It has every texture that is always in memory, with its size. Run it again only after a game patch or a new screen of ours.
 
 - **Find by look:** the groups at the top. Change the color behind the pictures: a white glow does not show on a light one.
 - **Find by screen:** pick a screen of the game in the list to see what it is made of. `05_100_result` is the Result; ours are `99_...`. What each file is: [re/UI_CATALOG.md](re/UI_CATALOG.md).
@@ -54,7 +54,15 @@ What the game uses for each thing:
 
 ## 4. A new screen
 
-**1. Describe it** in a new file, `Source/Nightclash.Shared/UI/Screens/duel.json`:
+**1. Draw it** in the editor ([UI_EDITOR.md](UI_EDITOR.md) §5): "New screen", drag the pieces in, save. It writes the file and the names as C# constants (`UI/Names/DuelNames.cs`, commit both).
+
+```powershell
+dotnet run -c Release --project Source/Nightclash.Editor
+```
+
+Give a name to every piece the mod fills, moves or hides. To see it before there is any code: F5, then `screen_show duel` in the console.
+
+The file, `Source/Nightclash.Shared/UI/Screens/duel.json`, can also be written by hand:
 
 ```json
 {
@@ -73,13 +81,9 @@ What the game uses for each thing:
 
 `rows` is where the buttons go; without it, they stay in the game's side menu.
 
-**2. Build the game data**, which also writes the names as C# constants (`UI/Names/DuelNames.cs`, commit it too):
+Written by hand, the names come with the game data: `dotnet run --project Source/Nightclash.Tools -- gamedata`.
 
-```powershell
-dotnet run --project Source/Nightclash.Tools -- gamedata
-```
-
-**3. Fill it and open it** in the mod:
+**2. Fill it and open it** in the mod:
 
 ```csharp
 var screen = new Screen(DuelNames.File, "DUEL") { new Button("Accept", AcceptDuel), new Button("Refuse") };
@@ -89,17 +93,17 @@ screen.Picture(DuelNames.Hero).Icon = Icon.HeroPortrait(Hero.Wylder);
 screen.Open();
 ```
 
-**4. Press F5** and look at it in the game. The log says `[SCREEN] "DUEL" is on the screen with layout 99_003_duel`.
+**3. Press F5** and look at it in the game. The log says `[SCREEN] "DUEL" is on the screen with layout 99_003_duel`.
 
 Rules:
 
-- **Names** have only letters, digits and `_`, and no two are the same in a file or a group. `file` is lower case and starts with `99_` and a number no other screen has.
+- **Names** start with a capital letter and have only letters, digits and `_`, and no two are the same in a file or a group. `file` is lower case and starts with `99_` and a number no other screen has.
 - **What is in front:** the last one in `pieces`.
 - **To move a piece while the screen is open:** `screen.Find(name).MoveTo(x, y)`. `Find(name).X` and `.Y` are its place in the file.
 - **Things that repeat** (a row per player) go in a `group` with `repeat`. The mod can move or hide a whole row: `screen.Find(ScoreboardNames.GetRow(2)).Visible = false`.
 - **An animation** is an `animate` in the piece. With `"repeats": true` the game repeats it from the moment the screen opens; without it, `screen.Animation(name).Play()` plays it once. Example: `animation-test.json`.
 - **A text's color does not change.** For two colors, put two texts in the same place and leave one empty ("Victory" and "Defeat").
-- **A text's height** is at least its size x 1.2 + 4, or it is cut.
+- **A text's height** is at least its size x 1.14 + 4, or the build stops: the letters would be cut.
 - **A texture** is stretched to the size in the file. A frame stretched too much gets ugly corners.
 - **`opacity`** (0 to 1) makes a texture lighter. Its color cannot be changed.
 - **Icons of the DLC** (the Scholar, the Undertaker) are not always in memory: the picture stays hidden.

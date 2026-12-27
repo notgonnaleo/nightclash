@@ -1,6 +1,6 @@
 # The UI editor (definition)
 
-**Status: approved by Leonardo on 2026-12-27. Stage 1 is done. Stage 2 works at the Roundtable and still needs one match (§7); stage 3 is next.**
+**Status: approved by Leonardo on 2026-12-27. Stage 1 is done. Stage 2 works at the Roundtable and still needs one match (§7). Stage 3 is done; stage 4 is next.**
 **Owner of:** the drag-and-drop editor for menus, HUD and animated texts: the file format, the parts, the stages, what is still open.
 How to make UI today, without the editor: [UI_GUIDE.md](UI_GUIDE.md). Facts about the game's files: [re/GFX_UI.md](re/GFX_UI.md).
 
@@ -25,7 +25,7 @@ The JSON is the project, as in a video editor; the `.gfx` is the exported video.
 |---|---|---|
 | `Andre.SoulsFormats` (Smithbox 3.0) | reads and writes `.gfx` files | Smithbox |
 | `Nightclash.Gfx` | turns our JSON into `.gfx` (exists); a game screen into something the editor can draw (stage 4) | us |
-| `Nightclash.Editor` | the page and the small local server that opens and saves (stage 3) | us |
+| `Nightclash.Editor` | the page and the small local server that opens and saves our screens | us |
 | `Nightclash.Tools` | builds the game data on F5, from the JSON | exists |
 | `Nightclash.Mod` | opens the screen and fills its texts and icons by name | exists |
 
@@ -43,16 +43,17 @@ Source/
     Models/         the size of a texture, a piece found in a game file
     Reading/        a game screen into pieces, for the editor (stage 4)
     Writing/        our JSON into a game file: screens, changes, banners
+    Files/          the JSON files themselves: where they are, reading, writing them always in the same form
     Checks/         what stops the build: two pieces with one name, a texture that does not exist
   Nightclash.Tools/GameData/UiFiles.cs    reads every JSON on F5, writes the `.gfx` files and Names/
   Nightclash.Editor/
     Program.cs
-    Endpoints/      open, save, list textures
+    Endpoints/      open, make and save a screen
+    Repositories/   the screen files, the sizes of the textures
     wwwroot/
       index.html
-      shared/       undo, panels, timeline: what a future map editor would use too
+      shared/       undo, fields, questions: what a future map editor would use too
       screens/      the UI editor itself
-      lib/          the libraries, copied in with their licenses
 ```
 
 - **HUD has no folder of its own.** A text on the HUD is a piece added to a game screen (`01_000_fe`), the same thing as moving the save icon.
@@ -153,7 +154,12 @@ On F5 the build also writes the names as constants (`Names/ScoreboardNames.cs`);
 
 ## 5. The editor
 
-`dotnet run --project Source/Nightclash.Editor` starts it and opens the browser.
+```powershell
+dotnet run -c Release --project Source/Nightclash.Editor
+```
+
+It starts the server and opens the browser; Ctrl+C stops it. `-c Release` matters: a program that is open keeps its files locked, and Visual Studio builds the Debug ones.
+The textures and the game's letters come from the gallery, so run `uigallery` once before ([UI_GUIDE.md](UI_GUIDE.md) §3). The letters need JPEXS; without it, the browser shows others.
 
 ```
 +-----------+------------------------------+-------------+
@@ -165,19 +171,22 @@ On F5 the build also writes the names as constants (`Names/ScoreboardNames.cs`);
 +--------------------------------------------------------+
 ```
 
-- **Stage:** drag, resize, rotate, snap to other pieces, zoom, select several, arrow keys for one pixel.
-- **Left:** our screens and the game's, the list of pieces (order, hide, lock), and the gallery of textures to drag in.
+- **Stage:** drag, resize, snap to other pieces, zoom, select several, arrow keys for one pixel.
+- **Left:** the list of pieces (order, hide, lock), and the gallery of textures to drag in. The game's screens come with stage 4.
 - **Right:** the numbers, color, text and sample of the selected piece.
 - **Bottom:** the timeline, from stage 5.
 - **Always:** undo and redo, and save with Ctrl+S. It never saves by itself.
+- **A file changed outside** (Claude, git) shows by itself when nothing here is unsaved. If something is, saving asks which one stays.
+- **Rotating** comes with stage 5: the format has no rotation yet.
+- **See it in the game:** save, F5, and `screen_show <name>` in the console opens any screen with its examples, also one the mod does not use yet.
 
 Rules:
 
 - The server answers only this PC (127.0.0.1) and writes only inside `Nightclash.Shared/UI`.
 - **JavaScript only draws and drags.** Reading, checking, saving and everything about `.gfx` is C#.
-- Plain JavaScript files, no npm and no build step. Stage: Konva (MIT). The timeline is ours: the ready one we found has had no release since 2024.
+- Plain JavaScript files, no npm and no build step, no libraries: the stage is ordinary HTML elements. The timeline will be ours too: the ready one we found has had no release since 2024.
 - The game's textures come from the gallery's folder in `Build/`, outside git.
-- What the server checks before saving: names (letters and digits, no two the same), textures that exist, text boxes too low for their letters.
+- What the server checks before saving: names (a capital letter first, then letters, digits and `_`; no two the same), textures that exist, text boxes too low for their letters.
 
 **The picture is close to the game, not equal.** The letters and the glow can differ a little. The last check is always in the game.
 
@@ -190,6 +199,7 @@ Rules:
 | Our editor | Smithbox 3.0's own | it moves and recolors what exists; we found no way in it to add pieces, and no timeline to edit `[SOURCE: its code, 2026-12-27]` |
 | Our editor | Adobe Animate | paid, gets no new features, does not know the game's pieces |
 | Web page | Avalonia or Raylib | more is ready: handles to drag and resize, and 3D for later editors |
+| Plain HTML for the stage | Konva, the library planned at first | the browser already draws pictures and the game's letters, and wraps and cuts texts, so there was nothing left for it to do |
 | Smithbox's library | JPEXS | see §7; JPEXS stays only for a second opinion |
 
 Our repo and Smithbox have the same license (GPL 3), so using its code is fine.
@@ -206,6 +216,10 @@ Our repo and Smithbox have the same license (GPL 3), so using its code is fine.
 | In the animation test screen the moving text is up to half a pixel away: the old code rounded | `[VERIFIED: same]` |
 | The JSON inside the mod can be read in a native build | `[VERIFIED: small native program with Nightclash.GameApi, 2026-12-27]` |
 | The room, the scoreboard and the animation test work in the game; a whole row of the scoreboard moves and hides as one | `[VERIFIED: in game, testing-log/2026-12-27-screens-from-json.md]` |
+| Saving a screen as it is changes no letter of its file, for all 8 | `[VERIFIED: unit test]` |
+| A new screen made with the mouse becomes a file of the game, and the others stay the same | `[VERIFIED: in the browser, then the game data, 2026-12-27]` |
+| Leonardo makes a new screen in the editor, with a text and a texture, and it becomes a file of the game | `[VERIFIED: leotest, 2026-12-27]` |
+| A screen made in the editor works in the game | `[VERIFIED: in game, testing-log/2026-12-27-ui-editor.md]` |
 | The match clock, the save icon, the Status page and the two banners work in the game | not tested yet: needs a match |
 | JPEXS is no base: 4 of 4 screens came back slightly different, and the HUD took 26 s to read | `[VERIFIED: ffdec 26.4.0]` |
 | JPEXS is no preview: it does not draw a picture placed straight on the stage | `[VERIFIED: same]` |
@@ -226,7 +240,7 @@ Done = Leonardo sees both. If only the first works, the timeline is for animatio
 Done = the new files have the same pieces, places, colors and frames as today's (the scoreboard's rows once each, moved by the mod), checked by a test, and one match in the game looks the same.
 The five patch classes that repeated the `.gfx` code are gone.
 
-**3. The editor for screens.** Everything of §5 without the timeline and the game's screens.
+**3. The editor for screens (done 2026-12-27).** Everything of §5 without the timeline, rotation and the game's screens.
 Done = Leonardo makes a new screen from nothing and sees it in the game without writing a position.
 
 **4. HUD and the game's screens.** Open any of the 106, move or hide its pieces, add ours. The editor shows every piece of the file, also the ones the game shows only at times, so it needs hiding and searching.

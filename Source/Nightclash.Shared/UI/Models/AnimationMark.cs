@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Nightclash.Shared.UI.Models;
 
 /// <summary>
@@ -18,5 +20,6 @@ public sealed class AnimationMark
     /// <summary>
     /// How it gets here from the mark before.
     /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public MarkEase Ease { get; init; }
 }

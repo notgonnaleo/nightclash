@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Nightclash.Editor\Nightclash.Editor.csproj" />
     <ProjectReference Include="..\Nightclash.Gfx\Nightclash.Gfx.csproj" />
     <ProjectReference Include="..\Nightclash.Mod\Nightclash.Mod.csproj" />
   </ItemGroup>

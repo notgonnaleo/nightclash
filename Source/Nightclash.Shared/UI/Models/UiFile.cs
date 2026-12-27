@@ -14,5 +14,6 @@ public abstract class UiFile
     /// <summary>
     /// The game's layout file it makes or changes, without ".gfx".
     /// </summary>
+    [JsonPropertyOrder(-1)]
     public required string File { get; init; }
 }

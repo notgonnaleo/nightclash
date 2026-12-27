@@ -57,6 +57,7 @@ flowchart LR
     Mod --->|logs| GameFolder
     Tools[Nightclash.Tools] -->|game data files| Mod
     Gfx[Nightclash.Gfx] -->|menu files| Tools
+    Editor[Nightclash.Editor] -->|screens in JSON| Gfx
     Mod <--->|"Steam API (ISteamNetworkingMessages)"| Others[The other players' mods]
     Mod --->|online status, matches, loadouts, player events| Server[Nightclash.Server]
     Launcher ---->|stable releases| GitHub[GitHub Releases]
@@ -87,6 +88,7 @@ flowchart LR
 | Nightclash.Bot | The Discord bot that shows how many players are online | Not written yet |
 | Nightclash.Shared | The models and enums that the other projects share | Not written yet |
 | Nightclash.Gfx | Library that turns our UI files (`Nightclash.Shared/UI`, JSON) into the game's layout files |
+| Nightclash.Editor | The drag-and-drop editor of our screens, a web page on your own PC ([how to use](.claude/UI_EDITOR.md)) |
 | Nightclash.Tools | Command line tool that builds the mod's game data (dialogues, events, texts, params and menus) from the original game files, builds the releases and uploads the betas | Not written yet |
 | Nightclash.Lab | Command line tool (`nclab`) that opens 2 to 6 copies of the game on one PC to test multiplayer. Never shipped to players | [LAB.md](.claude/LAB.md) |
 | Nightclash.Mod.Tests | The unit tests of the mod's rules, which run without the game | [TESTS.md](TESTS.md) |

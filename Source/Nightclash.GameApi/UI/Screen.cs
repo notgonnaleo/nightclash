@@ -92,6 +92,41 @@ public sealed class Screen : Menu
     public Part Find(string name) => parts.TryGetValue(name, out Part? part) ? part : throw new ArgumentException($"{Layout.File} has no part \"{name}\"");
 
     /// <summary>
+    /// Fills the texts with the examples its file has for the editor, and every picture with `icon`: to see a screen that has no code yet.
+    /// </summary>
+    public void ShowSamples(Icon icon)
+    {
+        ShowSamples(Layout.Pieces, "", icon);
+    }
+
+    private void ShowSamples(Piece[] pieces, string group, Icon icon)
+    {
+        foreach (Piece piece in pieces)
+        {
+            if (piece.Name == null || piece.Animate != null)
+            {
+                continue;
+            }
+            if (piece is GroupPiece inside)
+            {
+                for (int copy = 0; copy < (inside.Repeat?.Count ?? 1); copy++)
+                {
+                    string number = inside.Repeat != null ? copy.ToString() : "";
+                    ShowSamples(inside.Pieces, $"{group}{piece.Name}{number}/", icon);
+                }
+            }
+            else if (piece is TextPiece text)
+            {
+                Label(group + piece.Name).Text = text.Sample ?? "";
+            }
+            else if (piece is PicturePiece)
+            {
+                Picture(group + piece.Name).Icon = icon;
+            }
+        }
+    }
+
+    /// <summary>
     /// `group`: the name of the group the pieces are in and a '/', or nothing.
     /// </summary>
     private void AddParts(Piece[] pieces, string group)

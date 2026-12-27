@@ -1,3 +1,4 @@
+using Nightclash.GameApi.Repositories;
 using Nightclash.Mod.Modules;
 using Nightclash.Mod.Services;
 
@@ -29,6 +30,17 @@ internal static class TestCommands
         {
             ConsoleWindow.Close();
             ScoreboardMenu.Show(ScoreboardTest.GetResult(args.Length > 0 ? args[0] : ""));
+        });
+        commands.Register("screen_show", "Open a screen made in the UI editor, with its examples: screen_show [name] (closes the console)", args =>
+        {
+            string[] names = ScreenFileRepository.GetScreenNames();
+            if (args.Length == 0 || !names.Contains(args[0]))
+            {
+                print($"screen_show [{string.Join("|", names)}]");
+                return;
+            }
+            ConsoleWindow.Close();
+            ScreenPreview.OpenAfterConsole(args[0]);
         });
     }
 }

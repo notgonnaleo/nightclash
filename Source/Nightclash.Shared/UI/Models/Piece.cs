@@ -17,35 +17,42 @@ public abstract class Piece
     /// <summary>
     /// How the mod finds it: letters, digits and "_" only. Null = the mod never needs it.
     /// </summary>
+    [JsonPropertyOrder(-6)]
     public string? Name { get; init; }
 
     /// <summary>
     /// The left side.
     /// </summary>
+    [JsonPropertyOrder(-4)]
     public int X { get; init; }
 
     /// <summary>
     /// The top side.
     /// </summary>
+    [JsonPropertyOrder(-3)]
     public int Y { get; init; }
 
     /// <summary>
     /// The width.
     /// </summary>
+    [JsonPropertyOrder(-2), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Width { get; init; }
 
     /// <summary>
     /// The height.
     /// </summary>
+    [JsonPropertyOrder(-1), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Height { get; init; }
 
     /// <summary>
     /// Only for the editor, which does not show it: for pieces in the same place, such as "Victory" and "Defeat".
     /// </summary>
+    [JsonPropertyOrder(1), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Hidden { get; init; }
 
     /// <summary>
     /// How it moves. Null = it stands still.
     /// </summary>
+    [JsonPropertyOrder(2)]
     public PieceAnimation? Animate { get; init; }
 }

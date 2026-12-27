@@ -18,6 +18,12 @@
       "runtimeExecutable": "dotnet",
       "runtimeArgs": ["run", "--project", "Source/Nightclash.Server", "--launch-profile", "http"],
       "port": 5126
+    },
+    {
+      "name": "ui-editor",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "-c", "Release", "--project", "Source/Nightclash.Editor", "--", "--no-browser"],
+      "port": 5190
     }
   ]
 }

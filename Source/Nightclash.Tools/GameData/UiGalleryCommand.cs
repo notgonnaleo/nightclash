@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Xml.Linq;
+using Nightclash.Gfx.Files;
 using Nightclash.Shared.UI.Models;
 using Pfim;
 using SkiaSharp;
@@ -32,6 +33,11 @@ internal static class UiGalleryCommand
         foreach (string pageFile in Directory.EnumerateFiles(Path.Combine(repoRoot, "Source", "Nightclash.Tools", "Resources", "Gallery")))
         {
             File.Copy(pageFile, Path.Combine(galleryDir, Path.GetFileName(pageFile)), overwrite: true);
+        }
+
+        if (!MenuFont.WriteFont(unpackedDir, Path.Combine(galleryDir, "font.ttf")))
+        {
+            Console.WriteLine("the game's letters were not taken out (no JPEXS): the UI editor shows others");
         }
 
         Dictionary<string, SortedSet<string>> screens = GetScreensByTexture(repoRoot, menuDir);
@@ -114,7 +120,7 @@ internal static class UiGalleryCommand
                 AddScreen(image.ExportName, Path.GetFileNameWithoutExtension(path));
             }
         }
-        foreach (ScreenFile screen in UiFiles.GetAll(repoRoot).Values.OfType<ScreenFile>())
+        foreach (ScreenFile screen in UiFolder.GetFiles(UiFolder.GetPath(repoRoot)).Values.OfType<ScreenFile>())
         {
             foreach (TexturePiece piece in GetTexturePieces(screen.Pieces))
             {
