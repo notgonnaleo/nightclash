@@ -1,6 +1,6 @@
 # The UI editor (definition)
 
-**Status: approved by Leonardo on 2026-12-27. Stage 1 is done. Stage 2 works at the Roundtable and still needs one match (§7). Stage 3 is done. Stage 4 is written; Leonardo's test is missing.**
+**Status: approved by Leonardo on 2026-12-27. Stage 1 is done. Stage 2 works at the Roundtable and still needs one match (§7). Stage 3 is done. Stage 4 is done; stage 5 is next.**
 **Owner of:** the drag-and-drop editor for menus, HUD and animated texts: the file format, the parts, the stages, what is still open.
 How to make UI today, without the editor: [UI_GUIDE.md](UI_GUIDE.md). Facts about the game's files: [re/GFX_UI.md](re/GFX_UI.md).
 
@@ -236,7 +236,7 @@ Our repo and Smithbox have the same license (GPL 3), so using its code is fine.
 | Every named piece of the game's 106 screens can be moved, stretched and hidden: 8567 pieces, read back with the right place, size and visibility | `[VERIFIED: test program, 2026-12-27]` |
 | In the editor, the match clock is dragged over the real HUD, and the game's pieces are moved, resized and hidden | `[VERIFIED: in the browser, 2026-12-27]` |
 | A game screen changed in the editor (one piece moved, one hidden, a text inside another) becomes a file of the game with only that different | `[VERIFIED: the pause menu, both files compared frame by frame, 2026-12-27]` |
-| The same, seen in the game | not tested yet |
+| The same in the game: the tabs of the pause menu, dragged to the bottom, are there | `[VERIFIED: in game, testing-log/2026-12-27-ui-editor-game-screens.md]` |
 | The match clock, the save icon, the Status page and the two banners work in the game | not tested yet: needs a match |
 | JPEXS is no base: 4 of 4 screens came back slightly different, and the HUD took 26 s to read | `[VERIFIED: ffdec 26.4.0]` |
 | JPEXS is no preview: it does not draw a picture placed straight on the stage | `[VERIFIED: same]` |
@@ -260,7 +260,7 @@ The five patch classes that repeated the `.gfx` code are gone.
 **3. The editor for screens (done 2026-12-27).** Everything of §5 without the timeline, rotation and the game's screens.
 Done = Leonardo makes a new screen from nothing and sees it in the game without writing a position.
 
-**4. HUD and the game's screens (written 2026-12-27; to be tested by Leonardo).** Open any of the 106, move or hide its pieces, add ours. The editor shows every piece of the file, also the ones the game shows only at times, so it needs hiding and searching.
+**4. HUD and the game's screens (done 2026-12-27).** Open any of the 106, move or hide its pieces, add ours. The editor shows every piece of the file, also the ones the game shows only at times, so it needs hiding and searching.
 Done = the match clock moves by dragging it over the real HUD.
 
 **5. Timeline.** Marks, easing, play and pause, banners.

@@ -23,7 +23,7 @@ Uses: [SCOREBOARD.md](../SCOREBOARD.md) §8b (why), TASKS SB-5.
 |---|---|---|
 | `01_000_fe.gfx` (2.3 MB) | **The in-game HUD** ("front end"): `PlayerHUD`, `EnemyTag0..7`, `RemotePCTag0..5`, `BossList`, `LockOn`, `ItemPin`, `ActionGuide`... | 27 text fields, 339 scripts; root timeline has one frame |
 | `01_930_keyguide.gfx` | A button bar (`KeyGuide` text field, `StatusBar`) | **Not** the pause menu's bar (§4) |
-| `02_000_ingametop.gfx` | The pause menu's top | |
+| `02_000_ingametop.gfx` | The pause menu's top | `TabList` = the chosen tab and the keys at its sides, `BackTabList` = the other tabs, `Base` = the band |
 | `02_013_equip.gfx` | The pause menu's Equipment screen, **with its own `KeyGuide`** | every menu screen has its own key guide (50 files contain one) |
 | `01_950_systemtoast.gfx` | The toasts (our killfeed) | |
 | `05_100_result.gfx`, `05_110_reward.gfx` | The end-of-expedition result and reward screens | our scoreboard comes in the Result's place after a match (§11) |
