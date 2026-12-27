@@ -578,3 +578,5 @@ Replaces "Respawn far is back" (2026-12-10).
   memory that only that Nightfarer has (2026-12-25). No general `NightfarerRepository`: it would repeat `PlayerRepository`. ARCHITECTURE §9.
 - 2026-12-27: the Duchess's clock keeps its vanilla numbers, 3 s remembered (Leonardo: it is already strong). It only has to work on rivals.
   A first try of the same day with 6 s was taken back. MEMORY_MAP §40.
+- 2026-12-27: the Duchess's ultimate hides her and her allies completely from the rivals, who also cannot lock on to them. She and her allies keep
+  the normal look (Leonardo). The trail of light points stays for now (Leonardo, after the test). MEMORY_MAP §41.

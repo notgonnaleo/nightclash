@@ -197,7 +197,7 @@ Each Nightfarer gets only the pieces it needs. The code is in `Source/`.
 | Does the module need to read or change something any player has? | `PlayerRepository` (a character that belongs to a player: `CompanionRepository`) | Game memory |
 | Only this Nightfarer has it in memory? | `<Hero>Repository`, created with the first such thing | Game memory |
 
-- `RegulationPatch.Apply` writes one patch today (`ExpeditionCards.Patch`). The first `<Hero>Params.Patch` needs it to take several, as `TextFilePatch.ApplyAll` does.
-- The Duchess is the first example: `DuchessRepository` (her clock takes HP from players) and `DuchessModule` (the log line).
+- `RegulationPatch.ApplyAll` writes every patch into one `regulation.bin`. A new `<Hero>Params.Patch` is added to its list in `GameDataCommand`.
+- The Duchess is the first example: `DuchessParams` (her ultimate hides her from rivals), `DuchessRepository` (her clock takes HP from players) and `DuchessModule` (the log line).
 - A param change is the same in every mode and also counts against enemies. Every player needs the same files.
 - A rule asks for the effect, not for the hero, when the ability also reaches others: the Duchess's ultimate hides her allies too.

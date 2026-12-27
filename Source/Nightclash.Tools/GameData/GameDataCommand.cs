@@ -1,6 +1,7 @@
 ﻿using Nightclash.Tools.Dialogues;
 using Nightclash.Tools.Events;
 using Nightclash.Tools.Params;
+using Nightclash.Tools.Params.Nightfarers;
 using Nightclash.Tools.Texts;
 
 namespace Nightclash.Tools.GameData;
@@ -37,7 +38,7 @@ public static class GameDataCommand
             () => TextFilePatch.ApplyAll(unpackedDir, targetPath,
                 LoadoutTexts.Patch, CardTexts.Patch, ToastTexts.Patch, MenuTexts.Rows, MenuTexts.Title, RoundtableShortcuts.Texts,
                 MatchmakingEvents.Texts, NumberOfPlayersTexts.Patch, ArenaCountdownTexts.Patch, ArenaScoreTexts.Patch, FreeForAllScoreTexts.Patch),
-            () => ExpeditionCards.Patch.Apply(unpackedDir, targetPath),
+            () => RegulationPatch.ApplyAll(unpackedDir, targetPath, ExpeditionCards.Patch, DuchessParams.Patch),
             () =>
             {
                 // Both scripts write the same talk bundle. The second patch reads the first one's output.

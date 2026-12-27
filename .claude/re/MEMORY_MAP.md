@@ -892,3 +892,28 @@ The game calls it "Jamais Vu".
 | A dodge avoids it | AtkParam_Pc 600000150 `isInvalidatedBySpecialNoDamage` = 1 | `[HYPOTHESIS: from the field's name]` |
 
 The numbers stay vanilla (DECISIONS 2026-12-27).
+
+## 41. The Duchess's invisibility, Finale (2026-12-27, exe 1.3.3.0, regulation of game 1.03.3)
+
+| What | Where | Evidence |
+|---|---|---|
+| Whom it reaches | Bullet 30903010, 30 m around her: SpEffect 703500 (15 s, state info 600) and 703501, on herself and her allies | `[VERIFIED: regulation]` |
+| The look of an effect | SpEffect `+0x170` vfxId, `+0x18C..+0x1A4` vfxId1..7: rows of SpEffectVfxParam, all of them used (`exe+0xEA1210`). 703500 has only 503500 | `[VERIFIED: regulation + static]` |
+| Invisibility in a look | SpEffectVfxParam `+0x2E` bit 3 `useCamouflage`; bit 4 `invisibleAtFriendCamouflage`: 1 = everybody sees it hidden, 0 = only its enemies (`exe+0x52C990(local player, character)` is not 0); `+0x7E` how visible it stays, in percent; `+0x18` / `+0x1C` distances, -1 = always; `+0x2D` priority | `[VERIFIED: static, exe+0x499D40]` |
+| Two looks at once | The lower priority number wins, in any order (`exe+0x4BA6F0`) | `[VERIFIED: static]` |
+| Lock-on | `+0x2F` bit 7 (Smithbox: `pad_1`): 1 = can still be locked on to. 0 = the game takes the lock points of the hidden character away each frame (`exe+0x4B13D0` sets bit 0 of the lock-point slot `+0x28`, `exe+0x4B5C10` reads it) | `[VERIFIED: static]` |
+| Vanilla | 503500: everybody, 35 percent, lock-on allowed, priority 11. The relic effect 7260703 uses the same row | `[VERIFIED: regulation]` |
+| Our change | 703500 vfxId1 = 53805, a row of the game: enemies only, 0 percent, no lock-on, priority 0, no dust from the steps. A rival is an enemy on this game (`PvpModule`), she and her allies are not. `DuchessParams` | `[VERIFIED: regulation written]`; accepted by Leonardo in an Arena 1x1, two instances: testing-log/2026-12-27-duchess-invisibility.md |
+| What the opacity hides | `chr+0x278`, multiplied into the opacity of the body and the weapons (`exe+0x66BE60`). It falls from 1 to 0 in about 0.7 s (1.5 per second, `exe+0x4BA7C0`) | `[VERIFIED: static]` |
+
+**The trail of light points.** They are not hidden with the body, and stay for now (DECISIONS 2026-12-27).
+
+| What | Where | Evidence |
+|---|---|---|
+| Which effect | Sfx 460842, `midstSfxId` of row 503500, on dummy point 905. 460843 is the burst at the end, 460840 the cloud when she casts it | `[VERIFIED: regulation + sfxbnd_commoneffects]` |
+| What it is | Small white points (image `s10020_a`, 0.1 m) that blink every 0.4 s and live 2 s, born inside a box of 0.45 x 1.5 x 0.45 m around her | read from the file `[HYPOTHESIS: the meaning of the fields]` |
+| How many | One each 0.333 s, and one more each 0.15 m she moves: about 6 when she stands, a trail of 2 s behind her when she runs | same |
+| Off for everybody | Row 503500 `+0x00` (`midstSfxId`) = -1. Also turns it off for the relic effect 7260703 | `[HYPOTHESIS: not tried]` |
+| Off only for rivals | Not possible with data: `+0x2E` bit 2 (`effectInvisibleAtCamouflage`) hides the effect of a hidden character, but the flag it asks for (`[[chr+0x1B8]+0xB8]+0x79` bit 3) is also set on her own and her allies' games. It needs a hook at the check, `exe+0x4BC5C1`, that answers by who is looking | `[VERIFIED: static]` |
+
+Still shows her: the enemy HP bar after a hit (§ "Lock-on shows an enemy HP tag") and the sound of her steps (`+0x2F` bit 1 `isSilence` is 0).
