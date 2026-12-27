@@ -109,6 +109,9 @@ Everything here is `[VERIFIED: static, Ghidra, exe 1.3.3.0]` unless tagged. The 
 | **Write a text** | `exe+0x792C70(proxy+8, wchar*)` | Checks the value's type, then `exe+0xED1140` -> slot `+0x128` of the Scaleform object interface. Any UTF-16 text, no message id needed. Example: `LobbySelectDialog` (`exe+0x9E0560`) writes `"StatusTitle_0/Text_0"` |
 | **Set an icon** | `exe+0x794E30(proxy, icon, bool)` | Looks for a child `IconImage` |
 | **Show / hide** | `exe+0x777770(proxy, bool)` (a jump to `exe+0x85DE45`) | Checks the type (`exe+0xED1360`), so a part that does not exist is ignored; the text call does the same |
+| **Stop a part on a frame** | `exe+0x792620(proxy+0x18, edx = frame)` | The first frame is 1. Slot `+0x148` of the object interface with stop = 1. Does nothing when the part already stands there. 101 direct callers, one with the part of `"_/Status/ItemList"` (`exe+0x99FE69`). The mod plays an animation with it, frame by frame (`UpdatePartFrame`) `[VERIFIED: in game 2026-12-27, testing-log/2026-12-27-screen-animations.md]` |
+| **Play a part from a label** | `exe+0x792680(proxy+0x18, ascii label)`; `exe+0x7926D0`, the same unless it already is on that label | Slot `+0x150` with stop = 0. The game passes `"Loop"`, `"Selected"`, `"Normal"`, `"Grayout"`. A clip without a script of its own starts again at its end `[VERIFIED: in game 2026-12-27, testing-log/2026-12-27-screen-animations.md]`. The function itself is not used by the mod |
+| **Move a part** | `exe+0xED0CC0(proxy+0x28, float x, float y)` | Reads the part's look (slot `+0xD8`), changes the place and writes it back (`+0xE0`). `exe+0x983553`-`0x983575` finds a part and moves it so. x and y are pixels of the layout. `UpdatePartPosition` `[VERIFIED: in game 2026-12-27, testing-log/2026-12-27-screen-animations.md]` |
 | **Open a screen** | `exe+0x810850(out, ctx, {id, L"01_950_SystemToast"}, factory)`, then `exe+0x80B770` | The layout goes by file name; the factory is a `std::function<MenuWindow*(SceneProxy&)>`. Smallest example: the toast, `exe+0x7B2F30` |
 | **A choice list** | `CS::CommandSelectDialog` (constructor `exe+0x7EEDA0`, 0x2C50 bytes) | The rows are data: a vector of 0x110-byte entries (title text, a `std::function` that runs on select, predicates). `LobbySelectDialog::Create` (`exe+0x9E0BF0`) builds its rows in a loop: the best example to copy. The talk menus (our saved loadouts) are the same class with `03_063_TalkChoice` (`exe+0x859770`) |
 | **Rows on screen** | parts named `Item_<row>_<column>`, each with `Cursor` and `Text_0` | Every list layout uses these names. `[HYPOTHESIS: GridControl binds cursor, pad and mouse by them, so a layout of ours that follows them works with the game's own input]` |
@@ -152,8 +155,8 @@ What the game's screens are made of: full background `MENU_Cmn_bg_01` (3840x2160
 
 **Rows somewhere else (2026-12-27):** a layout can have its own place for the rows (`Rows`): then
 `ScreenLayoutPatch` moves the clip `ItemList` there (490x52 a row, 54 apart), brings it and the key guide in front of our parts (depths 7 and 5 -> 10007 and 10005, ours start at 100),
-centers the row's text field (character 12) and puts `BG` and `MenuTitle` off the screen. A part cannot be moved while the game runs, so a layout
-whose rows change places has each of them at every place, and the mod hides the ones it does not use (`99_001_scoreboard`).
+centers the row's text field (character 12) and puts `BG` and `MenuTitle` off the screen. The scoreboard (`99_001_scoreboard`) was made
+before we could move a part (§10): it has each row at every place, and the mod hides the ones it does not use.
 `[VERIFIED: in game 2026-12-27, two instances]`
 
 ### Changing rows, typing and icons (2026-12-13)

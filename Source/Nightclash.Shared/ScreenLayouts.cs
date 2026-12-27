@@ -62,15 +62,84 @@ public static class ScreenLayouts
     public const int ScoreboardRows = 6;
     public const int ScoreboardGaps = 2;
 
-    public static readonly ScreenLayout[] All = [Room, Scoreboard];
+    /// <summary>
+    /// Developer test of what can move on a screen (console: animation_test): an animation the game plays by itself, one the mod plays, and a
+    /// text the mod moves.
+    /// </summary>
+    public static readonly ScreenLayout AnimationTest = GetAnimationTest();
+
+    public static readonly ScreenLayout[] All = [Room, Scoreboard, AnimationTest];
 
     /// <summary>
-    /// The parts of a row of the scoreboard start with this name. A part cannot move while the game runs, so a row is there once for
+    /// The parts of a row of the scoreboard start with this name. A row is there once for
     /// each number of gaps above it, and the mod shows one of them.
     /// </summary>
     public static string GetScoreboardRow(int row, int gaps)
     {
         return $"Row{row}Gap{gaps}";
+    }
+
+    private static ScreenLayout GetAnimationTest()
+    {
+        const int Left = 740, Width = 1040;
+        const int Middle = Left + Width / 2;
+        const uint White = 0xFFF4EEDD, Gold = 0xFFE6C874;
+
+        var goesRightAndLeft = new AnimatedText
+        {
+            Name = "ByItself",
+            Text = "BY ITSELF",
+            X = Middle,
+            Y = 330,
+            Width = 500,
+            Size = 44,
+            Color = White,
+            FrameCount = 60,
+            PlaysByItself = true,
+            Marks =
+            [
+                new AnimationMark { Frame = 0, MoveX = -240, Opacity = 0.4 },
+                new AnimationMark { Frame = 30, MoveX = 240 },
+                new AnimationMark { Frame = 59, MoveX = -240, Opacity = 0.4 },
+            ],
+        };
+        var point = new AnimatedText
+        {
+            Name = "Point",
+            Text = "+1 POINT",
+            X = Middle,
+            Y = 550,
+            Width = 900,
+            Size = 90,
+            Color = Gold,
+            FrameCount = 45,
+            Marks =
+            [
+                new AnimationMark { Frame = 0, Scale = 2, Opacity = 0 },
+                new AnimationMark { Frame = 7 },
+                new AnimationMark { Frame = 32 },
+                new AnimationMark { Frame = 44, Scale = 0.8, Opacity = 0 },
+            ],
+        };
+
+        return new ScreenLayout("99_002_animation_test",
+            Boxes:
+            [
+                new("ByItselfBox", Left, 200, Width, 200),
+                new("PointBox", Left, 420, Width, 200),
+                new("MovedBox", Left, 640, Width, 200),
+            ],
+            Pictures: [],
+            Texts:
+            [
+                new("ByItselfTitle", Left + 30, 212, Width - 60, 40, 24, Heading),
+                new("PointTitle", Left + 30, 432, Width - 60, 40, 24, Heading),
+                new("MovedTitle", Left + 30, 652, Width - 60, 40, 24, Heading),
+                new("Moved", Left + 60, 730, 400, 70, 44, White),
+            ])
+        {
+            Animations = [goesRightAndLeft, point],
+        };
     }
 
     private static ScreenLayout GetScoreboard()

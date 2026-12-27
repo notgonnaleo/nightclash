@@ -44,7 +44,7 @@ internal static class ScreenLayoutPatch
             if (File.Exists(Path.Combine(unpackedDir, "menu", file)))
                 throw new InvalidDataException($"The game has a {file} of its own.");
             File.WriteAllBytes(Path.Combine(menuOut, file), Build(original, layout));
-            Console.WriteLine($"menu/{file}: {layout.Boxes.Length} boxes, {layout.Textures.Length} textures, {layout.Pictures.Length} pictures, {layout.Texts.Length} texts");
+            Console.WriteLine($"menu/{file}: {layout.Boxes.Length} boxes, {layout.Textures.Length} textures, {layout.Pictures.Length} pictures, {layout.Texts.Length} texts, {layout.Animations.Length} animations");
         }
     }
 
@@ -85,6 +85,16 @@ internal static class ScreenLayoutPatch
         foreach (TextShape text in layout.Texts)
         {
             WriteTag(definitions, DefineEditText, TextField(character, text));
+            WriteTag(placements, PlaceObject2, Placement(character++, depth++, text.Name, text.X, text.Y));
+        }
+        foreach (AnimatedText text in layout.Animations)
+        {
+            ushort field = character++;
+            ushort still = character++;
+            var shape = new TextShape(text.Name, 0, 0, text.Width, text.Size * 3 / 2, text.Size, text.Color, TextAlign.Center);
+            WriteTag(definitions, DefineEditText, TextField(field, shape, text.Text));
+            WriteTag(definitions, DefineSprite, ArenaBannersPatch.TextClip(still, field, text.Width, text.Size));
+            WriteTag(definitions, DefineSprite, AnimationClip(character, still, text));
             WriteTag(placements, PlaceObject2, Placement(character++, depth++, text.Name, text.X, text.Y));
         }
 
@@ -170,7 +180,7 @@ internal static class ScreenLayoutPatch
     /// </summary>
     static void CheckNames(ScreenLayout layout)
     {
-        string[] names = [.. layout.Boxes.Select(box => box.Name), .. layout.Textures.Select(texture => texture.Name), .. layout.Pictures.Select(picture => picture.Name), .. layout.Texts.Select(text => text.Name)];
+        string[] names = [.. layout.Boxes.Select(box => box.Name), .. layout.Textures.Select(texture => texture.Name), .. layout.Pictures.Select(picture => picture.Name), .. layout.Texts.Select(text => text.Name), .. layout.Animations.Select(text => text.Name)];
         foreach (string name in names)
             if (name.Length == 0 || !name.All(char.IsAsciiLetterOrDigit))
                 throw new InvalidDataException($"{layout.FileName}: \"{name}\" is not a valid part name.");
@@ -232,6 +242,47 @@ internal static class ScreenLayoutPatch
         WriteTag(body, ShowFrame, []);
         Write16(body, 0); // end
         return body.ToArray();
+    }
+
+    /// <summary>
+    /// A clip with a frame for each one of the animation, that shows `still` as the marks say. Without a script of its own the game plays it
+    /// over and over; the mod stops the ones it plays itself (Nightclash.GameApi.UI.Animation).
+    /// </summary>
+    static byte[] AnimationClip(ushort character, ushort still, AnimatedText text)
+    {
+        using var body = new MemoryStream();
+        Write16(body, character);
+        Write16(body, (ushort)text.FrameCount);
+        for (int frame = 0; frame < text.FrameCount; frame++)
+        {
+            AnimationMark look = GetLook(text.Marks, frame);
+            ushort? shown = frame == 0 ? still : null; // after the first frame it only changes
+            WriteTag(body, PlaceObject2, ArenaBannersPatch.Placement(1, shown, null, look.MoveX, 0, look.Scale, look.Opacity));
+            WriteTag(body, ShowFrame, []);
+        }
+        Write16(body, 0); // end
+        return body.ToArray();
+    }
+
+    /// <summary>
+    /// How a part looks at a frame: on a mark, or between two.
+    /// </summary>
+    static AnimationMark GetLook(AnimationMark[] marks, int frame)
+    {
+        AnimationMark before = marks.Last(mark => mark.Frame <= frame);
+        AnimationMark? after = marks.FirstOrDefault(mark => mark.Frame > frame);
+        if (after == null)
+        {
+            return before;
+        }
+        double part = (double)(frame - before.Frame) / (after.Frame - before.Frame);
+        return new AnimationMark
+        {
+            Frame = frame,
+            MoveX = (int)Math.Round(before.MoveX + (after.MoveX - before.MoveX) * part),
+            Scale = before.Scale + (after.Scale - before.Scale) * part,
+            Opacity = before.Opacity + (after.Opacity - before.Opacity) * part,
+        };
     }
 
     /// <summary>

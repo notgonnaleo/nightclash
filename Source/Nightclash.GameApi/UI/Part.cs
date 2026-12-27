@@ -8,6 +8,8 @@ public class Part
 {
     volatile bool visible = true;
     bool? shownVisible; // what the game's window has now; null = a new window, not written yet
+    private volatile PartPosition? position; // null = where the layout has it
+    private PartPosition? shownPosition;
 
     internal Part(string name) => Name = name;
 
@@ -17,6 +19,14 @@ public class Part
     {
         get => visible;
         set => visible = value;
+    }
+
+    /// <summary>
+    /// Puts the part somewhere else: its top left corner, or its middle for an Animation, in pixels of the layout.
+    /// </summary>
+    public void MoveTo(int x, int y)
+    {
+        position = new PartPosition { X = x, Y = y };
     }
 
     private protected virtual bool ShouldShow => visible;
@@ -35,9 +45,27 @@ public class Part
     }
 
     /// <summary>
+    /// Where the part goes. Null when the window already has it there.
+    /// </summary>
+    internal PartPosition? TakePosition()
+    {
+        PartPosition? wanted = position;
+        if (wanted == shownPosition)
+        {
+            return null;
+        }
+        shownPosition = wanted;
+        return wanted;
+    }
+
+    /// <summary>
     /// The next window is a new one: nothing is written in it yet.
     /// </summary>
-    internal virtual void Forget() => shownVisible = null;
+    internal virtual void Forget()
+    {
+        shownVisible = null;
+        shownPosition = null;
+    }
 }
 
 /// <summary>

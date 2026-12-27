@@ -87,7 +87,8 @@ Rules:
 
 - **Names** have only letters and digits, and no two are the same in a layout. The file name is lower case and starts with `99_`.
 - **What is in front:** boxes, then textures, then pictures, then texts. In each list, the last one is in front.
-- **Nothing moves while the game runs.** To have a piece in two places, put it in both and hide one with `screen.Find("name").Visible`. The scoreboard does it with its rows.
+- **To move a piece while the screen is open:** `screen.Find("name").MoveTo(x, y)`.
+- **Animated texts** go in the layout's `Animations`. With `PlaysByItself` the game repeats it from the moment the screen opens; without it, `screen.Animation("name").Play()` plays it once. Example: `ScreenLayouts.AnimationTest`.
 - **A text's color does not change.** For two colors, put two texts in the same place and leave one empty ("Victory" and "Defeat").
 - **A text's height** is at least its size x 1.2 + 4, or it is cut.
 - **A texture's size** in `new MenuTexture(...)` is the gallery's, always. The size on the screen is the shape's own. A frame stretched too much gets ugly corners.

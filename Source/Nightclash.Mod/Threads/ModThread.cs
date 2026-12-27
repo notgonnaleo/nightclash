@@ -85,6 +85,7 @@ public static class ModThread
                 ScoreboardMenu.Update(session);
                 MenuTest.Update();
                 ScreenTest.Update();
+                AnimationTest.Update();
 
                 string summary = players.Count == 0
                     ? "players: none"

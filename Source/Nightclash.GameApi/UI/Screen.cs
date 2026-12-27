@@ -41,6 +41,10 @@ public sealed class Screen : Menu
             parts.Add(picture.Name, new Picture(picture.Name));
         foreach (TextShape text in layout.Texts)
             parts.Add(text.Name, new Label(text.Name));
+        foreach (AnimatedText text in layout.Animations)
+        {
+            parts.Add(text.Name, new Animation(text));
+        }
     }
 
     internal ScreenLayout Layout { get; }
@@ -78,6 +82,11 @@ public sealed class Screen : Menu
     /// A text of the layout. Throws when the layout has no text with that name.
     /// </summary>
     public Label Label(string name) => Find(name) as Label ?? throw new ArgumentException($"\"{name}\" of {Layout.FileName} is not a text");
+
+    /// <summary>
+    /// A text with an animation. Throws when the layout has none with that name.
+    /// </summary>
+    public Animation Animation(string name) => Find(name) as Animation ?? throw new ArgumentException($"\"{name}\" of {Layout.FileName} is not an animation");
 
     /// <summary>
     /// A box, a texture, a picture or a text of the layout. Throws when the layout has no part with that name.

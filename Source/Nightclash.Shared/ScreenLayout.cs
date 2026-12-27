@@ -14,6 +14,11 @@ public sealed record ScreenLayout(string FileName, BoxShape[] Boxes, PictureShap
     public TextureShape[] Textures { get; init; } = [];
 
     /// <summary>
+    /// The texts with an animation, in front of everything else.
+    /// </summary>
+    public AnimatedText[] Animations { get; init; } = [];
+
+    /// <summary>
     /// Where the rows go, with their text in the middle. Then the side menu's title and background are not shown, and its rows and key
     /// guide are in front of our parts. Null = the side menu as the game has it.
     /// </summary>

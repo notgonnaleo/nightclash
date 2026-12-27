@@ -200,7 +200,7 @@ internal static class ArenaBannersPatch
             ushort field = character++, clip = character++;
             var text = new TextShape("Text", 0, 0, part.Width, part.Size * 3 / 2, part.Size, part.Color, TextAlign.Center);
             ScreenLayoutPatch.WriteTag(output, ScreenLayoutPatch.DefineEditText, ScreenLayoutPatch.TextField(field, text, part.Text));
-            ScreenLayoutPatch.WriteTag(output, ScreenLayoutPatch.DefineSprite, TextClip(clip, field, part));
+            ScreenLayoutPatch.WriteTag(output, ScreenLayoutPatch.DefineSprite, TextClip(clip, field, part.Width, part.Size));
             layers.Add((part.Name, clip, part.X, part.Y, part.GetLook));
         }
 
@@ -240,7 +240,7 @@ internal static class ArenaBannersPatch
     /// A clip with one text, its middle at 0, 0 (it grows from there), with a dark shadow round it so it reads on any background. The
     /// field in it is called "Text_0" in the game's banners, whatever the clip is called.
     /// </summary>
-    static byte[] TextClip(ushort character, ushort field, Part part)
+    internal static byte[] TextClip(ushort character, ushort field, int width, int size)
     {
         const double MiddleOfLetters = 0.55; // of the game's font, from the top of the field, in text sizes
 
@@ -249,7 +249,7 @@ internal static class ArenaBannersPatch
         place.WriteByte(0x01); // has filters
         Write16(place, 1); // depth
         Write16(place, field);
-        place.Write(Matrix(-part.Width / 2, -(int)Math.Round(part.Size * MiddleOfLetters), scale: 1));
+        place.Write(Matrix(-width / 2, -(int)Math.Round(size * MiddleOfLetters), scale: 1));
         place.Write("Text_0\0"u8);
         place.WriteByte(1); // one filter
         place.WriteByte(0); // a drop shadow
@@ -271,9 +271,9 @@ internal static class ArenaBannersPatch
     }
 
     /// <summary>
-    /// Puts a character in the banner's first frame, or changes its size and opacity in a later one (`character` null).
+    /// Puts a character in a clip's first frame, or changes its size and opacity in a later one (`character` null).
     /// </summary>
-    static byte[] Placement(ushort depth, ushort? character, string? name, int x, int y, double scale, double opacity)
+    internal static byte[] Placement(ushort depth, ushort? character, string? name, int x, int y, double scale, double opacity)
     {
         using var body = new MemoryStream();
         int flags = 0x04 | 0x08 | (character != null ? 0x02 : 0x01) | (name != null ? 0x20 : 0); // position, colour, new or moved, name

@@ -33,6 +33,8 @@ internal static unsafe class WindowPartRepository
             (Offsets.GameFunctions.SetPartText, [0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x09, 0x48, 0x8B, 0xDA]),
             (Offsets.GameFunctions.SetPartVisible, [0xE9, 0xD0, 0x66, 0x0E, 0x00]),
             (Offsets.GameFunctions.SetPartIcon, [0x48, 0x89, 0x5C, 0x24, 0x20, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56]),
+            (Offsets.GameFunctions.ShowPartFrame, [0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x09, 0x8B, 0xFA]),
+            (Offsets.GameFunctions.SetPartPosition, [0x4C, 0x8B, 0xDC, 0x53, 0x48, 0x81, 0xEC, 0x30, 0x01, 0x00, 0x00, 0x41, 0x0F, 0x29, 0x73, 0xE8]),
         ];
 
         foreach ((int function, byte[] firstBytes) in signatures)
@@ -95,6 +97,28 @@ internal static unsafe class WindowPartRepository
         byte* found = stackalloc byte[PartBuffer];
         FindPart(window + Offsets.MenuWindow.Scene, BaseClip + part, found);
         ((delegate* unmanaged<byte*, byte*, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.SetPartIcon))(found, icon, 1);
+        ReleasePart(found);
+    }
+
+    /// <summary>
+    /// Shows one frame of a part's animation, which stays there. The first frame is 0.
+    /// </summary>
+    public static void UpdatePartFrame(nint window, string part, int frame)
+    {
+        byte* found = stackalloc byte[PartBuffer];
+        FindPart(window + Offsets.MenuWindow.Scene, BaseClip + part, found);
+        ((delegate* unmanaged<byte*, int, void>)(GameMemory.ExeBase + Offsets.GameFunctions.ShowPartFrame))(found + Offsets.WindowPart.FrameTarget, frame + 1);
+        ReleasePart(found);
+    }
+
+    /// <summary>
+    /// Puts a part of the window somewhere else, in pixels of the layout.
+    /// </summary>
+    public static void UpdatePartPosition(nint window, string part, int x, int y)
+    {
+        byte* found = stackalloc byte[PartBuffer];
+        FindPart(window + Offsets.MenuWindow.Scene, BaseClip + part, found);
+        ((delegate* unmanaged<byte*, float, float, byte*>)(GameMemory.ExeBase + Offsets.GameFunctions.SetPartPosition))(found + Offsets.WindowPart.Value, x, y);
         ReleasePart(found);
     }
 

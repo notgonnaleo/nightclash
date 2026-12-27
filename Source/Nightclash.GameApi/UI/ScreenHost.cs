@@ -220,6 +220,15 @@ public static unsafe class ScreenHost
                 WindowPartRepository.UpdatePartIcon(window, part.Name, icon); // first: it also makes the picture visible
             if (part.TakeVisible(out bool visible))
                 WindowPartRepository.UpdatePartVisible(window, part.Name, visible);
+            PartPosition? position = part.TakePosition();
+            if (position != null)
+            {
+                WindowPartRepository.UpdatePartPosition(window, part.Name, position.X, position.Y);
+            }
+            if (part is Animation animation && animation.TakeFrame(out int frame))
+            {
+                WindowPartRepository.UpdatePartFrame(window, part.Name, frame);
+            }
             if (part is Label label && label.TakeText(out string text))
                 WindowPartRepository.UpdatePartText(window, part.Name, MenuHost.CleanText(text, severalLines: true));
         }

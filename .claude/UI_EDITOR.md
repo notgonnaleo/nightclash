@@ -1,0 +1,239 @@
+# The UI editor (definition)
+
+**Status: approved by Leonardo on 2026-12-27. Stage 1 is done; stage 2 is next.**
+**Owner of:** the drag-and-drop editor for menus, HUD and animated texts: the file format, the parts, the stages, what is still open.
+How to make UI today, without the editor: [UI_GUIDE.md](UI_GUIDE.md). Facts about the game's files: [re/GFX_UI.md](re/GFX_UI.md).
+
+## 1. Goal
+
+Make and change everything the player sees on the screen (menus, HUD, big animated texts) by dragging pieces, not by writing numbers in C#.
+
+- **Who uses it:** Leonardo first. Anyone with the repo and the unpacked game can.
+- **Claude can help:** a screen is a text file that Leonardo changes in the editor and Claude changes by hand.
+- **Not its job:** behavior. When a screen opens, what a button does and which name a text shows stay in C#.
+
+## 2. How it works
+
+```
+editor (browser)  <-->  JSON in the repo  -->  .gfx in Build/gamedata  -->  game
+     drag, save           what we commit         written on F5              the mod opens and fills it
+```
+
+The JSON is the project, as in a video editor; the `.gfx` is the exported video. Nobody edits the `.gfx`, and it never goes to git.
+
+| Part | Does | Made by |
+|---|---|---|
+| `Andre.SoulsFormats` (Smithbox 3.0) | reads and writes `.gfx` files | Smithbox |
+| `Nightclash.Gfx` | turns our JSON into `.gfx`, and a game screen into something the editor can draw | us |
+| `Nightclash.Editor` | the page and the small local server that opens and saves | us |
+| `Nightclash.Tools` | builds the game data on F5, now from the JSON | exists |
+| `Nightclash.Mod` | opens the screen and fills its texts and icons by name | exists |
+
+## 3. Folders
+
+```
+Source/
+  Nightclash.Shared/UI/
+    Screens/        screens of ours             scoreboard.json, room.json
+    Banners/        big animated texts          countdown.json, round-score.json
+    GameChanges/    changes to a game screen    match-clock.json, save-icon.json, status-scoreboard.json
+    Models/         the format in C#, one file per model
+    Names/          written by the build: the names of the pieces as C# constants
+  Nightclash.Gfx/
+    Models/         a screen of the game and its pieces, as read
+    Reading/        a game screen into pieces, for the editor
+    Writing/        our JSON into a game file: screens, changes, banners
+    Checks/         what stops the build: two pieces with one name, a texture that does not exist
+  Nightclash.Editor/
+    Program.cs
+    Endpoints/      open, save, list textures
+    wwwroot/
+      index.html
+      shared/       undo, panels, timeline: what a future map editor would use too
+      screens/      the UI editor itself
+      lib/          the libraries, copied in with their licenses
+```
+
+- **HUD has no folder of its own.** A text on the HUD is a piece added to a game screen (`01_000_fe`), the same thing as moving the save icon.
+- **`Nightclash.Gfx` only knows files.** It has no page, takes no textures out of the game and does nothing with the game running. The name is the game's file extension.
+- **Smithbox stays out of the mod.** Only `Nightclash.Gfx` uses it, and only the editor and the tools use `Nightclash.Gfx`.
+- **One editor project.** Map or character editors would be new folders in it, created when they start. First see if Smithbox or DSAnimStudio already does the job.
+
+## 4. The format
+
+Positions are pixels of the 1920x1080 stage. A frame is 1/30 of a second, and the first one is 0. In `pieces`, what comes later is in front.
+
+### Three kinds of file
+
+| `kind` | What it is | Its own fields |
+|---|---|---|
+| `screen` | a screen of ours | `file`; `rows`, where the buttons go |
+| `change` | only the difference to a game screen | `file`; `change`, pieces that move or hide; `add`, new pieces |
+| `banner` | a big text, in the place of one the game never plays | `file`; `replaces`; `frames` |
+
+### Pieces
+
+| `type` | What it is | Its own fields |
+|---|---|---|
+| `texture` | a texture of the game | `texture`, `opacity` |
+| `picture` | a place for an icon the mod chooses | |
+| `text` | a text | `size`, `color`, `align`, `halo`; `text` or `sample` |
+| `box` | the soft dark panel | |
+| `fill` | one plain color, such as the black behind the score between rounds | `color`, `opacity` |
+| `group` | pieces that go together | `pieces`, `repeat`, `exceptions` |
+
+All have `name`, `x`, `y`, `width`, `height`. The name is how the mod finds the piece.
+
+- **`text`** is fixed and goes into the game. **`sample`** shows only in the editor, for a text the mod writes ("Samuel", "1:24").
+- **`hidden`** also counts only in the editor, for pieces in the same place, such as "Victory" and "Defeat".
+
+### Example: a repeated row
+
+The scoreboard draws its row once and repeats it:
+
+```json
+{
+  "type": "group", "name": "Row", "x": 240, "y": 246,
+  "repeat": { "count": 6, "x": 0, "y": 94 },
+  "exceptions": [ { "copy": 0, "piece": "Place", "color": "#E6C874" } ],
+  "pieces": [
+    { "type": "picture", "name": "Hero", "x": 104, "y": 2, "width": 82, "height": 82 },
+    { "type": "text", "name": "Place", "x": 36, "y": 17, "width": 60, "height": 54, "size": 36, "color": "#A9B3C3", "align": "center" }
+  ]
+}
+```
+
+- **`repeat`**: 6 copies, each 94 pixels lower. Changing one changes all.
+- The mod moves a copy when it needs to, such as the gap between two teams. Today's scoreboard has every row in all its places instead, because we could not move a piece when it was made.
+- **`exceptions`**: what is different in one copy, here the winner's place in gold.
+- The mod sees the names joined: `Row0Hero`.
+
+### Example: a change in a game screen
+
+```json
+{ "kind": "change", "file": "01_002_fe_saveicon", "change": [ { "piece": "AutoSaveIcon", "y": 182 } ] }
+```
+
+- A piece inside others is a path, as the game writes it: `Item_0_0/Level`. One without a name is its depth: `[18]`.
+- A change can set `x`, `y`, `scaleX`, `scaleY` and `visible`. What it does not say stays as the game has it.
+- `add` can say `"parent"`, the piece the new ones go in, as the kills and deaths in each player's row of the Status page.
+- Several files can change the same screen. Two that change the same thing of the same piece stop the build.
+
+### Example: an animation
+
+```json
+{ "type": "text", "text": "3", "x": 960, "y": 425, "width": 1920, "size": 400, "color": "#F4EEDD", "align": "center",
+  "animate": {
+    "scale":   [ { "frame": -1, "value": 1.5 }, { "frame": 5, "value": 1, "ease": "out" } ],
+    "opacity": [ { "frame": -1, "value": 0 }, { "frame": 5, "value": 1 }, { "frame": 24, "value": 1 }, { "frame": 30, "value": 0 } ]
+  } }
+```
+
+- Each value has marks in time, and the build works out the frames between two marks.
+- `x`, `y`, `scale`, `rotation`, `opacity` and `color` can have marks. A piece without `animate` stands still.
+- `ease`: nothing = steady, `out` = slows down at the end, `in` = starts slowly, `hold` = jumps.
+- A mark may be before frame 0: the piece is then already on its way when it shows.
+
+### Names in C#
+
+On F5 the build also writes the names as constants (`Names/ScoreboardNames.cs`). A piece renamed in the editor and not in the mod is then an error when compiling, not a hole on the screen.
+
+## 5. The editor
+
+`dotnet run --project Source/Nightclash.Editor` starts it and opens the browser.
+
+```
++-----------+------------------------------+-------------+
+| screens   |                              | properties  |
+| pieces    |     the 1920x1080 stage      | of the      |
+| textures  |                              | piece       |
++-----------+------------------------------+-------------+
+| timeline                                               |
++--------------------------------------------------------+
+```
+
+- **Stage:** drag, resize, rotate, snap to other pieces, zoom, select several, arrow keys for one pixel.
+- **Left:** our screens and the game's, the list of pieces (order, hide, lock), and the gallery of textures to drag in.
+- **Right:** the numbers, color, text and sample of the selected piece.
+- **Bottom:** the timeline, from stage 5.
+- **Always:** undo and redo, and save with Ctrl+S. It never saves by itself.
+
+Rules:
+
+- The server answers only this PC (127.0.0.1) and writes only inside `Nightclash.Shared/UI`.
+- **JavaScript only draws and drags.** Reading, checking, saving and everything about `.gfx` is C#.
+- Plain JavaScript files, no npm and no build step. Stage: Konva (MIT). The timeline is ours: the ready one we found has had no release since 2024.
+- The game's textures come from the gallery's folder in `Build/`, outside git.
+- What the server checks before saving: names (letters and digits, no two the same), textures that exist, text boxes too low for their letters.
+
+**The picture is close to the game, not equal.** The letters and the glow can differ a little. The last check is always in the game.
+
+## 6. Why these choices
+
+| Choice | Instead of | Because |
+|---|---|---|
+| JSON | C# | an editor cannot safely rewrite C# |
+| JSON | the `.gfx` itself | it is binary, bad in git, and would put the game's files in the repo |
+| Our editor | Smithbox 3.0's own | it moves and recolors what exists; we found no way in it to add pieces, and no timeline to edit `[SOURCE: its code, 2026-12-27]` |
+| Our editor | Adobe Animate | paid, gets no new features, does not know the game's pieces |
+| Web page | Avalonia or Raylib | more is ready: handles to drag and resize, and 3D for later editors |
+| Smithbox's library | JPEXS | see §7; JPEXS stays only for a second opinion |
+
+Our repo and Smithbox have the same license (GPL 3), so using its code is fine.
+
+## 7. What is proven
+
+| Claim | Evidence |
+|---|---|
+| Smithbox's library writes back all 106 screens of the game and our 9 files byte by byte, in about 1 s | `[VERIFIED: test program, Smithbox 3.0.0, 2026-12-27]` |
+| Moving one piece of `05_100_result` changes only that piece, of 4505 parts | `[VERIFIED: same]` |
+| It can write a new animated screen from a JSON | `[VERIFIED: 3 pieces, 30 frames, drawn with JPEXS]` |
+| The format describes today's scoreboard: 191 pieces, 0 different from `ScreenLayouts` | `[VERIFIED: test program, 2026-12-27]` |
+| It describes the 3, 2, 1: title, "3" and "FIGHT!" have the same scale and opacity in all 124 frames | `[VERIFIED: same]` |
+| The room, the Status page and the score between rounds fit the format | not compared yet: stage 2 |
+| JPEXS is no base: 4 of 4 screens came back slightly different, and the HUD took 26 s to read | `[VERIFIED: ffdec 26.4.0]` |
+| JPEXS is no preview: it does not draw a picture placed straight on the stage | `[VERIFIED: same]` |
+| An animation of ours plays in a banner | `[VERIFIED: in game, the Arena countdown]` |
+| An animation of ours plays inside a `Screen` | `[VERIFIED: in game, testing-log/2026-12-27-screen-animations.md]` |
+| The mod can start an animation when it wants (someone dies, a point is scored) | `[VERIFIED: same]` |
+| The mod can move a piece while the game runs | `[VERIFIED: same]` |
+| Smithbox 3.0 builds the same game data as 2.2.6 | `UNKNOWN`: stage 2 |
+
+## 8. Stages
+
+Each one is useful by itself, so we can stop after any of them.
+
+**1. Animation test in the game (done 2026-12-27).** A test screen with one animation that plays when it opens and one the mod starts with a button.
+Done = Leonardo sees both. If only the first works, the timeline is for animations that play by themselves, and the rest of the plan stays the same.
+
+**2. The base.** Smithbox 3.0, `Nightclash.Gfx`, the format, and what exists today turned into JSON: room, scoreboard, match clock, Status page, save icon, the two banners.
+Done = the new files have the same pieces, places, colors and frames as today's (the scoreboard's rows once each, moved by the mod), checked by a test, and one match in the game looks the same.
+The five patch classes that repeat the `.gfx` code go away.
+
+**3. The editor for screens.** Everything of §5 without the timeline and the game's screens.
+Done = Leonardo makes a new screen from nothing and sees it in the game without writing a position.
+
+**4. HUD and the game's screens.** Open any of the 106, move or hide its pieces, add ours. The editor shows every piece of the file, also the ones the game shows only at times, so it needs hiding and searching.
+Done = the match clock moves by dragging it over the real HUD.
+
+**5. Timeline.** Marks, easing, play and pause, banners.
+Done = the 3, 2, 1 is changed in the editor and plays in the game.
+
+**Later, not planned:**
+
+- See a change with the game open. `gfx-reloader` (MIT) does it for Elden Ring; Nightreign would need its own addresses.
+- Masks, blend modes and filters other than the halo. The game's own are kept, but cannot be edited.
+- Map, character and cutscene editors, maybe driving Smithbox from our page.
+
+## 9. Limits
+
+- At most 20 buttons in a screen, in one column, as today.
+- The mod can move, show and hide a piece while the game runs. Its color changes only in an animation.
+- Only textures that are always in memory. A picture of our own in the middle of a screen is possible in the format of the file, but is not in the plan.
+- After a game patch, `change` and `banner` files stop the build until someone checks them, as the patches do today.
+
+## 10. Decided (Leonardo, 2026-12-27)
+
+1. The HUD comes before the timeline.
+2. The first version of the editor does what §5 says.
+3. Stage 2 replaces all the C# layouts at once, so there is one way only.

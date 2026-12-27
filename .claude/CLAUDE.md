@@ -19,6 +19,7 @@ column says when a doc is worth its tokens.
 | [CONSOLE.md](CONSOLE.md) | Developer console design and command table | Adding or using a console command |
 | [re/MEMORY_MAP.md](re/MEMORY_MAP.md) | **Every memory location we found**, behaviour, how it was confirmed | Touching game memory |
 | [UI_GUIDE.md](UI_GUIDE.md) | **How to make a screen, a HUD text or a banner** with the game's own pieces, and the texture gallery | Making or changing any UI |
+| [UI_EDITOR.md](UI_EDITOR.md) | The drag-and-drop UI editor: file format, parts, stages (approved; stage 1 done) | Working on the editor or its file format |
 | [re/GFX_UI.md](re/GFX_UI.md) | The game's menu / HUD files (Scaleform GFx): JPEXS workflow, what loads, adding elements, live values | Changing how a menu or the HUD looks |
 | [re/UI_CATALOG.md](re/UI_CATALOG.md) | Generated: the 148 window classes and the 106 layout files with their named parts | Looking for a game UI part to reuse (search it, 58 KB) |
 | [TECHNICAL_NOTES.md](TECHNICAL_NOTES.md) | Version pins, stack, Seamless Co-op facts, non-memory engine facts, ADRs | Version or engine questions |

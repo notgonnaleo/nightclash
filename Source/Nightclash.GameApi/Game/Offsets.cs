@@ -224,6 +224,8 @@ internal static class Offsets
         public const int SetPartText = 0x792C70; // (part + WindowPart.TextTarget, utf-16 text): does nothing when the part does not exist (GFX_UI §10)
         public const int SetPartVisible = 0x777770; // (part, u8): does nothing when the part does not exist (GFX_UI §10)
         public const int SetPartIcon = 0x794E30; // (part, icon*, u8 1 = keep the part's size): paints the icon over the shape in the part and shows it, or hides the part when the texture is not there (GFX_UI §11)
+        public const int ShowPartFrame = 0x792620; // (part + WindowPart.FrameTarget, edx = frame, the first is 1): stops the part's animation on that frame; does nothing when it already stands there (game 1.03.3, GFX_UI §10)
+        public const int SetPartPosition = 0xED0CC0; // (part + WindowPart.Value, float x in xmm1, float y in xmm2): does nothing when the part does not exist (game 1.03.3, GFX_UI §10)
         public const int CloseWindows = 0x8668E0; // GAME THREAD. (): closes the game's windows, what a dialogue's ForceCloseMenu runs (MEMORY_MAP §33)
         public const int ShowToast = 0x86833F; // (UserDispLogParam row, chr, u8 kind, u32 id, a5, a6): shows that row as a toast
         public const int FindCharacterByMapId = 0x5197E0; // (WorldChrMan*, u32 map id) -> character or null
@@ -341,6 +343,7 @@ internal static class Offsets
     public static class WindowPart
     {
         public const int TextTarget = 0x08;
+        public const int FrameTarget = 0x18;
         public const int Value = 0x28;
     }
 
