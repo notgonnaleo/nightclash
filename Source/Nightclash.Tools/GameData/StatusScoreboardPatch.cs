@@ -28,7 +28,7 @@ internal static class StatusScoreboardPatch
     const int OffScreen = -5000;
 
     /// <summary>A placement's new position and scale.</summary>
-    readonly record struct Place(int X, int Y, double ScaleX = 1, double ScaleY = 1);
+    internal readonly record struct Place(int X, int Y, double ScaleX = 1, double ScaleY = 1);
 
     /// <summary>The row clip's parts, by depth (the same depth in every frame, also in its "Grayout" frames).</summary>
     static readonly Dictionary<ushort, Place> RowParts = new()
@@ -168,7 +168,7 @@ internal static class StatusScoreboardPatch
     /// SWF MATRIX: has scale (1 bit) [bits (5), x, y as 16.16], has rotation (1) [bits (5), two values], bits (5), x, y in twips;
     /// whole bytes.
     /// </summary>
-    static byte[] Matrix(Place place)
+    internal static byte[] Matrix(Place place)
     {
         int sx = (int)Math.Round(place.ScaleX * 65536), sy = (int)Math.Round(place.ScaleY * 65536);
         int x = place.X * 20, y = place.Y * 20;
@@ -193,7 +193,7 @@ internal static class StatusScoreboardPatch
     /// <summary>
     /// How many bytes the MATRIX at the start of `data` takes.
     /// </summary>
-    static int MatrixLength(ReadOnlySpan<byte> data)
+    internal static int MatrixLength(ReadOnlySpan<byte> data)
     {
         int bit = 0;
         uint Read(ReadOnlySpan<byte> bytes, int count)

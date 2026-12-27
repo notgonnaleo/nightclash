@@ -180,6 +180,7 @@ internal static class Offsets
         public const int ScriptEnvironmentSwitch = 0x408030; // (id, Lua state, character, r9) -> answer: what ScriptEnvironment.Switch holds (MEMORY_MAP §14)
         public const int FrameUpdate = 0x53E600; // (manager, rdx) runs every frame on the game thread: GameThread hooks its call (CallSites.FrameUpdate)
         public const int FeUpdate = 0x7C5710; // (CSFeMan*, float dt in xmm1, r8, r9) -> rax: the menu system's update, every frame on the game thread; ToastRepository hooks its call (CallSites.FeUpdate, MEMORY_MAP §13)
+        public const int HudUpdate = 0x99D860; // GAME THREAD. (HUD, float dt in xmm1): the combat screen's update, every frame while it exists. The HUD starts with its own scene, what FindWindowPart takes: HudTimerRepository hooks its call (CallSites.HudUpdate, MEMORY_MAP §20)
         public const int RemoveItem = 0x1F3E90; // (EquipGameData*, inventory index, signed quantity change, u8)
         public const int EquipWeapon = 0x1F3430; // (EquipGameData*, hand slot 0..5, inventory index, bool)
         public const int ClearHand = 0x1F1540; // (EquipGameData*, hand slot 0..5, u8): puts Unarmed in the slot, what the game's own menu calls to unequip
@@ -426,6 +427,7 @@ internal static class Offsets
         public const int ListWindowUpdate = 0x973729; // GameFunctions.UpdateListWindow, in the update of the dialogues' side menu (CSEventListDialog): ScreenHost (GFX_UI §11)
         public const int ChooseListRow = 0x7F0F7D; // GameFunctions.ChooseListRow, when the player presses a row (not when the cursor only moves to it): ScreenHost (GFX_UI §11)
         public const int FeUpdate = 0x7B5DD4; // GameFunctions.FeUpdate, its only direct call (in the menu update): ToastRepository shows toasts from here (game 1.03.3, static read 2026-12-11, MEMORY_MAP §13)
+        public const int HudUpdate = 0x9AD36E; // GameFunctions.HudUpdate, its only direct call: HudTimerRepository (game 1.03.3, static read 2026-12-26, MEMORY_MAP §20)
         public const int RespawnFileWait = 0x5CB5F4; // FileQueueIdle, in the death respawn's first wait (ResLoadEnd); RespawnRepository (game 1.03.3, static read 2026-12-12, MEMORY_MAP §17)
         public const int RespawnWorldWait = 0x5CBB73; // WorldReady, in the death respawn's second wait (StableAllEnd) (MEMORY_MAP §17)
         public const int KillRuneCredit = 0x3DE800; // RuneCredit, in the death credit: the dying character's runes to the local player (MEMORY_MAP §21)

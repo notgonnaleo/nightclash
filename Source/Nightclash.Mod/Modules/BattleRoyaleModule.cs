@@ -88,6 +88,7 @@ public static class BattleRoyaleModule
     static bool dayTwoSpeedLogged;
     static bool dayOneEndSent;
     static bool active;
+    static long matchSince; // Stopwatch timestamp
     static bool dayTwoMorningSeen;
     static long? deathmatchSince; // Stopwatch timestamp
     static float closeFrom;
@@ -112,11 +113,53 @@ public static class BattleRoyaleModule
         if (!active)
         {
             active = true;
+            matchSince = Stopwatch.GetTimestamp();
             Log.Info($"[BR] match: clock {clock.Time.Text} speed {clock.ClockSpeed:F1} radius {clock.CircleRadius:F1}");
         }
 
         UpdateFreeDayOne(snapshot, clock);
         UpdateDeathmatch(snapshot, clock);
+    }
+
+    /// <summary>
+    /// The clock on the combat screen: the day and the time since the match started; in the deathmatch, red, the time until the circle
+    /// closes, then the time until it is gone. Null outside a match.
+    /// </summary>
+    internal static HudTimer? GetHudTimer()
+    {
+        if (!active)
+        {
+            return null;
+        }
+        if (deathmatchSince != null)
+        {
+            double elapsed = Stopwatch.GetElapsedTime(deathmatchSince.Value).TotalSeconds;
+            return new HudTimer
+            {
+                IsCentered = false,
+                IsRed = true,
+                Title = elapsed < DeathmatchHoldSeconds ? "Circle closes in" : "Circle closing",
+                Time = HudTimerModule.GetTimeText(GetDeathmatchSecondsLeft(elapsed, DeathmatchHoldSeconds, DeathmatchCloseSeconds)),
+            };
+        }
+
+        int day = EventFlagRepository.IsFlagOn(DayTwoFlag) == true ? 2 : 1;
+        return new HudTimer
+        {
+            IsCentered = false,
+            IsRed = false,
+            Title = $"Day {day}",
+            Time = HudTimerModule.GetTimeText((long)Stopwatch.GetElapsedTime(matchSince).TotalSeconds),
+        };
+    }
+
+    /// <summary>
+    /// The deathmatch clock this many seconds after it started, rounded up: until the circle starts to close, then until it is gone.
+    /// </summary>
+    internal static long GetDeathmatchSecondsLeft(double elapsedSeconds, int holdSeconds, int closeSeconds)
+    {
+        double end = elapsedSeconds < holdSeconds ? holdSeconds : holdSeconds + closeSeconds;
+        return (long)Math.Ceiling(Math.Max(0, end - elapsedSeconds));
     }
 
     static void UpdateDeathmatch(GameSnapshot snapshot, NightTide clock)

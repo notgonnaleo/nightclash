@@ -62,6 +62,7 @@ public static class ModThread
                 ArenaModule.Update(session);
                 ArenaRoundModule.Update(session);
                 BattleRoyaleModule.Update(session);
+                HudTimerModule.Update(session);
                 BattleRoyaleDifficultyModule.Update(session);
                 BattleRoyaleCombatModule.Update(session);
                 BattleRoyaleLootModule.Update(session);
@@ -229,6 +230,15 @@ public static class ModThread
         catch (Exception e)
         {
             Log.Error($"[SCOREBOARD] the pause menu's Status page shows no K/D: {e.Message}");
+        }
+
+        try
+        {
+            HudTimerRepository.InstallHudTimerHook();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[HUD] the combat screen shows no match clock: {e.Message}");
         }
 
         try

@@ -210,9 +210,12 @@ public class ArenaRoundTests
     [InlineData(0, 180u)]
     [InlineData(1, 180u)]
     [InlineData(1000, 179u)]
-    [InlineData(180000, 0u)]
-    [InlineData(200000, 0u)] // the overtime
-    public void RoundClockCountsThreeMinutesDown(long foughtMs, uint seconds)
+    [InlineData(179999, 1u)]
+    [InlineData(180000, 60u)] // the overtime has its own minute
+    [InlineData(200000, 40u)]
+    [InlineData(240000, 0u)]
+    [InlineData(250000, 0u)]
+    public void RoundClockCountsThreeMinutesDownThenTheOvertime(long foughtMs, uint seconds)
     {
         Assert.Equal(seconds, ArenaRoundModule.GetSecondsLeft(foughtMs));
     }

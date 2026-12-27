@@ -554,3 +554,9 @@ Replaces "Respawn far is back" (2026-12-10).
   The choice is not kept when the game closes (Leonardo). Layout: CUSTOM_MATCHES §3a, §3d.
 - 2026-12-26: a rival's map marker makes no sound and shows no toast, item markers included; a teammate's marker is vanilla, its toast too
   (Leonardo). It replaces "a teammate's toast goes too" of 2026-11-02. How: re/TOAST_KILLFEED.md §1.
+- 2026-12-26: the match clock is a text of our own on the combat screen (Leonardo, from a mockup). Arena: in the middle at the top (not at
+  the compass's height: the Arena has no compass), "Round 2 · 1 – 0" and the time left, red in the overtime with the overtime's time left.
+  Battle Royale: under the runes, "Day 2" and the match time; in the deathmatch, red, "Circle closes in" with the time left. The Arena's
+  rune counter shows runes again. It replaces the rune counter as the clock (2026-11-17). Fields: `HudTimerLayout`.
+  The game's save icon showed right over the corner clock: it moves down, under the clock (`SaveIconPatch`), in every mode.
+  The letters have a black halo, the effect the game puts on the names over the heads: over a bright scene the plain text was hard to read.

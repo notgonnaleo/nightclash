@@ -27,3 +27,9 @@
 ## Duchess Balancear
 - Invisibilidade vanilla dela eh mto ruim = Fazer ela ficar 100% invisivel a olho normal + Nao ser possivel dar target por ninguem  
 - Habilidade do gatilho esquerdo dela (relogio) aparentemente funciona mas quero ver como funciona exatametne e pq so funcinou alguma vezes contra o samuel. se for algo normal euq ueria tentar fazer com q o relogio pegasse mais vezes
+
+## Stamina Bug com Samuel
+- Por algum motivo a stamina nao descia enquanto o palyer corria no modo arena (Ver log com samuel)
+
+## Arena
+- Ver como q fica o placar/transicao de round e contador de rounds na tela pra quando for 2x2,3x3 e ate mesmo pro free-for-all 

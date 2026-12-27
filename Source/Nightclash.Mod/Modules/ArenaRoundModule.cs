@@ -21,7 +21,7 @@ namespace Nightclash.Mod.Modules;
 /// - A round lasts RoundLimitMs ("One minute left!" a minute before). Then the overtime: for up to OvertimeMs each game drains
 ///   its own player's HP (OvertimeDrainPerSecond of the maximum), so the first team down loses; none by then = the team with
 ///   more HP wins, the average of its players in percent of their maximum (closer than DrawWithin = a draw).
-/// - The rune counter shows the round's seconds left (the real rune count comes back when the match is over).
+/// - The clock on the combat screen shows the round, the score and the time left, red in the overtime (HudTimerModule).
 /// - One ultimate per round: every round starts with the gauge full; once used it does not charge again until the next round.
 /// - The level stays at 15 while the rounds are played (ArenaLoadoutModule.KeepArenaLevel).
 /// - Between rounds the score covers the scene (ArenaScoreScreen, the player frozen) while a player who is out stands up; then the screen
@@ -153,7 +153,7 @@ public static class ArenaRoundModule
 
     internal static string DebugStatus => step == Step.Off
         ? step.ToString()
-        : $"{step}  {localWins}-{rivalWins}  ({ClockSeconds(Environment.TickCount64)}s)";
+        : $"{step}  {localWins}-{rivalWins}  ({GetSecondsLeft(GetFoughtMs(Environment.TickCount64))}s)";
     static bool everyoneSeenUp; // every player was up since this round started
     static long waitingSinceMs; // on the spawn, waiting for every player to be ready
     static bool screenBackAlone; // no rival came to the first round in time: the screen is back meanwhile
@@ -191,16 +191,13 @@ public static class ArenaRoundModule
     static long teamOutSinceMs; // a team is out and the verdict waits, 0 = both teams fight
     static bool warned, overtimeSaid;
     static long lastDrainMs;
-    static uint clockAtRoundEnd; // the seconds the clock showed when the round ended, held until the reset
+    static long foughtAtRoundEndMs; // how long the round was fought and its number, held for the clock until the reset
+    static int roundAtRoundEnd;
     static long roundOverAtMs;
     static long sceneCoveredSinceMs; // the score, or the black screen, was asked to cover the round's end at, 0 = not yet
     static long scoreSinceMs; // the score was shown at, 0 = it is not on the screen
     static long blackScreenSinceMs; // the black screen was asked at, 0 = not in this round's end
     static long invincibleSinceMs; // when the invincible flag was seen ON, 0 = it is OFF
-
-    // The rune counter shows the clock: whose rune count it was (the character and the world it was loaded in) and the count
-    // from before the first write, null = not shown.
-    static (ulong Handle, long WorldId, uint Runes)? savedRunes;
 
     // One ultimate per round: seen full this round, and the lowest charge since it was used (null = not used yet).
     static bool ultimateSeenFull;
@@ -238,7 +235,6 @@ public static class ArenaRoundModule
             ArenaSpectateModule.Stop();
             ArenaLoadoutModule.StopKeepingArenaLevel();
             ResetUltimate();
-            savedRunes = null; // a new character or world: the old rune count belongs to the old one
             return;
         }
 
@@ -320,7 +316,6 @@ public static class ArenaRoundModule
         }
 
         bool inPlay = step is not (Step.Off or Step.MatchOver);
-        ShowClock(local, snapshot.WorldId, inPlay ? ClockSeconds(now) : null);
         if (inPlay)
         {
             ArenaLoadoutModule.KeepArenaLevel(local);
@@ -721,7 +716,7 @@ public static class ArenaRoundModule
         }
 
         long fought = now - fightSinceMs;
-        bool overtime = fought >= RoundLimitMs;
+        bool overtime = IsOvertime(fought);
         if (!localOut && IsBeaten(local))
         {
             localOut = true;
@@ -1108,7 +1103,8 @@ public static class ArenaRoundModule
     static void StopRound(long now)
     {
         ProtectPlayer(now);
-        clockAtRoundEnd = ClockSeconds(now);
+        foughtAtRoundEndMs = GetFoughtMs(now);
+        roundAtRoundEnd = RoundNumber(); // before the score changes
         roundOverAtMs = now;
         step = Step.RoundOver;
     }
@@ -1216,50 +1212,52 @@ public static class ArenaRoundModule
     }
 
     /// <summary>
-    /// The seconds the clock shows: counting down while a round is fought (0 in the overtime), held at the round end until the
-    /// player goes back to its spawn, then the next round's full limit.
+    /// How long the round of the clock has been fought: held at the round end until the player goes back to its spawn, then 0 until
+    /// the next round starts.
     /// </summary>
-    static uint ClockSeconds(long now) => step switch
+    static long GetFoughtMs(long now) => step switch
     {
-        Step.Fighting => GetSecondsLeft(now - fightSinceMs),
-        Step.RoundOver => clockAtRoundEnd,
-        _ => (uint)(RoundLimitMs / 1000),
+        Step.Fighting => now - fightSinceMs,
+        Step.RoundOver => foughtAtRoundEndMs,
+        _ => 0,
     };
 
     /// <summary>
-    /// The round's seconds left after this long, rounded up; 0 in the overtime.
+    /// The clock on the combat screen: the round, the score and the time left; in the overtime, red, the overtime's time left. Null
+    /// outside a match and once it is decided.
     /// </summary>
-    internal static uint GetSecondsLeft(long foughtMs)
+    internal static HudTimer? GetHudTimer()
     {
-        return (uint)((Math.Max(0, RoundLimitMs - foughtMs) + 999) / 1000);
+        if (step is Step.Off or Step.MatchOver)
+        {
+            return null;
+        }
+
+        long fought = GetFoughtMs(Environment.TickCount64);
+        bool overtime = IsOvertime(fought);
+        int round = step == Step.RoundOver ? roundAtRoundEnd : RoundNumber();
+        string title = overtime ? "Overtime" : $"Round {round}";
+        return new HudTimer
+        {
+            IsCentered = true,
+            IsRed = overtime,
+            Title = $"{title} · {localWins} – {rivalWins}",
+            Time = HudTimerModule.GetTimeText(GetSecondsLeft(fought)),
+        };
+    }
+
+    internal static bool IsOvertime(long foughtMs)
+    {
+        return foughtMs >= RoundLimitMs;
     }
 
     /// <summary>
-    /// The rune counter shows `seconds`; null = no clock: the rune count from before the clock comes back.
+    /// The seconds left after this long, rounded up: the round's, then the overtime's.
     /// </summary>
-    private static void ShowClock(Player local, long worldId, uint? seconds)
+    internal static uint GetSecondsLeft(long foughtMs)
     {
-        if (local.Stats is not { } stats)
-            return; // the player's data is still loading
-        if (seconds is null)
-        {
-            if (savedRunes is { } saved)
-            {
-                if (saved.Handle == local.Handle && saved.WorldId == worldId && PlayerRepository.UpdateRunes(local, saved.Runes))
-                    Log.Info($"[ROUND] clock off: rune count {saved.Runes} put back");
-                savedRunes = null;
-            }
-            return;
-        }
-
-        uint runes = stats.Runes;
-        if (savedRunes is null)
-        {
-            savedRunes = (local.Handle, worldId, runes);
-            Log.Info($"[ROUND] clock on: rune count {runes} kept, the counter shows the round's seconds left");
-        }
-        if (runes != seconds.Value)
-            PlayerRepository.UpdateRunes(local, seconds.Value);
+        long limit = IsOvertime(foughtMs) ? RoundLimitMs + OvertimeMs : RoundLimitMs;
+        return (uint)((Math.Max(0, limit - foughtMs) + 999) / 1000);
     }
 
     /// <summary>

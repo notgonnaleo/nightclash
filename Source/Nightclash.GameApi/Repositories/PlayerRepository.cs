@@ -63,22 +63,6 @@ public static class PlayerRepository
     }
 
     /// <summary>
-    /// Sets the rune count the HUD shows at the top right. False when the player's data is not loaded.
-    /// Only lasts on this game's own player.
-    /// </summary>
-    public static bool UpdateRunes(Player player, uint runes)
-    {
-        nint gameData = GetGameDataAddress(player.Address);
-        if (gameData == 0)
-        {
-            return false;
-        }
-
-        GameMemory.Write(gameData + Offsets.PlayerGameData.Runes, runes);
-        return true;
-    }
-
-    /// <summary>
     /// GAME THREAD. Kills the player at once, with no downed state, as a fall off a cliff does: the player gets SpEffect 102130
     /// ("die at once": the player script then skips the down and ends one already running, archive/research/M5-8-death.md),
     /// then the game's own "force character death" (event command 2004[4]) takes HP to 0. The SpEffect is taken off again

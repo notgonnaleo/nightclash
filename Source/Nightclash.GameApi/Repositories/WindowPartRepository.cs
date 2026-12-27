@@ -16,6 +16,11 @@ internal static unsafe class WindowPartRepository
     private const int PartBuffer = 0x100;
 
     /// <summary>
+    /// Every part we add to one of our own windows sits in this clip of the layout (Nightclash.Tools ScreenLayoutPatch).
+    /// </summary>
+    private const string BaseClip = "Base/";
+
+    /// <summary>
     /// The game functions that change a window's parts are the ones of game 1.03.3. False (and the log says which one) when
     /// not: then no part may be changed.
     /// </summary>
@@ -45,8 +50,17 @@ internal static unsafe class WindowPartRepository
     /// </summary>
     public static void UpdatePartText(nint window, string part, string text)
     {
+        UpdateScenePartText(window + Offsets.MenuWindow.Scene, BaseClip + part, text);
+    }
+
+    /// <summary>
+    /// Shows `text` in a text part of a scene: a window's (its MenuWindow.Scene) or the HUD, which is a scene itself. `path` is
+    /// the part's name, with the clips it sits in before it ("Base/Title").
+    /// </summary>
+    public static void UpdateScenePartText(nint scene, string path, string text)
+    {
         byte* found = stackalloc byte[PartBuffer];
-        FindPart(window, part, found);
+        FindPart(scene, path, found);
         fixed (char* line = text)
             ((delegate* unmanaged<byte*, char*, void>)(GameMemory.ExeBase + Offsets.GameFunctions.SetPartText))(found + Offsets.WindowPart.TextTarget, line);
         ReleasePart(found);
@@ -58,7 +72,7 @@ internal static unsafe class WindowPartRepository
     public static void UpdatePartVisible(nint window, string part, bool visible)
     {
         byte* found = stackalloc byte[PartBuffer];
-        FindPart(window, part, found);
+        FindPart(window + Offsets.MenuWindow.Scene, BaseClip + part, found);
         ((delegate* unmanaged<byte*, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.SetPartVisible))(found, visible ? (byte)1 : (byte)0);
         ReleasePart(found);
     }
@@ -79,25 +93,23 @@ internal static unsafe class WindowPartRepository
         *(int*)(icon + Offsets.MenuIcon.Number) = iconNumber;
 
         byte* found = stackalloc byte[PartBuffer];
-        FindPart(window, part, found);
+        FindPart(window + Offsets.MenuWindow.Scene, BaseClip + part, found);
         ((delegate* unmanaged<byte*, byte*, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.SetPartIcon))(found, icon, 1);
         ReleasePart(found);
     }
 
     /// <summary>
-    /// Asks the game for the window's part named `part`; the game fills `found`, which must be released afterwards.
+    /// Asks the game for the scene's part at `path`; the game fills `found`, which must be released afterwards.
     /// </summary>
-    private static void FindPart(nint window, string part, byte* found)
+    private static void FindPart(nint scene, string path, byte* found)
     {
-        const string BaseClip = "Base/"; // every part we add sits in this clip of the layout (Nightclash.Tools ScreenLayoutPatch)
-
         new Span<byte>(found, PartBuffer).Clear();
         // The path is a format string for the game: part names are letters and digits only (checked when the layout is built).
-        Span<byte> path = stackalloc byte[BaseClip.Length + part.Length + 1];
-        Encoding.ASCII.GetBytes(BaseClip + part, path);
-        path[^1] = 0;
-        fixed (byte* name = path)
-            ((delegate* unmanaged<nint, byte*, byte*, byte*>)(GameMemory.ExeBase + Offsets.GameFunctions.FindWindowPart))(window + Offsets.MenuWindow.Scene, found, name);
+        Span<byte> name = stackalloc byte[path.Length + 1];
+        Encoding.ASCII.GetBytes(path, name);
+        name[^1] = 0;
+        fixed (byte* start = name)
+            ((delegate* unmanaged<nint, byte*, byte*, byte*>)(GameMemory.ExeBase + Offsets.GameFunctions.FindWindowPart))(scene, found, start);
     }
 
     /// <summary>

@@ -79,6 +79,9 @@ touched by that code, so it keeps its initial text. Ways to make it live, cheape
    the field must be one the game keeps updated while our counter should show.
 3. Our element in a menu screen instead of the HUD (the pause menu, the result screen): same problem, only shown less often.
 
+Route 1 is found (2026-12-26): where the HUD's scene is and when to write to it are in MEMORY_MAP §20 ("Writing our own text on the
+HUD"). First user: the match clock (`HudTimerLayout`, `HudTimerPatch`, `HudTimerRepository`).
+
 ## 6. Plan (TASKS SB-5)
 
 1. **GFX-1 (RE, Opus):** route 1 of §5: find the HUD's root value and how the game sets a text; prove it with a dev console command
