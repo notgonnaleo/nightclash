@@ -187,7 +187,7 @@ hidden (`Part.Visible`) `[HYPOTHESIS for the boxes: seen hidden in the game only
 `ScreenLayoutPatch` moves the clip `ItemList` there (490x52 a row, 54 apart), brings it in front of our parts (depth 7 -> 10000, they start at 100),
 centers the row's text field (character 12) and puts `BG` and `MenuTitle` off the screen. A part cannot be moved while the game runs, so a layout
 whose rows change places has each of them at every place, and the mod hides the ones it does not use (`99_001_scoreboard`).
-`[VERIFIED: the built file's parts read back; not yet seen in the game]`
+`[VERIFIED: in game 2026-12-27, two instances]`
 
 ### Changing rows, typing and icons (2026-12-13)
 

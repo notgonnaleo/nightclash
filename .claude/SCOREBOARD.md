@@ -251,4 +251,4 @@ screen after 1 s with no window of the game open, and closes it when the player'
 (GFX_UI §11). Each game shows its own count, as on the Status page. A match left before its decision shows nothing.
 
 **Limits:** the Scholar and the Undertaker show no emblem (their pictures are in the DLC's textures, GFX_UI §11), only the name.
-**State:** built 2026-12-27, unit-tested, not yet seen in the game. Console: `scoreboard_test`.
+**State:** works in the Arena `[VERIFIED: two instances, testing-log 2026-12-27]`; a Battle Royale's end not seen yet. Console: `scoreboard_test`.
