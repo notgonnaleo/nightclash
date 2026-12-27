@@ -31,3 +31,18 @@ On `41dbfedb` plus the uncommitted `ResultScreenHost`. One Arena match from the 
 | Battle Royale | no such match | not tested |
 
 No new error: only the known "no join link (emulated Steam)" in i1.
+
+## Third test: the full-screen look with the game's textures (12:31 to 12:34)
+
+On the code of `41dc0786`. One Arena match from the queue. Logs: `nightclash-i1-8e62928e`, `nightclash-i2-a264ee63`.
+
+| What | Evidence | Result |
+|---|---|---|
+| How it looks: background, frames, portraits | Leonardo: it works (no screenshot) | PASS |
+| Our window instead of the map | both logs, 10.8 s after the ending flag, layout `99_001_scoreboard` | PASS |
+| The match | i1: "won 2 - 0", leo (Duchess) 2/0, GabrielChupeta (Ironeye) 0/2, 58 s; both games count the same kills and deaths | PASS |
+| Continue goes on to the Roundtable | i1: back 3.9 s after the row | PASS |
+| Closing with Q | i2 was closed with Alt-F4 while the scoreboard was open | not tested |
+| Battle Royale | no such match | not tested |
+
+No new error: only the known "no join link (emulated Steam)" in i1.

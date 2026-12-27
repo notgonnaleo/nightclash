@@ -21,6 +21,8 @@
     <Reference Include="$(SmithboxDir)\Havok.HKLib.Serialization.dll" />
     <Reference Include="$(SmithboxDir)\Havok.HKLib.Reflection.dll" />
     <None Include="$(SmithboxDir)\Res\HavokTypeRegistry20180100.xml" Link="Res\HavokTypeRegistry20180100.xml" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Reads the game's textures (uigallery command). -->
+    <Reference Include="$(SmithboxDir)\Pfim.dll" />
     <None Include="$(SmithboxDir)\oo2core_9_win64.dll" CopyToOutputDirectory="PreserveNewest" />
     <!-- Native zstd, the compression inside regulation.bin (ZstdNet only wraps it). -->
     <None Include="$(SmithboxDir)\libzstd.dll" CopyToOutputDirectory="PreserveNewest" />

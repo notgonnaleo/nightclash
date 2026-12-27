@@ -1,8 +1,7 @@
 # The game's own UI files (Scaleform GFx) and how we edit them
 
 **Owner of:** everything about editing the game's menus and HUD as files: the format, the tool (JPEXS), the workflow, what loads, what
-is verified, and what is still missing for live values (a number that changes in a match). Started 2026-11-07 (Leonardo's question
-after the K/D scoreboard: "can JPEXS give us a more professional UI?"). Tags: `[VERIFIED: how]`, `[SOURCE]`, `[HYPOTHESIS]`, `UNKNOWN`.
+is verified. **To make a screen, read [UI_GUIDE.md](../UI_GUIDE.md) first**: it has the steps, this file has the facts behind them. Started 2026-11-07. Tags: `[VERIFIED: how]`, `[SOURCE]`, `[HYPOTHESIS]`, `UNKNOWN`.
 Uses: [SCOREBOARD.md](../SCOREBOARD.md) §8b (why), TASKS SB-5.
 
 ## 1. Verdict (2026-11-07)
@@ -10,9 +9,8 @@ Uses: [SCOREBOARD.md](../SCOREBOARD.md) §8b (why), TASKS SB-5.
 - **Changing the look of a menu or the HUD, and adding a new static element: viable, verified, no human needed.** A text field we
   added to the HUD file showed in the game (§4). Everything runs from the command line (`ffdec-cli.exe` + a Python script); nobody has
   to click in JPEXS.
-- **A new element whose value changes during the match (a live kill counter): not solved yet.** The game fills every HUD element from
-  its C++ code, by name; it knows nothing about an element we add, so nothing writes into it (§5). That part is reverse engineering
-  with an unknown cost; §6 is the plan.
+- **A new element whose value changes during the match: viable too** (2026-12-26, the match clock). The game knows nothing about an element we
+  add, so the mod writes in it (§5).
 
 ## 2. What the files are `[VERIFIED: directory listing and JPEXS dumps of game 1.03.3]`
 
@@ -44,6 +42,8 @@ Uses: [SCOREBOARD.md](../SCOREBOARD.md) §8b (why), TASKS SB-5.
 
 ## 4. Workflow (verified end to end on 2026-11-07)
 
+How the first element was added, by hand. Today the classes of `Source/Nightclash.Tools/GameData` write the files (UI_GUIDE.md); JPEXS is only for looking.
+
 ```powershell
 $ff = 'Z:\Tools\FFDJPEXS\ffdec-cli.exe'
 & $ff -swf2xml Z:\Tools\nr-unpacked\1.03.3\menu\01_000_fe.gfx fe.xml        # ~80 MB of XML for the HUD
@@ -64,36 +64,13 @@ python tools\gfx\add_text_field.py fe.xml fe_mod.xml --id 713 --depth 900 --name
 - The title background now has a build step (§8): `scripts\build-gamedata.ps1` generates it from the pinned game file and our image.
   Other future GFx edits should follow that pattern; never commit the game's `.gfx` itself.
 
-## 5. Why a live value is the hard part
+## 5. A live value
 
-The HUD's numbers (HP, runes, level) are written by the game's C++ code into elements it knows by name. An element we add is never
-touched by that code, so it keeps its initial text. Ways to make it live, cheapest first:
+The HUD's numbers are written by the game's C++ code into elements it knows by name. An element we add is never touched by that code, so our mod writes it, with the
+game's own function (§10): where the HUD's scene is and when to write to it are in MEMORY_MAP §20 ("Writing our own text on the HUD").
+First user: the match clock (`HudTimerLayout`, `HudTimerPatch`, `HudTimerRepository`). `[VERIFIED: in game 2026-12-26]`
 
-1. **Our DLL writes the text through the Scaleform runtime.** Find the HUD movie (the `GFx::Movie` / root `GFx::Value` the game uses
-   for `01_000_fe.gfx`) and call the same value API the game uses (`GetMember("NrpvpKills")`, then set its text). Lead: the code that
-   looks up `"SoulLv"` / `"PlayerHUD"` by name (string xrefs) holds the root value and the API calls. `[HYPOTHESIS: Scaleform 4 API
-   shape]`. Cost UNKNOWN; budget one Opus session to find the root and one set-text call, stop and report if not found.
-2. **Borrow a text the game already writes and that we can steer**, then show it in our element: the game writes some texts from
-   pointers we can redirect (fromsoftware-rs `MenuString`: `proc_status_message`, tag `role_string`, SCOREBOARD §8b) or from FMG ids we
-   rewrite at run time (verified for the blinking message). An AS3 `enterFrame` in our element could copy such a field's text. Fragile:
-   the field must be one the game keeps updated while our counter should show.
-3. Our element in a menu screen instead of the HUD (the pause menu, the result screen): same problem, only shown less often.
-
-Route 1 is found (2026-12-26): where the HUD's scene is and when to write to it are in MEMORY_MAP §20 ("Writing our own text on the
-HUD"). First user: the match clock (`HudTimerLayout`, `HudTimerPatch`, `HudTimerRepository`).
-
-## 6. Plan (TASKS SB-5)
-
-1. **GFX-1 (RE, Opus):** route 1 of §5: find the HUD's root value and how the game sets a text; prove it with a dev console command
-   that sets `NrpvpKills` to any text in a running game (screenshot). Stop at the budget.
-2. **GFX-2:** if GFX-1 works, the live counter: the patch in `build-gamedata.ps1` (from the pinned `01_000_fe.gfx` + `add_text_field.py`),
-   the scoreboard writes LOCAL's numbers on a change; the pause-menu message can stay or go (Leonardo).
-3. Later, same tools: a real results screen (edit `05_100_result.gfx` or add a page), the Battle Royale look of menus.
-
-## 7. Human needed?
-
-No, for everything above: the files are made and checked from the command line, and `nro` takes the screenshots. Leonardo only looks
-at the result and decides the design (where the counter goes, how it looks).
+(§6 and §7, the plan that led to this, are in git.)
 
 ## 8. Custom title background (2026-11-12)
 
@@ -119,25 +96,12 @@ Evidence and version hashes are recorded in `testing-log/2026-11-12-title-backgr
 ## 9. Own menu screens and buttons (MENU-0, closed 2026-12-13)
 
 **Verdict: yes, with the game's own UI, no overlay** `[VERIFIED: in game 2026-12-13]`. The rows are the game's choice list opened from code
-(MEMORY_MAP §33), the rest is our own layout file (§11). It needs neither `fscommand` nor `ExternalInterface`; what follows is the earlier lead.
-
-The question: can a button **we** add to a menu run our code, so we can build our own screens instead of borrowing stock controls
-(card MENU-0, in git, had the routes and the plan)? The look is solved (§4); the behaviour is not.
-
-- **Leads in the exe** `[VERIFIED: RTTI / string search of nightreign.exe 1.3.3.0, 2026-12-01]`: RTTI `.?AVFSCommandHandler@GFx@Scaleform@@`
-  and `.?AVActionControl@GFx@Scaleform@@`; the AS3 class strings `ExternalInterface::objectID` / `ExternalInterface::marshallExceptions`;
-  `fscommand` once. No `FxDelegate`. So the Scaleform side of both channels is linked in.
-- **Not known** `UNKNOWN`: whether the game sets an `FSCommandHandler` (or an ExternalInterface handler) on its movies, and whether any of
-  the 328 shipped `.gfx` call `fscommand` / `ExternalInterface` (§2 says the scripts we read are timeline-only). MENU-0 step A1 answers both.
-- **Other route** `[SOURCE: D:\Repos\RogueRing, docs/ARQUITECTURA.md, dll/harness/src/overlay.rs]`: RogueRing (an ELDEN RING mod, MIT)
-  draws every screen of its own with hudhook (DX12) + imgui, styled with the game's extracted menu textures and fonts, and previews each
-  screen without the game through a CPU rasterizer. Allowed for players (DECISIONS 2026-12-01); native GFx comes first, ImGui for what
-  GFx cannot do.
+(MEMORY_MAP §33), the rest is our own layout file (§11). It needs neither `fscommand` nor `ExternalInterface`. ImGui stays allowed for what the game's UI
+cannot do (DECISIONS 2026-12-01). The leads followed before this are in git.
 
 ## 10. The code side: how a screen is found, filled and opened (2026-12-13)
 
-Answers §5 route 1 and part of §9. Everything here is `[VERIFIED: static, Ghidra, exe 1.3.3.0]` unless tagged. **Only the text call is used by the mod** (`SideMenuRepository`,
-since 2026-12-10: it swaps the side menu's title for NIGHTCLASH while the game writes it; no test entry records the result); nothing else was called from our DLL yet. Every window class and every layout with its named parts: [UI_CATALOG.md](UI_CATALOG.md) (58 KB: search it, do not read it whole).
+Everything here is `[VERIFIED: static, Ghidra, exe 1.3.3.0]` unless tagged. The mod uses finding, texts, icons and showing (`WindowPartRepository`, §11). Every window class and every layout with its named parts: [UI_CATALOG.md](UI_CATALOG.md) (58 KB: search it, do not read it whole).
 
 | What | Where | Notes |
 |---|---|---|
@@ -154,12 +118,8 @@ Parts that fit a match room: a player row with `PlayerName`, `PlatformId`, `Leve
 `Ready` / `Selecting` states (`02_600_heroselect`), a list of 14 rows (`02_171_lobbyselect`), combo boxes and tabs (`02_200_matching`),
 typing a text (`02_990_textinput`), message box (`01_010_messagebox`). The exe also names `02_210_GroupMembers` and `02_060_Kick`, whose files are not in the unpacked game.
 
-**Simplest way in, used by `Nightclash.GameApi.UI.Menu`:** the dialogues' choice list, opened with plain integers: MEMORY_MAP §33. It replaces
-(2) below (no C++ object of ours). Console: `menu_test`. `[VERIFIED: in game 2026-12-13, testing-log/2026-12-13-mod-menu.md]`
-
-**Not proven, in the order to prove it:** (1) our DLL finds a part by name and writes it when **we** want, not only inside a call the game makes; (2) our DLL opens a `CommandSelectDialog`
-with our own rows and gets the selection; (3) a layout file with a **new name** loads from our package and works with that class.
-All calls on the game thread. Budget: if (2) is not working after one session, stop and report (ImGui is the fallback, DECISIONS 2026-12-01).
+**Simplest way in, used by `Nightclash.GameApi.UI.Menu`:** the dialogues' choice list, opened with plain integers: MEMORY_MAP §33 (no C++ object
+of ours). Console: `menu_test`. `[VERIFIED: in game 2026-12-13, testing-log/2026-12-13-mod-menu.md]`
 
 ## 11. Our own screens: `Nightclash.GameApi.UI.Screen` (2026-12-13)
 
@@ -185,7 +145,7 @@ hidden (`Part.Visible`) `[HYPOTHESIS for the boxes: seen hidden in the game only
 
 **The game's textures (2026-12-27):** a layout can show the game's own menu textures (`Textures`), stretched and see-through as asked. `ScreenLayoutPatch` writes a
 `DefineExternalImage2` (tag 1009: character as u32, format 0x0D, width, height, name, file name, both with a length byte in front) and a clip around the image; the game finds it by
-its name, so no texture is copied. Only the ones of `01_common` are always in memory. `[VERIFIED: the bytes match the game's own tags]`; seen in the game: not yet.
+its name, so no texture is copied. Only the ones of `01_common` are always in memory. `[VERIFIED: in game 2026-12-27, two instances, testing-log 2026-12-27-end-scoreboard.md, third test]`
 What the game's screens are made of: full background `MENU_Cmn_bg_01` (3840x2160, the Result's, from `05_101_result_bg`); glow behind a title `MENU_In_Title_00`; dusty line
 `MENU_In_Line_02`; soft panels `MENU_In_bg_00`, `_05`, `_09`; a line above and below `MENU_In_bg_08`; lit corner of a player `MENU_FE_LevelMotif_01`; selected row
 `MENU_In_Cursor_09` (filled), `_14` (frame); player colors `MENU_FE_PlayerCollar_01` blue, `_02` green, `_03` red. `[VERIFIED: placements in 05_10x and 02_070, textures cut from SB_Common / SB_In_Game / SB_FE]`

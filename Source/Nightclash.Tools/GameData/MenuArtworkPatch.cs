@@ -12,14 +12,14 @@ internal static class MenuArtworkPatch
 
     public static void Apply(string repoRoot, string unpackedDir, string targetPath)
     {
-        var resources = Path.Combine(repoRoot, "Source", "Nightclash.Tools", "Resources");
+        var resources = Path.Combine(repoRoot, "Source", "Nightclash.Tools", "Resources", "Nightclash");
         var menuOut = Directory.CreateDirectory(Path.Combine(targetPath, "menu")).FullName;
         var menuIn = Path.Combine(unpackedDir, "menu");
         // The title movie places the bitmap at stage X=186 and half scale.
         // Align the artwork with the menu's stage center (960): (960 - 186) * 2.
         ReplaceImages(menuIn, menuOut, "05_001_title_logo.gfx", new Dictionary<string, string>
         {
-            ["MENU_TitleScene"] = Path.Combine(resources, "mainmenu.png"),
+            ["MENU_TitleScene"] = Path.Combine(resources, "Mainmenu", "mainmenu.png"),
         }, fitArtwork: true, centerX: 1548);
 
         // Load_00 is the background glow. The movie animates the four poses and two particles separately.
@@ -27,7 +27,7 @@ internal static class MenuArtworkPatch
         for (int frame = 1; frame <= 6; frame++)
         {
             string name = $"MENU_In_Load_{frame:D2}";
-            loadingFrames.Add(name, Path.Combine(resources, name + ".png"));
+            loadingFrames.Add(name, Path.Combine(resources, "Loading", name + ".png"));
         }
 
         ReplaceImages(menuIn, menuOut, "02_904_nowloading3.gfx", loadingFrames, fitArtwork: false);

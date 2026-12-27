@@ -258,4 +258,4 @@ the blue and red player bars, the painted portraits. Which texture is which: GFX
 
 **Limits:** the Scholar and the Undertaker show no portrait (their pictures are in the DLC's textures, GFX_UI §11), only the name.
 **State:** at the Roundtable it works in the Arena `[VERIFIED: two instances, testing-log 2026-12-27]`. In the Result's place it
-works in the Arena too `[VERIFIED: two instances, testing-log 2026-12-27, second test]`. The full-screen look and a Battle Royale's end not seen yet. Console: `scoreboard_test`.
+works in the Arena too `[VERIFIED: two instances, testing-log 2026-12-27, second test]`. The full-screen look too (third test). A Battle Royale's end not seen yet. Console: `scoreboard_test`.
