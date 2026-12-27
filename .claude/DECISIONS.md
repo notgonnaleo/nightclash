@@ -568,5 +568,5 @@ Replaces "Respawn far is back" (2026-12-10).
 - 2026-12-27: a drag-and-drop UI editor of our own (Leonardo): a local web page in JavaScript, with JSON files in the repo as the source. `Nightclash.Gfx`
   turns them into the game's files with Smithbox 3.0's library. The HUD comes before the timeline, and all layouts in C# become JSON at once. UI_EDITOR.md.
 - 2026-12-27: the editor's stage is plain HTML, without the Konva library of the first plan (Claude): it had nothing left to do. UI_EDITOR §6.
-- 2026-12-27: the deathmatch starts with a sound like the one of the night boss (Leonardo). The pick is Claude's, to be approved in the game: the one the game
+- 2026-12-27: the deathmatch starts with a sound like the one of the night boss (Leonardo). The pick is Claude's, he tested it in the game: the one the game
   plays when the night arrives at the boss's arena. Which and why: re/GFX_UI.md §12.
