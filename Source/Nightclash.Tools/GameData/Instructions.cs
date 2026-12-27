@@ -103,6 +103,16 @@ public static class Instructions
         return Make(2010, 2, LocalPlayerEntity, MenuSound, soundId);
     }
 
+    /// <summary>
+    /// Plays one of the sounds the game gives to characters, from where this game's player stands and heard by this game only.
+    /// </summary>
+    public static EMEVD.Instruction PlayCharacterSound(int soundId)
+    {
+        const int LocalPlayerEntity = 10000, CharacterSound = 1;
+
+        return Make(2010, 2, LocalPlayerEntity, CharacterSound, soundId);
+    }
+
     public static EMEVD.Instruction ShowBlinkingMessage(int messageId) => Make(2007, 4, messageId);
 
     /// <summary>

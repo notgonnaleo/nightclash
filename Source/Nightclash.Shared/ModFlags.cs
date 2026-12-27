@@ -154,6 +154,15 @@ public static class GameFlags
         public const uint DirectBattleRoyale = 10007603;
     }
 
+    public static class BattleRoyale
+    {
+        /// <summary>
+        /// The mod turns it ON when the deathmatch starts: the game's sound of the night's arrival, heard on this game only (the event
+        /// turns it OFF).
+        /// </summary>
+        public const uint DeathmatchSoundFlag = 10007610;
+    }
+
     /// <summary>
     /// The expedition card list (NightBossMenuParam in regulation.bin).
     /// </summary>

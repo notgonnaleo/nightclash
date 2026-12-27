@@ -52,7 +52,7 @@ After either mode ends, the winner receives a victory screen. Every participant 
     Runes stay where the player died and must be picked up again, as in vanilla. A downed player revived by an ally did not die: no
     hawk.
   - **The deathmatch.** When Night 2's final circle reaches its vanilla final size (radius 40 m, MEMORY_MAP §16), every player gets the
-    toast **"Deathmatch started, you are on your own now."** From then on **any** death (a rival, the tide, a mob or a fall) is a
+    toast **"Deathmatch started, you are on your own now."** and the game's sound of the night's arrival (2026-12-27). From then on **any** death (a rival, the tide, a mob or a fall) is a
     **defeat** (out for good, no respawn; changed if players complain, 2026-12-10). Relics stay vanilla. The circle
     holds that size for **2 minutes** (5 until 2026-12-11), then closes until the tide covers the whole map, and every player gets the toast **"No mercy, good
     luck"**: the tide forces the end.

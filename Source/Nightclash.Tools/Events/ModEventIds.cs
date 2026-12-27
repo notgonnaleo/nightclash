@@ -10,6 +10,11 @@ public static class ModEventIds
         public const int CardEvent = 99101100; // keeps the GameFlags.MatchMode flag of the expedition's card ON
     }
 
+    public static class BattleRoyale
+    {
+        public const int DeathmatchSoundEvent = 99101200; // DeathmatchSoundFlag: the sound of the night's arrival
+    }
+
     public static class Arena
     {
         public const int WarpEvent = 99100900; // waits for WarpFlag, then warps (aka teleports) this game's player into the arena

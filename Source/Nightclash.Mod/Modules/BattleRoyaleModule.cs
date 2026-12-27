@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Nightclash.Mod.Models;
+using Nightclash.Shared.ModFlags;
 
 namespace Nightclash.Mod.Modules;
 
@@ -16,7 +17,7 @@ namespace Nightclash.Mod.Modules;
 /// BattleRoyaleEvents), so Night 2 has no boss either.
 ///
 /// Deathmatch (§1): when Night 2's circle reaches its vanilla final size (the night clock holds at 23:59:59, radius 40 m) the
-/// deathmatch starts (a toast; from then on a death is a defeat, IsDeathmatch). After DeathmatchHoldSeconds the final circle
+/// deathmatch starts (a toast and the sound of the night's arrival; from then on a death is a defeat, IsDeathmatch). After DeathmatchHoldSeconds the final circle
 /// closes to 0 over DeathmatchCloseSeconds (a second toast), so the tide covers the whole map.
 /// </summary>
 public static class BattleRoyaleModule
@@ -206,7 +207,8 @@ public static class BattleRoyaleModule
         deathmatchSince = Stopwatch.GetTimestamp();
         closeFrom = clock.CircleRadius;
         ToastRepository.ShowToast(snapshot.Players.Any(MatchTeams.IsTeammate) ? TeamDeathmatchToast : DeathmatchToast);
-        Log.Info($"[BR] deathmatch started at {clock.Time.Text}, radius {clock.CircleRadius:F2}: closes in {DeathmatchHoldSeconds} s");
+        bool soundAsked = EventFlagRepository.UpdateFlag(GameFlags.BattleRoyale.DeathmatchSoundFlag, true);
+        Log.Info($"[BR] deathmatch started at {clock.Time.Text}, radius {clock.CircleRadius:F2}: closes in {DeathmatchHoldSeconds} s, sound {(soundAsked ? "asked for" : "NOT asked for")}");
     }
 
     /// <summary>

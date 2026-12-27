@@ -79,6 +79,7 @@ public static class ArenaEvents
                     on: [SetCharacterEnabled(LocalPlayerEntity, on: false)], off: [SetCharacterEnabled(LocalPlayerEntity, on: true)]),
 
                 DismissSummons(),
+                BattleRoyaleEvents.DeathmatchSound(),
 
                 // The match ending of this game: frozen, the banner, then the return to the Roundtable.
                 MatchEnding(ModEventIds.Arena.WinEvent, GameFlags.Arena.WinFlag, Banner.Victory, ExpeditionWonFlag),
