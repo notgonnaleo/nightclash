@@ -183,8 +183,15 @@ with it. A box is a clip with one rectangle inside, as a picture is: only a clip
 hidden (`Part.Visible`) `[HYPOTHESIS for the boxes: seen hidden in the game only for pictures]`. Checked with JPEXS: tags, names and the drawn boxes `[VERIFIED: ffdec dump and frame export]`. To see one without the game:
 `ffdec-cli.exe -format frame:png -export frame <out folder> <file>` (no fonts, the game's images show red).
 
-**Plain rectangles and rows somewhere else (2026-12-27):** a layout can have colored bars (`Bars`), and its own place for the rows (`Rows`): then
-`ScreenLayoutPatch` moves the clip `ItemList` there (490x52 a row, 54 apart), brings it in front of our parts (depth 7 -> 10000, they start at 100),
+**The game's textures (2026-12-27):** a layout can show the game's own menu textures (`Textures`), stretched and see-through as asked. `ScreenLayoutPatch` writes a
+`DefineExternalImage2` (tag 1009: character as u32, format 0x0D, width, height, name, file name, both with a length byte in front) and a clip around the image; the game finds it by
+its name, so no texture is copied. Only the ones of `01_common` are always in memory. `[VERIFIED: the bytes match the game's own tags]`; seen in the game: not yet.
+What the game's screens are made of: full background `MENU_Cmn_bg_01` (3840x2160, the Result's, from `05_101_result_bg`); glow behind a title `MENU_In_Title_00`; dusty line
+`MENU_In_Line_02`; soft panels `MENU_In_bg_00`, `_05`, `_09`; a line above and below `MENU_In_bg_08`; lit corner of a player `MENU_FE_LevelMotif_01`; selected row
+`MENU_In_Cursor_09` (filled), `_14` (frame); player colors `MENU_FE_PlayerCollar_01` blue, `_02` green, `_03` red. `[VERIFIED: placements in 05_10x and 02_070, textures cut from SB_Common / SB_In_Game / SB_FE]`
+
+**Rows somewhere else (2026-12-27):** a layout can have its own place for the rows (`Rows`): then
+`ScreenLayoutPatch` moves the clip `ItemList` there (490x52 a row, 54 apart), brings it and the key guide in front of our parts (depths 7 and 5 -> 10007 and 10005, ours start at 100),
 centers the row's text field (character 12) and puts `BG` and `MenuTitle` off the screen. A part cannot be moved while the game runs, so a layout
 whose rows change places has each of them at every place, and the mod hides the ones it does not use (`99_001_scoreboard`).
 `[VERIFIED: in game 2026-12-27, two instances]`

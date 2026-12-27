@@ -284,16 +284,7 @@ internal static class ArenaBannersPatch
             Write16(body, character.Value);
         }
         body.Write(Matrix(x, y, scale));
-
-        var color = new ScreenLayoutPatch.BitWriter();
-        color.Unsigned(0b01, 2); // factors only: red, green, blue, opacity, 256 = as it is
-        color.Unsigned(10, 4);
-        color.Signed(256, 10);
-        color.Signed(256, 10);
-        color.Signed(256, 10);
-        color.Signed((int)Math.Round(opacity * 256), 10);
-        body.Write(color.ToArray());
-
+        body.Write(ScreenLayoutPatch.Opacity(opacity));
         if (name != null)
         {
             body.Write(Encoding.ASCII.GetBytes(name + "\0"));

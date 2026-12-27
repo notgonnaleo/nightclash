@@ -7,7 +7,7 @@ namespace Nightclash.Tools.GameData;
 
 /// <summary>
 /// Builds the mod's own screens (ScreenLayouts): new files next to the game's menus, made from the dialogues' side menu with our
-/// boxes, pictures and texts added to its "Base" clip, so they fade in and out with it. The game's file itself is not changed.
+/// boxes, textures, pictures and texts added to its "Base" clip, so they fade in and out with it. The game's file itself is not changed.
 /// GFx is SWF with another header: tags of (type, length, body), sizes in twips (1/20 pixel). See re/GFX_UI.md §11.
 /// </summary>
 internal static class ScreenLayoutPatch
@@ -21,14 +21,14 @@ internal static class ScreenLayoutPatch
     const int BaseClip = 21; // the clip named "Base": everything the side menu shows
     const ushort RowText = 12; // the text field of a row
     const int RowTextX = 48; // where a row has it
-    const ushort BackgroundDepth = 1, RowsDepth = 7, TitleDepth = 75; // in "Base"
+    const ushort BackgroundDepth = 1, KeyGuideDepth = 5, RowsDepth = 7, TitleDepth = 75; // in "Base"
     const int OffScreen = -5000;
     const int FirstFreeCharacter = 100; // the original uses 1..21
     const int FirstFreeDepth = 100; // in "Base" the original uses up to 75; a higher depth is drawn in front
 
     const uint PictureColor = 0xFF333333; // under the icon, never seen: a picture without an icon is hidden
 
-    internal const int ShowFrame = 1, PlaceObject2 = 26, DefineShape3 = 32, DefineEditText = 37, DefineSprite = 39;
+    internal const int ShowFrame = 1, PlaceObject2 = 26, DefineShape3 = 32, DefineEditText = 37, DefineSprite = 39, DefineExternalImage2 = 1009;
 
     public static void Apply(string unpackedDir, string targetPath)
     {
@@ -44,7 +44,7 @@ internal static class ScreenLayoutPatch
             if (File.Exists(Path.Combine(unpackedDir, "menu", file)))
                 throw new InvalidDataException($"The game has a {file} of its own.");
             File.WriteAllBytes(Path.Combine(menuOut, file), Build(original, layout));
-            Console.WriteLine($"menu/{file}: {layout.Boxes.Length} boxes, {layout.Bars.Length} bars, {layout.Pictures.Length} pictures, {layout.Texts.Length} texts");
+            Console.WriteLine($"menu/{file}: {layout.Boxes.Length} boxes, {layout.Textures.Length} textures, {layout.Pictures.Length} pictures, {layout.Texts.Length} texts");
         }
     }
 
@@ -61,13 +61,18 @@ internal static class ScreenLayoutPatch
         {
             WriteTag(placements, PlaceObject2, Placement(panel, depth++, box.Name, box.X, box.Y, box));
         }
-        foreach (BarShape bar in layout.Bars)
+        var images = new Dictionary<MenuTexture, ushort>();
+        foreach (TextureShape shape in layout.Textures)
         {
+            if (!images.TryGetValue(shape.Texture, out ushort image))
+            {
+                image = character++;
+                images.Add(shape.Texture, image);
+                WriteTag(definitions, DefineExternalImage2, ExternalImage(image, shape.Texture));
+            }
             // Only a clip or a text has a name the game finds.
-            ushort shape = character++;
-            WriteTag(definitions, DefineShape3, Rectangle(shape, bar.Width, bar.Height, bar.Color));
-            WriteTag(definitions, DefineSprite, ClipAround(character, shape));
-            WriteTag(placements, PlaceObject2, Placement(character++, depth++, bar.Name, bar.X, bar.Y));
+            WriteTag(definitions, DefineSprite, TextureClip(character, image, shape));
+            WriteTag(placements, PlaceObject2, Placement(character++, depth++, shape.Name, shape.X, shape.Y));
         }
         foreach (PictureShape picture in layout.Pictures)
         {
@@ -128,8 +133,8 @@ internal static class ScreenLayoutPatch
     }
 
     /// <summary>
-    /// "Base" with the rows at their own place, in front of our parts, and the side menu's title and background off the screen: the game
-    /// still fills them.
+    /// "Base" with the rows at their own place, the rows and the key guide in front of our parts, and the side menu's title and background
+    /// off the screen: the game still fills them.
     /// </summary>
     static byte[] MoveSideMenu(ReadOnlySpan<byte> clip, RowsPlace rows)
     {
@@ -147,9 +152,14 @@ internal static class ScreenLayoutPatch
         {
             (int type, Range range) = StatusScoreboardPatch.ReadTag(moved, ref cursor);
             Span<byte> tag = moved.AsSpan(range);
-            if (type == PlaceObject2 && BinaryPrimitives.ReadUInt16LittleEndian(tag[1..]) == RowsDepth)
+            if (type != PlaceObject2)
             {
-                BinaryPrimitives.WriteUInt16LittleEndian(tag[1..], InFront);
+                continue;
+            }
+            ushort depth = BinaryPrimitives.ReadUInt16LittleEndian(tag[1..]);
+            if (depth == KeyGuideDepth || depth == RowsDepth)
+            {
+                BinaryPrimitives.WriteUInt16LittleEndian(tag[1..], (ushort)(InFront + depth));
             }
         }
         return moved;
@@ -160,7 +170,7 @@ internal static class ScreenLayoutPatch
     /// </summary>
     static void CheckNames(ScreenLayout layout)
     {
-        string[] names = [.. layout.Boxes.Select(box => box.Name), .. layout.Bars.Select(bar => bar.Name), .. layout.Pictures.Select(picture => picture.Name), .. layout.Texts.Select(text => text.Name)];
+        string[] names = [.. layout.Boxes.Select(box => box.Name), .. layout.Textures.Select(texture => texture.Name), .. layout.Pictures.Select(picture => picture.Name), .. layout.Texts.Select(text => text.Name)];
         foreach (string name in names)
             if (name.Length == 0 || !name.All(char.IsAsciiLetterOrDigit))
                 throw new InvalidDataException($"{layout.FileName}: \"{name}\" is not a valid part name.");
@@ -201,6 +211,62 @@ internal static class ScreenLayoutPatch
         WriteTag(body, ShowFrame, []);
         Write16(body, 0); // end
         return body.ToArray();
+    }
+
+    /// <summary>
+    /// A clip of one frame that shows a texture at its top left corner, with the shape's size and opacity.
+    /// </summary>
+    static byte[] TextureClip(ushort character, ushort image, TextureShape shape)
+    {
+        using var place = new MemoryStream();
+        place.WriteByte(0x0E); // has a position, a character and a color change
+        Write16(place, 1); // depth
+        Write16(place, image);
+        place.Write(StatusScoreboardPatch.Matrix(new(0, 0, (double)shape.Width / shape.Texture.Width, (double)shape.Height / shape.Texture.Height)));
+        place.Write(Opacity(shape.Opacity));
+
+        using var body = new MemoryStream();
+        Write16(body, character);
+        Write16(body, 1); // frames
+        WriteTag(body, PlaceObject2, place.ToArray());
+        WriteTag(body, ShowFrame, []);
+        Write16(body, 0); // end
+        return body.ToArray();
+    }
+
+    /// <summary>
+    /// A texture the game finds by its name, as in the game's own layouts.
+    /// </summary>
+    static byte[] ExternalImage(ushort character, MenuTexture texture)
+    {
+        const ushort Tga = 0x0D;
+
+        using var body = new MemoryStream();
+        Write16(body, character);
+        Write16(body, 0); // the character is a 32-bit number here
+        Write16(body, Tga);
+        Write16(body, (ushort)texture.Width);
+        Write16(body, (ushort)texture.Height);
+        WriteCountedName(body, texture.Name);
+        WriteCountedName(body, texture.Name + ".tga");
+        return body.ToArray();
+    }
+
+    /// <summary>
+    /// A color change that only makes a part see-through. 1 = as it is.
+    /// </summary>
+    internal static byte[] Opacity(double opacity)
+    {
+        const int Size = 10, AsItIs = 256;
+
+        var bits = new BitWriter();
+        bits.Unsigned(0b01, 2); // factors only: red, green, blue, opacity
+        bits.Unsigned(Size, 4);
+        bits.Signed(AsItIs, Size);
+        bits.Signed(AsItIs, Size);
+        bits.Signed(AsItIs, Size);
+        bits.Signed((int)Math.Round(opacity * AsItIs), Size);
+        return bits.ToArray();
     }
 
     internal static byte[] Rectangle(ushort character, int widthPixels, int heightPixels, uint color)
@@ -326,6 +392,12 @@ internal static class ScreenLayoutPatch
     {
         output.Write(Encoding.ASCII.GetBytes(name));
         output.WriteByte(0);
+    }
+
+    static void WriteCountedName(Stream output, string name)
+    {
+        output.WriteByte((byte)name.Length);
+        output.Write(Encoding.ASCII.GetBytes(name));
     }
 
     static void WriteColor(Stream output, uint argb)

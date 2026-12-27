@@ -240,8 +240,8 @@ changed nothing]`. `exe+0xA9ABE0` fills the right panel from the selected item t
 Continue; then the game goes on to its rewards. A normal expedition keeps the game's Result.
 - "Victory" in gold or "Defeat" in red, in the Arena with the rounds ("Victory   2 – 1"; in a Free-for-All against the best rival). At the
   right the mode ("Battle Royale Duo"; an Arena room with uneven teams says "Arena 1v3") and the match time, until the decision.
-- One row per player: place, the Nightfarer's emblem, the character's name with the Nightfarer under it, kills, deaths. A blue bar for the own team, red for rivals,
-  the own row lighter, a gap between teams of more than one. The place is on the team's first row; the Arena has none.
+- One row per player: place, the Nightfarer's portrait, the character's name with the Nightfarer under it, kills, deaths. A blue bar for the own team, red for rivals,
+  the own row in a lit frame, a gap between teams of more than one. The place is on the team's first row; the Arena has none.
 - Who left before the decision stays in the list, with "left" under the name.
 
 **Order:** the winning team, then the team whose last player died later (a Free-for-All: more rounds won), then more kills. In a team, more kills first.
@@ -253,6 +253,9 @@ after 1 s with no window of the game open, and closes when the player's next mat
 (GFX_UI §11). Each game shows its own count, as on the Status page. A match left before its decision (also with F10 while
 watching) has no scoreboard and shows the game's Result.
 
-**Limits:** the Scholar and the Undertaker show no emblem (their pictures are in the DLC's textures, GFX_UI §11), only the name.
+**Look (Leonardo, 2026-12-27):** the whole screen, made of the game's own textures as its Result is: the blue background, the title on its glow, the lit frame on the own row,
+the blue and red player bars, the painted portraits. Which texture is which: GFX_UI §11.
+
+**Limits:** the Scholar and the Undertaker show no portrait (their pictures are in the DLC's textures, GFX_UI §11), only the name.
 **State:** at the Roundtable it works in the Arena `[VERIFIED: two instances, testing-log 2026-12-27]`. In the Result's place it
-works in the Arena too `[VERIFIED: two instances, testing-log 2026-12-27, second test]`. A Battle Royale's end not seen yet. Console: `scoreboard_test`.
+works in the Arena too `[VERIFIED: two instances, testing-log 2026-12-27, second test]`. The full-screen look and a Battle Royale's end not seen yet. Console: `scoreboard_test`.

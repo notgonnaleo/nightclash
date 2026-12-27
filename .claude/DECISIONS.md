@@ -564,3 +564,4 @@ Replaces "Respawn far is back" (2026-12-10).
   paged dialog. The list is sorted by place, not by kills; the Arena shows the rounds in the title and no places. Details: SCOREBOARD §11.
 - 2026-12-27: the scoreboard takes the place of the game's Result screen in our matches; a normal expedition keeps it (Leonardo). The map with everyone's
   route is no longer shown after a match. The scoreboard at the Roundtable stays as the fallback.
+- 2026-12-27: the scoreboard takes the whole screen and uses the game's own menu textures and painted portraits, not plain colors (Leonardo, from a mockup). SCOREBOARD §11.

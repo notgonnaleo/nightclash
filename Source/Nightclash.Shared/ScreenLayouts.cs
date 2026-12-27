@@ -52,7 +52,7 @@ public static class ScreenLayouts
         ]);
 
     /// <summary>
-    /// The scoreboard at the end of a match.
+    /// The scoreboard at the end of a match: the whole screen, made of the same textures as the game's own Result.
     /// </summary>
     public static readonly ScreenLayout Scoreboard = GetScoreboard();
 
@@ -75,22 +75,39 @@ public static class ScreenLayouts
 
     private static ScreenLayout GetScoreboard()
     {
-        const int Left = 550, Right = 1370; // of the rows
-        const int FirstRowY = 316, RowHeight = 66, RowSpacing = 72, TeamGap = 16;
-        const int KillsX = 1110, DeathsX = 1240, NumberWidth = 110;
-        const uint Panel = 0xF210151D, RowBack = 0xFF1A212C, OwnRowBack = 0xFF28354A, OwnTeam = 0xFF5B8FD0, Rival = 0xFFA8483F;
+        const int StageWidth = 1920, StageHeight = 1080;
+        const int Left = 240, Width = 1440; // of the rows
+        const int FirstRowY = 246, RowHeight = 86, RowSpacing = 94, TeamGap = 18;
+        const int KillsX = 1325, DeathsX = 1495, NumberWidth = 150;
+        const int LineX = 40, LineWidth = 1840, LineHeight = 42;
         const uint Light = 0xFFE8E2D0, Dim = 0xFFA9B3C3, Gold = 0xFFE6C874, Red = 0xFFD98A80;
 
-        List<BarShape> bars = [new("Panel", 510, 150, 900, 760, Panel)];
-        List<PictureShape> emblems = [];
+        var blueScreen = new MenuTexture("MENU_Cmn_bg_01", 3840, 2160);
+        var titleGlow = new MenuTexture("MENU_In_Title_00", 956, 224);
+        var line = new MenuTexture("MENU_In_Line_02", 3680, 192);
+        var darkPanel = new MenuTexture("MENU_In_bg_00", 878, 284); // fades out to the right
+        var thinEdges = new MenuTexture("MENU_In_bg_08", 1094, 150); // a line above and one below
+        var litCorner = new MenuTexture("MENU_FE_LevelMotif_01", 344, 158); // the top left one
+        var litFrame = new MenuTexture("MENU_In_Cursor_09", 1332, 332);
+        var blueCollar = new MenuTexture("MENU_FE_PlayerCollar_01", 6, 152);
+        var redCollar = new MenuTexture("MENU_FE_PlayerCollar_03", 6, 152);
+
+        List<TextureShape> textures =
+        [
+            new("BlueScreen", 0, 0, StageWidth, StageHeight, blueScreen),
+            new("TitleGlow", 0, 10, 740, 112, titleGlow),
+            new("TopLine", LineX, 146, LineWidth, LineHeight, line),
+            new("BottomLine", LineX, 944, LineWidth, LineHeight, line),
+        ];
+        List<PictureShape> pictures = [new("TitleIcon", 41, 23, 82, 82)];
         List<TextShape> texts =
         [
-            new("Victory", Left, 176, 480, 72, 48, Gold),
-            new("Defeat", Left, 176, 480, 72, 48, Red),
-            new("Mode", Right - 400, 180, 400, 40, 26, Light, TextAlign.Right),
-            new("MatchTime", Right - 400, 220, 400, 32, 20, Dim, TextAlign.Right),
-            new("KillsTitle", KillsX, 280, NumberWidth, 30, 18, Dim, TextAlign.Right),
-            new("DeathsTitle", DeathsX, 280, NumberWidth, 30, 18, Dim, TextAlign.Right),
+            new("Victory", 138, 32, 700, 64, 44, Gold),
+            new("Defeat", 138, 32, 700, 64, 44, Red),
+            new("Mode", 1260, 26, 600, 42, 28, Light, TextAlign.Right),
+            new("MatchTime", 1260, 64, 600, 34, 21, Dim, TextAlign.Right),
+            new("KillsTitle", KillsX, 204, NumberWidth, 32, 20, Dim, TextAlign.Center),
+            new("DeathsTitle", DeathsX, 204, NumberWidth, 32, 20, Dim, TextAlign.Center),
         ];
         for (int row = 0; row < ScoreboardRows; row++)
         {
@@ -98,22 +115,24 @@ public static class ScreenLayouts
             {
                 string name = GetScoreboardRow(row, gaps);
                 int y = FirstRowY + row * RowSpacing + gaps * TeamGap;
-                bars.Add(new($"{name}Back", Left, y, Right - Left, RowHeight, RowBack));
-                bars.Add(new($"{name}Own", Left, y, Right - Left, RowHeight, OwnRowBack));
-                bars.Add(new($"{name}OwnTeam", Left, y, 6, RowHeight, OwnTeam));
-                bars.Add(new($"{name}Rival", Left, y, 6, RowHeight, Rival));
-                emblems.Add(new($"{name}Hero", Left + 70, y + 7, 52, 52));
-                texts.Add(new($"{name}Place", Left + 14, y + 13, 48, 42, 26, Dim, TextAlign.Center));
-                texts.Add(new($"{name}Name", Left + 138, y + 2, 410, 40, 26, Light));
-                texts.Add(new($"{name}HeroName", Left + 138, y + 36, 410, 28, 17, Dim));
-                texts.Add(new($"{name}Kills", KillsX, y + 11, NumberWidth, 44, 28, Light, TextAlign.Right));
-                texts.Add(new($"{name}Deaths", DeathsX, y + 11, NumberWidth, 44, 28, Light, TextAlign.Right));
+                textures.Add(new($"{name}Edges", Left, y, Width, RowHeight, thinEdges, Opacity: 0.4));
+                textures.Add(new($"{name}Panel", Left, y - 4, Width, RowHeight + 8, darkPanel, Opacity: 0.85));
+                textures.Add(new($"{name}Corner", Left, y, 560, RowHeight, litCorner));
+                textures.Add(new($"{name}Own", Left - 22, y - 11, Width + 30, RowHeight + 22, litFrame));
+                textures.Add(new($"{name}OwnTeam", Left - 14, y - 2, 6, RowHeight + 4, blueCollar));
+                textures.Add(new($"{name}Rival", Left - 14, y - 2, 6, RowHeight + 4, redCollar));
+                pictures.Add(new($"{name}Hero", Left + 104, y + 2, 82, 82));
+                texts.Add(new($"{name}Place", Left + 36, y + 17, 60, 54, 36, row == 0 ? Gold : Dim, TextAlign.Center));
+                texts.Add(new($"{name}Name", Left + 212, y + 6, 840, 44, 30, Light));
+                texts.Add(new($"{name}HeroName", Left + 212, y + 45, 840, 32, 19, Dim));
+                texts.Add(new($"{name}Kills", KillsX, y + 18, NumberWidth, 52, 34, Light, TextAlign.Center));
+                texts.Add(new($"{name}Deaths", DeathsX, y + 18, NumberWidth, 52, 34, Light, TextAlign.Center));
             }
         }
-        return new ScreenLayout("99_001_scoreboard", Boxes: [], Pictures: [.. emblems], Texts: [.. texts])
+        return new ScreenLayout("99_001_scoreboard", Boxes: [], Pictures: [.. pictures], Texts: [.. texts])
         {
-            Bars = [.. bars],
-            Rows = new RowsPlace((Left + Right - RowsPlace.RowWidth) / 2, 830),
+            Textures = [.. textures],
+            Rows = new RowsPlace((StageWidth - RowsPlace.RowWidth) / 2, 884),
         };
     }
 }

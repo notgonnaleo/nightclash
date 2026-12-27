@@ -9,13 +9,13 @@ namespace Nightclash.Shared;
 public sealed record ScreenLayout(string FileName, BoxShape[] Boxes, PictureShape[] Pictures, TextShape[] Texts)
 {
     /// <summary>
-    /// Plain colored rectangles, in front of the boxes and behind the pictures and texts, the last one in front.
+    /// The game's own menu textures, in front of the boxes and behind the pictures and texts, the last one in front.
     /// </summary>
-    public BarShape[] Bars { get; init; } = [];
+    public TextureShape[] Textures { get; init; } = [];
 
     /// <summary>
-    /// Where the rows go, with their text in the middle. Then the side menu's title and background are not shown. Null = the side menu as
-    /// the game has it.
+    /// Where the rows go, with their text in the middle. Then the side menu's title and background are not shown, and its rows and key
+    /// guide are in front of our parts. Null = the side menu as the game has it.
     /// </summary>
     public RowsPlace? Rows { get; init; }
 
@@ -37,9 +37,15 @@ public sealed record ScreenLayout(string FileName, BoxShape[] Boxes, PictureShap
 public sealed record BoxShape(string Name, int X, int Y, int Width, int Height);
 
 /// <summary>
-/// A plain rectangle. Color is 0xAARRGGBB.
+/// One of the game's menu textures, stretched to this size. Opacity goes from 0 to 1, on top of the texture's own.
 /// </summary>
-public sealed record BarShape(string Name, int X, int Y, int Width, int Height, uint Color);
+public sealed record TextureShape(string Name, int X, int Y, int Width, int Height, MenuTexture Texture, double Opacity = 1);
+
+/// <summary>
+/// A menu texture of the game, with the size the game's own layouts give it. Only the ones of the common menu textures (01_common) are
+/// always in memory.
+/// </summary>
+public sealed record MenuTexture(string Name, int Width, int Height);
 
 /// <summary>
 /// The top left corner of the first row; the others go under it, 54 pixels apart. A row is RowWidth x RowHeight.

@@ -125,6 +125,7 @@ public static class ScoreboardMenu
 
     private static void UpdateTexts(Screen board, MatchResult result)
     {
+        board.Picture("TitleIcon").Icon = Icon.Result;
         board.Label("Victory").Text = result.IsWon ? GetResultText(result) : "";
         board.Label("Defeat").Text = result.IsWon ? "" : GetResultText(result);
         board.Label("Mode").Text = result.ModeText;
@@ -148,7 +149,9 @@ public static class ScoreboardMenu
     /// </summary>
     private static void UpdateRow(Screen board, string row, MatchResultPlayer? player)
     {
-        board.Find($"{row}Back").Visible = player != null && !player.IsLocalPlayer;
+        board.Find($"{row}Edges").Visible = player != null;
+        board.Find($"{row}Panel").Visible = player != null;
+        board.Find($"{row}Corner").Visible = player != null && !player.IsLocalPlayer;
         board.Find($"{row}Own").Visible = player != null && player.IsLocalPlayer;
         board.Find($"{row}OwnTeam").Visible = player != null && player.IsOwnTeam;
         board.Find($"{row}Rival").Visible = player != null && !player.IsOwnTeam;
@@ -157,7 +160,7 @@ public static class ScoreboardMenu
             return; // its picture and texts are empty
         }
 
-        board.Picture($"{row}Hero").Icon = player.Hero != Hero.None ? Icon.HeroEmblem(player.Hero) : null;
+        board.Picture($"{row}Hero").Icon = player.Hero != Hero.None ? Icon.HeroPortrait(player.Hero) : null;
         board.Label($"{row}Place").Text = player.Place != null ? player.Place.Value.ToString() : "";
         board.Label($"{row}Name").Text = player.Name;
         board.Label($"{row}HeroName").Text = GetHeroText(player);

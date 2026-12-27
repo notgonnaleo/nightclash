@@ -111,19 +111,18 @@ public class MatchResultTests
     }
 
     [Fact]
-    public void EveryPartOfTheScoreboardIsInsideItsPanel()
+    public void EveryPartOfTheScoreboardIsOnTheScreen()
     {
         ScreenLayout layout = ScreenLayouts.Scoreboard;
-        BarShape panel = layout.Bars[0];
-        var parts = layout.Bars.Select(bar => (bar.X, bar.Y, bar.Width, bar.Height))
+        var parts = layout.Textures.Select(texture => (texture.X, texture.Y, texture.Width, texture.Height))
             .Concat(layout.Pictures.Select(picture => (picture.X, picture.Y, picture.Width, picture.Height)))
             .Concat(layout.Texts.Select(text => (text.X, text.Y, text.Width, text.Height)))
             .Append((layout.Rows!.X, layout.Rows.Y, RowsPlace.RowWidth, RowsPlace.RowHeight));
 
         Assert.All(parts, part =>
         {
-            Assert.InRange(part.Item1, panel.X, panel.X + panel.Width - part.Item3);
-            Assert.InRange(part.Item2, panel.Y, panel.Y + panel.Height - part.Item4);
+            Assert.InRange(part.Item1, 0, 1920 - part.Item3);
+            Assert.InRange(part.Item2, 0, 1080 - part.Item4);
         });
     }
 

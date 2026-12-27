@@ -4,7 +4,7 @@ using Nightclash.Shared;
 namespace Nightclash.GameApi.UI;
 
 /// <summary>
-/// A Menu with more on the screen than its rows: the boxes, pictures and texts of a layout (ScreenLayouts). They can change at any time,
+/// A Menu with more on the screen than its rows: the boxes, textures, pictures and texts of a layout (ScreenLayouts). They can change at any time,
 /// also while the screen is open.
 /// <code>
 /// var room = new Screen(ScreenLayouts.Room, "CUSTOM MATCH") { new Button("Start", Start) };
@@ -35,8 +35,8 @@ public sealed class Screen : Menu
         Layout = layout;
         foreach (BoxShape box in layout.Boxes)
             parts.Add(box.Name, new Part(box.Name));
-        foreach (BarShape bar in layout.Bars)
-            parts.Add(bar.Name, new Part(bar.Name));
+        foreach (TextureShape texture in layout.Textures)
+            parts.Add(texture.Name, new Part(texture.Name));
         foreach (PictureShape picture in layout.Pictures)
             parts.Add(picture.Name, new Picture(picture.Name));
         foreach (TextShape text in layout.Texts)
@@ -80,7 +80,7 @@ public sealed class Screen : Menu
     public Label Label(string name) => Find(name) as Label ?? throw new ArgumentException($"\"{name}\" of {Layout.FileName} is not a text");
 
     /// <summary>
-    /// A box, a bar, a picture or a text of the layout. Throws when the layout has no part with that name.
+    /// A box, a texture, a picture or a text of the layout. Throws when the layout has no part with that name.
     /// </summary>
     public Part Find(string name) => parts.TryGetValue(name, out Part? part) ? part : throw new ArgumentException($"{Layout.FileName} has no part \"{name}\"");
 }
