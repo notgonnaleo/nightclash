@@ -1,0 +1,48 @@
+{
+  "kind": "screen",
+  "file": "99_002_animation_test",
+  "pieces": [
+    { "type": "box", "name": "ByItselfBox", "x": 740, "y": 200, "width": 1040, "height": 200 },
+    { "type": "box", "name": "PointBox", "x": 740, "y": 420, "width": 1040, "height": 200 },
+    { "type": "box", "name": "MovedBox", "x": 740, "y": 640, "width": 1040, "height": 200 },
+    { "type": "text", "name": "ByItselfTitle", "x": 770, "y": 212, "width": 980, "height": 40, "size": 24, "color": "#B9C6EC" },
+    { "type": "text", "name": "PointTitle", "x": 770, "y": 432, "width": 980, "height": 40, "size": 24, "color": "#B9C6EC" },
+    { "type": "text", "name": "MovedTitle", "x": 770, "y": 652, "width": 980, "height": 40, "size": 24, "color": "#B9C6EC" },
+    { "type": "text", "name": "Moved", "x": 800, "y": 730, "width": 400, "height": 70, "size": 44, "color": "#F4EEDD" },
+    {
+      "type": "text",
+      "name": "ByItself",
+      "x": 1010,
+      "y": 306,
+      "width": 500,
+      "height": 66,
+      "size": 44,
+      "color": "#F4EEDD",
+      "align": "center",
+      "halo": { "blur": 10, "strength": 2 },
+      "text": "BY ITSELF",
+      "animate": {
+        "repeats": true,
+        "x": [ { "frame": 0, "value": -240 }, { "frame": 30, "value": 240 }, { "frame": 59, "value": -240 } ],
+        "opacity": [ { "frame": 0, "value": 0.4 }, { "frame": 30, "value": 1 }, { "frame": 59, "value": 0.4 } ]
+      }
+    },
+    {
+      "type": "text",
+      "name": "Point",
+      "x": 810,
+      "y": 500,
+      "width": 900,
+      "height": 135,
+      "size": 90,
+      "color": "#E6C874",
+      "align": "center",
+      "halo": { "blur": 10, "strength": 2 },
+      "text": "+1 POINT",
+      "animate": {
+        "scale": [ { "frame": 0, "value": 2 }, { "frame": 7, "value": 1 }, { "frame": 32, "value": 1 }, { "frame": 44, "value": 0.8 } ],
+        "opacity": [ { "frame": 0, "value": 0 }, { "frame": 7, "value": 1 }, { "frame": 32, "value": 1 }, { "frame": 44, "value": 0 } ]
+      }
+    }
+  ]
+}

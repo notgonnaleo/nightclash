@@ -8,12 +8,30 @@ public class Part
 {
     volatile bool visible = true;
     bool? shownVisible; // what the game's window has now; null = a new window, not written yet
-    private volatile PartPosition? position; // null = where the layout has it
+    private volatile PartPosition? position; // null = its own place
     private PartPosition? shownPosition;
 
-    internal Part(string name) => Name = name;
+    internal Part(string name, int x, int y)
+    {
+        Name = name;
+        X = x;
+        Y = y;
+    }
 
+    /// <summary>
+    /// Its name, after the names of the groups it is in ("Row0/Hero").
+    /// </summary>
     public string Name { get; }
+
+    /// <summary>
+    /// Where the screen file has it, from the left of the screen or of its group.
+    /// </summary>
+    public int X { get; }
+
+    /// <summary>
+    /// Where the screen file has it, from the top of the screen or of its group.
+    /// </summary>
+    public int Y { get; }
 
     public bool Visible
     {
@@ -22,7 +40,7 @@ public class Part
     }
 
     /// <summary>
-    /// Puts the part somewhere else: its top left corner, or its middle for an Animation, in pixels of the layout.
+    /// Puts the top left corner of the part somewhere else, counted as X and Y are. What is in a group goes with it.
     /// </summary>
     public void MoveTo(int x, int y)
     {
@@ -76,7 +94,7 @@ public sealed class Label : Part
     volatile string text = "";
     string shownText = "";
 
-    internal Label(string name) : base(name) { }
+    internal Label(string name, int x, int y) : base(name, x, y) { }
 
     public string Text
     {
@@ -107,7 +125,7 @@ public sealed class Picture : Part
     volatile Icon? icon;
     Icon? shownIcon;
 
-    internal Picture(string name) : base(name) { }
+    internal Picture(string name, int x, int y) : base(name, x, y) { }
 
     public Icon? Icon
     {

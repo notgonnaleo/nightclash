@@ -68,7 +68,7 @@ python tools\gfx\add_text_field.py fe.xml fe_mod.xml --id 713 --depth 900 --name
 
 The HUD's numbers are written by the game's C++ code into elements it knows by name. An element we add is never touched by that code, so our mod writes it, with the
 game's own function (§10): where the HUD's scene is and when to write to it are in MEMORY_MAP §20 ("Writing our own text on the HUD").
-First user: the match clock (`HudTimerLayout`, `HudTimerPatch`, `HudTimerRepository`). `[VERIFIED: in game 2026-12-26]`
+First user: the match clock (`UI/GameChanges/match-clock.json`, `HudTimerRepository`). `[VERIFIED: in game 2026-12-26]`
 
 (§6 and §7, the plan that led to this, are in git.)
 
@@ -140,23 +140,22 @@ writes. `[VERIFIED: static, Ghidra + capstone, exe 1.3.3.0]` and
 | A layout that does not load | `exe+0xEB7F50` returns 0 and the window's job ends (`exe+0x810CA1`) | So the menu closes instead of hanging `[VERIFIED: in game 2026-12-13, three times, 30 ms]`. The mod logs `closed without a window` |
 | File path | `menu:/Win/%s.gfx`, then `menu:/%s.gfx` (`exe+0xEC7950`) | me3 serves a file with a name the game does not have `[VERIFIED: me3 log 2026-12-13, override=...99_000_room.gfx]` |
 
-**Making a layout:** describe it in `Source/Nightclash.Shared/ScreenLayouts.cs` (boxes, pictures and texts, pixels of a 1920x1080 stage) and build the game data.
-`ScreenLayoutPatch` writes `menu/<name>.gfx`: the game's `03_000_shoptop.gfx` with our shapes and text fields added to its `Base` clip, so they fade
+**Making a layout:** describe it in a JSON file of `Source/Nightclash.Shared/UI/Screens` (UI_GUIDE §4) and build the game data.
+`Nightclash.Gfx` (`ScreenWriter`) writes `menu/<name>.gfx`: the game's `03_000_shoptop.gfx` with our shapes and text fields added to its `Base` clip, so they fade
 with it. A box is a clip with one rectangle inside, as a picture is: only a clip or a text has a name the game can find, so only those can be
 hidden (`Part.Visible`) `[HYPOTHESIS for the boxes: seen hidden in the game only for pictures]`. Checked with JPEXS: tags, names and the drawn boxes `[VERIFIED: ffdec dump and frame export]`. To see one without the game:
 `ffdec-cli.exe -format frame:png -export frame <out folder> <file>` (no fonts, the game's images show red).
 
-**The game's textures (2026-12-27):** a layout can show the game's own menu textures (`Textures`), stretched and see-through as asked. `ScreenLayoutPatch` writes a
+**The game's textures (2026-12-27):** a layout can show the game's own menu textures, stretched and see-through as asked. `PieceWriter` writes a
 `DefineExternalImage2` (tag 1009: character as u32, format 0x0D, width, height, name, file name, both with a length byte in front) and a clip around the image; the game finds it by
 its name, so no texture is copied. Only the ones of `01_common` are always in memory. `[VERIFIED: in game 2026-12-27, two instances, testing-log 2026-12-27-end-scoreboard.md, third test]`
 What the game's screens are made of: full background `MENU_Cmn_bg_01` (3840x2160, the Result's, from `05_101_result_bg`); glow behind a title `MENU_In_Title_00`; dusty line
 `MENU_In_Line_02`; soft panels `MENU_In_bg_00`, `_05`, `_09`; a line above and below `MENU_In_bg_08`; lit corner of a player `MENU_FE_LevelMotif_01`; selected row
 `MENU_In_Cursor_09` (filled), `_14` (frame); player colors `MENU_FE_PlayerCollar_01` blue, `_02` green, `_03` red. `[VERIFIED: placements in 05_10x and 02_070, textures cut from SB_Common / SB_In_Game / SB_FE]`
 
-**Rows somewhere else (2026-12-27):** a layout can have its own place for the rows (`Rows`): then
-`ScreenLayoutPatch` moves the clip `ItemList` there (490x52 a row, 54 apart), brings it and the key guide in front of our parts (depths 7 and 5 -> 10007 and 10005, ours start at 100),
-centers the row's text field (character 12) and puts `BG` and `MenuTitle` off the screen. The scoreboard (`99_001_scoreboard`) was made
-before we could move a part (§10): it has each row at every place, and the mod hides the ones it does not use.
+**Rows somewhere else (2026-12-27):** a layout can have its own place for the rows (`rows`): then
+`ScreenWriter` moves the clip `ItemList` there (490x52 a row, 54 apart), brings it and the key guide in front of our parts (depths 7 and 5 -> 10007 and 10005, ours start after the last one of the clip),
+centers the row's text field (character 12) and puts `BG` and `MenuTitle` off the screen.
 `[VERIFIED: in game 2026-12-27, two instances]`
 
 ### Changing rows, typing and icons (2026-12-13)
@@ -215,7 +214,7 @@ The chosen row is still written to `ctrl+0x190`, and `ResultScreenHost` puts -1 
 | Sounds with side effects | some also change the volume of the game's music or other sounds for a few seconds: 4500 ("Matchmaking complete"), 7201 ("DAY 1"), 8001, 400000000, 700000010 ("COMMENCE", mutes sound 7100 for 3 s), 800000000. Only play: 340, 2000, 2210, 2220, 8000, 35000, 35005, 35100, 600000000, 600000001, 700000011, 900000000, 900000020 | `[VERIFIED: static, the bank's actions]` |
 | Clips no row plays | `TextEffect_100` and those with a number from 6 to 39 | `[VERIFIED: param dump of 1.03.3]` |
 
-**Ours** (`ArenaBannersPatch`, 125 frames each; the stop frame is one signed byte, so 128 at most). For an Arena match the mod points a row of the
+**Ours** (`UI/Banners/countdown.json` and `round-score.json`, 125 frames each; the stop frame is one signed byte, so 128 at most). For an Arena match the mod points a row of the
 game at each one (`BannerRepository.UpdateBanner`) and gives the row back afterwards. `[VERIFIED: Arena, two instances, 2026-12-25]`.
 - The countdown: in the place of `TextEffect_100` (stop frame byte at `0x2849F` of the original file), row 1080.
 - The score between two rounds: in the place of `TextEffect_6` (byte at `0x28D10`), row 1070. It has a black background of its own, because of

@@ -2,7 +2,7 @@ namespace Nightclash.Shared;
 
 /// <summary>
 /// The score between two Arena rounds: "Leo   1 - 0   Sam", big, on black. The game's own black screen covers every text, so this is
-/// one of the game's banners with a black background of its own (ArenaBannersPatch), as ArenaCountdown is. The mod writes the three
+/// one of the game's banners with a black background of its own (UI/Banners/round-score.json), as ArenaCountdown is. The mod writes the three
 /// texts over placeholders in the game's memory just before it shows them.
 /// </summary>
 public static class ArenaScoreScreen
@@ -13,7 +13,7 @@ public static class ArenaScoreScreen
     public const int ShownMs = 3900;
 
     /// <summary>
-    /// The banner's animation: TextEffect_6 in menu/01_002_fe_notice.gfx, which no row of the game's banner table plays.
+    /// The banner's animation, which the file takes the place of: TextEffect_6 in menu/01_002_fe_notice.gfx, which no row of the game's banner table plays.
     /// </summary>
     public const int Style = 6;
 

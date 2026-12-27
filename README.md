@@ -23,7 +23,7 @@ The entire mod relies on ELDEN RING NIGHTREIGN Seamless Coop Mod by LukeYui, you
 | Visual Studio Build Tools | The C++ linker (MSVC) that the mod's dll needs. Pick "Desktop development with C++" | 2026 | [visualstudio.microsoft.com](https://visualstudio.microsoft.com/downloads/) | [Guide](Documentation/Tools/visual-studio-build-tools.md) |
 | me3 (ModEngine 3) | Starts the game with the mod and Seamless Co-op | 0.11.0 | [GitHub](https://github.com/garyttierney/me3/releases/tag/v0.11.0) | [Guide](Documentation/Tools/me3.md) |
 | Seamless Co-op | The co-op mod Nightclash runs on, with the game on version 1.03.3 | 1.1.3 | [Nexus Mods](https://www.nexusmods.com/eldenringnightreign/mods/3?tab=files) | [Guide](Documentation/Tools/seamless-coop.md) |
-| Smithbox | Nightclash.Tools uses its libraries to build the game data. Also a param and map editor | 2.2.6 | [GitHub](https://github.com/vawser/Smithbox/releases/tag/2.2.6) | [Guide](Documentation/Tools/smithbox.md) |
+| Smithbox | Nightclash.Tools and Nightclash.Gfx use its libraries to build the game data. Also a param and map editor | 3.0.0 | [GitHub](https://github.com/vawser/Smithbox/releases/tag/3.0.0) | [Guide](Documentation/Tools/smithbox.md) |
 | ESDLang (esdtool) | Nightclash.Tools uses it to build the NPC dialogues (.esd) | 0.5.1 | [GitHub](https://github.com/thefifthmatt/ESDLang/releases/tag/v0.5.1) | [Guide](Documentation/Tools/esdlang.md) |
 | PostgreSQL | The database of Nightclash.Server. Only needed to work on the server | 17 | [postgresql.org](https://www.postgresql.org/download/windows/) | [Guide](Documentation/Tools/postgresql.md) |
 | Nuxe | Unpacks the original game files. Only use the unpack, never the option that changes the game's exe | 1.2.1 | [GitHub](https://github.com/JKAnderson/Nuxe/releases/tag/v1.2.1) | [Guide](Documentation/Tools/nuxe.md) |
@@ -56,6 +56,7 @@ flowchart LR
     Mod --->|loadouts| LocalData
     Mod --->|logs| GameFolder
     Tools[Nightclash.Tools] -->|game data files| Mod
+    Gfx[Nightclash.Gfx] -->|menu files| Tools
     Mod <--->|"Steam API (ISteamNetworkingMessages)"| Others[The other players' mods]
     Mod --->|online status, matches, loadouts, player events| Server[Nightclash.Server]
     Launcher ---->|stable releases| GitHub[GitHub Releases]
@@ -85,6 +86,7 @@ flowchart LR
 | Nightclash.Web | The site (Blazor WebAssembly): the landing page with the players online and the launcher download, the Steam sign-in and the admin's list of players | Not written yet |
 | Nightclash.Bot | The Discord bot that shows how many players are online | Not written yet |
 | Nightclash.Shared | The models and enums that the other projects share | Not written yet |
+| Nightclash.Gfx | Library that turns our UI files (`Nightclash.Shared/UI`, JSON) into the game's layout files |
 | Nightclash.Tools | Command line tool that builds the mod's game data (dialogues, events, texts, params and menus) from the original game files, builds the releases and uploads the betas | Not written yet |
 | Nightclash.Lab | Command line tool (`nclab`) that opens 2 to 6 copies of the game on one PC to test multiplayer. Never shipped to players | [LAB.md](.claude/LAB.md) |
 | Nightclash.Mod.Tests | The unit tests of the mod's rules, which run without the game | [TESTS.md](TESTS.md) |

@@ -202,7 +202,7 @@ equipment. Battle royales (Apex, Fortnite, PUBG, Warzone) keep the full table of
 **What is known for building it** (re/GFX_UI.md §10–11, UI_CATALOG `02_070_status`):
 - The page's player list is `ItemList/ItemList/Item_r_c` x **3** rows, each with `PlayerName/Value_1`, `Level/Value_1` + `Text_0`,
   `PlatformId`, `HeroIcon/Value_1/IconImage`, `BackFrame`, `Cursor` `[VERIFIED: UI_CATALOG, generated from the layout file]`.
-  **A match has up to 6 participants: the layout needs 3 more rows** (a layout patch, as `ScreenLayoutPatch` does for our screens).
+  **A match has up to 6 participants: the layout needs 3 more rows** (copies of the game's row clip, which `Nightclash.Gfx` cannot make yet).
 - The mod can find a part by name, write any text into it and show / hide it (`exe+0x792FA0`, `exe+0x792C70`, `exe+0x777770`), and set
   a hero portrait (`exe+0x794E30`, textures 41000..41070) `[VERIFIED: static; text and icons proven in our own screens in game 2026-12-13]`.
   Writing into **the game's own** Status window from its update is `[HYPOTHESIS]`: the first thing to prove.
@@ -221,8 +221,8 @@ at `+0x240`); `exe+0x8FD5E0(item, row view)`, called from `exe+0xA99E9F`, fills 
 **`exe+0x8FDA20` (PlayerStatusViewItem's slot `exe+0x2C49B18`) is not used by this page** `[VERIFIED: in game 2026-12-16, a hook there
 changed nothing]`. `exe+0xA9ABE0` fills the right panel from the selected item through `FindCharacterByHandle` at `exe+0xA9AD55`;
 `exe+0xA94430` the equipment list (`exe+0xA94515`). The game data override of `02_070_status.gfx` loads `[VERIFIED: me3 log 2026-12-16]`.
-- `Nightclash.Tools StatusScoreboardPatch`: `menu/02_070_status.gfx` = the game's file with 5 empty text fields in the row's Level clip
-  (65; `Nightclash.Shared.StatusScoreboardLayout`: kills, deaths, their labels, a note under the name); compact rows (74 px apart
+- `UI/GameChanges/status-scoreboard.json`: `menu/02_070_status.gfx` = the game's file with 5 empty text fields in the row's Level clip
+  (65: kills, deaths, their labels, a note under the name); compact rows (74 px apart
   instead of 236, frame / highlight / portrait / colour bar scaled to 65 px) and the two equipment grids under the rows moved off
   screen (list clip 110, depths 52 and 141), in and out of a match `[HYPOTHESIS: geometry checked in a JPEXS render, not yet in game]`.
 - `StatusPageRepository` (GameApi): the call at `exe+0xA99E9F` goes to its hook (lets the game fill the row, then writes kills /
@@ -249,7 +249,7 @@ Continue; then the game goes on to its rewards. A normal expedition keeps the ga
 **How.** `MatchResultModule` keeps everyone it saw in the match by Steam id; `BattleRoyaleEndModule` and `ArenaRoundModule` call `DecideMatch`
 where they decide it (who won, when each player died or the rounds each won); kills and deaths count on until the player is back. `ScoreboardMenu` gives
 the screen to `ResultScreenHost` at the decision (GFX_UI §11, "In the Result's place"). If the player did not see it there, it opens at the Roundtable
-after 1 s with no window of the game open, and closes when the player's next match is found. Layout: `ScreenLayouts.Scoreboard`
+after 1 s with no window of the game open, and closes when the player's next match is found. Layout: `UI/Screens/scoreboard.json`
 (GFX_UI §11). Each game shows its own count, as on the Status page. A match left before its decision (also with F10 while
 watching) has no scoreboard and shows the game's Result.
 

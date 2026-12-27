@@ -1,0 +1,97 @@
+using Nightclash.Gfx.Models;
+using Nightclash.Shared.UI.Models;
+
+namespace Nightclash.Gfx.Checks;
+
+/// <summary>
+/// What stops the build: mistakes in a UI file that would only be seen in the game.
+/// </summary>
+public static class ScreenChecks
+{
+    /// <summary>
+    /// Throws at the first mistake, with the piece's name.
+    /// </summary>
+    public static void CheckPieces(IReadOnlyList<Piece> pieces, IReadOnlyDictionary<string, TextureSize> textures)
+    {
+        var names = new HashSet<string>();
+        foreach (Piece piece in pieces)
+        {
+            string shown = piece.Name ?? $"a {piece.GetType().Name} at {piece.X}, {piece.Y}";
+            CheckName(piece, shown);
+            if (piece.Name != null && !names.Add(piece.Name))
+            {
+                throw new InvalidDataException($"two pieces are called \"{piece.Name}\"");
+            }
+            if (piece is TexturePiece texture && !textures.ContainsKey(texture.Texture))
+            {
+                throw new InvalidDataException($"\"{shown}\": the game has no common menu texture \"{texture.Texture}\"");
+            }
+            if (piece is not GroupPiece && (piece.Width <= 0 || piece.Height <= 0))
+            {
+                throw new InvalidDataException($"\"{shown}\" has no size");
+            }
+            if (piece.Animate != null)
+            {
+                CheckAnimation(piece.Animate, shown);
+            }
+            if (piece is GroupPiece group)
+            {
+                CheckGroup(group, shown);
+                CheckPieces(group.Pieces, textures);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The game finds a piece by a path that is also a format string.
+    /// </summary>
+    private static void CheckName(Piece piece, string shown)
+    {
+        if (piece.Name != null && (piece.Name == "" || !piece.Name.All(letter => char.IsAsciiLetterOrDigit(letter) || letter == '_')))
+        {
+            throw new InvalidDataException($"\"{shown}\" is not a name: letters, digits and \"_\" only");
+        }
+        if (piece.Name == null && piece is GroupPiece)
+        {
+            throw new InvalidDataException("a group has no name");
+        }
+    }
+
+    private static void CheckGroup(GroupPiece group, string shown)
+    {
+        if (group.Repeat != null && (group.Repeat.Count < 1 || group.Animate != null))
+        {
+            throw new InvalidDataException($"\"{shown}\": a repeated group has one copy or more and no animation");
+        }
+        if (group.Repeat != null && group.Pieces.Any(piece => piece is GroupPiece { Repeat: not null }))
+        {
+            throw new InvalidDataException($"\"{shown}\": a repeated group cannot have another one in it");
+        }
+        foreach (CopyException exception in group.Exceptions)
+        {
+            if (exception.Copy < 0 || exception.Copy >= (group.Repeat?.Count ?? 1) || !group.Pieces.Any(piece => piece is TextPiece { Animate: null } && piece.Name == exception.Piece))
+            {
+                throw new InvalidDataException($"\"{shown}\": copy {exception.Copy} has no text \"{exception.Piece}\"");
+            }
+        }
+    }
+
+    private static void CheckAnimation(PieceAnimation animation, string shown)
+    {
+        AnimationMark[][] values = [animation.X, animation.Y, animation.Scale, animation.Opacity];
+        if (values.All(marks => marks.Length == 0))
+        {
+            throw new InvalidDataException($"\"{shown}\" has an animation without marks");
+        }
+        foreach (AnimationMark[] marks in values)
+        {
+            for (int index = 1; index < marks.Length; index++)
+            {
+                if (marks[index].Frame <= marks[index - 1].Frame)
+                {
+                    throw new InvalidDataException($"\"{shown}\": the mark at frame {marks[index].Frame} is not after the one before it");
+                }
+            }
+        }
+    }
+}

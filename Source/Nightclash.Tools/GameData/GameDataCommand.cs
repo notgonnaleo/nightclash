@@ -49,11 +49,7 @@ public static class GameDataCommand
                 RoundtableShortcuts.Talk.Apply(unpackedDir, targetPath, esdTool);
             },
             () => MenuArtworkPatch.Apply(repoRoot, unpackedDir, targetPath),
-            () => ScreenLayoutPatch.Apply(unpackedDir, targetPath),
-            () => StatusScoreboardPatch.Apply(unpackedDir, targetPath),
-            () => HudTimerPatch.Apply(unpackedDir, targetPath),
-            () => SaveIconPatch.Apply(unpackedDir, targetPath),
-            () => ArenaBannersPatch.Apply(unpackedDir, targetPath),
+            () => UiFiles.Apply(repoRoot, unpackedDir, targetPath),
             () => HawkRoutePatch.Apply(unpackedDir, targetPath));
         // RoundtableArmoryPatch.Apply(unpackedDir, targetPath); Removed for now because we added it to round table
 

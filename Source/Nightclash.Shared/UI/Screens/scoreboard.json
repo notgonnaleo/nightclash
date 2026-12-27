@@ -1,0 +1,40 @@
+{
+  "kind": "screen",
+  "file": "99_001_scoreboard",
+  "rows": { "x": 715, "y": 884 },
+  "pieces": [
+    { "type": "texture", "name": "BlueScreen", "texture": "MENU_Cmn_bg_01", "x": 0, "y": 0, "width": 1920, "height": 1080 },
+    { "type": "texture", "name": "TitleGlow", "texture": "MENU_In_Title_00", "x": 0, "y": 10, "width": 740, "height": 112 },
+    { "type": "texture", "name": "TopLine", "texture": "MENU_In_Line_02", "x": 40, "y": 146, "width": 1840, "height": 42 },
+    { "type": "texture", "name": "BottomLine", "texture": "MENU_In_Line_02", "x": 40, "y": 944, "width": 1840, "height": 42 },
+    { "type": "picture", "name": "TitleIcon", "x": 41, "y": 23, "width": 82, "height": 82 },
+    { "type": "text", "name": "Victory", "x": 138, "y": 32, "width": 700, "height": 64, "size": 44, "color": "#E6C874", "sample": "Victory   2 – 1" },
+    { "type": "text", "name": "Defeat", "x": 138, "y": 32, "width": 700, "height": 64, "size": 44, "color": "#D98A80", "sample": "Defeat   1 – 2", "hidden": true },
+    { "type": "text", "name": "Mode", "x": 1260, "y": 26, "width": 600, "height": 42, "size": 28, "color": "#E8E2D0", "align": "right", "sample": "Battle Royale Trio" },
+    { "type": "text", "name": "MatchTime", "x": 1260, "y": 64, "width": 600, "height": 34, "size": 21, "color": "#A9B3C3", "align": "right", "sample": "Match time 24:10" },
+    { "type": "text", "name": "KillsTitle", "x": 1325, "y": 204, "width": 150, "height": 32, "size": 20, "color": "#A9B3C3", "align": "center", "sample": "Kills" },
+    { "type": "text", "name": "DeathsTitle", "x": 1495, "y": 204, "width": 150, "height": 32, "size": 20, "color": "#A9B3C3", "align": "center", "sample": "Deaths" },
+    {
+      "type": "group",
+      "name": "Row",
+      "x": 240,
+      "y": 246,
+      "repeat": { "count": 6, "y": 94 },
+      "exceptions": [ { "copy": 0, "piece": "Place", "color": "#E6C874" } ],
+      "pieces": [
+        { "type": "texture", "name": "Edges", "texture": "MENU_In_bg_08", "x": 0, "y": 0, "width": 1440, "height": 86, "opacity": 0.4 },
+        { "type": "texture", "name": "Panel", "texture": "MENU_In_bg_00", "x": 0, "y": -4, "width": 1440, "height": 94, "opacity": 0.85 },
+        { "type": "texture", "name": "Corner", "texture": "MENU_FE_LevelMotif_01", "x": 0, "y": 0, "width": 560, "height": 86 },
+        { "type": "texture", "name": "Own", "texture": "MENU_In_Cursor_09", "x": -22, "y": -11, "width": 1470, "height": 108, "hidden": true },
+        { "type": "texture", "name": "OwnTeam", "texture": "MENU_FE_PlayerCollar_01", "x": -14, "y": -2, "width": 6, "height": 90, "hidden": true },
+        { "type": "texture", "name": "Rival", "texture": "MENU_FE_PlayerCollar_03", "x": -14, "y": -2, "width": 6, "height": 90 },
+        { "type": "picture", "name": "Hero", "x": 104, "y": 2, "width": 82, "height": 82 },
+        { "type": "text", "name": "Place", "x": 36, "y": 17, "width": 60, "height": 54, "size": 36, "color": "#A9B3C3", "align": "center", "sample": "1" },
+        { "type": "text", "name": "Name", "x": 212, "y": 6, "width": 840, "height": 44, "size": 30, "color": "#E8E2D0", "sample": "Player" },
+        { "type": "text", "name": "HeroName", "x": 212, "y": 45, "width": 840, "height": 32, "size": 19, "color": "#A9B3C3", "sample": "Wylder" },
+        { "type": "text", "name": "Kills", "x": 1085, "y": 18, "width": 150, "height": 52, "size": 34, "color": "#E8E2D0", "align": "center", "sample": "3" },
+        { "type": "text", "name": "Deaths", "x": 1255, "y": 18, "width": 150, "height": 52, "size": 34, "color": "#E8E2D0", "align": "center", "sample": "1" }
+      ]
+    }
+  ]
+}

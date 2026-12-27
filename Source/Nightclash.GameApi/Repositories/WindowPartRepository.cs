@@ -16,7 +16,7 @@ internal static unsafe class WindowPartRepository
     private const int PartBuffer = 0x100;
 
     /// <summary>
-    /// Every part we add to one of our own windows sits in this clip of the layout (Nightclash.Tools ScreenLayoutPatch).
+    /// Every part we add to one of our own windows sits in this clip of the layout (Nightclash.Gfx ScreenWriter).
     /// </summary>
     private const string BaseClip = "Base/";
 

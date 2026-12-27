@@ -3,7 +3,7 @@ namespace Nightclash.Shared;
 /// <summary>
 /// The countdown before every Arena round, in the middle of the screen: "ROUND 1" (or "MATCH POINT", "FINAL ROUND") over a big 3, 2, 1, then "FIGHT!". It is one of the
 /// game's banners (the big centre-screen texts such as "YOU DIED"): the game data puts our animation in the place of one no banner
-/// uses (ArenaBannersPatch), and the mod points a banner row at it for the length of an Arena match (BannerRepository).
+/// uses (UI/Banners/countdown.json), and the mod points a banner row at it for the length of an Arena match (BannerRepository).
 /// </summary>
 public static class ArenaCountdown
 {
@@ -13,7 +13,7 @@ public static class ArenaCountdown
     public const int Seconds = 3;
 
     /// <summary>
-    /// The banner's animation: TextEffect_100 in menu/01_002_fe_notice.gfx, which no row of the game's banner table plays.
+    /// The banner's animation, which the file takes the place of: TextEffect_100 in menu/01_002_fe_notice.gfx, which no row of the game's banner table plays.
     /// </summary>
     public const int Style = 100;
 

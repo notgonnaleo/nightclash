@@ -2,13 +2,13 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Nightclash.GameApi.Game;
 using Nightclash.GameApi.Models;
-using Nightclash.Shared;
+using Nightclash.Shared.UI.Names;
 
 namespace Nightclash.GameApi.Repositories;
 
 /// <summary>
 /// The pause menu's Status page (SCOREBOARD.md §10). While the Mod's rows are on:
-/// - each player row shows the Mod's texts in the fields the game data added to the row's Level clip (StatusScoreboardLayout) and
+/// - each player row shows the Mod's texts in the fields the game data added to the row's Level clip (UI/GameChanges/status-scoreboard.json) and
 ///   a note under the name; the game's level and platform id are hidden. The game fills a row with RowFill (item, row view); that
 ///   call is pointed at FillRow here, which lets the game fill the row, then writes ours through the Level part the row view holds.
 /// - the right panel and the equipment list never show a row marked HideDetails: the two lookups that pick whose stats they show
@@ -36,8 +36,8 @@ public static unsafe class StatusPageRepository
     // path as a format string.
     private static readonly byte[][] PartPaths = [.. new[]
     {
-        StatusScoreboardLayout.KillsValue, StatusScoreboardLayout.KillsLabel, StatusScoreboardLayout.DeathsValue,
-        StatusScoreboardLayout.DeathsLabel, StatusScoreboardLayout.Note, "Value_1", "Text_0",
+        StatusScoreboardNames.NcKills, StatusScoreboardNames.NcKillsLabel, StatusScoreboardNames.NcDeaths,
+        StatusScoreboardNames.NcDeathsLabel, StatusScoreboardNames.NcNote, "Value_1", "Text_0",
     }.Select(name => Encoding.ASCII.GetBytes(name + '\0'))];
     private const int Kills = 0, KillsLabel = 1, Deaths = 2, DeathsLabel = 3, Note = 4, LevelValue = 5, LevelLabel = 6; // indexes in PartPaths
 

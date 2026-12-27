@@ -1,0 +1,119 @@
+{
+  "kind": "change",
+  "file": "01_000_fe",
+  "original": "CF7A7FBEE0A3E966BC707CBE23EA44089D08CB570FB2F4DD461676AE5BD7EE76",
+  "add": [
+    {
+      "pieces": [
+        {
+          "type": "text",
+          "name": "NcTimerCenterTitle",
+          "x": 760,
+          "y": 28,
+          "width": 400,
+          "height": 32,
+          "size": 22,
+          "color": "#E4E6EC",
+          "align": "center",
+          "halo": { "blur": 6, "strength": 4 },
+          "sample": "Round 2 · 1 – 0"
+        },
+        {
+          "type": "text",
+          "name": "NcTimerCenterTime",
+          "x": 760,
+          "y": 56,
+          "width": 400,
+          "height": 58,
+          "size": 42,
+          "color": "#F4EEDD",
+          "align": "center",
+          "halo": { "blur": 6, "strength": 4 },
+          "sample": "1:24"
+        },
+        {
+          "type": "text",
+          "name": "NcTimerCenterTitleRed",
+          "x": 760,
+          "y": 28,
+          "width": 400,
+          "height": 32,
+          "size": 22,
+          "color": "#E8574A",
+          "align": "center",
+          "halo": { "blur": 6, "strength": 4 },
+          "sample": "Round 2 · 1 – 0",
+          "hidden": true
+        },
+        {
+          "type": "text",
+          "name": "NcTimerCenterTimeRed",
+          "x": 760,
+          "y": 56,
+          "width": 400,
+          "height": 58,
+          "size": 42,
+          "color": "#E8574A",
+          "align": "center",
+          "halo": { "blur": 6, "strength": 4 },
+          "sample": "1:24",
+          "hidden": true
+        },
+        {
+          "type": "text",
+          "name": "NcTimerCornerTitle",
+          "x": 1460,
+          "y": 104,
+          "width": 400,
+          "height": 30,
+          "size": 20,
+          "color": "#E4E6EC",
+          "align": "right",
+          "halo": { "blur": 6, "strength": 4 },
+          "sample": "Day 2"
+        },
+        {
+          "type": "text",
+          "name": "NcTimerCornerTime",
+          "x": 1460,
+          "y": 130,
+          "width": 400,
+          "height": 46,
+          "size": 32,
+          "color": "#F4EEDD",
+          "align": "right",
+          "halo": { "blur": 6, "strength": 4 },
+          "sample": "12:40"
+        },
+        {
+          "type": "text",
+          "name": "NcTimerCornerTitleRed",
+          "x": 1460,
+          "y": 104,
+          "width": 400,
+          "height": 30,
+          "size": 20,
+          "color": "#E8574A",
+          "align": "right",
+          "halo": { "blur": 6, "strength": 4 },
+          "sample": "Day 2",
+          "hidden": true
+        },
+        {
+          "type": "text",
+          "name": "NcTimerCornerTimeRed",
+          "x": 1460,
+          "y": 130,
+          "width": 400,
+          "height": 46,
+          "size": 32,
+          "color": "#E8574A",
+          "align": "right",
+          "halo": { "blur": 6, "strength": 4 },
+          "sample": "12:40",
+          "hidden": true
+        }
+      ]
+    }
+  ]
+}

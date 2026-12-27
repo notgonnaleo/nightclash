@@ -1,8 +1,7 @@
 using System.Collections.Concurrent;
-using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
-using Nightclash.Shared;
+using Nightclash.Shared.UI.Models;
 using Pfim;
 using SkiaSharp;
 using SoulsFormats;
@@ -35,7 +34,7 @@ internal static class UiGalleryCommand
             File.Copy(pageFile, Path.Combine(galleryDir, Path.GetFileName(pageFile)), overwrite: true);
         }
 
-        Dictionary<string, SortedSet<string>> screens = GetScreensByTexture(menuDir);
+        Dictionary<string, SortedSet<string>> screens = GetScreensByTexture(repoRoot, menuDir);
         Dictionary<string, byte[]> sheets = TPF.Read(imagesPath).Textures.ToDictionary(sheet => sheet.Name, sheet => sheet.Bytes);
         var textures = new ConcurrentBag<UiTexture>();
         Parallel.ForEach(BND4.Read(layoutsPath).Files, layout =>
@@ -105,21 +104,21 @@ internal static class UiGalleryCommand
     /// <summary>
     /// The layout files that show each texture: the game's, and our own screens.
     /// </summary>
-    private static Dictionary<string, SortedSet<string>> GetScreensByTexture(string menuDir)
+    private static Dictionary<string, SortedSet<string>> GetScreensByTexture(string repoRoot, string menuDir)
     {
         var screens = new Dictionary<string, SortedSet<string>>();
         foreach (string path in Directory.EnumerateFiles(menuDir, "*.gfx"))
         {
-            foreach (string texture in GetTextureNames(File.ReadAllBytes(path)))
+            foreach (GFX.DefineExternalImage2 image in GFX.Read(File.ReadAllBytes(path)).Tags.OfType<GFX.DefineExternalImage2>())
             {
-                AddScreen(texture, Path.GetFileNameWithoutExtension(path));
+                AddScreen(image.ExportName, Path.GetFileNameWithoutExtension(path));
             }
         }
-        foreach (ScreenLayout layout in ScreenLayouts.All)
+        foreach (ScreenFile screen in UiFiles.GetAll(repoRoot).Values.OfType<ScreenFile>())
         {
-            foreach (TextureShape shape in layout.Textures)
+            foreach (TexturePiece piece in GetTexturePieces(screen.Pieces))
             {
-                AddScreen(shape.Texture.Name, layout.FileName);
+                AddScreen(piece.Texture, screen.File);
             }
         }
         return screens;
@@ -135,21 +134,8 @@ internal static class UiGalleryCommand
         }
     }
 
-    private static List<string> GetTextureNames(byte[] movie)
+    private static IEnumerable<TexturePiece> GetTexturePieces(Piece[] pieces)
     {
-        const int NameLengthAt = 10; // after the character, the format and the size
-
-        var names = new List<string>();
-        int cursor = 8 + (5 + 4 * (movie[8] >> 3) + 7) / 8 + 4; // signature and length, stage rectangle, frame rate and count
-        while (cursor < movie.Length)
-        {
-            (int type, Range range) = StatusScoreboardPatch.ReadTag(movie, ref cursor);
-            if (type == ScreenLayoutPatch.DefineExternalImage2)
-            {
-                ReadOnlySpan<byte> image = movie.AsSpan(range);
-                names.Add(Encoding.ASCII.GetString(image.Slice(NameLengthAt + 1, image[NameLengthAt])));
-            }
-        }
-        return names;
+        return pieces.OfType<TexturePiece>().Concat(pieces.OfType<GroupPiece>().SelectMany(group => GetTexturePieces(group.Pieces)));
     }
 }

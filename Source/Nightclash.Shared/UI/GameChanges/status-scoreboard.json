@@ -1,0 +1,27 @@
+{
+  "kind": "change",
+  "file": "02_070_status",
+  "original": "FB6F0E9E6FFBF5BE85AE8087A23ACD72AD72AA7B04609299E1F75D03C163EDAD",
+  "change": [
+    { "piece": "ItemList/ItemList/Item_0_0/BackFrame", "scaleY": 0.75 },
+    { "piece": "ItemList/ItemList/Item_0_0/Cursor", "scaleY": 0.31 },
+    { "piece": "ItemList/ItemList/Item_0_0/HeroIcon", "x": 118, "y": 9, "scaleX": 0.75, "scaleY": 0.75 },
+    { "piece": "ItemList/ItemList/Item_0_0/PlayerColorBar", "scaleY": 0.75 },
+    { "piece": "ItemList/ItemList/Item_1_0", "y": 74 },
+    { "piece": "ItemList/ItemList/Item_2_0", "y": 148 },
+    { "piece": "ItemList/ItemList/EquipListBase", "x": -5000 },
+    { "piece": "ItemList/ItemList/EquipList", "x": -5000 }
+  ],
+  "add": [
+    {
+      "parent": "ItemList/ItemList/Item_0_0/Level",
+      "pieces": [
+        { "type": "text", "name": "NcKills", "x": -96, "y": -8, "width": 70, "height": 32, "size": 24, "color": "#E4E6EC", "align": "center", "sample": "3" },
+        { "type": "text", "name": "NcKillsLabel", "x": -96, "y": 24, "width": 70, "height": 20, "size": 13, "color": "#9AA3B8", "align": "center", "sample": "KILLS" },
+        { "type": "text", "name": "NcDeaths", "x": -26, "y": -8, "width": 70, "height": 32, "size": 24, "color": "#E4E6EC", "align": "center", "sample": "1" },
+        { "type": "text", "name": "NcDeathsLabel", "x": -26, "y": 24, "width": 70, "height": 20, "size": 13, "color": "#9AA3B8", "align": "center", "sample": "DEATHS" },
+        { "type": "text", "name": "NcNote", "x": -314, "y": 24, "width": 200, "height": 22, "size": 14, "color": "#9FB6E6", "sample": "You" }
+      ]
+    }
+  ]
+}

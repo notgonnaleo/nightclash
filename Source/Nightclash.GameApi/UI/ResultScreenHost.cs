@@ -174,7 +174,7 @@ public static unsafe class ResultScreenHost
     {
         if (!ScreenHost.IsLayoutLoaded(screen))
         {
-            return $"menu/{screen.Layout.FileName}.gfx is not loaded";
+            return $"menu/{screen.Layout.File}.gfx is not loaded";
         }
 
         string[] rowTexts = [.. screen.GetRows().Select(button => button.Text)];

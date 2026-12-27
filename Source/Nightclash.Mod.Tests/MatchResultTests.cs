@@ -110,22 +110,6 @@ public class MatchResultTests
         Assert.Equal("Revenant  ·  left", ScoreboardMenu.GetHeroText(players[5]));
     }
 
-    [Fact]
-    public void EveryPartOfTheScoreboardIsOnTheScreen()
-    {
-        ScreenLayout layout = ScreenLayouts.Scoreboard;
-        var parts = layout.Textures.Select(texture => (texture.X, texture.Y, texture.Width, texture.Height))
-            .Concat(layout.Pictures.Select(picture => (picture.X, picture.Y, picture.Width, picture.Height)))
-            .Concat(layout.Texts.Select(text => (text.X, text.Y, text.Width, text.Height)))
-            .Append((layout.Rows!.X, layout.Rows.Y, RowsPlace.RowWidth, RowsPlace.RowHeight));
-
-        Assert.All(parts, part =>
-        {
-            Assert.InRange(part.Item1, 0, 1920 - part.Item3);
-            Assert.InRange(part.Item2, 0, 1080 - part.Item4);
-        });
-    }
-
     private static List<MatchResultPlayer> GetPlayers(MatchMode mode, List<ulong> winners, Dictionary<ulong, long> reached, params MatchResultModule.Participant[] everyone)
     {
         return MatchResultModule.GetPlayers([.. everyone], winners, reached, mode, DecidedAt);

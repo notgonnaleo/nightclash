@@ -1,21 +1,21 @@
-using Nightclash.Shared;
+using Nightclash.Shared.UI.Models;
 
 namespace Nightclash.GameApi.UI;
 
 /// <summary>
-/// A text of a Screen with an animation (AnimatedText). One that does not play by itself waits on its first frame until Play.
+/// A part of a Screen with an animation (PieceAnimation). One the game does not repeat by itself waits on its first frame until Play.
 /// </summary>
 public sealed class Animation : Part
 {
     private const long NotPlayed = 0;
 
-    private readonly AnimatedText layout;
+    private readonly PieceAnimation animation;
     private long startedMs = NotPlayed;
     private int? shownFrame; // what the game's window has now; null = a new window, not written yet
 
-    internal Animation(AnimatedText layout) : base(layout.Name)
+    internal Animation(string name, int x, int y, PieceAnimation animation) : base(name, x, y)
     {
-        this.layout = layout;
+        this.animation = animation;
     }
 
     /// <summary>
@@ -24,7 +24,7 @@ public sealed class Animation : Part
     /// </summary>
     public void Play()
     {
-        if (layout.PlaysByItself)
+        if (animation.Repeats)
         {
             throw new InvalidOperationException($"the game plays \"{Name}\" by itself");
         }
@@ -37,15 +37,15 @@ public sealed class Animation : Part
     internal bool TakeFrame(out int frame)
     {
         frame = 0;
-        if (layout.PlaysByItself)
+        if (animation.Repeats)
         {
             return false;
         }
         long started = Interlocked.Read(ref startedMs);
         if (started != NotPlayed)
         {
-            long now = (Environment.TickCount64 - started) * AnimatedText.FramesPerSecond / 1000;
-            frame = (int)Math.Min(now, layout.FrameCount - 1);
+            long now = (Environment.TickCount64 - started) * PieceAnimation.FramesPerSecond / 1000;
+            frame = (int)Math.Min(now, animation.FrameCount - 1);
         }
         bool changed = shownFrame != frame;
         shownFrame = frame;

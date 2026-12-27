@@ -21,7 +21,8 @@ let group = groups[0][0];
 
 function getCode(texture) {
   const icon = /^MENU_MenuIcon_(\d+)$/.exec(texture.name);
-  return icon ? `new Icon(${Number(icon[1])})` : `new MenuTexture("${texture.name}", ${texture.width}, ${texture.height})`;
+  return icon ? `new Icon(${Number(icon[1])})`
+    : `{ "type": "texture", "texture": "${texture.name}", "x": 0, "y": 0, "width": ${texture.width}, "height": ${texture.height} }`;
 }
 
 function showGrid() {

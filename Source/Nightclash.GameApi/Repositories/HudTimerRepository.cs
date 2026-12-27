@@ -1,17 +1,27 @@
 using System.Runtime.InteropServices;
 using Nightclash.GameApi.Game;
 using Nightclash.GameApi.Models;
-using Nightclash.Shared;
+using Nightclash.Shared.UI.Names;
 
 namespace Nightclash.GameApi.Repositories;
 
 /// <summary>
-/// The match clock on the combat screen: writes the text fields our game data adds to the HUD (HudTimerLayout). The HUD exists only
+/// The match clock on the combat screen: writes the text fields our game data adds to the HUD (UI/GameChanges/match-clock.json). The HUD exists only
 /// inside its own update, so the game's one call of that update (Offsets.CallSites.HudUpdate) is pointed at OnHudUpdate, which runs
 /// the update and then writes the clock (MEMORY_MAP §20).
 /// </summary>
 public static unsafe class HudTimerRepository
 {
+    /// <summary>
+    /// The clock's texts: in the middle for the Arena, in the corner for Battle Royale. Each has a second one in red at the same place, for the
+    /// overtime and the deathmatch: only one of the two holds a text.
+    /// </summary>
+    private static readonly string[] Fields =
+    [
+        MatchClockNames.NcTimerCenterTitle, MatchClockNames.NcTimerCenterTime, MatchClockNames.NcTimerCenterTitleRed, MatchClockNames.NcTimerCenterTimeRed,
+        MatchClockNames.NcTimerCornerTitle, MatchClockNames.NcTimerCornerTime, MatchClockNames.NcTimerCornerTitleRed, MatchClockNames.NcTimerCornerTimeRed,
+    ];
+
     // Written by the mod thread, read by the game thread: replaced whole, never changed in place.
     private static volatile HudTimer? wanted;
 
@@ -96,27 +106,27 @@ public static unsafe class HudTimerRepository
         string timePart = "";
         if (timer != null && timer.IsCentered)
         {
-            titlePart = timer.IsRed ? HudTimerLayout.CenterTitleRed : HudTimerLayout.CenterTitle;
-            timePart = timer.IsRed ? HudTimerLayout.CenterTimeRed : HudTimerLayout.CenterTime;
+            titlePart = timer.IsRed ? MatchClockNames.NcTimerCenterTitleRed : MatchClockNames.NcTimerCenterTitle;
+            timePart = timer.IsRed ? MatchClockNames.NcTimerCenterTimeRed : MatchClockNames.NcTimerCenterTime;
         }
         else if (timer != null)
         {
-            titlePart = timer.IsRed ? HudTimerLayout.CornerTitleRed : HudTimerLayout.CornerTitle;
-            timePart = timer.IsRed ? HudTimerLayout.CornerTimeRed : HudTimerLayout.CornerTime;
+            titlePart = timer.IsRed ? MatchClockNames.NcTimerCornerTitleRed : MatchClockNames.NcTimerCornerTitle;
+            timePart = timer.IsRed ? MatchClockNames.NcTimerCornerTimeRed : MatchClockNames.NcTimerCornerTime;
         }
 
-        foreach (TextShape field in HudTimerLayout.Fields)
+        foreach (string field in Fields)
         {
             string text = "";
-            if (timer != null && field.Name == titlePart)
+            if (timer != null && field == titlePart)
             {
                 text = timer.Title;
             }
-            else if (timer != null && field.Name == timePart)
+            else if (timer != null && field == timePart)
             {
                 text = timer.Time;
             }
-            WindowPartRepository.UpdateScenePartText(hud, field.Name, text);
+            WindowPartRepository.UpdateScenePartText(hud, field, text);
         }
     }
 }

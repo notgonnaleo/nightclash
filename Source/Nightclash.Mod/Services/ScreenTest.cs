@@ -1,5 +1,6 @@
 using Nightclash.GameApi.UI;
 using Nightclash.Shared;
+using Nightclash.Shared.UI.Names;
 
 namespace Nightclash.Mod.Services;
 
@@ -23,7 +24,7 @@ internal static class ScreenTest
     static readonly Button Ready = new("", () => ready = !ready) { StaysOpen = true };
     static readonly Button Team = new("", () => inTeamB = !inTeamB) { StaysOpen = true };
     static readonly Button Hero = new("", () => hero = hero == GameApi.Models.Hero.Executor ? GameApi.Models.Hero.Wylder : hero + 1) { StaysOpen = true };
-    static readonly Button Name = new("", () => room?.AskText("Info", roomName, typed => roomName = typed)) { StaysOpen = true };
+    static readonly Button Name = new("", () => room?.AskText(RoomNames.Info, roomName, typed => roomName = typed)) { StaysOpen = true };
     static readonly Button Close = new("");
 
     public static void OpenAfterConsole() => openAtMs = Environment.TickCount64 + AfterConsoleMs;
@@ -46,8 +47,8 @@ internal static class ScreenTest
 
     static void Open()
     {
-        room = new Screen(ScreenLayouts.Room, "CUSTOM MATCH") { Ready, Team, Hero, Name, new Button("Open a menu and come back", OpenMenu), Close };
-        Modules.CustomRoomMenu.ShowBoxes(room, ScreenLayouts.RoomTwoTeams);
+        room = new Screen(RoomNames.File, "CUSTOM MATCH") { Ready, Team, Hero, Name, new Button("Open a menu and come back", OpenMenu), Close };
+        Modules.CustomRoomMenu.ShowBoxes(room, Modules.CustomRoomMenu.TwoTeams);
         Write(room);
         room.Open();
     }
@@ -72,12 +73,12 @@ internal static class ScreenTest
         Name.Text = $"Room name: {roomName}";
         Close.Text = $"Close (open for {open / 1000} s)";
 
-        screen.Label("TeamATitle").Text = $"TEAM A  {teamA.Length}/3";
-        screen.Label("TeamAPlayers").Text = string.Join('\n', teamA);
-        screen.Label("TeamBTitle").Text = $"TEAM B  {teamB.Length}/4";
-        screen.Label("TeamBPlayers").Text = string.Join('\n', teamB);
-        screen.Label("Info").Text = $"{roomName}  ·  best of 5";
-        screen.Picture("TeamAHero").Icon = inTeamB ? null : Icon.HeroPortrait(hero);
-        screen.Picture("TeamBHero").Icon = inTeamB ? Icon.HeroEmblem(hero) : null;
+        screen.Label(RoomNames.TeamATitle).Text = $"TEAM A  {teamA.Length}/3";
+        screen.Label(RoomNames.TeamAPlayers).Text = string.Join('\n', teamA);
+        screen.Label(RoomNames.TeamBTitle).Text = $"TEAM B  {teamB.Length}/4";
+        screen.Label(RoomNames.TeamBPlayers).Text = string.Join('\n', teamB);
+        screen.Label(RoomNames.Info).Text = $"{roomName}  ·  best of 5";
+        screen.Picture(RoomNames.TeamAHero).Icon = inTeamB ? null : Icon.HeroPortrait(hero);
+        screen.Picture(RoomNames.TeamBHero).Icon = inTeamB ? Icon.HeroEmblem(hero) : null;
     }
 }

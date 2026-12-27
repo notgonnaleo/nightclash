@@ -261,7 +261,7 @@ public static class MenuHost
         if (closing)
             return;
         if (answered.Menu is Screen { Appeared: false } screen)
-            Log.Error($"[SCREEN] \"{screen.Title}\" closed without a window: the game refused the layout {screen.Layout.FileName}");
+            Log.Error($"[SCREEN] \"{screen.Title}\" closed without a window: the game refused the layout {screen.Layout.File}");
 
         bool chosen = choice >= 1 && choice <= answered.Rows.Length;
         Log.Info($"[MENU] \"{answered.Menu.Title}\": {(chosen ? $"row {choice}, \"{answered.Rows[choice - 1].Text}\"" : "cancelled")}");
@@ -279,7 +279,7 @@ public static class MenuHost
             waiting = null;
             GiveUp(request, texts is null ? "the game data has no menu texts (build it again)"
                 : !MenuRepository.CanOpenWindow() ? $"the game stayed busy (open windows 0x{MenuRepository.GetOpenWindows():X})"
-                : $"menu/{(request.Menu as Screen)?.Layout.FileName}.gfx did not load: is it in the game data? (build it again)");
+                : $"menu/{(request.Menu as Screen)?.Layout.File}.gfx did not load: is it in the game data? (build it again)");
             return;
         }
         if (shown is not null || texts is null || !MenuRepository.CanOpenWindow())

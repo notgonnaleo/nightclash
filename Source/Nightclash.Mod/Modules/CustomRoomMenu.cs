@@ -3,6 +3,7 @@ using Nightclash.Mod.Models;
 using Nightclash.Mod.Services;
 using Nightclash.Shared;
 using Nightclash.Shared.ModFlags;
+using Nightclash.Shared.UI.Names;
 
 namespace Nightclash.Mod.Modules;
 
@@ -20,6 +21,20 @@ public static class CustomRoomMenu
     const long NoticeMs = 4000;
     const long ClosedAfterMs = 300; // between two screens none is open for a moment: the table keeps waiting
     const int RowNameLength = 18;
+
+    // The boxes of the room's screen for each way to split the players. They lie one over the other.
+    internal static readonly RoomBox[] TwoTeams =
+    [
+        new RoomBox { Background = RoomNames.TeamABox, Title = RoomNames.TeamATitle, Players = RoomNames.TeamAPlayers },
+        new RoomBox { Background = RoomNames.TeamBBox, Title = RoomNames.TeamBTitle, Players = RoomNames.TeamBPlayers },
+    ];
+    private static readonly RoomBox[] ThreeTeams =
+    [
+        new RoomBox { Background = RoomNames.ThirdABox, Title = RoomNames.ThirdATitle, Players = RoomNames.ThirdAPlayers },
+        new RoomBox { Background = RoomNames.ThirdBBox, Title = RoomNames.ThirdBTitle, Players = RoomNames.ThirdBPlayers },
+        new RoomBox { Background = RoomNames.ThirdCBox, Title = RoomNames.ThirdCTitle, Players = RoomNames.ThirdCPlayers },
+    ];
+    private static readonly RoomBox[] NoTeams = [new RoomBox { Background = RoomNames.EveryoneBox, Title = RoomNames.EveryoneTitle, Players = RoomNames.EveryonePlayers }];
 
     static Menu? open; // the last one opened
     static Screen? roomScreen; // the same one, when it is the room
@@ -225,7 +240,7 @@ public static class CustomRoomMenu
         }
 
         notice = "";
-        var screen = new Screen(ScreenLayouts.Room, "CUSTOM MATCH");
+        var screen = new Screen(RoomNames.File, "CUSTOM MATCH");
         Button[] rows = CustomRoomModule.IsOwner
             ? [Start, Loadout, Match, Split, Size, Team, Invite, Access, new Button("Players", OpenPlayers), new Button("Close room", AskToClose)]
             : [Team, Loadout, Invite, new Button("Leave room", Leave)];
@@ -254,7 +269,7 @@ public static class CustomRoomMenu
         if (notice != "" && Environment.TickCount64 - noticeAtMs < NoticeMs)
             status = notice;
         string access = room.IsPrivate ? "Private" : "Public";
-        screen.Label("Info").Text =
+        screen.Label(RoomNames.Info).Text =
             $"{Short(room.OwnerName)}'s room   {room.Mode.Name}   {access}   {room.Players.Count}/{room.Size} players\n{room.Mode.Goal}\n{status}";
     }
 
@@ -263,22 +278,22 @@ public static class CustomRoomMenu
 
     static void WriteTeams(Screen screen, CustomRoom room)
     {
-        string[] boxes = room.Mode.TeamCount == 2 ? ScreenLayouts.RoomTwoTeams : ScreenLayouts.RoomThreeTeams;
+        RoomBox[] boxes = room.Mode.TeamCount == 2 ? TwoTeams : ThreeTeams;
         ShowBoxes(screen, boxes);
         int[] open = room.Teams.OpenPlaces(room.Mode.TeamCount, room.Mode.PlacesIn(room.Size), room.Size);
         for (int team = 0; team < boxes.Length; team++)
         {
             RoomPlayer[] players = [.. room.Players.Where(player => player.Team == team)];
-            screen.Label($"{boxes[team]}Title").Text = $"{CustomRoomModule.TeamName(team).ToUpperInvariant()}   {players.Length}/{players.Length + open[team]}";
-            screen.Label($"{boxes[team]}Players").Text = GetPlayersText(players, open[team]);
+            screen.Label(boxes[team].Title).Text = $"{CustomRoomModule.TeamName(team).ToUpperInvariant()}   {players.Length}/{players.Length + open[team]}";
+            screen.Label(boxes[team].Players).Text = GetPlayersText(players, open[team]);
         }
     }
 
     static void WriteEveryone(Screen screen, CustomRoom room)
     {
-        ShowBoxes(screen, ScreenLayouts.RoomNoTeams);
-        screen.Label("EveryoneTitle").Text = $"PLAYERS   {room.Players.Count}/{room.Size}";
-        screen.Label("EveryonePlayers").Text = GetPlayersText(room.Players, Math.Max(0, room.Size - room.Players.Count));
+        ShowBoxes(screen, NoTeams);
+        screen.Label(RoomNames.EveryoneTitle).Text = $"PLAYERS   {room.Players.Count}/{room.Size}";
+        screen.Label(RoomNames.EveryonePlayers).Text = GetPlayersText(room.Players, Math.Max(0, room.Size - room.Players.Count));
     }
 
     /// <summary>
@@ -292,13 +307,13 @@ public static class CustomRoomMenu
     /// <summary>
     /// The room's boxes lie one over the other: shows these and hides the rest.
     /// </summary>
-    internal static void ShowBoxes(Screen screen, string[] shown)
+    internal static void ShowBoxes(Screen screen, RoomBox[] shown)
     {
-        foreach (string box in (string[])[.. ScreenLayouts.RoomTwoTeams, .. ScreenLayouts.RoomThreeTeams, .. ScreenLayouts.RoomNoTeams])
+        foreach (RoomBox box in (RoomBox[])[.. TwoTeams, .. ThreeTeams, .. NoTeams])
         {
             bool visible = shown.Contains(box);
-            screen.Find($"{box}Box").Visible = visible;
-            foreach (Label label in (Label[])[screen.Label($"{box}Title"), screen.Label($"{box}Players")])
+            screen.Find(box.Background).Visible = visible;
+            foreach (Label label in (Label[])[screen.Label(box.Title), screen.Label(box.Players)])
             {
                 label.Visible = visible;
                 if (!visible)

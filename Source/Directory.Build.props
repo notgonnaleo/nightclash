@@ -1,0 +1,11 @@
+<Project>
+
+  <!-- Where the programs we build with are on this PC. An environment variable of the same name takes the place of a folder here. -->
+  <PropertyGroup>
+    <!-- Its libraries read and write the game's files (Nightclash.Tools, Nightclash.Gfx). -->
+    <SmithboxDir Condition="'$(SmithboxDir)' == ''">Z:\Tools\Smithbox-3.0.0</SmithboxDir>
+    <!-- Only for oo2core_9_win64.dll (Oodle, the game's compression), which Smithbox no longer brings. -->
+    <NightreignDir Condition="'$(NightreignDir)' == ''">Z:\SteamLibrary\steamapps\common\ELDEN RING NIGHTREIGN\Game</NightreignDir>
+  </PropertyGroup>
+
+</Project>

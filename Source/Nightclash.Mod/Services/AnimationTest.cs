@@ -1,6 +1,6 @@
 using Nightclash.GameApi;
 using Nightclash.GameApi.UI;
-using Nightclash.Shared;
+using Nightclash.Shared.UI.Names;
 
 namespace Nightclash.Mod.Services;
 
@@ -37,15 +37,15 @@ internal static class AnimationTest
     {
         played = 0;
         movedRight = false;
-        test = new Screen(ScreenLayouts.AnimationTest, "ANIMATION TEST")
+        test = new Screen(AnimationTestNames.File, "ANIMATION TEST")
         {
             new Button("Play the animation", Play) { StaysOpen = true },
             new Button("Move the text", Move) { StaysOpen = true },
             new Button("Close"),
         };
-        test.Label("ByItselfTitle").Text = "1. The game plays this one, without stopping";
-        test.Label("MovedTitle").Text = "3. The mod moves this text";
-        test.Label("Moved").Text = "MOVED";
+        test.Label(AnimationTestNames.ByItselfTitle).Text = "1. The game plays this one, without stopping";
+        test.Label(AnimationTestNames.MovedTitle).Text = "3. The mod moves this text";
+        test.Label(AnimationTestNames.Moved).Text = "MOVED";
         WritePlayed(test);
         test.Open();
     }
@@ -57,7 +57,7 @@ internal static class AnimationTest
             return;
         }
         played++;
-        test.Animation("Point").Play();
+        test.Animation(AnimationTestNames.Point).Play();
         WritePlayed(test);
         Log.Info($"[SCREEN] animation test: played {played} times");
     }
@@ -72,12 +72,12 @@ internal static class AnimationTest
         }
         movedRight = !movedRight;
         int x = movedRight ? Right : Left;
-        test.Find("Moved").MoveTo(x, Y);
+        test.Find(AnimationTestNames.Moved).MoveTo(x, Y);
         Log.Info($"[SCREEN] animation test: text moved to {x}, {Y}");
     }
 
     private static void WritePlayed(Screen screen)
     {
-        screen.Label("PointTitle").Text = $"2. The mod plays this one with the button: {played} times";
+        screen.Label(AnimationTestNames.PointTitle).Text = $"2. The mod plays this one with the button: {played} times";
     }
 }

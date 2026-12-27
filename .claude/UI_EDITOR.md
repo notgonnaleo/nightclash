@@ -1,6 +1,6 @@
 # The UI editor (definition)
 
-**Status: approved by Leonardo on 2026-12-27. Stage 1 is done; stage 2 is next.**
+**Status: approved by Leonardo on 2026-12-27. Stage 1 is done. Stage 2 works at the Roundtable and still needs one match (§7); stage 3 is next.**
 **Owner of:** the drag-and-drop editor for menus, HUD and animated texts: the file format, the parts, the stages, what is still open.
 How to make UI today, without the editor: [UI_GUIDE.md](UI_GUIDE.md). Facts about the game's files: [re/GFX_UI.md](re/GFX_UI.md).
 
@@ -24,9 +24,9 @@ The JSON is the project, as in a video editor; the `.gfx` is the exported video.
 | Part | Does | Made by |
 |---|---|---|
 | `Andre.SoulsFormats` (Smithbox 3.0) | reads and writes `.gfx` files | Smithbox |
-| `Nightclash.Gfx` | turns our JSON into `.gfx`, and a game screen into something the editor can draw | us |
-| `Nightclash.Editor` | the page and the small local server that opens and saves | us |
-| `Nightclash.Tools` | builds the game data on F5, now from the JSON | exists |
+| `Nightclash.Gfx` | turns our JSON into `.gfx` (exists); a game screen into something the editor can draw (stage 4) | us |
+| `Nightclash.Editor` | the page and the small local server that opens and saves (stage 3) | us |
+| `Nightclash.Tools` | builds the game data on F5, from the JSON | exists |
 | `Nightclash.Mod` | opens the screen and fills its texts and icons by name | exists |
 
 ## 3. Folders
@@ -34,16 +34,17 @@ The JSON is the project, as in a video editor; the `.gfx` is the exported video.
 ```
 Source/
   Nightclash.Shared/UI/
-    Screens/        screens of ours             scoreboard.json, room.json
+    Screens/        screens of ours             scoreboard.json, room.json, animation-test.json
     Banners/        big animated texts          countdown.json, round-score.json
     GameChanges/    changes to a game screen    match-clock.json, save-icon.json, status-scoreboard.json
     Models/         the format in C#, one file per model
     Names/          written by the build: the names of the pieces as C# constants
   Nightclash.Gfx/
-    Models/         a screen of the game and its pieces, as read
-    Reading/        a game screen into pieces, for the editor
+    Models/         the size of a texture, a piece found in a game file
+    Reading/        a game screen into pieces, for the editor (stage 4)
     Writing/        our JSON into a game file: screens, changes, banners
     Checks/         what stops the build: two pieces with one name, a texture that does not exist
+  Nightclash.Tools/GameData/UiFiles.cs    reads every JSON on F5, writes the `.gfx` files and Names/
   Nightclash.Editor/
     Program.cs
     Endpoints/      open, save, list textures
@@ -57,19 +58,24 @@ Source/
 - **HUD has no folder of its own.** A text on the HUD is a piece added to a game screen (`01_000_fe`), the same thing as moving the save icon.
 - **`Nightclash.Gfx` only knows files.** It has no page, takes no textures out of the game and does nothing with the game running. The name is the game's file extension.
 - **Smithbox stays out of the mod.** Only `Nightclash.Gfx` uses it, and only the editor and the tools use `Nightclash.Gfx`.
+- **The mod reads the screens too.** The files of `Screens/` are inside its dll, so it knows every piece's name and place.
 - **One editor project.** Map or character editors would be new folders in it, created when they start. First see if Smithbox or DSAnimStudio already does the job.
 
 ## 4. The format
 
 Positions are pixels of the 1920x1080 stage. A frame is 1/30 of a second, and the first one is 0. In `pieces`, what comes later is in front.
+A word the format does not have stops the build, so a typo is seen at once.
 
 ### Three kinds of file
 
 | `kind` | What it is | Its own fields |
 |---|---|---|
 | `screen` | a screen of ours | `file`; `rows`, where the buttons go |
-| `change` | only the difference to a game screen | `file`; `change`, pieces that move or hide; `add`, new pieces |
-| `banner` | a big text, in the place of one the game never plays | `file`; `replaces`; `frames` |
+| `change` | only the difference to a game screen | `file`; `original`; `change`, pieces that move; `add`, new pieces |
+| `banner` | a big text, in the place of one the game never plays | `file`; `original`; `replaces`; `frames` |
+
+`original` is the SHA-256 of the game's file: with another one the build stops, because a game patch may have moved everything.
+A `banner` can only replace `TextEffect_100` and `TextEffect_6` until we find where the script of another one stops it.
 
 ### Pieces
 
@@ -82,7 +88,10 @@ Positions are pixels of the 1920x1080 stage. A frame is 1/30 of a second, and th
 | `fill` | one plain color, such as the black behind the score between rounds | `color`, `opacity` |
 | `group` | pieces that go together | `pieces`, `repeat`, `exceptions` |
 
-All have `name`, `x`, `y`, `width`, `height`. The name is how the mod finds the piece.
+All have `name`, `x`, `y`, `width`, `height`; `x` and `y` are the top left corner. The name is how the mod finds the piece; one the mod never touches needs none.
+
+- **`halo`** is the black shade around a text: `{ "blur": 6, "strength": 4 }` on the HUD, `{ "blur": 10, "strength": 2 }` for big texts.
+- **`box`** is only for screens of ours. A group has no size of its own.
 
 - **`text`** is fixed and goes into the game. **`sample`** shows only in the editor, for a text the mod writes ("Samuel", "1:24").
 - **`hidden`** also counts only in the editor, for pieces in the same place, such as "Victory" and "Defeat".
@@ -94,7 +103,7 @@ The scoreboard draws its row once and repeats it:
 ```json
 {
   "type": "group", "name": "Row", "x": 240, "y": 246,
-  "repeat": { "count": 6, "x": 0, "y": 94 },
+  "repeat": { "count": 6, "y": 94 },
   "exceptions": [ { "copy": 0, "piece": "Place", "color": "#E6C874" } ],
   "pieces": [
     { "type": "picture", "name": "Hero", "x": 104, "y": 2, "width": 82, "height": 82 },
@@ -104,25 +113,27 @@ The scoreboard draws its row once and repeats it:
 ```
 
 - **`repeat`**: 6 copies, each 94 pixels lower. Changing one changes all.
-- The mod moves a copy when it needs to, such as the gap between two teams. Today's scoreboard has every row in all its places instead, because we could not move a piece when it was made.
+- The mod moves or hides a copy whole, such as for the gap between two teams.
 - **`exceptions`**: what is different in one copy, here the winner's place in gold.
-- The mod sees the names joined: `Row0Hero`.
+- The mod sees the group and the piece as a path: `Row0/Hero`. A place inside a group counts from the group's corner.
 
 ### Example: a change in a game screen
 
 ```json
-{ "kind": "change", "file": "01_002_fe_saveicon", "change": [ { "piece": "AutoSaveIcon", "y": 182 } ] }
+{ "kind": "change", "file": "01_002_fe_saveicon", "original": "A5AC4EF8...", "change": [ { "piece": "AutoSaveIcon", "y": 182 } ] }
 ```
 
-- A piece inside others is a path, as the game writes it: `Item_0_0/Level`. One without a name is its depth: `[18]`.
-- A change can set `x`, `y`, `scaleX`, `scaleY` and `visible`. What it does not say stays as the game has it.
+- A piece inside others is a path, as the game writes it: `ItemList/ItemList/Item_0_0/Level`. One without a name is its depth: `[18]`.
+- A change can set `x`, `y`, `scaleX` and `scaleY`; hiding comes with stage 4. What it does not say stays as the game has it.
+- A piece the game uses in several places is one: a change to `Item_0_0/Cursor` counts for every row.
 - `add` can say `"parent"`, the piece the new ones go in, as the kills and deaths in each player's row of the Status page.
 - Several files can change the same screen. Two that change the same thing of the same piece stop the build.
 
 ### Example: an animation
 
 ```json
-{ "type": "text", "text": "3", "x": 960, "y": 425, "width": 1920, "size": 400, "color": "#F4EEDD", "align": "center",
+{ "type": "text", "text": "3", "x": 0, "y": 205, "width": 1920, "height": 600, "size": 400, "color": "#F4EEDD", "align": "center",
+  "halo": { "blur": 10, "strength": 2 },
   "animate": {
     "scale":   [ { "frame": -1, "value": 1.5 }, { "frame": 5, "value": 1, "ease": "out" } ],
     "opacity": [ { "frame": -1, "value": 0 }, { "frame": 5, "value": 1 }, { "frame": 24, "value": 1 }, { "frame": 30, "value": 0 } ]
@@ -130,13 +141,15 @@ The scoreboard draws its row once and repeats it:
 ```
 
 - Each value has marks in time, and the build works out the frames between two marks.
-- `x`, `y`, `scale`, `rotation`, `opacity` and `color` can have marks. A piece without `animate` stands still.
+- `x`, `y`, `scale` and `opacity` can have marks; `rotation` and `color` come with stage 5. A piece without `animate` stands still.
+- `x` and `y` in `animate` are how far the piece is from its place. `scale` grows from its middle; a text from the middle of its first line.
+- On a screen, `"repeats": true` makes the game play it over and over from the start. Without it, the mod plays it once (`screen.Animation(name).Play()`).
 - `ease`: nothing = steady, `out` = slows down at the end, `in` = starts slowly, `hold` = jumps.
 - A mark may be before frame 0: the piece is then already on its way when it shows.
 
 ### Names in C#
 
-On F5 the build also writes the names as constants (`Names/ScoreboardNames.cs`). A piece renamed in the editor and not in the mod is then an error when compiling, not a hole on the screen.
+On F5 the build also writes the names as constants (`Names/ScoreboardNames.cs`); for a repeated group they are methods, `GetRowHero(copy)`. A test checks that they are the ones of the JSON. A piece renamed in the editor and not in the mod is then an error when compiling, not a hole on the screen.
 
 ## 5. The editor
 
@@ -188,16 +201,19 @@ Our repo and Smithbox have the same license (GPL 3), so using its code is fine.
 | Smithbox's library writes back all 106 screens of the game and our 9 files byte by byte, in about 1 s | `[VERIFIED: test program, Smithbox 3.0.0, 2026-12-27]` |
 | Moving one piece of `05_100_result` changes only that piece, of 4505 parts | `[VERIFIED: same]` |
 | It can write a new animated screen from a JSON | `[VERIFIED: 3 pieces, 30 frames, drawn with JPEXS]` |
-| The format describes today's scoreboard: 191 pieces, 0 different from `ScreenLayouts` | `[VERIFIED: test program, 2026-12-27]` |
-| It describes the 3, 2, 1: title, "3" and "FIGHT!" have the same scale and opacity in all 124 frames | `[VERIFIED: same]` |
-| The room, the Status page and the score between rounds fit the format | not compared yet: stage 2 |
+| The files made from the JSON show the same as the ones before: room, match clock, Status page, save icon, both banners in all their 125 frames (same pieces, order, colors and texts, places within 0.05 pixel) | `[VERIFIED: test program that draws both files frame by frame, 2026-12-27]` |
+| The scoreboard too, with each row in its three possible places; only the side menu's background differs, off the screen in both | `[VERIFIED: same, one frame]` |
+| In the animation test screen the moving text is up to half a pixel away: the old code rounded | `[VERIFIED: same]` |
+| The JSON inside the mod can be read in a native build | `[VERIFIED: small native program with Nightclash.GameApi, 2026-12-27]` |
+| The room, the scoreboard and the animation test work in the game; a whole row of the scoreboard moves and hides as one | `[VERIFIED: in game, testing-log/2026-12-27-screens-from-json.md]` |
+| The match clock, the save icon, the Status page and the two banners work in the game | not tested yet: needs a match |
 | JPEXS is no base: 4 of 4 screens came back slightly different, and the HUD took 26 s to read | `[VERIFIED: ffdec 26.4.0]` |
 | JPEXS is no preview: it does not draw a picture placed straight on the stage | `[VERIFIED: same]` |
 | An animation of ours plays in a banner | `[VERIFIED: in game, the Arena countdown]` |
 | An animation of ours plays inside a `Screen` | `[VERIFIED: in game, testing-log/2026-12-27-screen-animations.md]` |
 | The mod can start an animation when it wants (someone dies, a point is scored) | `[VERIFIED: same]` |
 | The mod can move a piece while the game runs | `[VERIFIED: same]` |
-| Smithbox 3.0 builds the same game data as 2.2.6 | `UNKNOWN`: stage 2 |
+| Smithbox 3.0 builds the same game data as 2.2.6: all 32 files and the walkable grid of the island | `[VERIFIED: compared byte by byte, 2026-12-27]` |
 
 ## 8. Stages
 
@@ -206,9 +222,9 @@ Each one is useful by itself, so we can stop after any of them.
 **1. Animation test in the game (done 2026-12-27).** A test screen with one animation that plays when it opens and one the mod starts with a button.
 Done = Leonardo sees both. If only the first works, the timeline is for animations that play by themselves, and the rest of the plan stays the same.
 
-**2. The base.** Smithbox 3.0, `Nightclash.Gfx`, the format, and what exists today turned into JSON: room, scoreboard, match clock, Status page, save icon, the two banners.
+**2. The base (written 2026-12-27; a match in the game is still to be tested).** Smithbox 3.0, `Nightclash.Gfx`, the format, and what exists today turned into JSON: room, scoreboard, match clock, Status page, save icon, the two banners.
 Done = the new files have the same pieces, places, colors and frames as today's (the scoreboard's rows once each, moved by the mod), checked by a test, and one match in the game looks the same.
-The five patch classes that repeat the `.gfx` code go away.
+The five patch classes that repeated the `.gfx` code are gone.
 
 **3. The editor for screens.** Everything of §5 without the timeline and the game's screens.
 Done = Leonardo makes a new screen from nothing and sees it in the game without writing a position.

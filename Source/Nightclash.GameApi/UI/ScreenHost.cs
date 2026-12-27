@@ -45,7 +45,7 @@ public static unsafe class ScreenHost
     /// <summary>
     /// GAME THREAD. Whether the screen's layout file is in memory. The first call starts loading it; ask again the next frame.
     /// </summary>
-    internal static bool IsLayoutLoaded(Screen screen) => IsLayoutLoaded(screen.Layout.FileName);
+    internal static bool IsLayoutLoaded(Screen screen) => IsLayoutLoaded(screen.Layout.File);
 
     private static bool IsLayoutLoaded(string layout)
     {
@@ -75,7 +75,7 @@ public static unsafe class ScreenHost
         string layout = ListLayout;
         if (menu is Screen screen)
         {
-            layout = screen.Layout.FileName;
+            layout = screen.Layout.File;
             Forget(screen);
         }
         nextFileName = FileName(layout);
@@ -99,7 +99,7 @@ public static unsafe class ScreenHost
     internal static bool CreateJob(Screen screen, nint job, nint components, int titleId, ReadOnlySpan<int> rowTextIds)
     {
         Forget(screen);
-        nextFileName = FileName(screen.Layout.FileName);
+        nextFileName = FileName(screen.Layout.File);
         try
         {
             return MenuRepository.CreateChoiceListJob(job, components, titleId, rowTextIds) && nextFileName == 0;
@@ -212,7 +212,7 @@ public static unsafe class ScreenHost
         if (!screen.Appeared)
         {
             screen.Appeared = true;
-            Log.Info($"[SCREEN] \"{screen.Title}\" is on the screen with layout {screen.Layout.FileName}");
+            Log.Info($"[SCREEN] \"{screen.Title}\" is on the screen with layout {screen.Layout.File}");
         }
         foreach (Part part in screen.Parts)
         {
