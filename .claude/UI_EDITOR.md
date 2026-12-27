@@ -164,7 +164,8 @@ On F5 the build also writes the names as constants (`Names/ScoreboardNames.cs`);
 dotnet run -c Release --project Source/Nightclash.Editor
 ```
 
-It starts the server and opens the browser; Ctrl+C stops it. `-c Release` matters: a program that is open keeps its files locked, and Visual Studio builds the Debug ones.
+In VSCode, F5 on "Nightclash.Editor" does the same, in a window of its own.
+It starts the server and opens the browser; Ctrl+C or closing its window stops it. `-c Release` matters: a program that is open keeps its files locked, and the tests build the Debug ones.
 The textures and the game's letters come from the gallery, so run `uigallery` once before ([UI_GUIDE.md](UI_GUIDE.md) §3). The letters need JPEXS; without it, the browser shows others.
 The game's screens are read from the unpacked game, `Z:\Tools\nr-unpacked\1.03.3`; for another folder, add `-- --unpacked <folder>`.
 
