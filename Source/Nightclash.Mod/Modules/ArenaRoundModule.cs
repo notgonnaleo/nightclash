@@ -137,6 +137,11 @@ public static class ArenaRoundModule
     static readonly Dictionary<ulong, int> ffaWins = [];
 
     /// <summary>
+    /// The player who won the last round of a Free-for-All, by Steam id, 0 = nobody (a draw).
+    /// </summary>
+    static ulong lastRoundWinner;
+
+    /// <summary>
     /// Rounds that somebody won (a draw is played again and does not count).
     /// </summary>
     static int roundsDecided;
@@ -444,7 +449,7 @@ public static class ArenaRoundModule
         if (sceneCoveredSinceMs == 0 && now - roundOverAtMs >= SceneCoveredAfterMs)
         {
             sceneCoveredSinceMs = now;
-            if (ShowScore())
+            if (freeForAll ? ShowFreeForAllScore() : ShowScore())
             {
                 scoreSinceMs = now;
             }
@@ -532,6 +537,63 @@ public static class ArenaRoundModule
         EventFlagRepository.UpdateFlag(GameFlags.Arena.ScoreFlag, true);
         Log.Info($"[ROUND] score on the screen: {localName} {score} {rivalName}");
         return true;
+    }
+
+    /// <summary>
+    /// The same for a Free-for-All: who won the round over every player's rounds, on black, the player frozen.
+    /// </summary>
+    private static bool ShowFreeForAllScore()
+    {
+        const int Length = FreeForAllScoreScreen.PlaceholderLength;
+
+        Dictionary<ulong, int> winsById = RivalWinsById();
+        winsById[SteamService.GetLocalInstanceSteamId()] = localWins;
+        List<ulong> players = GetPlayersByWins(winsById);
+        string winner = lastRoundWinner != 0 ? ShortName(lastRoundWinner).ToUpperInvariant() : "NOBODY";
+        string title = $"{winner} WINS THE ROUND";
+        List<string> lines = GetPlayerLines([.. players.Select(player => $"{ShortName(player)} {winsById[player]}")]);
+        string secondLine = lines.Count > 1 ? lines[1] : " ";
+
+        if (!TextRepository.UpdatePlaceholderText(FreeForAllScoreScreen.WinnerTextId, title, Length)
+            || !TextRepository.UpdatePlaceholderText(FreeForAllScoreScreen.PlayersTextId, lines[0], Length)
+            || !TextRepository.UpdatePlaceholderText(FreeForAllScoreScreen.MorePlayersTextId, secondLine, Length))
+        {
+            return false;
+        }
+        scoreBannerSet = BannerRepository.UpdateBanner(ArenaScoreScreen.BannerRow, FreeForAllScoreScreen.Style, ArenaScoreScreen.SoundId,
+            FreeForAllScoreScreen.WinnerTextId, FreeForAllScoreScreen.PlayersTextId, FreeForAllScoreScreen.MorePlayersTextId);
+        if (!scoreBannerSet)
+        {
+            return false;
+        }
+
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.ScoreFlag, true);
+        Log.Info($"[ROUND] score on the screen: {title}: {string.Join(" / ", lines)}");
+        return true;
+    }
+
+    /// <summary>
+    /// The players of a Free-for-All, the most rounds first. Players with the same rounds are in the same order on every screen.
+    /// </summary>
+    internal static List<ulong> GetPlayersByWins(Dictionary<ulong, int> winsById)
+    {
+        return [.. winsById.OrderByDescending(entry => entry.Value).ThenBy(entry => entry.Key).Select(entry => entry.Key)];
+    }
+
+    /// <summary>
+    /// The players in one line, or in two when there are more than fit in one.
+    /// </summary>
+    internal static List<string> GetPlayerLines(List<string> players)
+    {
+        const int MostInOneLine = 4;
+        const string Separator = "   ·   ";
+
+        if (players.Count <= MostInOneLine)
+        {
+            return [string.Join(Separator, players)];
+        }
+        int inFirstLine = (players.Count + 1) / 2;
+        return [string.Join(Separator, players.Take(inFirstLine)), string.Join(Separator, players.Skip(inFirstLine))];
     }
 
     /// <summary>
@@ -1136,6 +1198,7 @@ public static class ArenaRoundModule
         (int LocalWins, int RivalWins) score = GetScoreAfter(outcome, localWins, rivalWins);
         localWins = score.LocalWins;
         rivalWins = score.RivalWins;
+        lastRoundWinner = outcome == Outcome.Won ? SteamService.GetLocalInstanceSteamId() : winner;
         if (outcome == Outcome.Won && !localOut)
         {
             EventFlagRepository.UpdateFlag(GameFlags.Arena.RoundWonBannerFlag, true);

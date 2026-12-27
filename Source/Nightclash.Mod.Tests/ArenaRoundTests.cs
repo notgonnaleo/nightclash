@@ -317,6 +317,35 @@ public class ArenaRoundTests
     }
 
     [Fact]
+    public void FreeForAllScoreHasTheSameOrderOnEveryScreen()
+    {
+        const ulong Other = Rival + 1;
+        const ulong Third = Rival + 2;
+
+        Assert.Equal([Other, Third, Rival], ArenaRoundModule.GetPlayersByWins(new() { [Third] = 1, [Rival] = 0, [Other] = 1 }));
+        Assert.Equal([Other, Third, Rival], ArenaRoundModule.GetPlayersByWins(new() { [Other] = 1, [Rival] = 0, [Third] = 1 }));
+    }
+
+    [Fact]
+    public void FreeForAllScoreSplitsManyPlayersInTwoLines()
+    {
+        Assert.Equal(["A 1   ·   B 1   ·   C 0   ·   D 0"], ArenaRoundModule.GetPlayerLines(["A 1", "B 1", "C 0", "D 0"]));
+        Assert.Equal(["A 1   ·   B 1   ·   C 0", "D 0   ·   E 0"], ArenaRoundModule.GetPlayerLines(["A 1", "B 1", "C 0", "D 0", "E 0"]));
+    }
+
+    /// <summary>
+    /// Four players with the longest names the score shows: a line longer than its placeholder would be cut.
+    /// </summary>
+    [Fact]
+    public void LongestFreeForAllLineFitsItsPlaceholder()
+    {
+        string player = $"{ArenaRoundModule.GetShortName(new string('W', 30))} 1";
+        string line = ArenaRoundModule.GetPlayerLines([player, player, player, player]).Single();
+
+        Assert.True(line.Length <= FreeForAllScoreScreen.PlaceholderLength - 2);
+    }
+
+    [Fact]
     public void LongNameIsCutOnTheScore()
     {
         Assert.Equal("12345678901234", ArenaRoundModule.GetShortName("12345678901234"));

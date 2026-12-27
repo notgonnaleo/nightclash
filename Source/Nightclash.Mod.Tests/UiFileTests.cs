@@ -160,10 +160,13 @@ public class UiFileTests
 
         var countdown = (BannerFile)GetFile("Banners/countdown.json");
         var score = (BannerFile)GetFile("Banners/round-score.json");
+        var freeForAllScore = (BannerFile)GetFile("Banners/free-for-all-score.json");
 
         Assert.Equal($"TextEffect_{ArenaCountdown.Style}", countdown.Replaces);
         Assert.Equal($"TextEffect_{ArenaScoreScreen.Style}", score.Replaces);
+        Assert.Equal($"TextEffect_{FreeForAllScoreScreen.Style}", freeForAllScore.Replaces);
         Assert.True(score.Frames * MsPerSecond / PieceAnimation.FramesPerSecond > ArenaScoreScreen.ShownMs);
+        Assert.Equal(score.Frames, freeForAllScore.Frames);
     }
 
     private static void AssertIsOnTheScreen(int x, int y, int width, int height)

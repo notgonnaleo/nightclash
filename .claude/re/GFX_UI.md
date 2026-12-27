@@ -218,12 +218,14 @@ The chosen row is still written to `ctrl+0x190`, and `ResultScreenHost` puts -1 
 | Sounds with side effects | some also change the volume of the game's music or other sounds for a few seconds: 4500 ("Matchmaking complete"), 7201 ("DAY 1"), 8001, 400000000, 700000010 ("COMMENCE", mutes sound 7100 for 3 s), 800000000. Only play: 340, 2000, 2210, 2220, 8000, 35000, 35005, 35100, 600000000, 600000001, 700000011, 900000000, 900000020 | `[VERIFIED: static, the bank's actions]` |
 | Clips no row plays | `TextEffect_100` and those with a number from 6 to 39 | `[VERIFIED: param dump of 1.03.3]` |
 
-**Ours** (`UI/Banners/countdown.json` and `round-score.json`, 125 frames each; the stop frame is one signed byte, so 128 at most). For an Arena match the mod points a row of the
+**Ours** (`UI/Banners/countdown.json`, `round-score.json` and `free-for-all-score.json`, 125 frames each; the stop frame is one signed byte, so 128 at most). For an Arena match the mod points a row of the
 game at each one (`BannerRepository.UpdateBanner`) and gives the row back afterwards. `[VERIFIED: Arena, two instances, 2026-12-25]`.
 - The countdown: in the place of `TextEffect_100` (stop frame byte at `0x2849F` of the original file), row 1080.
 - The score between two rounds: in the place of `TextEffect_6` (byte at `0x28D10`), row 1070. It has a black background of its own, because of
   the line above: a stage-sized rectangle placed 3 times as big, since a shape's edge has at most 3276 pixels. The HUD is centred in 16:9 on a wide screen, and whether a banner is seen beside it is UNKNOWN: so nobody is moved until the
   game's black screen has replaced the score.
+- The same for a Free-for-All (`free-for-all-score.json`, 2026-12-27): in the place of `TextEffect_9` (byte at `0x29348`), also with row 1070. Its script in the built file stops on
+  the last frame `[VERIFIED: ffdec]`; not seen in the game yet. Still free: `TextEffect_7` and `_18` (one clip), `_17`, and `_20`, `_21`, `_30` to `_39` (one clip).
 
 To preview a text: `ffdec-cli.exe -format font:ttf -export font <folder> <unpacked>\font\eu_std\font.gfx` gives the menus' font (Agmena); ffdec
 itself draws nothing where a layout uses it.

@@ -36,7 +36,7 @@ public static class GameDataCommand
                 patch => patch.Apply(eventsIn, eventsOut)),
             () => TextFilePatch.ApplyAll(unpackedDir, targetPath,
                 LoadoutTexts.Patch, CardTexts.Patch, ToastTexts.Patch, MenuTexts.Rows, MenuTexts.Title, RoundtableShortcuts.Texts,
-                MatchmakingEvents.Texts, NumberOfPlayersTexts.Patch, ArenaCountdownTexts.Patch, ArenaScoreTexts.Patch),
+                MatchmakingEvents.Texts, NumberOfPlayersTexts.Patch, ArenaCountdownTexts.Patch, ArenaScoreTexts.Patch, FreeForAllScoreTexts.Patch),
             () => ExpeditionCards.Patch.Apply(unpackedDir, targetPath),
             () =>
             {

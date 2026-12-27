@@ -55,7 +55,8 @@ public static class BannerWriter
         {
             "TextEffect_100" => (0x2849F, 74),
             "TextEffect_6" => (0x28D10, 79),
-            _ => throw new InvalidDataException($"where the script of {banner.Replaces} stops is not known: only TextEffect_100 and TextEffect_6 can be replaced"),
+            "TextEffect_9" => (0x29348, 89),
+            _ => throw new InvalidDataException($"where the script of {banner.Replaces} stops is not known: only TextEffect_100, TextEffect_6 and TextEffect_9 can be replaced"),
         };
         if (file[stopFrame.At] != stopFrame.Original)
         {

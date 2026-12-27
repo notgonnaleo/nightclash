@@ -1,0 +1,63 @@
+{
+  "kind": "banner",
+  "file": "01_002_fe_notice",
+  "original": "DF2EA156AC5D114B8D37A5F8A9CBBB6CCEF7A36CC1308D7FA8FFFC2AA388DBC8",
+  "replaces": "TextEffect_9",
+  "frames": 124,
+  "pieces": [
+    {
+      "type": "fill",
+      "x": -1920,
+      "y": -1080,
+      "width": 5760,
+      "height": 3240,
+      "color": "#000000",
+      "animate": { "opacity": [ { "frame": -1, "value": 0 }, { "frame": 4, "value": 1 }, { "frame": 122, "value": 1 }, { "frame": 123, "value": 0 } ] }
+    },
+    {
+      "type": "text",
+      "name": "Text_0",
+      "x": 30,
+      "y": 386,
+      "width": 1860,
+      "height": 132,
+      "size": 88,
+      "color": "#F4EEDD",
+      "align": "center",
+      "halo": { "blur": 10, "strength": 2 },
+      "sample": "TIM WINS THE ROUND",
+      "animate": {
+        "scale": [ { "frame": 5, "value": 1.5 }, { "frame": 11, "value": 1, "ease": "out" } ],
+        "opacity": [ { "frame": 5, "value": 0 }, { "frame": 11, "value": 1 }, { "frame": 106, "value": 1 }, { "frame": 114, "value": 0 } ]
+      }
+    },
+    {
+      "type": "text",
+      "name": "Text_1",
+      "x": 30,
+      "y": 574,
+      "width": 1860,
+      "height": 78,
+      "size": 52,
+      "color": "#D8BE82",
+      "align": "center",
+      "halo": { "blur": 10, "strength": 2 },
+      "sample": "Samuel 1   ·   Tim 1   ·   leo 0   ·   Ana 0",
+      "animate": { "opacity": [ { "frame": 11, "value": 0 }, { "frame": 19, "value": 1 }, { "frame": 106, "value": 1 }, { "frame": 114, "value": 0 } ] }
+    },
+    {
+      "type": "text",
+      "name": "Text_2",
+      "x": 30,
+      "y": 660,
+      "width": 1860,
+      "height": 78,
+      "size": 52,
+      "color": "#D8BE82",
+      "align": "center",
+      "halo": { "blur": 10, "strength": 2 },
+      "sample": "",
+      "animate": { "opacity": [ { "frame": 11, "value": 0 }, { "frame": 19, "value": 1 }, { "frame": 106, "value": 1 }, { "frame": 114, "value": 0 } ] }
+    }
+  ]
+}

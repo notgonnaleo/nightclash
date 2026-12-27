@@ -570,3 +570,5 @@ Replaces "Respawn far is back" (2026-12-10).
 - 2026-12-27: the editor's stage is plain HTML, without the Konva library of the first plan (Claude): it had nothing left to do. UI_EDITOR §6.
 - 2026-12-27: the deathmatch starts with a sound like the one of the night boss (Leonardo). The pick is Claude's, he tested it in the game: the one the game
   plays when the night arrives at the boss's arena. Which and why: re/GFX_UI.md §12.
+- 2026-12-27: between two rounds of a Free-for-All the score names who won the round and lists every player with their rounds, the same on every
+  screen (Leonardo, from a sketch). "You - best rival" did not change when a second rival drew level. 1x1, 2x2 and 3x3 keep the score of two sides.

@@ -76,7 +76,8 @@ A word the format does not have stops the build, so a typo is seen at once.
 | `banner` | a big text, in the place of one the game never plays | `file`; `original`; `replaces`; `frames` |
 
 `original` is the SHA-256 of the game's file: with another one the build stops, because a game patch may have moved everything.
-A `banner` can only replace `TextEffect_100` and `TextEffect_6` until we find where the script of another one stops it.
+A `banner` can only replace `TextEffect_100`, `TextEffect_6` and `TextEffect_9`, all three taken: a new one needs the place where another
+clip's script stops it (re/GFX_UI.md §12).
 
 ### Pieces
 
