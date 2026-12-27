@@ -185,3 +185,19 @@ header before the body.
 | Which settings exist? | `config.rs` (the default toml text at the top lists and explains every key) |
 | How does a console command reach the game? | `console/mod.rs` (registry, `answer`), `console/pipe.rs`, the `console::take()` block in `game/mod.rs`; client `crates/nrcon` |
 | What is dev-only? | `#[cfg(feature = "dev")]`: `console/`, `steam/lobtrace.rs`, `game/{menutrace,texttrace,flagwatch}.rs`; runtime dev-only: `game/poswrite.rs` |
+
+## 9. Nightfarers (C#, 2026-12-27)
+
+Each Nightfarer gets only the pieces it needs. The code is in `Source/`.
+
+| Question | Where it goes | How it reaches the game |
+|---|---|---|
+| Is it a fixed value of the game? | `Nightclash.Tools/Params/Nightfarers/<Hero>Params.cs` | Written to `Build/gamedata/regulation.bin`, which me3 loads when the game starts. The installed game is not changed |
+| Does it depend on what happens in the match? | `Nightclash.Mod/Modules/Nightfarers/<Hero>Module.cs` | `ModThread` runs it every 100 ms; it decides when and for whom |
+| Does the module need to read or change something any player has? | `PlayerRepository` (a character that belongs to a player: `CompanionRepository`) | Game memory |
+| Only this Nightfarer has it in memory? | `<Hero>Repository`, created with the first such thing | Game memory |
+
+- `RegulationPatch.Apply` writes one patch today (`ExpeditionCards.Patch`). The first `<Hero>Params.Patch` needs it to take several, as `TextFilePatch.ApplyAll` does.
+- The Duchess is the first example: `DuchessRepository` (her clock takes HP from players) and `DuchessModule` (the log line).
+- A param change is the same in every mode and also counts against enemies. Every player needs the same files.
+- A rule asks for the effect, not for the hero, when the ability also reaches others: the Duchess's ultimate hides her allies too.

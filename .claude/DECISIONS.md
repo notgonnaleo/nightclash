@@ -572,3 +572,9 @@ Replaces "Respawn far is back" (2026-12-10).
   plays when the night arrives at the boss's arena. Which and why: re/GFX_UI.md §12.
 - 2026-12-27: between two rounds of a Free-for-All the score names who won the round and lists every player with their rounds, the same on every
   screen (Leonardo, from a sketch). "You - best rival" did not change when a second rival drew level. 1x1, 2x2 and 3x3 keep the score of two sides.
+- 2026-12-27: how the code deals with one Nightfarer (Leonardo). Fixed values of the game are data: `Nightclash.Tools/Params/Nightfarers/<Hero>Params.cs`.
+  What depends on the match is a rule: `Nightclash.Mod/Modules/Nightfarers/<Hero>Module.cs`. What any player can have (an active effect, being
+  a lock-on target) goes in `PlayerRepository`, not in a repository of its own (Leonardo). A `<Hero>Repository` still comes only with the first
+  memory that only that Nightfarer has (2026-12-25). No general `NightfarerRepository`: it would repeat `PlayerRepository`. ARCHITECTURE §9.
+- 2026-12-27: the Duchess's clock keeps its vanilla numbers, 3 s remembered (Leonardo: it is already strong). It only has to work on rivals.
+  A first try of the same day with 6 s was taken back. MEMORY_MAP §40.

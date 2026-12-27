@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Nightclash.GameApi.UI;
 using Nightclash.Mod.Console;
 using Nightclash.Mod.Modules;
+using Nightclash.Mod.Modules.Nightfarers;
 using Nightclash.Mod.Network;
 using Nightclash.Mod.Services;
 
@@ -57,6 +58,7 @@ public static class ModThread
                 // Where the island is in this expedition's frame (the Battle Royale respawn uses it).
                 IslandMapService.Update(session.Local);
                 PvpModule.Update(session);
+                DuchessModule.Update();
                 MatchModeModule.Update(session);
                 ArenaLoadoutModule.Update(session);
                 ArenaModule.Update(session);
@@ -297,6 +299,15 @@ public static class ModThread
         catch (Exception e)
         {
             Log.Error($"[RESPAWN] the game's respawn waits stay: {e.Message}");
+        }
+
+        try
+        {
+            DuchessRepository.InstallClockDamageHook();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[DUCHESS] her clock takes no HP from players: {e.Message}");
         }
 
         try

@@ -168,6 +168,7 @@ internal static class Offsets
         public const int ReviveCheck = 0x675159; // cmp byte [rbx+0x732], 0 in the per-frame downed update: a set flag starts the get-up (MEMORY_MAP §6)
         public const int ReviveNoEvent = 0x67539F; // mov word [rbx+0x731], 0: where that update goes when there is no revive event (MEMORY_MAP §6)
         public const int CharacterOfModule = 0x42C120; // (character module) -> its character: mov rax, [rcx+8]; ret (MEMORY_MAP §21)
+        public const int ControlsCharacter = 0x519EF0; // (WorldChrMan*, session player id*) -> bool: whether this game owns the piece of map the character belongs to; never true for a player (MEMORY_MAP §40, game 1.03.3)
         public const int RuneCredit = 0x668380; // (local player, amount, dying character, flag): adds kill runes to the local player (MEMORY_MAP §21)
         public const int ItemDrop = 0x576110; // GAME THREAD. (MapItemMan, item vector, f32 pos[3], u32* map id, f32 yaw) -> bool: items on the ground (MEMORY_MAP §24)
         public const int ItemDropEntry = 0x578A60; // (0x50-byte entry, u32* item id, u16 count): one entry of the drop vector (MEMORY_MAP §24)
@@ -438,6 +439,7 @@ internal static class Offsets
         public const int RespawnWorldWait = 0x5CBB73; // WorldReady, in the death respawn's second wait (StableAllEnd) (MEMORY_MAP §17)
         public const int KillRuneCredit = 0x3DE800; // RuneCredit, in the death credit: the dying character's runes to the local player (MEMORY_MAP §21)
         public const int KillingHit = 0x43C11C; // CharacterOfModule, in the hit function exe+0x43BE60, reached only when a hit with damage and an attacker left the victim at HP <= 0; rbx = the attacker's handle; next it is stored at the victim's +0x198 (MEMORY_MAP §21)
+        public const int ClockDamage = 0x430FE9; // GameFunctions.ControlsCharacter, where the Duchess's clock is about to take HP (exe+0x430F50); rbx = the target's damage module: DuchessRepository (MEMORY_MAP §40, game 1.03.3)
         public const int MessageRuneCredit = 0x51DC0B; // RuneCredit, in the received-messages loop: runes for an enemy not loaded on this game (MEMORY_MAP §21)
     }
 
@@ -594,6 +596,7 @@ internal static class Offsets
     /// </summary>
     public static class WorldCharacterManager
     {
+        public const int LocalPlayer = 0x174E8; // this game's own player, null while none is loaded (MEMORY_MAP §21, game 1.03.3)
         public const int PlayerListCapacity = 0x9A50;
         public const int PlayerListEntries = 0x9A58;
         public const int PlayerListEntrySize = 0x10;

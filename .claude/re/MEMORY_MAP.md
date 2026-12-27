@@ -874,3 +874,20 @@ These are characters of their own, not the player. Their team decides whether th
 | Why the HP did not match on the rival's screen | The mod set level 15 only on the owner's game: max HP 1106 / 1843 / 2625 there, 461 / 768 / 1094 (2.4 times less) on the rival's. Hits took 1106 to 559 on the owner's game while the rival's copy went back to 461, full, after each one | `[VERIFIED: both games read live, 2026-12-25]` |
 | Sending the level | The game's level up ends with `exe+0x4F2920`: packet 0x29, 5 bytes = `0x0D` + level i32, through `exe+0xDF24D0(session, type, bytes, size)`. The other games then run SetLevel, `exe+0x20E170` and `exe+0x20DCD0` on their copy (`exe+0x4F12C0`, case 0x0D). The equipment packet 0x0C has no level. The mod sends the same message: `PlayerRepository.BroadcastLocalPlayerLevel` | `[VERIFIED: static]`, and in the Arena, two instances, 2026-12-25: the HP matches on both screens (Leonardo) |
 | Places 4 to 9 | Up to 6 copies of another character, team 47 written by code (`exe+0x391DC0`, `0x3918D0`), sent to the other games by packet 0x1B. Other games only take them from owners `n` 0 to 3 (`exe+0x390930`, `0x4AF2E0`) | `[VERIFIED: static]`; that this is the Revenant's passive, which raises dead enemies, is `[HYPOTHESIS]` |
+
+## 40. The Duchess's clock, Restage (2026-12-27, exe 1.3.3.0, regulation of game 1.03.3)
+
+The game calls it "Jamais Vu".
+
+| What | Where | Evidence |
+|---|---|---|
+| Whom it reaches | Bullet 30903000: a sphere of 15 m around her for 0.2 s, AtkParam_Pc 600000150 (no damage of its own), puts SpEffect 703540 (state info 601) on whoever it hits | `[VERIFIED: regulation]` |
+| Its numbers | PlayerCommonParam row 0: `+0xCC` seconds remembered 3.0, `+0xD0` share of the damage 0.5, `+0xD4` of the stance damage 0.5, `+0xD8` of the effects 0.5, `+0xDC` replay speed 1.0, `+0xC1` u8 most phantoms shown 5 | `[VERIFIED: regulation + static]` |
+| When it does nothing | The target took no damage in the time remembered: `exe+0x735070` drops the request, `exe+0x739910` deletes older records. The list of records grows as needed (`exe+0x738620`) | `[VERIFIED: static]` |
+| The damage | `exe+0x449860` repeats the records at the pace they came; each one goes through `exe+0x430F50`, its only callee that takes HP, and only when `exe+0x519EF0` says this game controls the target | `[VERIFIED: static]` |
+| Why a rival lost no HP | `exe+0x519EF0` asks who owns the piece of map in the first half of `chr+0x78`. For a player that half is always `FFFFFFFF`, none (`exe+0x3E4AD0`; the ids of §3), and the list of owned pieces never holds it (`exe+0xDD5A30`), so the answer is no on every game. `exe+0x431090`, another damage function, asks the same and then also accepts the local player; the clock does not | `[VERIFIED: static]`; the hits were shown again and the HP stayed: Arena 1x1, two instances, 2026-12-27 (Leonardo + both logs) |
+| Our fix | The call at `exe+0x430FE9` also answers yes for the local player (`DuchessRepository`). The victim's game takes the HP and sends it to the others, as for any hit | `[HYPOTHESIS: not tested in the game yet]` |
+| Between the games | The damage record is sent to the others with packet 0x59 (`exe+0x43D260`, received in `0x733CF0`). The effect of a hit on a rival is applied on the victim's game and also on the attacker's copy of the rival, there without sending it (`exe+0x3C80A0`, `0x437010`): that copy is what the Duchess sees hit again | `[VERIFIED: static]` |
+| A dodge avoids it | AtkParam_Pc 600000150 `isInvalidatedBySpecialNoDamage` = 1 | `[HYPOTHESIS: from the field's name]` |
+
+The numbers stay vanilla (DECISIONS 2026-12-27).
