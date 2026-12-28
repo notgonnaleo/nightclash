@@ -66,40 +66,55 @@ public static class PlayerRepository
     /// GAME THREAD. Kills the player at once, with no downed state, as a fall off a cliff does: the player gets SpEffect 102130
     /// ("die at once": the player script then skips the down and ends one already running, archive/research/M5-8-death.md),
     /// then the game's own "force character death" (event command 2004[4]) takes HP to 0. The SpEffect is taken off again
-    /// about 2 s later, or every later 0 HP would kill at once too. Only works on this game's own player: another player's HP
+    /// a few seconds later, or every later 0 HP would kill at once too. Only works on this game's own player and bots: another player's HP
     /// belongs to their game. False when the player is no longer in the game or the game build does not match (nothing is called).
     /// </summary>
     public static unsafe bool KillPlayer(Player player)
     {
-        // The first bytes of the three game functions on 1.03.3: a patched game moves them, and calling a wrong address crashes.
+        // The first bytes of the game function on 1.03.3: a patched game moves it, and calling a wrong address crashes.
+        if (!HasExpectedBytes(Offsets.GameFunctions.ForceDeath, [0x48, 0x85, 0xC9, 0x74, 0x12, 0x84, 0xD2, 0x75, 0x07, 0x80, 0x89, 0xF4])
+            || !UpdateInstantDeath(player, true))
+        {
+            return false;
+        }
+
+        const byte NormalDeath = 1; // 0 would also mark the death "no runes" on the character
+        const int RemovedAfterMs = 2000; // the player script has long decided by then
+        const int RemovedAfterMsWhenDowned = 6000; // it only looks at the SpEffect after the fall, about 3 s after the down
+
+        ((delegate* unmanaged<nint, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.ForceDeath))(player.Address, NormalDeath);
+
+        // The removal goes back to the game thread, and only if the player is still in the game then.
+        Task.Delay(player.CombatState == 1 ? RemovedAfterMsWhenDowned : RemovedAfterMs).ContinueWith(_ => GameThread.Enqueue(() => UpdateInstantDeath(player, false)));
+        return true;
+    }
+
+    /// <summary>
+    /// GAME THREAD. From now on the player dies at 0 HP instead of being downed (SpEffect 102130), or is downed as usual again. One who
+    /// lies downed dies as soon as the fall is over. Only works on this game's own player and bots. False when the player is no longer
+    /// in the game or the game build does not match (nothing is called).
+    /// </summary>
+    public static unsafe bool UpdateInstantDeath(Player player, bool diesAtOnce)
+    {
+        const int InstantDeathSpEffect = 102130;
+
+        // The first bytes of the two game functions on 1.03.3, as above.
         if (GetPhysicsModuleAddress(player) == 0
-            || !HasExpectedBytes(Offsets.GameFunctions.ForceDeath, [0x48, 0x85, 0xC9, 0x74, 0x12, 0x84, 0xD2, 0x75, 0x07, 0x80, 0x89, 0xF4])
             || !HasExpectedBytes(Offsets.GameFunctions.AddSpEffect, [0x48, 0x89, 0x74, 0x24, 0x18, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x8B, 0xF2])
             || !HasExpectedBytes(Offsets.GameFunctions.RemoveSpEffect, [0x48, 0x89, 0x5C, 0x24, 0x18, 0x56, 0x48, 0x83, 0xEC, 0x20, 0x8B, 0xF2]))
         {
             return false;
         }
 
-        const int InstantDeathSpEffect = 102130;
-        const byte NormalDeath = 1; // 0 would also mark the death "no runes" on the character
-        const int MillisecondsBeforeRemoving = 2000; // the player script has long decided by then
-
-        ((delegate* unmanaged<nint, int, byte>)(GameMemory.ExeBase + Offsets.GameFunctions.AddSpEffect))(player.Address, InstantDeathSpEffect);
-        ((delegate* unmanaged<nint, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.ForceDeath))(player.Address, NormalDeath);
-
-        // The removal goes back to the game thread, and only if the player is still in the game then.
-        Task.Delay(MillisecondsBeforeRemoving).ContinueWith(_ => GameThread.Enqueue(() =>
-        {
-            if (GetPhysicsModuleAddress(player) != 0)
-                ((delegate* unmanaged<nint, int, byte>)(GameMemory.ExeBase + Offsets.GameFunctions.RemoveSpEffect))(player.Address, InstantDeathSpEffect);
-        }));
+        int function = diesAtOnce ? Offsets.GameFunctions.AddSpEffect : Offsets.GameFunctions.RemoveSpEffect;
+        ((delegate* unmanaged<nint, int, byte>)(GameMemory.ExeBase + function))(player.Address, InstantDeathSpEffect);
         return true;
     }
 
     /// <summary>
     /// True when the game function starts with these bytes (the code we know, not another build).
     /// </summary>
-    private static bool HasExpectedBytes(int function, byte[] bytes)
+    internal static bool HasExpectedBytes(int function, byte[] bytes)
     {
         for (int index = 0; index < bytes.Length; index++)
         {
@@ -171,9 +186,10 @@ public static class PlayerRepository
     /// <param name="slot"></param>
     /// <param name="address"></param>
     /// <param name="gridOrigin"></param>
+    /// <param name="bot">Who the character is when it is a bot, null for a player.</param>
     /// <returns></returns>
     /// <exception cref="InvalidOperationException"></exception>
-    private static Player GetPlayer(int slot, nint address, Vector3 gridOrigin)
+    internal static Player GetPlayer(int slot, nint address, Vector3 gridOrigin, BotIdentity? bot = null)
     {
         nint classTable = GameMemory.Read<nint>(address);
         
@@ -194,20 +210,33 @@ public static class PlayerRepository
         if(session != 0)
             steamId = GameMemory.Read<ulong>(session + Offsets.CharacterSession.SteamId);
 
+        ulong sessionId = GameMemory.Read<ulong>(address + Offsets.Character.SessionId);
+
         // The player's data (name, level, runes) loads after the character: until then GameName and Stats stay null.
         nint gameData = GetGameDataAddress(address);
+
+        string? gameName = gameData == 0 ? null : GetGameName(gameData);
+        uint maxHealthPoints = GameMemory.Read<uint>(characterDataModule + Offsets.CharacterDataModule.MaxHp);
+        if (bot != null)
+        {
+            // A bot's own maximum was seen at a third of the HP it has (MEMORY_MAP §18): the one of its level counts then.
+            maxHealthPoints = Math.Max(maxHealthPoints, gameData == 0 ? 0 : GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.MaxHp));
+            steamId = bot.SteamId;
+            sessionId = bot.SessionId;
+            gameName = bot.Name;
+        }
 
         return new Player
         {
             Slot = slot,
             Address = address, 
             Handle = GameMemory.Read<ulong>(address + Offsets.Character.Handle),
-            SessionId = GameMemory.Read<ulong>(address + Offsets.Character.SessionId),
+            SessionId = sessionId,
             MapId = GameMemory.Read<uint>(address + Offsets.Character.MapId),
             CharacterTypeId = GameMemory.Read<int>(address + Offsets.Character.Type),
             Team = GameMemory.Read<TeamType>(address + Offsets.Character.Team),
             HealthPoints = GameMemory.Read<uint>(characterDataModule + Offsets.CharacterDataModule.Hp),
-            MaxHealthPoints = GameMemory.Read<uint>(characterDataModule + Offsets.CharacterDataModule.MaxHp),
+            MaxHealthPoints = maxHealthPoints,
 
             // Player position is tricky, the game has some sort of grid around the player which everytime the player 
             // Goes closer to the end of the grid, the grid resets it's start position closer to the player.
@@ -217,7 +246,7 @@ public static class PlayerRepository
             CombatState = GameMemory.Read<byte>(address + Offsets.Player.CombatState),
             LastAttacker = GetAttackerPlayerHandle(address + Offsets.Character.LastAttacker),
             DowningAttacker = GetAttackerPlayerHandle(address + Offsets.Character.DowningAttacker),
-            GameName = gameData == 0 ? null : GetGameName(gameData),
+            GameName = gameName,
             Hero = gameData == 0 ? null : GameMemory.Read<Hero>(gameData + Offsets.PlayerGameData.Hero),
             Stats = gameData == 0 ? null : new Stats
             {
@@ -351,7 +380,7 @@ public static class PlayerRepository
         nint data = GameMemory.Read<nint>(GameMemory.Read<nint>(player.Address + Offsets.Character.Modules) + Offsets.CharacterModule.Data);
         uint now = GameMemory.Read<uint>(data + Offsets.CharacterDataModule.Hp);
         uint max = GameMemory.Read<uint>(data + Offsets.CharacterDataModule.MaxHp);
-        uint remaining = (uint)Math.Clamp((long)now + amount, 0, max);
+        uint remaining = (uint)Math.Clamp((long)now + amount, 0, Math.Max(now, max)); // a bot can have more HP than its maximum says
         GameMemory.Write(data + Offsets.CharacterDataModule.Hp, remaining);
         return remaining;
     }
@@ -556,7 +585,7 @@ public static class PlayerRepository
     /// Where the player's physics module is (the part of the character that holds its position and facing), or 0 when the
     /// player is no longer in the game or the module is not what we expect.
     /// </summary>
-    private static nint GetPhysicsModuleAddress(Player player)
+    internal static nint GetPhysicsModuleAddress(Player player)
     {
         if (GameMemory.Read<nint>(player.Address) != GameMemory.ExeBase + Offsets.Executable.PlayerClassTable)
         {

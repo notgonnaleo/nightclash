@@ -39,6 +39,9 @@ public static class RivalHudModule
                 continue;
 
             handles.Add(player.Handle);
+            if (player.IsBot)
+                continue; // it places no markers
+
             ushort mapId = MapId(player);
             if (mapId != 0 && mapId != ushort.MaxValue && mapId != localMapId && !mapIds.Contains(mapId))
                 mapIds.Add(mapId);

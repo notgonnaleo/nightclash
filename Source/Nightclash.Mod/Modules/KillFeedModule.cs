@@ -71,7 +71,7 @@ public static class KillFeedModule
         active = true;
         me = ShortId(local!.SessionId);
 
-        ReadNames(players);
+        ReadNames([.. players, .. BotsModule.GetBotsElsewhere()]);
         teammates.UnionWith(players.Where(MatchTeams.IsTeammate).Select(player => ShortId(player.SessionId)));
         teammates.ExceptWith(players.Where(MatchTeams.IsRival).Select(player => ShortId(player.SessionId)));
         if (battleRoyale)
@@ -152,6 +152,21 @@ public static class KillFeedModule
     /// </summary>
     public static void ReportArenaKill(Player local, Player? killer) =>
         Report(new KillEvent(KillEventType.Killed, ShortId(local.SessionId), killer is null ? null : ShortId(killer.SessionId)));
+
+    /// <summary>
+    /// A bot this game plays died: shown here and told to the other games. `killer` is null when no player or bot killed it.
+    /// </summary>
+    public static void ReportBotDeath(Player bot, Player? killer, bool byTide)
+    {
+        KillEventType type = killer != null ? KillEventType.Killed : byTide ? KillEventType.Tide : KillEventType.Died;
+        var kill = new KillEvent(type, ShortId(bot.SessionId), killer == null ? null : ShortId(killer.SessionId));
+        if (MatchmakingModule.OtherPlayers.Length > 0)
+        {
+            (uint key, uint value) = Encode(kill, sequence++);
+            MessageBus.Publish(MessageBus.Topics.KillFeed, key, value);
+        }
+        Show(kill);
+    }
 
     /// <summary>
     /// The feed id of the rival who hit the local player last, if they are still loaded.

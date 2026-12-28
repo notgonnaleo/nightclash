@@ -375,16 +375,31 @@ Result: (filled in per piece)
 
 ## Bots (Leonardo, 2026-11-06; design, plan and open questions in [BOTS.md](BOTS.md))
 
-### BOT-R1 — RE: how to steer a bot
-Owner: OPUS | Status: after BOT-1
-Rank the four levers of BOTS.md §2b with static reading (AI target "host" field of logic 30000, plain-text logic loading, shipped
-roaming logics) and one live probe each for the best two. Result into MEMORY_MAP and BOTS.md; BOT-3 is written from it.
+### BOTS-2 — Arena and Free-for-All with bots
+Owner: OPUS | Status: Arena 3v3 PASS 2026-12-28; left: Arena 1v1, Free-for-All, difficulty with Leonardo
+Goal: alone in a custom room, "Fill with bots: yes" and Start give an Arena or Free-for-All match against bots. Design: [BOTS.md](BOTS.md) §2, §3.
+Acceptance: a whole Arena 1v1 and an Arena 2v2 with a bot teammate: bots on their spawns every round, still during the countdown, fighting after it,
+their deaths on the killfeed, the match decided. Then a testing-log entry, and MEMORY_MAP §42 from hypothesis to verified.
 
-### BOT-3 / BOT-4 / BOT-6
-BOT-0 done 2026-11-06: host bots are not on a client; small-base invaders are (BOTS.md §4). BOT-6 builds friends + bots on the invaders.
-BOT-2 done for Solo 2026-11-06 (`bots-match`); bots are on the killfeed as "Bot N" since 2026-11-07 (BOT-KF); their HP bar still reads `?NpcName?`. The early WIN while a replacement was owed is fixed (2026-11-07).
-BOT-5 done 2026-11-07: the Bots switch in Matchmaking Settings (`mi-bots-menu`).
-Brain v1, levels, friends + bots: written out when they start (BOTS.md §3 holds scope and order).
+### BOTS-3 — Battle Royale with bots
+Owner: OPUS | Status: second run 2026-12-28 played to the end; tide, deathmatch, beaten bots that did not die and the late first fight fixed after it, third run pending
+Acceptance: a whole match against 5 bots: they farm, level up, leave the tide, come back before the deathmatch and not after it, and the match
+is decided. Difficulty set with Leonardo after it.
+
+### BOTS-5 — Arena with friends and bots
+Owner: OPUS | Status: four runs passed 2026-12-28 (testing-log/2026-12-28-arena-friends-bots.md); left: a round that ends before a beaten player has anybody to watch, and a real friend
+Goal: "Fill with bots" in a room with friends: the bots take the free places and are the same for everybody. Design: [BOTS.md](BOTS.md) §2.
+Acceptance: two instances, a whole Arena 2v2, each player with a bot. On both screens the same bots at the same places, the same HP and deaths, the
+same kill feed, K/D and score, rounds that start together. From the technical test: the host's game keeps every bot (no `[BOTS] ... taken back` line
+that repeats), and the hits of the other game's player hurt a bot and are named as its killer. Then a room of 3 to 6 with one real friend.
+
+### BOTS-6 — Battle Royale with friends and bots
+Owner: OPUS | Status: first run 2026-12-28 FAIL (testing-log/2026-12-28-br-friends-bots.md): the copies stand in other places, the match does not end, a player dead when the deathmatch begins comes back "defeated". Corrected; second run PASS in Solo (same places, same winner). Left: Duo with a bot teammate, a player who leaves, a match with the normal clock
+Goal: "Fill with bots" in a Battle Royale room with friends. Each game plays some of the bots around its own player. Design: [BOTS.md](BOTS.md) §2.
+Acceptance: two instances, Duo, each player with a bot, one team of two bots. Log: each bot `is played here` on exactly one game; near a player both games
+show the bot at the same place with the same HP; with the players more than 500 m apart each still has bots coming, and no bot is lost and made again every few
+seconds; the same kill feed and K/D; nobody wins while a bot stands that a game does not see; the same winner on both. Then one player leaves the match: the
+other game says `is played here ... by another game until now` for their bots, and the match can be decided.
 
 ## Match flow: nights with no boss (M5; research `archive/research/M5-no-boss-nights.md`, `archive/research/M5-8-death.md`)
 

@@ -55,6 +55,7 @@ public static class CustomRoomMenu
     static readonly Button Match = Action("", CustomRoomModule.NextMatch);
     static readonly Button Split = Action("", CustomRoomModule.NextSplit);
     static readonly Button Size = Action("", CustomRoomModule.NextSize);
+    static readonly Button Bots = Action("", CustomRoomModule.ChangeBots);
     static readonly Button Team = Action("", CustomRoomModule.ChangeTeam);
     static readonly Button Invite = Action("Invite friends", () => CustomRoomModule.Invite());
     static readonly Button Access = Action("", () => CustomRoomModule.SetPrivate(CustomRoomModule.Current?.IsPrivate != true));
@@ -242,7 +243,7 @@ public static class CustomRoomMenu
         notice = "";
         var screen = new Screen(RoomNames.File, "CUSTOM MATCH");
         Button[] rows = CustomRoomModule.IsOwner
-            ? [Start, Loadout, Match, Split, Size, Team, Invite, Access, new Button("Players", OpenPlayers), new Button("Close room", AskToClose)]
+            ? [Start, Loadout, Match, Split, Size, Bots, Team, Invite, Access, new Button("Players", OpenPlayers), new Button("Close room", AskToClose)]
             : [Team, Loadout, Invite, new Button("Leave room", Leave)];
         foreach (Button row in rows)
             screen.Add(row);
@@ -257,6 +258,7 @@ public static class CustomRoomMenu
         Match.Text = $"Mode: {room.Mode.MatchName}";
         Split.Text = $"Teams: {room.Mode.Split}";
         Size.Text = $"Room size: {room.Size}";
+        Bots.Text = room.HasBots ? "Fill with bots: yes" : "Fill with bots: no";
         Team.Text = room.Mode.HasTeams ? "Change team" : "Change team: no teams";
         Access.Text = room.IsPrivate ? "Room: private" : "Room: public";
 
@@ -360,14 +362,18 @@ public static class CustomRoomMenu
         if (CustomRoomModule.Current is { Mode.HasTeams: true } room)
             foreach (int team in Enumerable.Range(0, room.Mode.TeamCount).Where(team => team != player.Team))
                 menu.Add(new Button($"Move to {CustomRoomModule.TeamName(team)}", () => BackToRoom(CustomRoomModule.Move(player.SteamId, team))));
-        menu.Add(new Button("Remove from the room", () => BackToRoom(CustomRoomModule.Remove(player.SteamId))));
+        if (!player.IsBot)
+        {
+            menu.Add(new Button("Remove from the room", () => BackToRoom(CustomRoomModule.Remove(player.SteamId))));
+        }
         menu.Add(new Button("Back", OpenPlayers));
         Show(menu);
     }
 
     static void AskToClose()
     {
-        if (CustomRoomModule.Current is not { Players.Count: > 1 })
+        int people = CustomRoomModule.Current?.Players.Count(player => !player.IsBot) ?? 0;
+        if (people <= 1)
         {
             Leave();
             return;

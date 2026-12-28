@@ -74,7 +74,10 @@ public sealed record RoomMode(string Id, MatchMode Match, string Split, int Team
 }
 
 /// <param name="Team">0 = Team A.</param>
-public sealed record RoomPlayer(ulong SteamId, string Name, int Team, bool IsOwner);
+public sealed record RoomPlayer(ulong SteamId, string Name, int Team, bool IsOwner)
+{
+    public bool IsBot => BotIds.IsBot(SteamId);
+}
 
 /// <summary>
 /// The custom match room this player is in, as it is this tick (CustomRoomModule).
@@ -86,6 +89,11 @@ public sealed record CustomRoom(
     ulong Lobby, ulong Owner, string OwnerName, bool IsPrivate, RoomMode Mode, int Size, RoomTeams Teams, IReadOnlyList<RoomPlayer> Players,
     IReadOnlyList<string> Away)
 {
+    /// <summary>
+    /// Bots have the places nobody took.
+    /// </summary>
+    public bool HasBots => Players.Any(player => player.IsBot);
+
     /// <summary>
     /// What the match still needs before the owner can start it, null when everything is there.
     /// </summary>

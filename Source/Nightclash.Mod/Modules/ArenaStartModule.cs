@@ -29,9 +29,10 @@ public static class ArenaStartModule
 
     /// <summary>
     /// Every tick while this player waits on their spawn for round `round` (1 = the first, a draw's replay counts too): tells the
-    /// others, and returns who is not ready yet, the local player included.
+    /// others, and returns who is not ready yet, the local player included. `areBotsReady`: this game has every bot of the round;
+    /// until then it does not say that it is ready, so the round starts with the bots in every game.
     /// </summary>
-    public static List<Player> GetPlayersNotReady(Player local, List<Player> others, int round, long now)
+    public static List<Player> GetPlayersNotReady(Player local, List<Player> others, int round, bool areBotsReady, long now)
     {
         const long SendEveryMs = 1000; // said again until the round starts: a game still loading may have missed it
 
@@ -45,13 +46,14 @@ public static class ArenaStartModule
         }
 
         bool isLocalReady = IsStandingWithFullHealth(local);
-        if (isLocalReady && others.Count > 0 && now - lastSentMs >= SendEveryMs)
+        List<Player> people = [.. others.Where(player => !player.IsBot)];
+        if (isLocalReady && areBotsReady && people.Count > 0 && now - lastSentMs >= SendEveryMs)
         {
             lastSentMs = now;
             MessageBus.Publish(MessageBus.Topics.ArenaReady, (uint)round, 0);
         }
 
-        List<Player> notReady = GetPlayersNotReady(others, readyRounds, round);
+        List<Player> notReady = GetPlayersNotReady(people, readyRounds, round);
         if (!isLocalReady)
         {
             notReady.Add(local);

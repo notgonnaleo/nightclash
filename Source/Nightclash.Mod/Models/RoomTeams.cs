@@ -41,8 +41,8 @@ public sealed class RoomTeams
     }
 
     /// <summary>
-    /// Puts a player in another team. In a full one they change places with its last player when `swap` is set; otherwise nothing
-    /// changes and the answer is false.
+    /// Puts a player in another team. In a full one they change places with its last bot, or with its last player when `swap` is set;
+    /// otherwise nothing changes and the answer is false.
     /// </summary>
     public bool Move(ulong player, int team, int places, bool swap)
     {
@@ -50,9 +50,10 @@ public sealed class RoomTeams
             return false;
         if (!HasPlace(team, places))
         {
-            if (!swap)
+            ulong bot = teams[team].LastOrDefault(BotIds.IsBot);
+            if (bot == 0 && !swap)
                 return false;
-            ulong other = teams[team][^1];
+            ulong other = bot != 0 ? bot : teams[team][^1];
             teams[team].Remove(other);
             teams[own].Add(other);
         }

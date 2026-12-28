@@ -21,6 +21,8 @@ internal static class Offsets
     {
         public const int WorldChrManSlot = 0x3C0F0A8;
         public const int PlayerClassTable = 0x2C307F8;
+        public const int AiControllerClassTable = 0x2C09558; // "ComManipulator": the controller of a character the game's AI plays (MEMORY_MAP §42, game 1.03.3)
+        public const int AiHostTarget = 0x39877D0; // who the AI takes as "the host player" (a Character.ListEntry), written again at every question about a target (MEMORY_MAP §42, game 1.03.3)
         public const int EventFlagManager = 0x3C115A8;
         public const int ItemManager = 0x3C131C8; // "CSGaitemImp": the item instances (a weapon's custom row and skill live here)
         public const int ParamRepository = 0x3C28880; // the loaded params, to check a weapon exists in this build
@@ -51,6 +53,8 @@ internal static class Offsets
     /// </summary>
     public static class GameDataMan
     {
+        public const int NpcPlayerRecords = 0x28; // pointer to NpcPlayerRecordCount pointers, 0 = free: the player data of each Nightfarer a computer plays (exe+0x1FE590, MEMORY_MAP §42)
+        public const int NpcPlayerRecordCount = 40;
         public const int MenuChoices = 0xA8; // pointer to what the menus remember, saved with the character: see MenuChoices
     }
 
@@ -230,6 +234,13 @@ internal static class Offsets
         public const int CloseWindows = 0x8668E0; // GAME THREAD. (): closes the game's windows, what a dialogue's ForceCloseMenu runs (MEMORY_MAP §33)
         public const int ShowToast = 0x86833F; // (UserDispLogParam row, chr, u8 kind, u32 id, a5, a6): shows that row as a toast
         public const int FindCharacterByMapId = 0x5197E0; // (WorldChrMan*, u32 map id) -> character or null
+        public const int CreateCharacter = 0x4ABC40; // GAME THREAD. (character list, CharacterRequest*) -> character or null when its first 20 places are taken (MEMORY_MAP §18, §42)
+        public const int DestroyCharacter = 0x51B2B0; // GAME THREAD. (WorldChrMan*, character): takes it out of its list and frees it (MEMORY_MAP §18)
+        public const int RegisterOwner = 0x4EAFE0; // GAME THREAD. ([WorldChrMan + CharacterOwners], Character.SessionId*, u8 1 = this game plays the character): what the game calls on each character it adds in a session (MEMORY_MAP §42)
+        public const int CreateCompanion = 0x4ABDF0; // GAME THREAD. (character list, CharacterRequest*, u8 the owner's player number, i32 slot 0 to 9 of that player) -> character, or null when the slot is taken (game 1.03.3, MEMORY_MAP §39, §42)
+        public const int ClaimCharacter = 0x4EA470; // GAME THREAD. ([WorldChrMan + CharacterOwners], Character.SessionId*, u32 priority): tells the other games of the session that this game plays the character (game 1.03.3, MEMORY_MAP §42)
+        public const int PlayAnimation = 0x42A5E0; // GAME THREAD. (CharacterModule.Event, i32* animation): the character plays it at once (MEMORY_MAP §42)
+        public const int IsInParty = 0xAED340; // (party information) -> bool: whether "the host player" of the AI is looked up in the session; false = this game's own player (MEMORY_MAP §42)
         public const int FindCharacterByHandle = 0x518F30; // (WorldChrMan*, u64* handle) -> character or null
         public const int AddMapPin = 0x9040E0; // (view model, out, marker record + 4, a4) -> bool: false = the pin is not added
         public const int AddWorldMarker = 0x7D7030; // (marker list, marker record): collects the marker drawn in the 3D world
@@ -439,6 +450,7 @@ internal static class Offsets
         public const int RespawnWorldWait = 0x5CBB73; // WorldReady, in the death respawn's second wait (StableAllEnd) (MEMORY_MAP §17)
         public const int KillRuneCredit = 0x3DE800; // RuneCredit, in the death credit: the dying character's runes to the local player (MEMORY_MAP §21)
         public const int KillingHit = 0x43C11C; // CharacterOfModule, in the hit function exe+0x43BE60, reached only when a hit with damage and an attacker left the victim at HP <= 0; rbx = the attacker's handle; next it is stored at the victim's +0x198 (MEMORY_MAP §21)
+        public const int AiHostPlayer = 0x272546; // GameFunctions.IsInParty, where an AI asks for "the host player"; rbx = the AI: BotRepository (MEMORY_MAP §42, game 1.03.3)
         public const int ClockDamage = 0x430FE9; // GameFunctions.ControlsCharacter, where the Duchess's clock is about to take HP (exe+0x430F50); rbx = the target's damage module: DuchessRepository (MEMORY_MAP §40, game 1.03.3)
         public const int MessageRuneCredit = 0x51DC0B; // RuneCredit, in the received-messages loop: runes for an enemy not loaded on this game (MEMORY_MAP §21)
     }
@@ -602,6 +614,48 @@ internal static class Offsets
         public const int PlayerListEntrySize = 0x10;
         public const int CompanionListCapacity = 0x9B00; // the characters that belong to a player: the Executor's beast, the Revenant's family (MEMORY_MAP §39)
         public const int CompanionListEntries = 0x9B08; // same entries as the player list
+        public const int BotList = 0x9AF0; // the companion list itself, as GameFunctions.CreateCharacter takes it: its first 20 places are the game's AI Nightfarers' (MEMORY_MAP §18, §42)
+        public const int CharacterOwners = 0x17530; // pointer to which game of the session plays each character (MEMORY_MAP §42)
+        public const int CharacterLists = 0x170B8; // pointers to the lists with every character of the game, see CharacterList (MEMORY_MAP §15, game 1.03.3)
+        public const int CharacterListCount = 0x85;
+    }
+
+    /// <summary>
+    /// [WorldCharacterManager + CharacterOwners]: which game of the session plays each character, by character list (MEMORY_MAP §42, game 1.03.3).
+    /// </summary>
+    public static class CharacterOwnerTable
+    {
+        public const int GroupCount = 0x08; // i32
+        public const int Groups = 0x10; // a pointer to a CharacterOwnerGroup per character list, 0 = none
+    }
+
+    /// <summary>
+    /// The owners of the characters of one list (MEMORY_MAP §42, game 1.03.3).
+    /// </summary>
+    public static class CharacterOwnerGroup
+    {
+        public const int CharacterCount = 0x10; // i32
+        public const int Flags = 0x18; // pointer to a u32 per character, see the two bits below
+        public const uint KnownBit = 1; // some game of the session plays it
+        public const uint PlayedHereBit = 2; // this game does
+    }
+
+    /// <summary>
+    /// A character's place in its list, what Character.ListEntry points to (MEMORY_MAP §42).
+    /// </summary>
+    public static class CharacterListEntry
+    {
+        public const int LoadStep = 0x08; // u8: 0 nothing loaded, 1 to 3 loading, 4 in the game, 5 leaving
+        public const int WantedStep = 0x09; // u8: 0, 2 (load the files only) or 4, set by the game every frame
+    }
+
+    /// <summary>
+    /// Also known as "ChrSet": a list of characters, with the same entries as the player list (MEMORY_MAP §15, §18).
+    /// </summary>
+    public static class CharacterList
+    {
+        public const int Capacity = 0x10; // u32
+        public const int Entries = 0x18; // pointer
     }
 
     /// <summary>
@@ -610,17 +664,33 @@ internal static class Offsets
     public static class Character
     {
         public const int Handle = 0x08;
+        public const int ListEntry = 0x18; // pointer to the character's own place in its list; what the AI keeps of a target (MEMORY_MAP §42)
         public const int MapId = 0x38; // the map id, e.g. the Arena map m13_20_00_00 = 0x0D140000 (MEMORY_MAP §27, §31)
         public const int Type = 0x70;
         public const int Team = 0x74;
         public const int SessionId = 0x78;
         public const int Modules = 0x1B8;
+        public const int Birthplace = 0x80; // a bot's: 3 f32, where it was created, in the physics frame. The games send positions from here (MEMORY_MAP §42, 1.03.3)
         public const int GridOrigin = 0x80;
         public const int DowningAttacker = 0x198; // u64 handle of the attacker whose hit took the HP to 0 (stored by exe+0x43C121; MEMORY_MAP §21)
         public const int LastAttacker = 0x1A0; // u64 handle of whoever hit this character last; only valid on the victim's own game (MEMORY_MAP §7, §21)
         public const int ControlFlags = 0x550; // u8, see the two bits below (MEMORY_MAP §33)
         public const byte NoActions = 0x10; // the pad and keyboard start no attack, dodge, jump or item
         public const byte NoMovement = 0x20; // nor move the character
+        public const int CreatedByBotManager = 0x1F8; // u8 bits, see the one below
+        public const byte BotManagerBit = 0x40; // set by the game's bot manager on each bot it creates (what it changes: UNKNOWN, MEMORY_MAP §42)
+        public const int CompanionMarks = 0x1F9; // u8 bits, see the one below
+        public const byte CompanionBit = 0x40; // a player's companion: a game does not claim it from the game that plays it, unless MayClaimBit is set too (exe+0x4EDC00, game 1.03.3, MEMORY_MAP §42)
+        public const int ClaimMarks = 0x1F7; // u8 bits, see the one below
+        public const byte MayClaimBit = 0x10; // the game sets it on its own companions only
+        public const int LoadState = 0x1F6; // u8 bits, see the one below
+        public const byte BodyLoadedBit = 0x40; // the last step of the loading sets it (exe+0x3C7A65): only then there is a body to draw (MEMORY_MAP §42)
+        public const int Flags = 0x1F0; // 12 bytes of bits, the two above among them; for the log
+        public const int LoadReasons = 0x1D8; // u32 bits: what allows the body to load (exe+0x3E1570, MEMORY_MAP §42); for the log
+        public const int LoadsWithin = 0x1D0; // f32, metres squared from this game's own player: nearer the body loads; -1 = as the character's param says (exe+0x3D3400, MEMORY_MAP §42)
+        public const int UnloadsBeyond = 0x1D4; // f32, the same for a loaded body: farther it is taken away
+        public const int UpdateRate = 0xB8; // i32, meaning UNKNOWN: -2 also on a bot that walks (MEMORY_MAP §42); for the log
+        public const int Opacities = 0x268; // 6 x f32 multiplied into the opacity of the body (exe+0x66BE60, MEMORY_MAP §41, §42)
     }
 
     /// <summary>
@@ -631,6 +701,7 @@ internal static class Offsets
     {
         public const int Session = 0x5D0;
         public const int GameData = 0x5A0; // PlayerGameData
+        public const int Controller = 0x5A8; // what moves the character: the pad, the network or the AI (AiController, MEMORY_MAP §42)
         public const int MapLocation = 0x5F0; // the object that holds the map id and the tile-local position (CharacterMapLocation; MEMORY_MAP §32)
         public const int CombatState = 0x710; // u8: 0 normal, 1 downed (HP 0, waiting for a revive), 2 getting up after a revive (MEMORY_MAP §6)
         public const int ReviveBar = 0x714; // f32 left to fill; hits empty it and the player gets up (MEMORY_MAP §6)
@@ -638,6 +709,39 @@ internal static class Offsets
         public const int BleedOutPause = 0x71C; // f32: set ~3.5 by a hit; the clock is frozen while above 0 (MEMORY_MAP §6)
         public const int Reviver = 0x728; // u64 handle of the player whose hit emptied the revive bar; all-ones when none (MEMORY_MAP §6)
         public const int ReviveDone = 0x732; // u8 "revive completed", set by the revival animation; read by GameFunctions.ReviveCheck (MEMORY_MAP §6)
+    }
+
+    /// <summary>
+    /// The controller of a character the game's AI plays (Executable.AiControllerClassTable, MEMORY_MAP §42, game 1.03.3).
+    /// </summary>
+    public static class AiController
+    {
+        public const int Ai = 0xC0; // pointer, see Ai; null until the character is loaded
+    }
+
+    /// <summary>
+    /// The game's AI of one character (MEMORY_MAP §42, game 1.03.3). Its script asks for the order on every decision, at most 2 s apart.
+    /// </summary>
+    public static class Ai
+    {
+        public const int Order = 0xC45C; // f32: 0 = none, 10 = go to the destination and nothing else (script 030000_logic)
+        public const int OrderChanged = 0xC46C; // u32 bits, bit 0 = Order is new: the AI drops what it is doing
+        public const int Destination = 0xDBA0; // f32 x, y, z, 1 in the physics frame; the game moves it along when that frame moves
+    }
+
+    /// <summary>
+    /// What GameFunctions.CreateCharacter is asked to create (MEMORY_MAP §18, §42, game 1.03.3).
+    /// </summary>
+    public static class CharacterRequest
+    {
+        public const int Size = 0xC8;
+        public const int Position = 0x00; // f32 x, y, z, 1 in the physics frame
+        public const int Facing = 0x14; // f32 radians around the vertical axis
+        public const int Scales = 0x20; // 8 x f32, all 1
+        public const int NpcParam = 0x40; // i32
+        public const int NpcThink = 0x44; // i32: the AI
+        public const int CharaInit = 0x48; // i32: the Nightfarer with weapons and level; negative = an enemy instead
+        public const int ModelName = 0x60; // utf-16 pointer, only read during the call
     }
 
     /// <summary>
@@ -665,6 +769,7 @@ internal static class Offsets
     public static class CharacterModule
     {
         public const int Data = 0x00; // Not really used at all but it exists so we have it here to remember it makes part of the list.
+        public const int Event = 0x58; // the animation the game asks of the character (MEMORY_MAP §42)
         public const int Physics = 0x68;
         public const int Gauges = 0x148; // the ultimate art and skill charge
     }

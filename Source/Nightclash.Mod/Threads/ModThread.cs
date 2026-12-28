@@ -58,6 +58,8 @@ public static class ModThread
                 MessageBus.UpdateMatchPlayers(MatchmakingModule.OtherPlayers);
                 // Where the island is in this expedition's frame (the Battle Royale respawn uses it).
                 IslandMapService.Update(session.Local);
+                // Adds the bots to the players: after the network thread got the real ones, before every rule of the match.
+                BotsModule.Update(session);
                 PvpModule.Update(session);
                 DuchessModule.Update();
                 MatchModeModule.Update(session);
@@ -91,9 +93,10 @@ public static class ModThread
                 AnimationTest.Update();
                 ScreenPreview.Update();
 
-                string summary = players.Count == 0
+                List<Player> people = [.. players.Where(player => !player.IsBot)]; // the HP of fighting bots would flood the log
+                string summary = people.Count == 0
                     ? "players: none"
-                    : $"players: {players.Count}\n" + string.Join("\n", players.Select(p =>
+                    : $"players: {people.Count}\n" + string.Join("\n", people.Select(p =>
                         $" sid={p.SessionId} steamid={p.SteamId} slot={p.Slot} local={p.IsLocalPlayer} team={p.Team} type={p.CharacterTypeId} " +
                         $"hp={p.HealthPoints}/{p.MaxHealthPoints}"));
 
@@ -309,6 +312,15 @@ public static class ModThread
         catch (Exception e)
         {
             Log.Error($"[DUCHESS] her clock takes no HP from players: {e.Message}");
+        }
+
+        try
+        {
+            BotRepository.InstallOpponentHook();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[BOTS] bots only follow this game's own player: {e.Message}");
         }
 
         try

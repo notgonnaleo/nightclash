@@ -131,6 +131,19 @@ public static class IslandMapService
     public static bool IsOnWalkableGround(Vector3 position, float slack) =>
         Cell(position) is { } cell && position.Y >= cell.Low - slack && position.Y <= cell.High + slack;
 
+    /// <summary>
+    /// A position in the frame of the island, the same in every game, and back. Null before the frame shift is known.
+    /// </summary>
+    public static Vector3? GetOnIsland(Vector3 position)
+    {
+        return frameShift == null ? null : position - frameShift.Value;
+    }
+
+    public static Vector3? GetPosition(Vector3 onIsland)
+    {
+        return frameShift == null ? null : onIsland + frameShift.Value;
+    }
+
     /// <summary>The middle of the island's walkable ground, in Position frame. Null when unknown.</summary>
     public static Vector2? Centre =>
         grid is null || frameShift is not { } shift ? null : new Vector2(grid.Centroid.X + shift.X, grid.Centroid.Y + shift.Z);

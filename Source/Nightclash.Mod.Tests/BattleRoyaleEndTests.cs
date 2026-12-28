@@ -16,7 +16,7 @@ public class BattleRoyaleEndTests
     public void LastTeamStandingWinsAlsoForItsFallenPlayers()
     {
         long now = GetTime(seconds: 100);
-        BattleRoyaleEndModule.Seen deadRival = GetSeen(RivalTeam, lastSeen: 100, deadSince: 90);
+        BattleRoyaleEndModule.Seen deadRival = GetSeen(RivalTeam, lastSeen: 100, deadSince: 85);
         BattleRoyaleEndModule.Seen teammate = GetSeen(OwnTeam, lastSeen: 100, deadSince: null);
 
         // The local player fell too: the teammate still stands for the team.
@@ -32,7 +32,7 @@ public class BattleRoyaleEndTests
     public void NobodyStandingEndsTheMatch()
     {
         long now = GetTime(seconds: 100);
-        BattleRoyaleEndModule.Seen deadRival = GetSeen(RivalTeam, lastSeen: 100, deadSince: 90);
+        BattleRoyaleEndModule.Seen deadRival = GetSeen(RivalTeam, lastSeen: 100, deadSince: 85);
 
         HashSet<ulong> standing = BattleRoyaleEndModule.GetStandingSides([deadRival], OwnTeam, isDefeated: true, now);
 
@@ -101,6 +101,16 @@ public class BattleRoyaleEndTests
     }
 
     [Fact]
+    public void DeathFromBeforeTheDeathmatchIsNoDefeat()
+    {
+        long start = GetTime(seconds: 100);
+
+        Assert.True(BattleRoyaleEndModule.IsComingBack(start, GetTime(seconds: 107)));
+        Assert.False(BattleRoyaleEndModule.IsComingBack(start, GetTime(seconds: 112))); // the game did not bring them back
+        Assert.False(BattleRoyaleEndModule.IsComingBack(null, start)); // alive as it began
+    }
+
+    [Fact]
     public void DeathTimeArrivesAsItWasSent()
     {
         long diedAt = new DateTimeOffset(2026, 12, 23, 13, 45, 13, 308, TimeSpan.FromHours(-3)).ToUnixTimeMilliseconds();
@@ -137,12 +147,12 @@ public class BattleRoyaleEndTests
     }
 
     [Fact]
-    public void RivalDeadForThreeSecondsIsOut()
+    public void RivalDeadLongerThanAComebackTakesIsOut()
     {
         BattleRoyaleEndModule.Seen rival = GetSeen(RivalTeam, lastSeen: 100, deadSince: 98);
 
         Assert.False(BattleRoyaleEndModule.IsOut(rival, GetTime(seconds: 100)));
-        Assert.True(BattleRoyaleEndModule.IsOut(rival, GetTime(seconds: 101)));
+        Assert.True(BattleRoyaleEndModule.IsOut(rival, GetTime(seconds: 110)));
     }
 
     [Fact]

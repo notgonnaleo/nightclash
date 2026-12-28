@@ -584,3 +584,9 @@ Replaces "Respawn far is back" (2026-12-10).
 - 2026-12-27: the mods tell each other "I am here" during a map load too, and a host only ends a match when it neither sees nor hears the others
   (Leonardo chose this over only a longer wait). Silence of 10 s = gone; heard but never seen = 60 s. Replaces the flat 5 s, and the 30 s of the
   first round for a player who is still loading. MATCHMAKING §5.
+- 2026-12-27: **bots in the C# mod, first version** (Leonardo approved the scope). "Fill with bots" in a custom room, which may then start with one
+  player; Battle Royale Solo / Duo / Trio, Arena up to 3v3 and Free-for-All, with bots as teammates too; names "Bot 1" to "Bot 5". First a
+  technical test, then Arena and Free-for-All, then Battle Royale. Friends + bots is the second phase. Not in it: the public queue, the hawk,
+  bots that pick up loot or drop it, server stats. Replaces the "Bots: On" setting of the older build. BOTS §3.
+- 2026-12-28: **no separate technical test of the bots** (Leonardo): he cannot start a normal expedition card, and prefers the real option in the
+  custom room. The console command `bot_test` is gone; Arena, Free-for-All and Battle Royale with bots are built at once.

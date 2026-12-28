@@ -30,16 +30,18 @@ public static class PvpModule
         {
             if (player.IsLocalPlayer)
                 continue; // never mark ourselves: Sites of Grace stop working
+            if (player.IsBot && player.IsDead)
+                continue; // its character may be gone
 
-            TeamType? team = GetNewTeam(player, MatchTeams.IsTeammate(player), directArena);
+            TeamType? team = GetNewTeam(player, MatchTeams.IsTeammate(player), directArena, MatchTeams.GetRivalTeamType(player));
             if (team != null)
             {
                 PlayerRepository.UpdateTeamType(player, team.Value);
-                if (team == TeamType.Indiscriminate)
+                if (MatchTeams.IsRivalTeamType(team))
                     Log.Info($"pvp: slot {player.Slot} (steam {player.SteamId}) is now a rival");
             }
 
-            if (IsRival(player, team))
+            if (IsRival(player, team) && !player.IsBot) // no bot is a Nightfarer with companions
             {
                 int companions = UpdateCompanionsToRivals(player);
                 if (companions > 0)
@@ -55,9 +57,10 @@ public static class PvpModule
     private static int UpdateCompanionsToRivals(Player rival)
     {
         int changed = 0;
+        TeamType team = MatchTeams.GetRivalTeamType(rival); // the rival's own: a bot of their team must not fight them
         foreach (Companion companion in CompanionRepository.GetCompanions(rival))
         {
-            if (IsFriendOfEveryPlayer(companion.Team) && CompanionRepository.UpdateTeamType(companion, TeamType.Indiscriminate))
+            if (IsFriendOfEveryPlayer(companion.Team) && CompanionRepository.UpdateTeamType(companion, team))
             {
                 changed++;
             }
@@ -79,14 +82,15 @@ public static class PvpModule
     /// </summary>
     internal static bool IsRival(Player player, TeamType? newTeam)
     {
-        return newTeam == TeamType.Indiscriminate || player.Team == TeamType.Indiscriminate;
+        return MatchTeams.IsRivalTeamType(newTeam) || MatchTeams.IsRivalTeamType(player.Team);
     }
 
     /// <summary>
     /// The team another player gets: a rival's, or co-op for a teammate. Null = the team they have stays.
     /// `directArena`: the match warped the players into the arena, which can carry the Roundtable team there.
+    /// `rivalTeam`: the team type of a rival (MatchTeams.GetRivalTeamType).
     /// </summary>
-    internal static TeamType? GetNewTeam(Player player, bool isTeammate, bool directArena)
+    internal static TeamType? GetNewTeam(Player player, bool isTeammate, bool directArena, TeamType rivalTeam = TeamType.Indiscriminate)
     {
         bool carriesRoundtableTeam = directArena && player.Team == TeamType.RoundtablePlayer;
         if (player.Team != TeamType.Coop && !carriesRoundtableTeam)
@@ -101,6 +105,6 @@ public static class PvpModule
         {
             return carriesRoundtableTeam ? TeamType.Coop : null;
         }
-        return TeamType.Indiscriminate;
+        return rivalTeam;
     }
 }

@@ -9,7 +9,8 @@ namespace Nightclash.Mod.Modules;
 /// <summary>
 /// Battle Royale defeat and victory (re/PROJECT_SCOPE.md §1). During the deathmatch any death of the local player is a
 /// defeat (a rival, the tide, a mob or a fall: Leonardo 2026-12-10): the game's comeback is held (RespawnRepository.KeepPlayerDead), so the
-/// player stays dead. Every game counts who is still standing; when the players left are all of one team (MatchTeams; a player
+/// player stays dead. A death before the deathmatch is none, also when the player is still dead as it begins: the game brings them back.
+/// Every game counts who is still standing; when the players left are all of one team (MatchTeams; a player
 /// alone is a team of one), or nobody is, the match is decided: the games of that team set the win flag, also the ones whose
 /// player fell before (victory banner, then the expedition's win), every other game the lose flag (failure banner, then the
 /// expedition's failure).
@@ -27,7 +28,7 @@ public static class BattleRoyaleEndModule
     /// Another player is out once their own game says so. Without that message: dead this long, or missing from the player list
     /// this long.
     /// </summary>
-    const double OutDeadSeconds = 3;
+    const double OutDeadSeconds = 12; // longer than the game takes to bring back one who died just before the deathmatch (7 s)
     const double GoneSeconds = 10;
 
     /// <summary>
@@ -72,14 +73,34 @@ public static class BattleRoyaleEndModule
 
     static bool active;
     static readonly Dictionary<ulong, Seen> seen = [];
-    private static readonly Dictionary<ulong, long> deathTimes = []; // by Steam id, as the defeated players' games told them
+    private static readonly Dictionary<ulong, long> deathTimes = []; // by Steam id, as the games of the defeated players and bots told them
     static long? localDeadSince;
+    private static long? deadAtStartSince; // the local player was dead as the deathmatch began, null once they are back
     private static long localDiedAt; // when the local player died, once defeated (Unix ms, Steam's clock)
     static bool defeated;
     static long? decideSince;
     static string? result;
 
     public static bool IsDefeated => defeated;
+
+    /// <summary>
+    /// The game of this player, or the one that plays this bot, said that they are out of the match.
+    /// </summary>
+    internal static bool IsKnownDefeated(ulong steamId) => deathTimes.ContainsKey(steamId);
+
+    /// <summary>
+    /// A bot this game plays is out of the match: the other games hear it with the time, as for a player.
+    /// </summary>
+    internal static void ReportBotDefeat(ulong bot)
+    {
+        long diedAt = SteamClockService.GetTime().ToUnixTimeMilliseconds();
+        deathTimes[bot] = diedAt;
+        if (MatchmakingModule.OtherPlayers.Length > 0)
+        {
+            (uint key, uint value) = GetDefeatMessage(diedAt, bot);
+            MessageBus.Publish(MessageBus.Topics.Defeat, key, value);
+        }
+    }
 
     /// <summary>
     /// The match has a result (the win or lose flag is set).
@@ -107,20 +128,22 @@ public static class BattleRoyaleEndModule
         if (!active)
         {
             active = true;
-            Log.Info($"[BR] deathmatch: {players.Count} player(s) in the match, a death is a defeat now");
+            deadAtStartSince = local!.IsDead ? Stopwatch.GetTimestamp() : null;
+            Log.Info($"[BR] deathmatch: {players.Count} player(s) in the match, a death is a defeat now{(local.IsDead ? "; the local player died before it and comes back" : "")}");
         }
 
         foreach (ReceivedMessage message in MessageBus.Take(MessageBus.Topics.Defeat))
         {
             long diedAt = GetDeathTime(message.Message.Key, message.Message.Value);
-            if (deathTimes.TryAdd(message.From, diedAt))
+            ulong defeatedId = GetDefeatedBot(message.Message.Key) ?? message.From;
+            if (deathTimes.TryAdd(defeatedId, diedAt))
             {
-                Log.Info($"[BR] player {message.From} is defeated: died at {diedAt}");
+                Log.Info($"[BR] player {defeatedId} is defeated: died at {diedAt}");
             }
         }
 
         long now = Stopwatch.GetTimestamp();
-        foreach (Player player in players.Where(p => !p.IsLocalPlayer))
+        foreach (Player player in players.Where(p => !p.IsLocalPlayer).Concat(BotsModule.GetBotsElsewhere()))
         {
             if (!seen.TryGetValue(player.SessionId, out Seen? entry))
                 seen[player.SessionId] = entry = new Seen();
@@ -145,7 +168,7 @@ public static class BattleRoyaleEndModule
 
         ulong ownSide = MatchTeams.SideOf(local!);
         HashSet<ulong> standing = GetStandingSides(seen.Values, ownSide, defeated, now);
-        if (!IsOneSideLeft(standing, seen.Count, defeated))
+        if (!IsOneSideLeft(standing, seen.Count, defeated) || BotsModule.IsSomeoneComingBack)
         {
             decideSince = null;
             return;
@@ -244,16 +267,24 @@ public static class BattleRoyaleEndModule
     }
 
     /// <summary>
-    /// The Defeat message of a player who died at this time (Unix ms), and the time back from the message.
+    /// The Defeat message of the sender or of a bot (its Steam id) that died at this time (Unix ms), and both back from the message:
+    /// key = bot (8 bits, 0 = the sender, 1 = "Bot 1") | upper part of the time (24 bits), value = lower half of the time.
     /// </summary>
-    internal static (uint Key, uint Value) GetDefeatMessage(long diedAt)
+    internal static (uint Key, uint Value) GetDefeatMessage(long diedAt, ulong? bot = null)
     {
-        return ((uint)(diedAt >> 32), (uint)diedAt);
+        uint number = bot == null ? 0 : (uint)BotIds.GetIndex(bot.Value) + 1;
+        return ((number << 24) | (uint)(diedAt >> 32), (uint)diedAt);
     }
 
     internal static long GetDeathTime(uint key, uint value)
     {
-        return ((long)key << 32) | value;
+        return ((long)(key & 0xFFFFFF) << 32) | value;
+    }
+
+    internal static ulong? GetDefeatedBot(uint key)
+    {
+        uint number = key >> 24;
+        return number is 0 or > BotIds.MostBots ? null : BotIds.GetId((int)number - 1);
     }
 
     /// <summary>
@@ -272,6 +303,11 @@ public static class BattleRoyaleEndModule
         if (!local.IsDead || ReviveGuardService.IsPuttingPlayerDownAgain)
         {
             localDeadSince = null;
+            deadAtStartSince = null;
+            return;
+        }
+        if (IsComingBack(deadAtStartSince, Stopwatch.GetTimestamp()))
+        {
             return;
         }
 
@@ -288,6 +324,15 @@ public static class BattleRoyaleEndModule
         }
         bool held = RespawnRepository.KeepPlayerDead();
         Log.Info($"[BR] local player defeated at ({local.Position.X:F0}, {local.Position.Y:F0}, {local.Position.Z:F0}){(held ? ": held dead until the match is decided" : ", but the hold is off: the game may respawn them")}");
+    }
+
+    /// <summary>
+    /// The player died before the deathmatch, and the game still brings them back: that death is no defeat. After OutDeadSeconds nobody
+    /// waits for them any more.
+    /// </summary>
+    internal static bool IsComingBack(long? deadAtStartSince, long now)
+    {
+        return deadAtStartSince != null && Stopwatch.GetElapsedTime(deadAtStartSince.Value, now).TotalSeconds < OutDeadSeconds;
     }
 
     /// <summary>
@@ -357,6 +402,7 @@ public static class BattleRoyaleEndModule
         seen.Clear();
         deathTimes.Clear();
         localDeadSince = null;
+        deadAtStartSince = null;
         localDiedAt = 0;
         defeated = false;
         decideSince = null;
