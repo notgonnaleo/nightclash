@@ -144,7 +144,7 @@ The same player and match again changes nothing (no second row).
 | `players` | One row per Steam ID: name, the launcher's `instance_id`, last mod version, first and last seen |
 | `matches` | One row per match, found by `match_guid` (the same in every game of the match): mode (a C# enum `MatchMode` stored as `smallint`, Leonardo 2026-12-04), team size, start, end |
 | `player_matches` | One player's result in one match (primary key match + player): team, party (its leader and size), kills, deaths, place (BR), rounds won (Arena) |
-| `log_files` | An uploaded log zip (Leonardo, 2026-12-21; replaces `logs`): `file_name` (`<steam_id>-<code>.zip`), `file_path`, `size_bytes`, `created_at` (made on the PC), `uploaded_at` (arrived; the 30 days count from here). No player or match id: one log covers a whole game session, not a match |
+| `log_files` | An uploaded log zip (Leonardo, 2026-12-21; replaces `logs`): `player_id` (who sent it, by the unproven Steam ID of the upload; since 2026-12-27), `file_name` (`<yyyy-MM-dd_HH-mm>_<code>.zip`), `file_path`, `size_bytes`, `created_at` (made on the PC), `uploaded_at` (arrived; the 30 days count from here). No match id: one log covers a whole game session, not a match |
 
 The heartbeat (CLOUD-5, §9) is one row per player in `player_presence`, which points at the character in `player_characters` (save slot + name). Later, as new files: the install key and accounts (CLOUD-4, §6).
 
