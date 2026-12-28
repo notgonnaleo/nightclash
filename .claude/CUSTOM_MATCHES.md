@@ -166,6 +166,7 @@ how many are in, what wins, and what is missing ("Waiting for a rival", "Everyon
 | Loadout: <selected one> | All, always the second row | Opens the list of saved loadouts and comes back; Battle Royale uses none and says so. Loadouts are made and edited at the table, whose menu opens the game's own equipment window |
 | Teams: Solo / Duo / Trio | Owner | Battle Royale only; the Arena always has two teams and says so |
 | Room size: 2 to 6 | Owner | Next size, never under the players inside |
+| Fill with bots: yes / no | Owner, only while alone in the room | Bots take every free place ("Bot 1" to "Bot 5") and the match can start with one player. Nobody enters and nobody can be invited until it is off again. "Players" moves a bot to another team; a smaller room has fewer bots. Rules and limits: BOTS.md |
 | Change team | All | Goes to the next team with a place. The owner swaps places with a player when all are full (in 1v1, always). In Solo it only says there are no teams |
 | Invite friends | All | Steam's invite window |
 | Mode: Arena / Battle Royale | Owner | The other mode; guests are told |
@@ -190,6 +191,7 @@ Steam lets **only the owner** write lobby data, and each member write only their
 | `access` | `public` / `private` |
 | `mode` | `arena` / `br-solo` / `br-duo` / `br-trio` / `ffa` (Free-for-All, everyone alone, since 2026-12-16) |
 | `size` | `2` to `6` |
+| `bots` | `1` = bots have the free places (they are in `teams` as 900000001 to 900000005), empty = no bots |
 | `host` | Owner's Steam id when the room was made |
 | `name` | Owner's name, for the list (a search cannot read the members) |
 | `state` | `waiting`, or `start:<round>:<teams>:<match id>` from Start until the owner is back (the match id is a GUID the owner draws at Start, for our API only). A room is closed when its Steam owner is no longer `host` |

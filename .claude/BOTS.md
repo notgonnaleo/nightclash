@@ -22,99 +22,54 @@ Engine facts stay where they are: `re/MEMORY_MAP.md` §15 (bot manager), §18 (p
 | A second system exists: **hostile Nightfarer invaders at small bases** (`SmallbaseInvationNpcParam`, NpcParam `6000300x0`, team 6), placed by the map pattern; count override `DebugOverrideInvationNpcNum`. Whether they are synced in multiplayer: UNKNOWN (likely, as map enemies `[HYPOTHESIS]`). | OFF-3 strings |
 | Puppets: the same creator can put a PlayerIns into the **player list**, but that needs 3 hardware breakpoints and a guard against Seamless Co-op's sweep. The player build has only **2 free hardware slots** in an expedition (TRAPS). | ORCH-2, TRAPS |
 
-## 2. Design
+## 2. Design (C# mod, approved by Leonardo 2026-12-27; DECISIONS)
 
-### 2a. Engine: the game's bot manager, bots stay in set 14 (not the player list)
+**What the player gets.** "Fill with bots" in a custom room. The room may then start with one player; bots named "Bot 1" to "Bot 5" take the
+free places, as rivals or as teammates.
 
-- Spawn with our `common.emevd` flags and detach-and-re-arm (OFF-5 route, proven). **No permanent hardware breakpoint**, no SC guard.
-  The puppet route (player list) is kept for the orchestrator only.
-- A host-side **bot roster** (`features/bots/`): handle, hero, team, level, HP, position, alive / defeated, kills. The rules read it next
-  to the player list. Bots are not players for Seamless Co-op; they are for **our** rules.
-- The game's AI does the fighting. Our code decides **where a bot wants to be** (the "brain") and **how strong it is** (level).
+| Mode | Bots |
+|---|---|
+| Battle Royale Solo / Duo / Trio | Start spread over the island, fight enemies, level up with time, run from the tide, hunt at the end. They come back after a death until the deathmatch, and are out for good after it |
+| Arena up to 3v3, Free-for-All | Level 15 like the player, new ones every round |
 
-### 2b. The brain: per-bot goals, the game's AI executes
+Not in the first version: friends + bots (phase 2: bots exist only on the host's game, §4 BOT-0), the public queue, the hawk, bots that pick up
+or drop loot, server stats. The difficulty is set with Leonardo after he plays it.
 
-A small state machine per bot, ticked by the host every 50 ms, pure Rust (unit-tested with fakes like `br_match`):
+**How it works** (engine facts: MEMORY_MAP §42, §15, §18)
 
-| State | Goal | Leaves when |
+- **Create:** the game's own function, without its bot manager, so more than two at once and each where we want. They live in the game's own
+  bot list, which Seamless Co-op does not clean, and are read as `Player`s with `IsBot` (`BotRepository`).
+- **Steer:** an order "walk to this place", by the game's own paths, during which the bot fights nobody; or no order and an **opponent**
+  (enemy, player or bot): the bot comes close to it from any distance and fights.
+- **Brain (Mod):** picks a goal per bot: out of the tide, a rival it sees, its own team, an enemy to farm. The order to walk is only for the
+  tide and for standing still before a round; everything else is an opponent, because the older build saw bots walk to one from 231 m (§4).
+  A bot teammate has no opponent in a Battle Royale: it follows the local player, as the game made it to.
+- **Teams:** a rival bot alone is Indiscriminate, like a rival player. The bots of a team of two or more get team type 80 or 21, which are
+  enemies of everybody else and friends of themselves (MEMORY_MAP §4).
+- **Loadout:** CharaInitParam rows 90000 to 90006, the Nightfarers at level 1 with their own weapons, then `UpdateLevel`.
+- **Level:** the function the Arena uses on the player (`PlayerRepository.UpdateLevel`).
+- **If creating them this way fails in the game:** create through the bot manager (§1), move bots out of sight, levels from the CharaInitParam rows (at most 13).
+
+## 3. Plan
+
+| Step | What | State |
 |---|---|---|
-| Farm | Nearest enemy camp / mob group inside the circle that no other bot farms | the camp is cleared, or a rival comes near, or the circle closes on it |
-| Fight | The rival (player or bot) that hit it or is within ~30 m | the rival is dead or far, or HP < 25 % → Flee |
-| Flee | Away from the attacker, toward the circle centre | HP back above 60 % or a safe distance |
-| Move in | The circle centre (the tide is coming) | inside the next circle |
-| Hunt | The nearest living rival (endgame: final circle, or ≤ 3 participants) | the match ends |
+| 1 | Arena and Free-for-All with bots, from the custom room ("Fill with bots") | Built 2026-12-28. First run: the match ran, the bots were not to be seen (testing-log/2026-12-28-arena-bots.md). Fix built, **not run** |
+| 2 | Battle Royale with bots | Built 2026-12-28, **not run in the game**; after 1 passes |
+| 3 | Difficulty (damage, HP, level per minute), with Leonardo | After he plays 1 and 2 |
+| Phase 2 | Friends + bots | After 3 |
 
-How a goal turns into movement is the **one big unknown** (BOT-R1). Candidates, cheapest first, all `[HYPOTHESIS]`:
-1. **Redirect the AI's target.** Logic 30000 follows `TARGET_HOSTPLAYER`. If the AI resolves "host" through a handle or pointer we can
-   write per bot, then "follow a camp mob" = farm and "follow a rival" = hunt, with the game's own navmesh pathing. One lever for all states.
-2. **Our own logic script** in plain-text HavokScript from our package (the game loads `c0000.hks` as text, TECHNICAL_NOTES §4b), reading a
-   goal point the DLL writes.
-3. **A logic the game already ships** that roams (search the 49 `script/*.luabnd` string tables) switched in by NpcThink id.
-4. **Teleport hops** along the navmesh (works anywhere, looks bad; last resort and for tests). **In use since 2026-11-07 as the "hunt"**:
-   every minute the farthest living bot beyond 150 m is brought to a living enemy 70-130 m from LOCAL, on the side it already was; its
-   own logic (follow the host) then comes for LOCAL. One bot per minute, so they arrive one by one.
+There is no separate technical test any more (DECISIONS 2026-12-28): the first match with bots is also the first run of the game calls in
+MEMORY_MAP §42. The log lines start with `[BOTS]`.
 
-### 2c. Levels: a bot grows with the match
+**Code:** `BotsModule` (characters, levels, deaths, comebacks, adds the bots to the snapshot's players), `BotBrain` (whom they go after),
+`BotIds` (their numbers in the room and the match), `BotRepository` and `EnemyRepository` (GameApi), `MatchTeams.GetRivalTeamType`.
 
-- Start at the level of the day, like a player: `NPCBotTableParam` 10..80 (level 1), then the hero tiers 10000 / 20000 / 30000 (levels 6 /
-  11 / 13) fit Day 1, Day 2 and the final night.
-- **Farming gives XP**: a mob whose last attacker is the bot counts (the dying enemy's `+0x1A0` killer handle where the hits were applied, MEMORY_MAP §21; whether a bot handle shows there is UNKNOWN). Every N
-  kills = +1 level. How a level is applied to a live bot is BOT-R2: a SpEffect tier (HP, damage, poise), or a respawn into the next
-  CharaInit tier at the same place. Bots do not pick up loot (out of scope; their CharaInit loadout is their build).
+**Numbers to tune:** level 1 to 12, one every 75 s (`BotBrain.GetBattleRoyaleLevel`); sees a rival within 35 m; comes back 14 s after a death;
+starts 110 to 380 m from the player and 80 m from the others; more than 450 m away it gets a new place near the player.
 
-### 2d. Match rules for bots (host decides; bots have no game of their own)
-
-- **Bots fill the match to 6** (Solo first: 6 × 1). A bot is a rival like a player: team 29 on every game where it exists.
-- **Killed by a rival (player or bot) or by the tide = defeated for good**, body removed after a few seconds. **Killed by a mob or a fall**:
-  respawns far from others after the same delay a player has (RW-2 / RW-7 parity), level kept.
-- Bots count for "one team left" (RW-1): the human wins when every bot and rival is out.
-- A player killed by a bot is a **rival kill** (defeat for good), not a mob kill: the defeat rule must know bot handles.
-- Killfeed shows the bot's hero name; spectating a bot and RW-3 drops from bots: later cards.
-
-### 2e. Entry (players): the Bots switch in Matchmaking Settings (built, BOT-5)
-
-Leonardo offered a second card or an "Allow Bots" matchmaking setting. A second card cannot be added: the list shows only the row ids the
-game knows (0..16, 18, 100); an added row 17 did not show (2026-11-06), like 101 before. **Leonardo chose the setting (2026-11-06).**
-
-- The stock **"No. of Password Players"** row of Matchmaking Settings (F2) becomes **Bots: Off / On**. The mod has no use for the game's
-  password matchmaking, so the row is free. Its label and values are swapped by the existing text hook (`menuflow`, hwbp slot 3; ids
-  130002 / 130200 / 130201 -> ours 99100105..107), its help lines point at our texts (CL_LineHelp 701002 / 701011 / 701012), and the game's
-  "greyed out without a password" predicate is answered with false while the expedition menu is open and the queue is idle (hwbp slot 0,
-  `exe+0x9F91C0`). The value is the game's own settings byte `+0x48`, so **the game remembers it between sessions**.
-- **On in both builds as an offline training mode (beta)** (Leonardo 2026-11-07, DECISIONS; it was dev-only for a few hours). Its help
-  line says so: Solo against 5 AI bots, no other players.
-- **Bots On + Battle Royale card + Solo + Commence** = no search: the game's own solo expedition starts at once and 5 bots fill it
-  (same DLL, same zip, normal Battle Royale mode). Bots On with Duo / Trio says "Solo only for now". Bots Off = the normal queue. A running
-  queue (searching or a match found) ignores the switch.
-- Offline mode (`mode = "offline"`, `bots_fill`) stays as the developers' path.
-
-### 2f. Friends + bots: the hard part (honest verdict)
-
-Bots live on the **host's** game. With a friend in the session, the friend sees them only if the game sends set-14 characters to clients.
-**Nobody knows yet.** Three outcomes, decided by BOT-0 (a spike with two `nro` instances, no Leonardo time):
-
-| BOT-0 shows | Then | Size |
-|---|---|---|
-| Host's bots appear on the client (the game syncs them like enemies) and the gate can be passed | Friends + bots almost free: same engine, team writes on every game | S |
-| They do not appear, but the small-base **invaders** are synced | Build bots on the invader system (spawn count, team, our brain on top) | M-L |
-| Neither | Our own replication over `net::bus` (position, animation, HP of each bot): weeks, and the own-networking track (NETWORKING.md) first | L+ |
-
-So: **solo + bots ships first** (it does not wait for the answer); friends + bots follows BOT-0's verdict.
-
-## 3. Plan (cards in TASKS "Bots")
-
-| Card | What | Who / test | Depends |
-|---|---|---|---|
-| **BOT-1** ✅ 2026-11-06 | Bot engine back in the mod (non-dev): fill to N hostile bots in an offline expedition, roster with HP / position / alive, console `bots_fill`, `bots_list` | agent; scenario `bots-fill` (offline, one instance) | — |
-| **BOT-0** ✅ 2026-11-06 | Spike: host spawns bots in a 2-instance session; does the client have them? What does the gate count? | agent; `mi-bots-sync` lab | — |
-| **BOT-2** ✅ 2026-11-06 (Solo) | Match rules: bots in elimination / win, defeat by a bot = rival kill, bot defeated by rival / tide, mob death respawn | agent; scenarios `bots-win`, `bots-defeat` | BOT-1 |
-| **BOT-R1** | RE: how to steer a bot (2b list) | Opus, static + one live probe | BOT-1 |
-| **BOT-3** | Brain v1: Farm / Fight / Flee / Move in / Hunt on the chosen lever | agent; scenario `bots-roam` (positions change, bots end in the circle) + Leonardo watches one match | BOT-R1 |
-| **BOT-R2 / BOT-4** | Levels: tiers by day + XP from farming | agent; scenario `bots-level` | BOT-1 |
-| **BOT-5** ✅ 2026-11-07 | Entry: the Bots switch in Matchmaking Settings (§2e), solo | agent + Leonardo one click test | BOT-2 |
-| **BOT-6** | Friends + bots | per BOT-0 | BOT-0, BOT-2 |
-
-Done for "bots v1" = Leonardo plays one Solo match from the card against 5 bots that roam, farm, level and fight, and finds it fun enough.
+**Limits of this version:** no Revenant and no Executor among the bots (their family and beast count as friends of every player); weapons stay at
++0; a downed local player is not promised a revive by a bot teammate.
 
 ## 4. Findings log (newest last; one line each, details in testing-log/)
 
@@ -143,12 +98,7 @@ Done for "bots v1" = Leonardo plays one Solo match from the card against 5 bots 
   "Bot N" (spawn order); a bot killed by LOCAL or another bot gives "X killed Bot N", by the tide "Bot N was consumed by the tide", by a mob
   nothing (it is replaced); a bot's kill on LOCAL now names the bot (it read "A player" before). `bots-match` PASS: five "leo killed Bot N"
   lines handed to the game's toast.
-
-## 5. How to play against bots (player zip or dev build)
-
-1. Roundtable, the table: Matchmaking Settings (F2) > **Bots: On** (Left / Right), Number of Players **Solo**.
-2. Targets (F1): the **Battle Royale** card, then **Commence**. No search: the expedition starts at once.
-3. After the hawk crossing 5 bots appear ~200 m away, each at its own enemy camp (at least 80 m apart; never next to you). They farm there
-   and over time come for you. Kill them all to win; die to one and you are defeated (watch, F10 leaves). A bot killed by a mob is
-   replaced 14 s later by a new one at another camp; a mob kill on you is the vanilla respawn.
-4. Dev console: `bots_list` (each bot, alive or dead, HP and distance), `bots_switch [on|off] [solo]`.
+- 2026-12-27: how to steer a bot, read in the exe and the bot's script: MEMORY_MAP §42. The lines above are from the older build; its rules and
+  traps still count, its code and its "Bots: On" setting do not (its design is in git before this date).
+- 2026-12-28, Arena 3v3 alone with 5 bots: room, teams, spawns and rounds work; the bots were created but Leonardo saw nobody. Our code changed them before their body was loaded and never asked for the animation they appear with.
+- 2026-12-28, second run: waiting for the body showed that it never loads. A custom room is a session, and there the game loads no body for a character nobody owns (MEMORY_MAP §42). `CreateBot` now registers this game as the owner. Not run.

@@ -1,0 +1,211 @@
+using System.Numerics;
+using Nightclash.GameApi.Models;
+using Nightclash.Mod.Models;
+using Nightclash.Mod.Modules;
+using Nightclash.Mod.Services;
+
+namespace Nightclash.Mod.Tests;
+
+/// <summary>
+/// The bots of a custom match: their places in the room, their team types, and what each goes after.
+/// </summary>
+public class BotTests
+{
+    private const ulong OwnId = 76561190000000001;
+    private static readonly List<ulong> Bots = BotIds.GetFirst(5);
+
+    [Fact]
+    public void BotsTakeEveryPlaceThePlayerLeavesFree()
+    {
+        List<ulong> players = CustomRoomModule.GetPlayersWithBots([OwnId], size: 4);
+
+        Assert.Equal([OwnId, Bots[0], Bots[1], Bots[2]], players);
+        Assert.Equal("Bot 3", BotIds.GetName(Bots[2]));
+        Assert.False(BotIds.IsBot(OwnId));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(6)]
+    public void RoomWithBotsCanStartAlone(int size)
+    {
+        foreach (RoomMode mode in new[] { RoomMode.Arena, RoomMode.Duo })
+        {
+            var teams = new RoomTeams();
+            teams.Update(CustomRoomModule.GetPlayersWithBots([OwnId], size), mode.TeamCount, mode.PlacesIn(size));
+
+            List<RoomPlayer> players = [.. teams.Players.Select(id => new RoomPlayer(id, "", teams.TeamOf(id)!.Value, id == OwnId))];
+            var room = new CustomRoom(100, OwnId, "", false, mode, size, teams, players, []);
+
+            Assert.Equal(size, players.Count);
+            Assert.Null(room.Missing());
+            Assert.True(room.HasBots);
+        }
+    }
+
+    [Fact]
+    public void SmallerRoomLosesItsLastBots()
+    {
+        var teams = new RoomTeams();
+        teams.Update(CustomRoomModule.GetPlayersWithBots([OwnId], 6), 2, 5);
+        teams.Update(CustomRoomModule.GetPlayersWithBots([OwnId], 2), 2, 1);
+
+        Assert.Equal([OwnId, Bots[0]], teams.Players.Order().Reverse());
+    }
+
+    [Fact]
+    public void BotsOfOneTeamGetATeamTypeThatIsItsOwnFriend()
+    {
+        RoomTeams duos = RoomTeams.Parse($"{OwnId},{Bots[0]};{Bots[1]},{Bots[2]};{Bots[3]},{Bots[4]}");
+
+        Assert.Equal(TeamType.FirstBotTeam, MatchTeams.GetRivalTeamType(Bots[1], duos, OwnId));
+        Assert.Equal(TeamType.FirstBotTeam, MatchTeams.GetRivalTeamType(Bots[2], duos, OwnId));
+        Assert.Equal(TeamType.SecondBotTeam, MatchTeams.GetRivalTeamType(Bots[4], duos, OwnId));
+    }
+
+    [Fact]
+    public void BotAloneAndPlayersAreIndiscriminate()
+    {
+        RoomTeams alone = RoomTeams.Parse($"{OwnId};{Bots[0]};2,3");
+
+        Assert.Equal(TeamType.Indiscriminate, MatchTeams.GetRivalTeamType(Bots[0], alone, OwnId));
+        Assert.Equal(TeamType.Indiscriminate, MatchTeams.GetRivalTeamType(2, alone, OwnId));
+        Assert.Equal(TeamType.Indiscriminate, MatchTeams.GetRivalTeamType(2, teams: null, OwnId));
+    }
+
+    [Fact]
+    public void ArenaStartsWithRivalsOfAnyBotTeam()
+    {
+        List<Player> rivals = [GetPlayer(1, 0, TeamType.FirstBotTeam), GetPlayer(2, 0, TeamType.SecondBotTeam)];
+
+        Assert.True(ArenaRoundModule.CanStartFirstRound(rivals, here: 3, expected: 3, waitedMs: 0, isSomeoneLoading: false));
+    }
+
+    [Fact]
+    public void ExpeditionOfAMatchWithBotsNeedsNoSession()
+    {
+        var local = new Player { MapId = 1, Team = TeamType.Coop };
+
+        Assert.True(MatchmakingModule.IsExpeditionLoaded(local, SessionRole.None, hasBots: true));
+        Assert.False(MatchmakingModule.IsExpeditionLoaded(local, SessionRole.None));
+    }
+
+    [Fact]
+    public void BotKeepsItsOpponentUntilAnotherIsClearlyNearer()
+    {
+        List<Player> rivals = [GetPlayer(1, 20), GetPlayer(2, 18)];
+
+        Assert.Equal(1ul, BotBrain.GetNearest(Vector3.Zero, rivals, current: 1, within: 100));
+        Assert.Equal(2ul, BotBrain.GetNearest(Vector3.Zero, rivals, current: null, within: 100));
+        Assert.Equal(2ul, BotBrain.GetNearest(Vector3.Zero, [GetPlayer(1, 20), GetPlayer(2, 10)], current: 1, within: 100));
+        Assert.Null(BotBrain.GetNearest(Vector3.Zero, rivals, null, within: 5));
+    }
+
+    [Fact]
+    public void BotFarmsUntilItSeesARival()
+    {
+        List<Character> enemies = [new Character { Handle = 50, Position = new Vector3(60, 0, 0) }];
+
+        BotGoal farming = BotBrain.GetBattleRoyaleGoal(GetPlayer(9, 0), [GetPlayer(1, 100)], enemies, null, null, isDeathmatch: false, null);
+        BotGoal fighting = BotBrain.GetBattleRoyaleGoal(GetPlayer(9, 0), [GetPlayer(1, 30)], enemies, null, null, isDeathmatch: false, 50);
+
+        Assert.Equal(new BotGoal(null, 50), farming);
+        Assert.Equal(new BotGoal(null, 1), fighting);
+    }
+
+    [Fact]
+    public void BotHuntsInTheDeathmatchAndWhenNothingIsLeftToFarm()
+    {
+        List<Character> enemies = [new Character { Handle = 50, Position = new Vector3(5, 0, 0) }];
+
+        Assert.Equal(1ul, BotBrain.GetBattleRoyaleGoal(GetPlayer(9, 0), [GetPlayer(1, 300)], enemies, null, null, isDeathmatch: true, null).Opponent);
+        Assert.Equal(1ul, BotBrain.GetBattleRoyaleGoal(GetPlayer(9, 0), [GetPlayer(1, 300)], [], null, null, isDeathmatch: false, null).Opponent);
+    }
+
+    [Fact]
+    public void BotGoesBackToItsTeamBeforeItFarms()
+    {
+        List<Character> enemies = [new Character { Handle = 50, Position = new Vector3(5, 0, 0) }];
+
+        Assert.Equal(8ul, BotBrain.GetBattleRoyaleGoal(GetPlayer(9, 0), [], enemies, GetPlayer(8, 60), null, isDeathmatch: false, null).Opponent);
+        Assert.Equal(50ul, BotBrain.GetBattleRoyaleGoal(GetPlayer(9, 0), [], enemies, GetPlayer(8, 20), null, isDeathmatch: false, null).Opponent);
+    }
+
+    [Fact]
+    public void BotRunsFromTheTide()
+    {
+        var closing = new TideCircle { Centre = Vector2.Zero, Radius = 200, EndCentre = new Vector2(50, 0), EndRadius = 100 };
+
+        Vector3 refuge = BotBrain.GetRefuge(new Vector3(-180, 7, 0), closing, isDeathmatch: false)!.Value;
+
+        Assert.Equal(-10, refuge.X, tolerance: 0.01f);
+        Assert.Equal(7, refuge.Y);
+        Assert.Null(BotBrain.GetRefuge(new Vector3(60, 0, 0), closing, isDeathmatch: false));
+        Assert.Null(BotBrain.GetRefuge(new Vector3(-100, 0, 0), closing, isDeathmatch: false)); // the tide is still far
+        Assert.Null(BotBrain.GetRefuge(new Vector3(-180, 0, 0), null, isDeathmatch: false));
+    }
+
+    [Fact]
+    public void BotInTheDeathmatchFightsOnWhenTheRivalIsClose()
+    {
+        var gone = new TideCircle { Centre = Vector2.Zero, Radius = 0, EndCentre = Vector2.Zero, EndRadius = 0 };
+
+        BotGoal close = BotBrain.GetBattleRoyaleGoal(GetPlayer(9, 0), [GetPlayer(1, 5)], [], null, gone, isDeathmatch: true, null);
+        BotGoal far = BotBrain.GetBattleRoyaleGoal(GetPlayer(9, 50), [GetPlayer(1, 5)], [], null, gone, isDeathmatch: true, null);
+
+        Assert.Equal(1ul, close.Opponent);
+        Assert.Equal(Vector3.Zero, far.Destination);
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(150, 3)]
+    [InlineData(840, 12)]
+    [InlineData(2000, 12)]
+    public void BotLevelsUpWithTime(double seconds, int level)
+    {
+        Assert.Equal(level, BotBrain.GetBattleRoyaleLevel(seconds));
+    }
+
+    [Fact]
+    public void BotsStartFarFromThePlayerAndFromEachOther()
+    {
+        List<Character> enemies = [GetEnemy(20), GetEnemy(150), GetEnemy(-200), GetEnemy(900)];
+
+        Assert.Equal(new Vector3(-200, 0, 0), BotBrain.GetStartPlace(Vector3.Zero, [new Vector3(150, 0, 0)], enemies, null));
+        Assert.Null(BotBrain.GetStartPlace(Vector3.Zero, [], [GetEnemy(20), GetEnemy(900)], null));
+        Assert.Null(BotBrain.GetStartPlace(Vector3.Zero, [new Vector3(150, 0, 0)], [GetEnemy(160)], null));
+    }
+
+    [Fact]
+    public void SameGoalIsNotSentAgain()
+    {
+        var before = new BotGoal(Vector3.Zero, null);
+
+        Assert.False(BotsModule.IsNewGoal(before, new BotGoal(new Vector3(1, 0, 0), null)));
+        Assert.True(BotsModule.IsNewGoal(before, new BotGoal(new Vector3(10, 0, 0), null)));
+        Assert.True(BotsModule.IsNewGoal(before, new BotGoal(null, 4)));
+        Assert.True(BotsModule.IsNewGoal(null, before));
+    }
+
+    [Fact]
+    public void KillerIsTheRivalWhoHitLast()
+    {
+        var fallen = new Player { Slot = 6, SessionId = 60, LastAttacker = 1 };
+
+        Assert.Equal(1ul, BotsModule.GetKiller(fallen, [GetPlayer(1, 0), GetPlayer(2, 0)])?.Handle);
+        Assert.Null(BotsModule.GetKiller(fallen, [GetPlayer(2, 0)])); // a mob's hit
+        Assert.Null(BotsModule.GetKiller(new Player { Slot = 6 }, [GetPlayer(1, 0)]));
+    }
+
+    private static Player GetPlayer(ulong handle, float x, TeamType team = TeamType.Indiscriminate)
+    {
+        return new Player { Slot = 7, Handle = handle, SessionId = handle + 1000, HealthPoints = 100, Position = new Vector3(x, 0, 0), Team = team };
+    }
+
+    private static Character GetEnemy(float x)
+    {
+        return new Character { Handle = 1, Position = new Vector3(x, 0, 0) };
+    }
+}

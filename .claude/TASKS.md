@@ -375,16 +375,16 @@ Result: (filled in per piece)
 
 ## Bots (Leonardo, 2026-11-06; design, plan and open questions in [BOTS.md](BOTS.md))
 
-### BOT-R1 — RE: how to steer a bot
-Owner: OPUS | Status: after BOT-1
-Rank the four levers of BOTS.md §2b with static reading (AI target "host" field of logic 30000, plain-text logic loading, shipped
-roaming logics) and one live probe each for the best two. Result into MEMORY_MAP and BOTS.md; BOT-3 is written from it.
+### BOTS-2 — Arena and Free-for-All with bots
+Owner: OPUS | Status: two runs 2026-12-28 failed (the bots' bodies never load in a session), fix built, waits for Leonardo's run
+Goal: alone in a custom room, "Fill with bots: yes" and Start give an Arena or Free-for-All match against bots. Design: [BOTS.md](BOTS.md) §2, §3.
+Acceptance: a whole Arena 1v1 and an Arena 2v2 with a bot teammate: bots on their spawns every round, still during the countdown, fighting after it,
+their deaths on the killfeed, the match decided. Then a testing-log entry, and MEMORY_MAP §42 from hypothesis to verified.
 
-### BOT-3 / BOT-4 / BOT-6
-BOT-0 done 2026-11-06: host bots are not on a client; small-base invaders are (BOTS.md §4). BOT-6 builds friends + bots on the invaders.
-BOT-2 done for Solo 2026-11-06 (`bots-match`); bots are on the killfeed as "Bot N" since 2026-11-07 (BOT-KF); their HP bar still reads `?NpcName?`. The early WIN while a replacement was owed is fixed (2026-11-07).
-BOT-5 done 2026-11-07: the Bots switch in Matchmaking Settings (`mi-bots-menu`).
-Brain v1, levels, friends + bots: written out when they start (BOTS.md §3 holds scope and order).
+### BOTS-3 — Battle Royale with bots
+Owner: OPUS | Status: built 2026-12-28, after BOTS-2 passes
+Acceptance: a whole match against 5 bots: they farm, level up, leave the tide, come back before the deathmatch and not after it, and the match
+is decided. Difficulty set with Leonardo after it.
 
 ## Match flow: nights with no boss (M5; research `archive/research/M5-no-boss-nights.md`, `archive/research/M5-8-death.md`)
 

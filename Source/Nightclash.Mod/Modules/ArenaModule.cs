@@ -310,6 +310,19 @@ public static class ArenaModule
     }
 
     /// <summary>
+    /// The spawn of another player of the match, by the same rules as this game's own player.
+    /// </summary>
+    internal static (Vector3 Position, float Yaw) GetSpawnOf(ulong player)
+    {
+        if (MatchModeModule.Current == MatchMode.FreeForAll && MatchTeams.GetPlace(MatchmakingModule.Teams, player) is { } spot)
+        {
+            return FreeForAllSpawn(spot.Place, spot.Count);
+        }
+        (int team, int place) = GetSpawnPlace(MatchTeams.GetTeam(MatchmakingModule.Teams, player), SessionRole.Client);
+        return (GetTeamSpawn(team, place), Spawns[team == 0 ? 0 : 1].Yaw);
+    }
+
+    /// <summary>
     /// The team's spawn (0 = A) and the place beside it: the player's own in their team; without teams the host takes A, a guest B.
     /// </summary>
     internal static (int Team, int Place) GetSpawnPlace((int Team, int Place)? own, SessionRole role)

@@ -274,8 +274,8 @@ public static class ArenaRoundModule
                 break;
 
             case Step.Fighting:
-                Watch(rivals, team, now);
-                Fight(local, rivals, now);
+                Watch(local, rivals, team, now);
+                Fight(local, rivals, team, now);
                 UpdateLocalOut(local, now);
                 GuardRevives(local, rivals);
                 if (localOut)
@@ -394,9 +394,14 @@ public static class ArenaRoundModule
         }
 
         List<Player> notReady = ArenaStartModule.GetPlayersNotReady(local, others, roundsPlayed + 1, now);
-        if (notReady.Count > 0 && now - readySinceMs < limit)
+        bool areBotsReady = BotsModule.AreBotsReady();
+        if ((notReady.Count > 0 || !areBotsReady) && now - readySinceMs < limit)
         {
             return;
+        }
+        if (!areBotsReady)
+        {
+            Log.Error($"[ROUND] a bot is not ready after {waited / 1000} s. Going on anyway");
         }
         if (notReady.Count > 0)
         {
@@ -716,7 +721,7 @@ public static class ArenaRoundModule
     /// <summary>
     /// Takes note of the other players: a short gap in what this game sees is no leave.
     /// </summary>
-    static void Watch(List<Player> rivals, List<Player> team, long now)
+    static void Watch(Player local, List<Player> rivals, List<Player> team, long now)
     {
         rivalsCame |= rivals.Count > 0;
         foreach (Player player in (Player[])[.. rivals, .. team])
@@ -732,6 +737,10 @@ public static class ArenaRoundModule
             {
                 fighter.IsOut = true;
                 Log.Info($"[ROUND] {(fighter.IsTeammate ? "teammate" : "rival")} {player.SessionId:X} is out of the round (HP {player.HealthPoints}/{player.MaxHealthPoints})");
+                if (player.IsBot && !IsOvertime(now - fightSinceMs))
+                {
+                    KillFeedModule.ReportBotDeath(player, BotsModule.GetKiller(player, [local, .. rivals, .. team]), byTide: false);
+                }
             }
         }
         foreach ((ulong id, Fighter fighter) in fighters.Where(entry => HasLeft(entry.Value, now)).ToList())
@@ -770,7 +779,7 @@ public static class ArenaRoundModule
     /// <summary>
     /// A round is on: who is out, the warning, the overtime with its drain and its HP judgement.
     /// </summary>
-    private static void Fight(Player local, List<Player> rivals, long now)
+    private static void Fight(Player local, List<Player> rivals, List<Player> teammates, long now)
     {
         Fighter[] team = [.. fighters.Values.Where(fighter => fighter.IsTeammate)];
         Fighter[] against = [.. fighters.Values.Where(fighter => !fighter.IsTeammate)];
@@ -862,13 +871,21 @@ public static class ArenaRoundModule
             return;
         }
 
-        // Drain this game's own player down to 0 HP: they go down and are out.
+        // Drain this game's own player and its bots down to 0 HP: they go down and are out.
         long elapsed = now - lastDrainMs;
-        if (localOut || elapsed < DrainEveryMs)
+        if (elapsed < DrainEveryMs)
             return;
         lastDrainMs = now;
-        uint drained = GetDrainedHealthPoints(local, elapsed);
-        PlayerRepository.UpdateCurrentHealthPoints(local, (int)drained - (int)local.HealthPoints);
+        List<Player> drainedPlayers = [.. rivals.Concat(teammates).Where(player => player.IsBot && !IsBeaten(player))];
+        if (!localOut)
+        {
+            drainedPlayers.Add(local);
+        }
+        foreach (Player player in drainedPlayers)
+        {
+            uint drained = GetDrainedHealthPoints(player, elapsed);
+            PlayerRepository.UpdateCurrentHealthPoints(player, (int)drained - (int)player.HealthPoints);
+        }
     }
 
     /// <summary>
@@ -885,7 +902,7 @@ public static class ArenaRoundModule
     /// </summary>
     internal static bool CanStartFirstRound(List<Player> rivals, int here, int expected, long waitedMs, bool isSomeoneLoading)
     {
-        if (rivals.Count == 0 || rivals.Any(rival => rival.Team != TeamType.Indiscriminate))
+        if (rivals.Count == 0 || rivals.Any(rival => !MatchTeams.IsRivalTeamType(rival.Team)))
         {
             return false;
         }
@@ -1267,6 +1284,24 @@ public static class ArenaRoundModule
     /// The round being played (1 = the first), null outside an Arena match and before its first round.
     /// </summary>
     public static int? CurrentRound => step == Step.Off || roundsPlayed == 0 ? null : roundsPlayed;
+
+    /// <summary>
+    /// The players may fight each other now.
+    /// </summary>
+    internal static bool IsFighting => step == Step.Fighting;
+
+    /// <summary>
+    /// The round everybody is going back to their spawns for, or waits on them for (1 = the first, a draw's replay counts too). Null while
+    /// one is fought, and when none comes any more.
+    /// </summary>
+    internal static int? UpcomingRound
+    {
+        get
+        {
+            bool isBetweenRounds = step is Step.ReturningToSpawn or Step.WaitingForReady or Step.Countdown;
+            return isBetweenRounds && !IsMatchDecided(localWins, rivalWins) ? roundsPlayed + 1 : null;
+        }
+    }
 
     /// <summary>
     /// The Steam ids of the local player's side (the local player and the teammates), or of every rival.

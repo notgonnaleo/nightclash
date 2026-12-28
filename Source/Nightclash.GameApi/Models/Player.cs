@@ -9,6 +9,11 @@ namespace Nightclash.GameApi.Models;
 public class Player : Character
 {
     /// <summary>
+    /// The bots' slots come after the six of the players.
+    /// </summary>
+    public const int FirstBotSlot = 6;
+
+    /// <summary>
     /// The player position inside the game player list.
     /// </summary>
     public int Slot { get; init; }
@@ -72,6 +77,12 @@ public class Player : Character
     /// </summary>
     public bool IsDead => HealthPoints == 0 && CombatState != 1;
     public bool IsLocalPlayer => Slot == 0;
+
+    /// <summary>
+    /// A Nightfarer the game's AI plays (BotRepository): it is in no session and only on the game that created it.
+    /// </summary>
+    public bool IsBot => Slot >= FirstBotSlot;
+
     public bool IsInArena => MapId == MapIds.RaidersTourney;
     public bool IsPlayerAtRoundtable => MapId == MapIds.Roundtable;
 }

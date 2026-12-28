@@ -125,15 +125,16 @@ public static class MatchResultModule
         long now = SteamClockService.GetTime().ToUnixTimeMilliseconds();
         foreach (Player player in players)
         {
-            if (player.SteamId == 0)
+            ulong steamId = player.IsLocalPlayer ? CustomRoomModule.OwnId : player.SteamId; // the game may not say it to a player alone
+            if (steamId == 0)
             {
                 continue; // still loading, or not in the session any more
             }
 
-            if (!participants.TryGetValue(player.SteamId, out Participant? participant))
+            if (!participants.TryGetValue(steamId, out Participant? participant))
             {
-                participant = new Participant { SteamId = player.SteamId };
-                participants[player.SteamId] = participant;
+                participant = new Participant { SteamId = steamId };
+                participants[steamId] = participant;
             }
             participant.SessionId = player.SessionId;
             participant.Side = MatchTeams.SideOf(player);

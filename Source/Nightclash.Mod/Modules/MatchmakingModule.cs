@@ -257,6 +257,11 @@ public static partial class MatchmakingModule
     internal static ulong[] OtherPlayers => InMatch ? rivals : [];
 
     /// <summary>
+    /// The match has bots: this game's player is the only one in it.
+    /// </summary>
+    internal static bool HasBots => Teams != null && Teams.Players.Any(BotIds.IsBot);
+
+    /// <summary>
     /// A player of the match is not among the players seen here, but their game still says it is there: they are loading.
     /// </summary>
     internal static bool IsSomeoneLoading(List<Player> seen)
@@ -1426,11 +1431,11 @@ public static partial class MatchmakingModule
         host = hostId;
         MatchGuid = matchGuid;
         MatchLobbyId = queueLobby;
-        rivals = [.. members.Where(id => id != ownId)];
+        rivals = [.. members.Where(id => id != ownId && !BotIds.IsBot(id))];
         matchedAtMs = meetingSinceMs = now;
         gatheredTold = missingTold = forced = false;
         ForgetParty();
-        ownReady = !fromRoom;
+        ownReady = !fromRoom || HasBots; // nobody to wait for
         sharedReady = "";
         othersReady.Clear();
         if (!fromRoom)
@@ -1444,7 +1449,8 @@ public static partial class MatchmakingModule
             }
         }
         Log.Info($"[MATCHMAKING] MATCH READY: {QueueName}, host {host} ({(host == ownId ? "this game" : "another")}), others {string.Join(", ", rivals)}, match id {(MatchGuid != null ? MatchGuid.ToString() : "none")}");
-        ToastRepository.ShowToast(fromRoom ? "Meeting at the owner's Roundtable..."
+        ToastRepository.ShowToast(HasBots ? "Starting the match with bots..."
+            : fromRoom ? "Meeting at the owner's Roundtable..."
             : queue != Queue.Arena || rivals.Length > 1 ? "Players found! Starting the match..." : "Opponent found! Starting the match...");
     }
 
@@ -1580,7 +1586,7 @@ public static partial class MatchmakingModule
                     ToastRepository.ShowToast("Everyone is here: press Ready at the table");
             }
         }
-        else if (fromRoom && !missingTold && now - meetingSinceMs >= TellWhoIsMissingMs)
+        else if (fromRoom && !HasBots && !missingTold && now - meetingSinceMs >= TellWhoIsMissingMs)
         {
             missingTold = true;
             ToastRepository.ShowToast($"Waiting for {WhoIsMissing()} to arrive");
@@ -1810,7 +1816,7 @@ public static partial class MatchmakingModule
     {
         Player? local = snapshot.Local;
         string name = QueueName;
-        if (IsExpeditionLoaded(local, snapshot.Role))
+        if (IsExpeditionLoaded(local, snapshot.Role, HasBots))
         {
             step = Step.InMatch;
             matchEnded = false;
@@ -1860,11 +1866,11 @@ public static partial class MatchmakingModule
     }
 
     /// <summary>
-    /// The player stands in the expedition, in a session with the others.
+    /// The player stands in the expedition, in a session with the others. A match with bots needs no session.
     /// </summary>
-    internal static bool IsExpeditionLoaded(Player? local, SessionRole role)
+    internal static bool IsExpeditionLoaded(Player? local, SessionRole role, bool hasBots = false)
     {
-        return local != null && !local.IsPlayerAtRoundtable && local.Team == TeamType.Coop && role != SessionRole.None;
+        return local != null && !local.IsPlayerAtRoundtable && local.Team == TeamType.Coop && (role != SessionRole.None || hasBots);
     }
 
     /// <summary>
@@ -1877,6 +1883,10 @@ public static partial class MatchmakingModule
         // Once the match is over, the session ends on the way back to the Roundtable, which is no lost session.
         bool isOver = ArenaRoundModule.IsMatchOver || BattleRoyaleEndModule.IsDecided || BattleRoyaleSpectateModule.HasLeft;
         matchEnded = IsMatchEnded(matchEnded, isOver);
+        if (HasBots)
+        {
+            return; // no other game to lose
+        }
         if (sessionLost)
         {
             AskReturnAgain(now);

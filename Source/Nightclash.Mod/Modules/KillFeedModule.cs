@@ -154,6 +154,15 @@ public static class KillFeedModule
         Report(new KillEvent(KillEventType.Killed, ShortId(local.SessionId), killer is null ? null : ShortId(killer.SessionId)));
 
     /// <summary>
+    /// A bot of this game died. Nobody else has it, so nothing is sent. `killer` is null when no player or bot killed it.
+    /// </summary>
+    public static void ReportBotDeath(Player bot, Player? killer, bool byTide)
+    {
+        KillEventType type = killer != null ? KillEventType.Killed : byTide ? KillEventType.Tide : KillEventType.Died;
+        Show(new KillEvent(type, ShortId(bot.SessionId), killer == null ? null : ShortId(killer.SessionId)));
+    }
+
+    /// <summary>
     /// The feed id of the rival who hit the local player last, if they are still loaded.
     /// </summary>
     static ushort? KillerId(List<Player> players)

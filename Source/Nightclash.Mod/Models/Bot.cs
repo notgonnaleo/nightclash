@@ -1,0 +1,103 @@
+using System.Numerics;
+
+namespace Nightclash.Mod.Models;
+
+internal enum BotStep
+{
+    /// <summary>
+    /// Has no character: gets a new one as soon as there is a place for it.
+    /// </summary>
+    Waiting,
+
+    /// <summary>
+    /// The game was asked for the character.
+    /// </summary>
+    Creating,
+
+    /// <summary>
+    /// The character is there, its body and its data not yet.
+    /// </summary>
+    Loading,
+
+    Playing,
+
+    Dead,
+}
+
+/// <summary>
+/// What a bot does now. With a destination it walks there, fights nobody on the way and stays there. Without one it goes after its
+/// opponent, or after this game's own player when it has none.
+/// </summary>
+internal sealed record BotGoal(Vector3? Destination, ulong? Opponent);
+
+/// <summary>
+/// One bot of the match. Its character is a new one after every death and in every Arena round.
+/// </summary>
+internal sealed class Bot
+{
+    /// <summary>
+    /// The bot's number in the room (BotIds).
+    /// </summary>
+    public required ulong Id { get; init; }
+
+    /// <summary>
+    /// The row of CharaInitParam: its Nightfarer at level 1, with the Nightfarer's own weapons.
+    /// </summary>
+    public required int Character { get; init; }
+
+    public BotStep Step { get; set; } = BotStep.Waiting;
+
+    public long StepSinceMs { get; set; }
+
+    /// <summary>
+    /// The character's Handle, null while there is none.
+    /// </summary>
+    public ulong? Handle { get; set; }
+
+    /// <summary>
+    /// The character as it was read last.
+    /// </summary>
+    public Player? LastSeen { get; set; }
+
+    public long LastSeenMs { get; set; }
+
+    /// <summary>
+    /// Since when it has no HP or is down, 0 = it stands.
+    /// </summary>
+    public long BeatenSinceMs { get; set; }
+
+    public int Level { get; set; }
+
+    public long LevelSinceMs { get; set; }
+
+    /// <summary>
+    /// Since when the deathmatch goes on without it.
+    /// </summary>
+    public long MissedSinceMs { get; set; }
+
+    /// <summary>
+    /// Killed in the deathmatch: it does not come back.
+    /// </summary>
+    public bool IsOut { get; set; }
+
+    public BotGoal? Goal { get; set; }
+
+    /// <summary>
+    /// Where it stands still while nobody may fight, null while it may.
+    /// </summary>
+    public Vector3? HoldAt { get; set; }
+
+    /// <summary>
+    /// The game took the goal. False while the bot's AI still loads. Written on the game thread.
+    /// </summary>
+    public volatile bool IsGoalTaken;
+
+    /// <summary>
+    /// The enemy it farms and since when. One it cannot beat or reach is given up.
+    /// </summary>
+    public ulong FarmedEnemy { get; set; }
+
+    public long FarmedSinceMs { get; set; }
+
+    public HashSet<ulong> GivenUpEnemies { get; } = [];
+}

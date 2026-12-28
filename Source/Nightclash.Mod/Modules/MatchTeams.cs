@@ -27,6 +27,24 @@ public static class MatchTeams
 
     public static bool IsTeammate(Player player) => IsTeammate(player, MatchmakingModule.Teams, CustomRoomModule.OwnId);
 
+    public static bool IsTeammate(ulong player) => AreTeammates(player, CustomRoomModule.OwnId);
+
+    public static bool AreTeammates(ulong player, ulong other)
+    {
+        int? team = MatchmakingModule.Teams?.TeamOf(player);
+        return team != null && team == MatchmakingModule.Teams?.TeamOf(other);
+    }
+
+    /// <summary>
+    /// The team type the game has to give a rival, so that everybody of another side can hurt them.
+    /// </summary>
+    public static TeamType GetRivalTeamType(Player rival) => GetRivalTeamType(rival.SteamId, MatchmakingModule.Teams, CustomRoomModule.OwnId);
+
+    /// <summary>
+    /// Whether this is a team type of our rivals. Nobody else in an expedition has one of them.
+    /// </summary>
+    public static bool IsRivalTeamType(TeamType? team) => team is TeamType.Indiscriminate or TeamType.FirstBotTeam or TeamType.SecondBotTeam;
+
     /// <summary>
     /// With teams, a player whose Steam id is not loaded yet is neither: one wrong moment as a rival would stay.
     /// </summary>
@@ -62,7 +80,7 @@ public static class MatchTeams
         ulong ownId = CustomRoomModule.OwnId;
         IEnumerable<ulong> playerIds = snapshot.Players.Select(other => other.IsLocalPlayer ? ownId : other.SteamId).Where(id => id != 0);
         MatchmakingModule.UpdateTeams(GetChangedTeams(MatchmakingModule.Teams, playerIds, ownId, player.SteamId, becomesTeammate));
-        if (becomesTeammate && player.Team == TeamType.Indiscriminate)
+        if (becomesTeammate && IsRivalTeamType(player.Team))
         {
             PlayerRepository.UpdateTeamType(player, TeamType.Coop); // PvpModule marks a rival, but never takes the mark back
         }
@@ -81,6 +99,28 @@ public static class MatchTeams
             return null;
         }
         return (team.Value, teams.Team(team.Value).ToList().IndexOf(ownId));
+    }
+
+    /// <summary>
+    /// Indiscriminate, which is an enemy of its own kind too. The bots of a team are all in this game, where they must not hurt each
+    /// other: each of their teams gets a type that is its own friend. There are two of those.
+    /// </summary>
+    internal static TeamType GetRivalTeamType(ulong rival, RoomTeams? teams, ulong ownId)
+    {
+        int? team = teams?.TeamOf(rival);
+        if (teams == null || team == null || !BotIds.IsBot(rival) || teams.Team(team.Value).Count < 2)
+        {
+            return TeamType.Indiscriminate;
+        }
+
+        List<int> botTeams = [.. teams.Players.Select(player => teams.TeamOf(player)!.Value).Distinct()
+            .Where(number => number != teams.TeamOf(ownId) && teams.Team(number).Count >= 2)];
+        return botTeams.IndexOf(team.Value) switch
+        {
+            0 => TeamType.FirstBotTeam,
+            1 => TeamType.SecondBotTeam,
+            _ => TeamType.Indiscriminate,
+        };
     }
 
     internal static (int Place, int Count)? GetPlace(RoomTeams? teams, ulong ownId)

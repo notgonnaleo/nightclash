@@ -51,7 +51,8 @@ public static class ArenaStartModule
             MessageBus.Publish(MessageBus.Topics.ArenaReady, (uint)round, 0);
         }
 
-        List<Player> notReady = GetPlayersNotReady(others, readyRounds, round);
+        // The bots are in this game: it sees by itself when they are ready (BotsModule.AreBotsReady).
+        List<Player> notReady = GetPlayersNotReady([.. others.Where(player => !player.IsBot)], readyRounds, round);
         if (!isLocalReady)
         {
             notReady.Add(local);

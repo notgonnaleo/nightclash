@@ -99,7 +99,7 @@ public static class PlayerRepository
     /// <summary>
     /// True when the game function starts with these bytes (the code we know, not another build).
     /// </summary>
-    private static bool HasExpectedBytes(int function, byte[] bytes)
+    internal static bool HasExpectedBytes(int function, byte[] bytes)
     {
         for (int index = 0; index < bytes.Length; index++)
         {
@@ -171,9 +171,10 @@ public static class PlayerRepository
     /// <param name="slot"></param>
     /// <param name="address"></param>
     /// <param name="gridOrigin"></param>
+    /// <param name="bot">Who the character is when it is a bot, null for a player.</param>
     /// <returns></returns>
     /// <exception cref="InvalidOperationException"></exception>
-    private static Player GetPlayer(int slot, nint address, Vector3 gridOrigin)
+    internal static Player GetPlayer(int slot, nint address, Vector3 gridOrigin, BotIdentity? bot = null)
     {
         nint classTable = GameMemory.Read<nint>(address);
         
@@ -194,20 +195,33 @@ public static class PlayerRepository
         if(session != 0)
             steamId = GameMemory.Read<ulong>(session + Offsets.CharacterSession.SteamId);
 
+        ulong sessionId = GameMemory.Read<ulong>(address + Offsets.Character.SessionId);
+
         // The player's data (name, level, runes) loads after the character: until then GameName and Stats stay null.
         nint gameData = GetGameDataAddress(address);
+
+        string? gameName = gameData == 0 ? null : GetGameName(gameData);
+        uint maxHealthPoints = GameMemory.Read<uint>(characterDataModule + Offsets.CharacterDataModule.MaxHp);
+        if (bot != null)
+        {
+            // A bot's own maximum was seen at a third of the HP it has (MEMORY_MAP §18): the one of its level counts then.
+            maxHealthPoints = Math.Max(maxHealthPoints, gameData == 0 ? 0 : GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.MaxHp));
+            steamId = bot.SteamId;
+            sessionId = bot.SessionId;
+            gameName = bot.Name;
+        }
 
         return new Player
         {
             Slot = slot,
             Address = address, 
             Handle = GameMemory.Read<ulong>(address + Offsets.Character.Handle),
-            SessionId = GameMemory.Read<ulong>(address + Offsets.Character.SessionId),
+            SessionId = sessionId,
             MapId = GameMemory.Read<uint>(address + Offsets.Character.MapId),
             CharacterTypeId = GameMemory.Read<int>(address + Offsets.Character.Type),
             Team = GameMemory.Read<TeamType>(address + Offsets.Character.Team),
             HealthPoints = GameMemory.Read<uint>(characterDataModule + Offsets.CharacterDataModule.Hp),
-            MaxHealthPoints = GameMemory.Read<uint>(characterDataModule + Offsets.CharacterDataModule.MaxHp),
+            MaxHealthPoints = maxHealthPoints,
 
             // Player position is tricky, the game has some sort of grid around the player which everytime the player 
             // Goes closer to the end of the grid, the grid resets it's start position closer to the player.
@@ -217,7 +231,7 @@ public static class PlayerRepository
             CombatState = GameMemory.Read<byte>(address + Offsets.Player.CombatState),
             LastAttacker = GetAttackerPlayerHandle(address + Offsets.Character.LastAttacker),
             DowningAttacker = GetAttackerPlayerHandle(address + Offsets.Character.DowningAttacker),
-            GameName = gameData == 0 ? null : GetGameName(gameData),
+            GameName = gameName,
             Hero = gameData == 0 ? null : GameMemory.Read<Hero>(gameData + Offsets.PlayerGameData.Hero),
             Stats = gameData == 0 ? null : new Stats
             {
@@ -351,7 +365,7 @@ public static class PlayerRepository
         nint data = GameMemory.Read<nint>(GameMemory.Read<nint>(player.Address + Offsets.Character.Modules) + Offsets.CharacterModule.Data);
         uint now = GameMemory.Read<uint>(data + Offsets.CharacterDataModule.Hp);
         uint max = GameMemory.Read<uint>(data + Offsets.CharacterDataModule.MaxHp);
-        uint remaining = (uint)Math.Clamp((long)now + amount, 0, max);
+        uint remaining = (uint)Math.Clamp((long)now + amount, 0, Math.Max(now, max)); // a bot can have more HP than its maximum says
         GameMemory.Write(data + Offsets.CharacterDataModule.Hp, remaining);
         return remaining;
     }

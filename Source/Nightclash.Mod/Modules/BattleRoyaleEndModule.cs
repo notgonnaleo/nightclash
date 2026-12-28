@@ -145,7 +145,7 @@ public static class BattleRoyaleEndModule
 
         ulong ownSide = MatchTeams.SideOf(local!);
         HashSet<ulong> standing = GetStandingSides(seen.Values, ownSide, defeated, now);
-        if (!IsOneSideLeft(standing, seen.Count, defeated))
+        if (!IsOneSideLeft(standing, seen.Count, defeated) || BotsModule.IsSomeoneComingBack)
         {
             decideSince = null;
             return;

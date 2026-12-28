@@ -56,6 +56,7 @@ The names come from the community's list; the behaviour column is what we saw.
 | 2 | White Ghost (co-op) | A player during an expedition. The normal value |
 | 6 | Enemy | Most enemies. **A player set to 6 is ignored by enemies and cannot lock on to or damage them** |
 | 7 | Boss | Bosses |
+| 21, 80 | Used for teams of bots | Not seen in the game yet. In the team table (§38) both are Enemy of 2, 6, 7, 8, 29 and of each other, both ways, and Friend of themselves `[VERIFIED: static, the exe's table]` |
 | 26 | Friendly NPC | Some NPCs |
 | 29 | Indiscriminate | **A player marked 29 can be attacked by a normal (2) player.** If you mark *yourself* 29, sites of grace stop working, so the mod only marks rivals |
 | 30 | Object | The extra pre-made player objects |
@@ -917,3 +918,30 @@ The numbers stay vanilla (DECISIONS 2026-12-27).
 | Off only for rivals | Not possible with data: `+0x2E` bit 2 (`effectInvisibleAtCamouflage`) hides the effect of a hidden character, but the flag it asks for (`[[chr+0x1B8]+0xB8]+0x79` bit 3) is also set on her own and her allies' games. It needs a hook at the check, `exe+0x4BC5C1`, that answers by who is looking | `[VERIFIED: static]` |
 
 Still shows her: the enemy HP bar after a hit (§ "Lock-on shows an enemy HP tag") and the sound of her steps (`+0x2F` bit 1 `isSilence` is 0).
+
+## 42. The game's AI Nightfarers: create, steer, choose who they fight (2026-12-27, exe 1.3.3.0)
+
+Read in the exe and in `script/030000_logic.luabnd`; none of it seen in the game yet (the first match with bots shows it, BOTS §3). What was seen before is
+in §15 and §18. Code: `BotRepository`.
+
+| What | Where | Evidence |
+|---|---|---|
+| Create one without the bot manager | GAME THREAD. `exe+0x4ABC40(WorldChrMan+0x9AF0, request)` = the character or 0. It takes the first free of places 0 to 19 of the set; §39's companions start at place 20 | `[VERIFIED: static]` |
+| The request | 0xC8 bytes, on a multiple of 16: `+0x00` position (x, y, z, 1), `+0x10` rotation (0, yaw, 0, 0), `+0x20` and `+0x30` eight 1.0, `+0x40` NpcParam, `+0x44` NpcThinkParam, `+0x48` CharaInitParam (negative = not a PlayerIns), `+0x60` pointer to a utf-16 name read only during the call, `+0xC0` 0 | `[VERIFIED: static]` |
+| Frame of that position | the physics frame: Position + LOCAL's `+0x80` | `[HYPOTHESIS]` |
+| What the manager does after it | `[chr+0x1F8] \|= 0x40` (meaning UNKNOWN). Only for a Revenant (`vf 0x150`): `exe+0x460C40([[chr+0x1B8]+0x160])` makes her family of 3 (§39). Called for any other hero it makes the 3 too, in the next free places: 4 places per bot | `[VERIFIED: static, exe+0x38F2EE]`; the 4 places also in the log of 2026-12-28 |
+| Body loaded | u8 `chr+0x1F6` bit 6, set by the last step of the loading (`exe+0x3C74F0`), tested by `exe+0x3D2F30`. The manager touches no bot before it. The data (`+0x5A0`: hero, level, HP) reads well already 0.1 s after the creation, so that is no sign of it | `[VERIFIED: static]`; the 0.1 s `[VERIFIED: log 2026-12-28]` |
+| The loading steps | `exe+0x3D8AC0(chr)`: the list entry (`[chr+0x18]`) has u8 `+8` = step now (0 none, 1 to 3 loading, 4 in the game, 5 leaving) and u8 `+9` = step wanted (2 = files only, 4 = whole). `+9` is written every frame by `exe+0x3E1570` from the reasons in u32 `chr+0x1D8` | `[VERIFIED: static]` |
+| **In a session a character without an owner never gets its body** | same function: in a session (`exe+0xDF0AC0`: `CSSessionManager+0xC` = 3 or 6) a character of the bot set's places 0 to 19 is held at step 2 until it is known in the owner table `[WorldChrMan+0x17530]`. Offline `exe+0x4EDC00` registers every character by itself, so there a bot loads alone (§18) | `[VERIFIED: static]`; bots held 20 s twice in a session of one `[VERIFIED: log 2026-12-28]`, that this is why `[HYPOTHESIS]` |
+| Register the owner | GAME THREAD. `exe+0x4EAFE0([WorldChrMan+0x17530], &chr[+0x78], 1)` = known, played by this game. The game calls it on the characters it adds itself (`exe+0x389D17`, `exe+0x39212C`), then `exe+0x4EA470(.., 0xFFF)` for the other games of the session, which we skip | `[VERIFIED: static]`; for a bot `[HYPOTHESIS: not run]` |
+| Not for a bot | `chr+0x1F8` bit 0x80 with `chr+0x1F9` bits 1 and 2 also makes a character this game's own, but it is the mark of a double: its hits and death go to its master (`[chr+0x1B8]+0x190`) | `[VERIFIED: static, exe+0x457B74]` |
+| How a bot appears | once its body is loaded: animation **63000** (`CSLuaEventProxy::GetSummonAnimId`; a respawn uses it too) through `exe+0x42A5E0([[chr+0x1B8]+0x58], &id)`, then `exe+0x3882E0` on the objects around it. The animation has fade events between 1.0 and 1.6 s | `[VERIFIED: static, exe+0x38D280 + a00.tae]` |
+| Update rate | i32 `chr+0xB8`, -2 = not updated | `[HYPOTHESIS]` |
+| CharaInitParam rows | 90000 to 90009 level 1, the ten Nightfarers in the order of `Hero`, each with their own weapon and armour (what `BotsModule` uses); 401xx to 408xx levels 6 / 11 / 13, some with another Nightfarer's weapon or armour (40702, 40802); 30000 to 30900 the ten Nightfarers | `[VERIFIED: regulation]` |
+| The AI of a character | `[[PlayerIns+0x5A8]+0xC0]`; the controller's vtable is `exe+0x2C09558` (`ComManipulator`). 0 until loaded | `[VERIFIED: static]` |
+| Order | f32 `ai+0xC45C`, event request 0 of the script: 10 = walk to the event point until 0.3 m and ignore enemies, 0 = the normal logic. The game's setter `exe+0x288E30` also sets bit 0 of u32 `ai+0xC46C`, which makes the AI plan again | `[VERIFIED: static + script]` |
+| Event point | `ai+0xDBA0` x, y, z, 1 in the physics frame; the game's setter `exe+0x275F70` only writes it | `[VERIFIED: static]` |
+| The normal logic | By the distance to "the host player" (target 82): from 22 m always comes closer, also in a fight; 15 to 22 m comes closer, or fights when it is in battle; under 15 m fights an enemy within 15 m; under 2 m with no enemy steps away | `[VERIFIED: script]` |
+| Who the host player is | `exe+0x2723C0(ai, target type, 0)`, rbx = ai, case 82: the call at `exe+0x272546` to `exe+0xAED340` answers 0 = use `[exe+0x39877D0]`, which the function has just set to `[LOCAL+0x18]` | `[VERIFIED: static]` |
+| `ChrIns+0x18` | pointer to the character's own place in its set, whose first field points back to it | `[VERIFIED: static]` |
+| Our change | The call at `exe+0x272546` goes to `BotRepository.OnHostPlayerAsked`: for a bot with an opponent, `[exe+0x39877D0]` = the opponent's `+0x18` and the answer is 0 | `[HYPOTHESIS: not run]` |
