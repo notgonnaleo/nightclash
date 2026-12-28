@@ -52,8 +52,8 @@ public static class MatchEndpoints
 
         // seq = the event's place in the player's list: the same match sent again changes nothing.
         const string CombatEventSql = """
-            INSERT INTO combat_events (match_id, by_player_id, player_id, seq, type, round, occurred_at)
-            VALUES (@MatchId, @ByPlayerId, @PlayerId, @Seq, @Type, @Round, @OccurredAt)
+            INSERT INTO combat_events (match_id, by_player_id, by_bot, player_id, seq, type, round, occurred_at)
+            VALUES (@MatchId, @ByPlayerId, @ByBot, @PlayerId, @Seq, @Type, @Round, @OccurredAt)
             ON CONFLICT (match_id, player_id, seq) DO NOTHING
             """;
 
@@ -63,6 +63,11 @@ public static class MatchEndpoints
             VALUES (@MatchId, @Type, @Round, @PlayerId, @Data::jsonb, @OccurredAt)
             ON CONFLICT (match_id, type, round, player_id) DO NOTHING
             """;
+
+        bool IsPlayerOrBot(long steamId)
+        {
+            return (steamId >= SteamId64Min && steamId <= SteamId64Max) || BotSteamId.IsBot(steamId);
+        }
 
         if (body.MatchGuid == Guid.Empty)
         {
@@ -169,7 +174,7 @@ public static class MatchEndpoints
                 return Results.BadRequest(new { error = "bad combat_events.type" });
             }
 
-            if (combatEvent.BySteamId != null && (combatEvent.BySteamId < SteamId64Min || combatEvent.BySteamId > SteamId64Max))
+            if (combatEvent.BySteamId != null && !IsPlayerOrBot(combatEvent.BySteamId.Value))
             {
                 return Results.BadRequest(new { error = "bad combat_events.by_steam_id" });
             }
@@ -197,13 +202,13 @@ public static class MatchEndpoints
                 return Results.BadRequest(new { error = "bad match_events.round" });
             }
 
-            if (matchEvent.SteamId != null && (matchEvent.SteamId < SteamId64Min || matchEvent.SteamId > SteamId64Max))
+            if (matchEvent.SteamId != null && !IsPlayerOrBot(matchEvent.SteamId.Value))
             {
                 return Results.BadRequest(new { error = "bad match_events.steam_id" });
             }
 
             if (matchEvent.WinnerSteamIds != null
-                && (matchEvent.WinnerSteamIds.Count > PlayerCountMax || matchEvent.WinnerSteamIds.Any(id => id < SteamId64Min || id > SteamId64Max)))
+                && (matchEvent.WinnerSteamIds.Count > PlayerCountMax || matchEvent.WinnerSteamIds.Any(id => !IsPlayerOrBot(id))))
             {
                 return Results.BadRequest(new { error = "bad match_events.winner_steam_ids" });
             }
@@ -265,7 +270,12 @@ public static class MatchEndpoints
         {
             CombatEvent combatEvent = body.CombatEvents[seq];
             long? byPlayerId = null;
-            if (combatEvent.BySteamId != null)
+            int? byBot = null;
+            if (combatEvent.BySteamId != null && BotSteamId.IsBot(combatEvent.BySteamId.Value))
+            {
+                byBot = BotSteamId.GetNumber(combatEvent.BySteamId.Value);
+            }
+            else if (combatEvent.BySteamId != null)
             {
                 byPlayerId = await PlayerRepository.UpdatePlayer(conn, transaction, combatEvent.BySteamId.Value, null, null, ct);
             }
@@ -276,6 +286,7 @@ public static class MatchEndpoints
                 {
                     MatchId = matchId,
                     ByPlayerId = byPlayerId,
+                    ByBot = (short?)byBot,
                     PlayerId = playerId,
                     Seq = seq,
                     Type = (short)combatEvent.Type,
@@ -288,16 +299,22 @@ public static class MatchEndpoints
 
         foreach (MatchEvent matchEvent in body.MatchEvents)
         {
+            // A bot is not a player: only its number is kept.
             long? eventPlayerId = null;
-            if (matchEvent.SteamId != null)
+            int? eventBot = null;
+            if (matchEvent.SteamId != null && BotSteamId.IsBot(matchEvent.SteamId.Value))
+            {
+                eventBot = BotSteamId.GetNumber(matchEvent.SteamId.Value);
+            }
+            else if (matchEvent.SteamId != null)
             {
                 eventPlayerId = await PlayerRepository.UpdatePlayer(conn, transaction, matchEvent.SteamId.Value, null, null, ct);
             }
 
             string? data = null;
-            if (matchEvent.WinnerSteamIds != null || matchEvent.Timed != null)
+            if (matchEvent.WinnerSteamIds != null || matchEvent.Timed != null || eventBot != null)
             {
-                data = JsonSerializer.Serialize(new MatchEventData { Winners = matchEvent.WinnerSteamIds, Timed = matchEvent.Timed });
+                data = JsonSerializer.Serialize(new MatchEventData { Winners = matchEvent.WinnerSteamIds, Timed = matchEvent.Timed, Bot = eventBot });
             }
 
             await conn.ExecuteAsync(new CommandDefinition(

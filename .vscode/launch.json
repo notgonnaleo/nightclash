@@ -128,6 +128,22 @@
             "request": "launch",
             "projectPath": "${workspaceFolder}\\Source\\Nightclash.Server\\Nightclash.Server.csproj",
             "launchConfigurationId": "TargetFramework=;http"
+        },
+        {
+            // The site at http://localhost:5290. Without the server it only shows the landing page.
+            "name": "Nightclash.Web",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "${workspaceFolder}\\Source\\Nightclash.Web\\Nightclash.Web.csproj",
+            "launchConfigurationId": "TargetFramework=;http"
+        }
+    ],
+    "compounds": [
+        {
+            // The site with the server and its local database: the sign-in and the admin pages work. Stopping one stops both.
+            "name": "Nightclash.Web + Server",
+            "configurations": ["Nightclash.Server", "Nightclash.Web"],
+            "stopAll": true
         }
     ]
 }

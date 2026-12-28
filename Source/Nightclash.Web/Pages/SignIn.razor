@@ -40,6 +40,11 @@
         {
             player = await Auth.SignIn(answer);
             hasFailed = player == null;
+            if (player != null && !player.IsAdmin)
+            {
+                Navigation.NavigateTo("", replace: true);
+                return;
+            }
         }
         else
         {
@@ -48,7 +53,7 @@
 
         if (player != null && player.IsAdmin)
         {
-            Navigation.NavigateTo("admin/players", replace: true);
+            Navigation.NavigateTo("admin/online", replace: true);
             return;
         }
         isLoading = false;

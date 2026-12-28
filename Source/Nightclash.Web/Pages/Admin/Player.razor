@@ -1,0 +1,140 @@
+@page "/admin/players/{SteamId:long}"
+@inject PlayerFactory PlayerList
+@inject LogFactory LogList
+
+<PageTitle>@(player?.Name ?? "Player") · Nightclash</PageTitle>
+
+<a class="text-link" href="admin/players"><i class="bi bi-arrow-left" aria-hidden="true"></i> Players</a>
+
+@if (player != null)
+{
+    <div class="player-page">
+        <h1 class="night-type-heading">@(player.Name ?? "No name")</h1>
+        <dl class="player-facts">
+            <dt>Steam ID</dt>
+            <dd><a href="https://steamcommunity.com/profiles/@player.SteamId" target="_blank" rel="noopener">@player.SteamId</a></dd>
+            <dt>Version</dt>
+            <dd>@(player.ModVersion ?? "-")</dd>
+            <dt>Last online</dt>
+            <dd><DateText Date="player.LastOnlineAt" /></dd>
+            <dt>First seen</dt>
+            <dd><DateText Date="player.CreatedAt" /></dd>
+            <dt>Matches</dt>
+            <dd><a href="admin/matches?search=@player.SteamId">See their matches</a></dd>
+        </dl>
+
+        <form class="player-access" @onsubmit="Save">
+            <h2>Access</h2>
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" id="beta-access" @bind="hasBetaAccess" @bind:after="ClearResult" />
+                <label class="form-check-label" for="beta-access">Beta access</label>
+                <p class="form-text">Can download and play the beta.</p>
+            </div>
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" id="admin-access" disabled="@IsOwnAccount" @bind="isAdmin" @bind:after="ClearResult" />
+                <label class="form-check-label" for="admin-access">Admin</label>
+                <p class="form-text">@(IsOwnAccount ? "You cannot remove your own admin access." : "Can open these pages and change any player.")</p>
+            </div>
+            <div class="player-save">
+                <button type="submit" class="btn btn-night" disabled="@(isSaving || !HasChanges)">Save</button>
+                @if (isSaved)
+                {
+                    <p class="text-night-muted" role="status">Saved.</p>
+                }
+                else if (hasSaveFailed)
+                {
+                    <p class="text-night-danger" role="alert">It was not saved. Try again.</p>
+                }
+            </div>
+        </form>
+
+        <section>
+            <h2 class="admin-section">Logs</h2>
+            @if (logs == null)
+            {
+                <p class="text-night-danger" role="alert">The logs could not be loaded.</p>
+            }
+            else if (logs.Logs.Count == 0)
+            {
+                <p class="text-night-muted">No logs in the last 30 days.</p>
+            }
+            else
+            {
+                <LogTable Logs="logs.Logs" HasPlayer="false" />
+                @if (logs.Total > logs.Logs.Count)
+                {
+                    <a class="text-link" href="admin/logs?search=@SteamId">See all @logs.Total</a>
+                }
+            }
+        </section>
+    </div>
+}
+else if (hasFailed)
+{
+    <p class="text-night-danger" role="alert">The player could not be loaded.</p>
+}
+else
+{
+    <p class="text-night-muted" role="status">Loading...</p>
+}
+
+@code {
+    private PlayerListItem? player;
+    private LogListResponse? logs;
+    private bool hasFailed;
+    private bool hasBetaAccess;
+    private bool isAdmin;
+    private bool isSaving;
+    private bool isSaved;
+    private bool hasSaveFailed;
+
+    [Parameter]
+    public long SteamId { get; set; }
+
+    /// <summary>
+    /// The admin who is signed in.
+    /// </summary>
+    [CascadingParameter]
+    public PlayerAccount? Account { get; set; }
+
+    private bool IsOwnAccount => Account != null && Account.SteamId == SteamId;
+
+    private bool HasChanges => player != null && (player.HasBetaAccess != hasBetaAccess || player.IsAdmin != isAdmin);
+
+    protected override async Task OnInitializedAsync()
+    {
+        logs = await LogList.GetPlayerLogs(SteamId);
+        await LoadPlayer();
+    }
+
+    private async Task LoadPlayer()
+    {
+        player = await PlayerList.GetPlayer(SteamId);
+        hasFailed = player == null;
+        if (player != null)
+        {
+            hasBetaAccess = player.HasBetaAccess;
+            isAdmin = player.IsAdmin;
+        }
+    }
+
+    private async Task Save()
+    {
+        ClearResult();
+        isSaving = true;
+        bool isDone = await PlayerList.UpdateAccess(SteamId, hasBetaAccess, isAdmin);
+        if (isDone)
+        {
+            await LoadPlayer();
+        }
+        isSaving = false;
+        isSaved = isDone;
+        hasSaveFailed = !isDone;
+    }
+
+    private void ClearResult()
+    {
+        isSaved = false;
+        hasSaveFailed = false;
+    }
+}

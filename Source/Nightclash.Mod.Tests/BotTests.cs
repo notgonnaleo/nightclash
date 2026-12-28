@@ -3,6 +3,7 @@ using Nightclash.GameApi.Models;
 using Nightclash.Mod.Models;
 using Nightclash.Mod.Modules;
 using Nightclash.Mod.Services;
+using Nightclash.Shared.Models;
 
 namespace Nightclash.Mod.Tests;
 
@@ -22,6 +23,16 @@ public class BotTests
         Assert.Equal([OwnId, Bots[0], Bots[1], Bots[2]], players);
         Assert.Equal("Bot 3", BotIds.GetName(Bots[2]));
         Assert.False(BotIds.IsBot(OwnId));
+    }
+
+    [Fact]
+    public void OurApiKnowsEveryBotOfTheMod()
+    {
+        List<ulong> bots = BotIds.GetFirst(BotIds.MostBots);
+
+        Assert.All(bots, bot => Assert.Equal(BotIds.GetName(bot), BotSteamId.GetName((long)bot)));
+        Assert.All(bots, bot => Assert.True(BotSteamId.IsBot((long)bot)));
+        Assert.Equal((ulong)BotSteamId.Last, bots[^1]);
     }
 
     [Theory]

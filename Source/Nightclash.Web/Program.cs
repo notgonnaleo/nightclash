@@ -12,6 +12,8 @@ string apiUrl = builder.Configuration["ApiUrl"]
     ?? throw new InvalidOperationException("ApiUrl is not set (wwwroot/appsettings.Development.json locally)");
 builder.Services.AddScoped(_ => new ApiClient(apiUrl));
 builder.Services.AddScoped<AuthFactory>();
+builder.Services.AddScoped<LogFactory>();
+builder.Services.AddScoped<MatchFactory>();
 builder.Services.AddScoped<PlayerFactory>();
 builder.Services.AddScoped<StatsFactory>();
 

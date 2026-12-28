@@ -10,6 +10,16 @@ namespace Nightclash.Server.Features.Players;
 public static class PlayerRepository
 {
     /// <summary>
+    /// A player as the admin pages show them, for the list and for one player.
+    /// </summary>
+    private const string PlayerItemSql = """
+        SELECT players.steam_id, players.steam_personaname AS name, players.mod_version, players.has_beta_access, players.is_admin,
+            players.created_at, player_presence.heartbeat_at AS last_online_at
+        FROM players
+        LEFT JOIN player_presence ON player_presence.player_id = players.id
+        """;
+
+    /// <summary>
     /// The player's id, made on the first call. A name or version left out keeps the stored one. So does "0.4.0": every mod up to v0.4.7
     /// says it is 0.4.0, and the launcher knows the real version.
     /// </summary>
@@ -46,11 +56,8 @@ public static class PlayerRepository
     /// </summary>
     public static async Task<List<PlayerListItem>> GetPlayers(IDbConnection conn, int page, int pageSize, CancellationToken ct)
     {
-        const string PlayersSql = """
-            SELECT players.steam_id, players.steam_personaname AS name, players.mod_version, players.has_beta_access, players.created_at,
-                player_presence.heartbeat_at AS last_online_at
-            FROM players
-            LEFT JOIN player_presence ON player_presence.player_id = players.id
+        const string PlayersSql = PlayerItemSql + """
+
             ORDER BY players.id DESC
             LIMIT @PageSize OFFSET @Skipped
             """;
@@ -67,6 +74,58 @@ public static class PlayerRepository
         const string CountSql = "SELECT count(*) FROM players";
 
         return conn.ExecuteScalarAsync<long>(new CommandDefinition(CountSql, cancellationToken: ct));
+    }
+
+    /// <summary>
+    /// One player, or null when we never saw them.
+    /// </summary>
+    public static Task<PlayerListItem?> GetPlayer(IDbConnection conn, long steamId, CancellationToken ct)
+    {
+        const string PlayerSql = PlayerItemSql + " WHERE players.steam_id = @SteamId";
+
+        return conn.QuerySingleOrDefaultAsync<PlayerListItem>(new CommandDefinition(PlayerSql, new { SteamId = steamId }, cancellationToken: ct));
+    }
+
+    /// <summary>
+    /// Changes what the player may do. False when we never saw them.
+    /// </summary>
+    public static async Task<bool> UpdateAccess(IDbConnection conn, long steamId, bool hasBetaAccess, bool isAdmin, CancellationToken ct)
+    {
+        const string AccessSql = "UPDATE players SET has_beta_access = @HasBetaAccess, is_admin = @IsAdmin WHERE steam_id = @SteamId";
+
+        int changed = await conn.ExecuteAsync(new CommandDefinition(
+            AccessSql,
+            new { SteamId = steamId, HasBetaAccess = hasBetaAccess, IsAdmin = isAdmin },
+            cancellationToken: ct));
+        return changed > 0;
+    }
+
+    /// <summary>
+    /// The players whose Steam name we do not know.
+    /// </summary>
+    public static async Task<List<long>> GetSteamIdsWithoutName(IDbConnection conn, CancellationToken ct)
+    {
+        const string SteamIdsSql = "SELECT steam_id FROM players WHERE steam_personaname IS NULL ORDER BY id DESC";
+
+        IEnumerable<long> steamIds = await conn.QueryAsync<long>(new CommandDefinition(SteamIdsSql, cancellationToken: ct));
+        return steamIds.ToList();
+    }
+
+    /// <summary>
+    /// Saves the names, by SteamID64. A name the mod sent in the meantime stays.
+    /// </summary>
+    public static Task UpdateMissingNames(IDbConnection conn, Dictionary<long, string> names, CancellationToken ct)
+    {
+        const string NamesSql = """
+            UPDATE players SET steam_personaname = found.name
+            FROM unnest(@SteamIds, @Names) AS found (steam_id, name)
+            WHERE players.steam_id = found.steam_id AND players.steam_personaname IS NULL
+            """;
+
+        return conn.ExecuteAsync(new CommandDefinition(
+            NamesSql,
+            new { SteamIds = names.Keys.ToArray(), Names = names.Values.ToArray() },
+            cancellationToken: ct));
     }
 
     /// <summary>

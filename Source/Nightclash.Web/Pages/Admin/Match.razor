@@ -1,0 +1,225 @@
+@page "/admin/matches/{MatchId:long}"
+@inject MatchFactory MatchList
+
+<PageTitle>Match · Nightclash</PageTitle>
+
+<a class="text-link" href="admin/matches"><i class="bi bi-arrow-left" aria-hidden="true"></i> Matches</a>
+
+@if (details != null)
+{
+    MatchListItem match = details.Match;
+    <div class="match-page">
+        <h1 class="night-type-heading">@MatchText.GetMode(match.Mode)</h1>
+        <dl class="player-facts">
+            <dt>Won by</dt>
+            <dd>@MatchText.GetWinners(match)</dd>
+            <dt>Team</dt>
+            <dd>@MatchText.GetTeamSize(match.TeamSize)</dd>
+            <dt>Started</dt>
+            <dd><DateText Date="match.StartedAt" /></dd>
+            <dt>Duration</dt>
+            <dd>@MatchText.GetDuration(match)</dd>
+            <dt>From</dt>
+            <dd>@MatchText.GetOrigin(match.Origin)</dd>
+            <dt>Version</dt>
+            <dd>@(match.ModVersion ?? "-")</dd>
+            <dt>ID in the logs</dt>
+            <dd>@match.MatchGuid</dd>
+        </dl>
+
+        <section>
+            <h2 class="admin-section">Players</h2>
+            @if (details.Players.Count < match.PlayerCount)
+            {
+                <p class="text-night-muted">@details.Players.Count of @match.PlayerCount players sent their result.</p>
+            }
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Character</th>
+                            <th>Team</th>
+                            <th>Party</th>
+                            <th>Kills</th>
+                            <th>Deaths</th>
+                            @if (match.Mode.IsArena())
+                            {
+                                <th>Rounds won</th>
+                            }
+                            <th>Result</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (MatchPlayerItem player in details.Players)
+                        {
+                            <tr @key="player.SteamId">
+                                <td><a href="admin/players/@player.SteamId">@GetName(player.SteamId)</a></td>
+                                <td>@(player.CharacterName ?? "-")</td>
+                                <td>@(player.Team != null ? player.Team + 1 : "-")</td>
+                                <td>@GetPartyText(player)</td>
+                                <td>@player.Kills</td>
+                                <td>@player.Deaths</td>
+                                @if (match.Mode.IsArena())
+                                {
+                                    <td>@(player.RoundsWon != null ? player.RoundsWon : "-")</td>
+                                }
+                                <td>@GetResultText(player.SteamId)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section>
+            <h2 class="admin-section">What happened</h2>
+            @if (timeline.Count == 0)
+            {
+                <p class="text-night-muted">Nothing was sent.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Time</th>
+                                @if (match.Mode.IsArena())
+                                {
+                                    <th>Round</th>
+                                }
+                                <th>Event</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ((DateTime at, int? round, string text) in timeline)
+                            {
+                                <tr>
+                                    <td>@GetTimeText(at)</td>
+                                    @if (match.Mode.IsArena())
+                                    {
+                                        <td>@(round != null ? round : "-")</td>
+                                    }
+                                    <td class="match-text">@text</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    </div>
+}
+else if (hasFailed)
+{
+    <p class="text-night-danger" role="alert">The match could not be loaded.</p>
+}
+else
+{
+    <p class="text-night-muted" role="status">Loading...</p>
+}
+
+@code {
+    private MatchDetails? details;
+    private List<(DateTime At, int? Round, string Text)> timeline = [];
+    private bool hasFailed;
+
+    [Parameter]
+    public long MatchId { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        details = await MatchList.GetMatch(MatchId);
+        hasFailed = details == null;
+        if (details != null)
+        {
+            timeline = GetTimeline();
+        }
+    }
+
+    /// <summary>
+    /// Everything that happened, in order. In the same second a kill comes before the round it decided, and the match's end comes last.
+    /// </summary>
+    private List<(DateTime At, int? Round, string Text)> GetTimeline()
+    {
+        var combat = details!.CombatEvents.Select(item => (item.OccurredAt, item.Round, Text: GetCombatText(item), Place: 0));
+        var match = details.MatchEvents.Select(item => (item.OccurredAt, item.Round, Text: GetEventText(item), Place: (int)item.Type));
+        return combat.Concat(match)
+            .OrderBy(item => item.Place == (int)MatchEventType.MatchEnded)
+            .ThenBy(item => item.OccurredAt)
+            .ThenBy(item => item.Place)
+            .Select(item => (item.OccurredAt, item.Round, item.Text))
+            .ToList();
+    }
+
+    private string GetCombatText(MatchCombatItem item)
+    {
+        string what = item.Type switch
+        {
+            CombatEventType.Downed => "was downed",
+            CombatEventType.Killed => "was killed",
+            CombatEventType.Revived => "was revived",
+            _ => "died",
+        };
+        string by = item.BySteamId != null ? $" by {GetName(item.BySteamId.Value)}" : "";
+        return $"{GetName(item.SteamId)} {what}{by}";
+    }
+
+    private string GetEventText(MatchEventItem item)
+    {
+        string winners = string.Join(", ", item.WinnerSteamIds.Select(GetName).Order());
+        switch (item.Type)
+        {
+            case MatchEventType.RoundEnded:
+                string clock = item.Timed ? " (time ran out)" : "";
+                return winners == "" ? $"The round was a draw{clock}" : $"Round won by {winners}{clock}";
+            case MatchEventType.MatchEnded:
+                return winners == "" ? "The match ended and nobody won" : $"Match won by {winners}";
+            default:
+                return $"{(item.SteamId != null ? GetName(item.SteamId.Value) : "A player")} left";
+        }
+    }
+
+    private string GetName(long steamId)
+    {
+        if (BotSteamId.IsBot(steamId))
+        {
+            return BotSteamId.GetName(steamId);
+        }
+        MatchPerson? person = details!.People.FirstOrDefault(person => person.SteamId == steamId);
+        return person != null && person.Name != null ? person.Name : steamId.ToString();
+    }
+
+    private string GetPartyText(MatchPlayerItem player)
+    {
+        if (player.PartySize == null || player.PartyLeaderSteamId == null)
+        {
+            return "-";
+        }
+        return player.PartySize == 1 ? "Alone" : $"{player.PartySize} with {GetName(player.PartyLeaderSteamId.Value)} as host";
+    }
+
+    private string GetResultText(long steamId)
+    {
+        MatchEventItem? end = details!.MatchEvents.FirstOrDefault(item => item.Type == MatchEventType.MatchEnded);
+        if (end == null)
+        {
+            return "-";
+        }
+        return end.WinnerSteamIds.Contains(steamId) ? "Won" : "Lost";
+    }
+
+    /// <summary>
+    /// The time since the match started, in minutes and seconds.
+    /// </summary>
+    private string GetTimeText(DateTime at)
+    {
+        TimeSpan time = at - details!.Match.StartedAt;
+        if (time < TimeSpan.Zero)
+        {
+            time = TimeSpan.Zero;
+        }
+        return $"{(int)time.TotalMinutes}:{time.Seconds:00}";
+    }
+}

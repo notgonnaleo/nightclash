@@ -1,0 +1,78 @@
+@page "/admin/logs"
+@inject LogFactory LogList
+@inject NavigationManager Navigation
+
+<PageTitle>Logs · Nightclash</PageTitle>
+
+<h1 class="night-type-heading">Logs</h1>
+<p class="text-night-muted">The players' launchers send them. They are kept for 30 days.</p>
+
+<form class="admin-filter" @onsubmit="ShowFiltered">
+    <input class="form-control" type="search" maxlength="64" placeholder="Player name or Steam ID" aria-label="Player name or Steam ID" @bind="search" />
+    <button type="submit" class="btn btn-night-outline">Search</button>
+    <div class="form-check">
+        <input class="form-check-input" type="checkbox" id="only-crashes" @bind="onlyCrashes" @bind:after="ShowFiltered" />
+        <label class="form-check-label" for="only-crashes">Only launcher crashes</label>
+    </div>
+</form>
+
+@if (response != null)
+{
+    if (response.Logs.Count > 0)
+    {
+        <LogTable Logs="response.Logs" />
+        <Pager Page="CurrentPage" PageCount="PageCount" />
+    }
+    else
+    {
+        <p class="text-night-muted" role="status">No logs found.</p>
+    }
+}
+else if (hasFailed)
+{
+    <p class="text-night-danger" role="alert">The logs could not be loaded.</p>
+}
+else
+{
+    <p class="text-night-muted" role="status">Loading...</p>
+}
+
+@code {
+    private LogListResponse? response;
+    private bool hasFailed;
+
+    // What the form shows. The address says what the list shows, so the browser's back button works.
+    private string? search;
+    private bool onlyCrashes;
+
+    [SupplyParameterFromQuery(Name = "page")]
+    public int? RequestedPage { get; set; }
+
+    [SupplyParameterFromQuery(Name = "search")]
+    public string? RequestedSearch { get; set; }
+
+    [SupplyParameterFromQuery(Name = "crashes")]
+    public bool? RequestedCrashes { get; set; }
+
+    private int CurrentPage => RequestedPage ?? 1;
+
+    private long PageCount => Math.Max(1, (response!.Total + response.PageSize - 1) / response.PageSize);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        search = RequestedSearch;
+        onlyCrashes = RequestedCrashes ?? false;
+        response = await LogList.GetLogs(search, onlyCrashes, CurrentPage);
+        hasFailed = response == null;
+    }
+
+    private void ShowFiltered()
+    {
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["search"] = string.IsNullOrWhiteSpace(search) ? null : search.Trim(),
+            ["crashes"] = onlyCrashes ? true : null,
+            ["page"] = null,
+        }));
+    }
+}

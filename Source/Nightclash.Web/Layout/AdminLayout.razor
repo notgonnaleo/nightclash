@@ -9,7 +9,10 @@
         <aside class="admin-sidebar">
             <a class="brand" href=""><img src="crest.png" alt="" /><span>Nightclash</span></a>
             <nav class="admin-nav" aria-label="Admin pages">
+                <NavLink href="admin/online"><i class="bi bi-broadcast" aria-hidden="true"></i> Online</NavLink>
+                <NavLink href="admin/matches"><i class="bi bi-trophy" aria-hidden="true"></i> Matches</NavLink>
                 <NavLink href="admin/players"><i class="bi bi-people" aria-hidden="true"></i> Players</NavLink>
+                <NavLink href="admin/logs"><i class="bi bi-file-earmark-zip" aria-hidden="true"></i> Logs</NavLink>
             </nav>
             <div class="admin-account">
                 <span class="text-truncate">@(player.Name ?? player.SteamId.ToString())</span>
@@ -17,7 +20,9 @@
             </div>
         </aside>
         <main class="admin-content">
-            @Body
+            <CascadingValue Value="player">
+                @Body
+            </CascadingValue>
         </main>
     </div>
 }

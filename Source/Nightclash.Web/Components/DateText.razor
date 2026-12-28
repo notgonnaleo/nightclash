@@ -1,0 +1,9 @@
+@(Date != null ? Date.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "-")
+
+@code {
+    /// <summary>
+    /// The date to show in the reader's own time zone. Null shows a "-".
+    /// </summary>
+    [Parameter, EditorRequired]
+    public DateTime? Date { get; set; }
+}

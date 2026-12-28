@@ -46,6 +46,7 @@ if (!string.IsNullOrEmpty(proxyNetwork))
 }
 builder.Services.AddRateLimit();
 builder.Services.AddHostedService<LogCleanupService>();
+builder.Services.AddHostedService<PlayerNameService>();
 
 var app = builder.Build();
 
@@ -57,11 +58,14 @@ app.UseOutputCache();
 
 app.MapGet("/", () => "Hello World!");
 app.MapPresence();
+app.MapOnlineList();
 app.MapStats();
 app.MapMatches();
+app.MapMatchList();
 app.MapPlayerEvents();
 app.MapPlayerList();
 app.MapLogs();
+app.MapLogList();
 app.MapReleases();
 app.MapAuth();
 

@@ -1,0 +1,35 @@
+@inject AuthFactory Auth
+
+@* This only decides what to show. The API checks the admin again on every call. *@
+@if (player == null)
+{
+    @* Its place is kept while we ask, so the links next to it do not move. *@
+    <a class="btn btn-night-outline btn-sm @(isLoading ? "invisible" : "")" href="sign-in">Sign in</a>
+}
+else if (player.IsAdmin)
+{
+    <a class="btn btn-night-outline btn-sm" href="admin/online">Admin</a>
+}
+else
+{
+    <button type="button" class="btn btn-night-outline btn-sm" @onclick="SignOut">Sign out</button>
+}
+
+@code {
+    private PlayerAccount? player;
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        player = await Auth.GetPlayer();
+        isLoading = false;
+    }
+
+    private async Task SignOut()
+    {
+        if (await Auth.SignOut())
+        {
+            player = null;
+        }
+    }
+}
