@@ -376,7 +376,7 @@ Result: (filled in per piece)
 ## Bots (Leonardo, 2026-11-06; design, plan and open questions in [BOTS.md](BOTS.md))
 
 ### BOTS-2 — Arena and Free-for-All with bots
-Owner: OPUS | Status: two runs 2026-12-28 failed (the bots' bodies never load in a session), fix built, waits for Leonardo's run
+Owner: OPUS | Status: Arena 3v3 PASS 2026-12-28; left: Arena 1v1, Free-for-All, difficulty with Leonardo
 Goal: alone in a custom room, "Fill with bots: yes" and Start give an Arena or Free-for-All match against bots. Design: [BOTS.md](BOTS.md) §2, §3.
 Acceptance: a whole Arena 1v1 and an Arena 2v2 with a bot teammate: bots on their spawns every round, still during the countdown, fighting after it,
 their deaths on the killfeed, the match decided. Then a testing-log entry, and MEMORY_MAP §42 from hypothesis to verified.

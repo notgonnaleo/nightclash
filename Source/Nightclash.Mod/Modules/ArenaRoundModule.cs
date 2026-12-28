@@ -394,7 +394,7 @@ public static class ArenaRoundModule
         }
 
         List<Player> notReady = ArenaStartModule.GetPlayersNotReady(local, others, roundsPlayed + 1, now);
-        bool areBotsReady = BotsModule.AreBotsReady();
+        bool areBotsReady = IsMatchDecided(localWins, rivalWins) || BotsModule.AreBotsReady(); // no bot comes back after the last round
         if ((notReady.Count > 0 || !areBotsReady) && now - readySinceMs < limit)
         {
             return;

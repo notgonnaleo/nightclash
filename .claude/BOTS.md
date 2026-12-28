@@ -54,7 +54,7 @@ or drop loot, server stats. The difficulty is set with Leonardo after he plays i
 
 | Step | What | State |
 |---|---|---|
-| 1 | Arena and Free-for-All with bots, from the custom room ("Fill with bots") | Built 2026-12-28. First run: the match ran, the bots were not to be seen (testing-log/2026-12-28-arena-bots.md). Fix built, **not run** |
+| 1 | Arena and Free-for-All with bots, from the custom room ("Fill with bots") | Built 2026-12-28. First run: two failed runs, then a whole Arena 3v3 **PASS** (testing-log/2026-12-28-arena-bots.md); Free-for-All not run |
 | 2 | Battle Royale with bots | Built 2026-12-28, **not run in the game**; after 1 passes |
 | 3 | Difficulty (damage, HP, level per minute), with Leonardo | After he plays 1 and 2 |
 | Phase 2 | Friends + bots | After 3 |
@@ -101,4 +101,5 @@ starts 110 to 380 m from the player and 80 m from the others; more than 450 m aw
 - 2026-12-27: how to steer a bot, read in the exe and the bot's script: MEMORY_MAP §42. The lines above are from the older build; its rules and
   traps still count, its code and its "Bots: On" setting do not (its design is in git before this date).
 - 2026-12-28, Arena 3v3 alone with 5 bots: room, teams, spawns and rounds work; the bots were created but Leonardo saw nobody. Our code changed them before their body was loaded and never asked for the animation they appear with.
-- 2026-12-28, second run: waiting for the body showed that it never loads. A custom room is a session, and there the game loads no body for a character nobody owns (MEMORY_MAP §42). `CreateBot` now registers this game as the owner. Not run.
+- 2026-12-28, second run: waiting for the body showed that it never loads. A custom room is a session, and there the game loads no body for a character nobody owns (MEMORY_MAP §42). `CreateBot` now registers this game as the owner.
+- 2026-12-28, third run: PASS. All 5 loaded in under half a second and fought two rounds, 2-0. Leonardo got all 6 kills; the ally Bot 2 stayed out of round 1 (720/720 HP, 15 to 20 m from its opponent).

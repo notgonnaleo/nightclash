@@ -24,3 +24,14 @@ per bot in the log every 5 s. Not run yet.
 The order of the steps was not the cause. Cause `[HYPOTHESIS, from the game's code]`: in a session the game loads no body for a character without
 an owner; offline it gives one by itself (MEMORY_MAP §42). Changed after the run: `CreateBot` registers this game as the owner, and the log line
 of a loading bot shows its load step and reasons. Not run yet.
+
+## Third run, 01:10 (log `nightclash-8dad2f5a`), with the owner registered
+
+| What | Evidence | Result |
+|---|---|---|
+| The bodies load | `is in the game after 109 ms` to `438 ms`, load step 4 of 4, both rounds | PASS |
+| They hold during the countdown, then fight | within 5 m of their spawns until `fight`, then across the arena; HP falls on both sides; Leonardo 860 to 708 in round 2 | PASS |
+| Deaths and the killfeed | `leo killed Bot 3` and 5 more | PASS |
+| New bots each round, the match decided | 5 new characters in round 2, `match over: WON 2-0`, result screen | PASS |
+| The end of the match | `a bot is not ready after 15 s`: 15 s of black screen after the last round, waiting for bots that do not come back | **FAIL**, fixed after the run |
+| The allies fight | Bot 4 fought; Bot 2 kept 720/720 the whole round 1, 15 to 20 m from its opponent. No kill by a bot | open, difficulty |
