@@ -225,13 +225,17 @@ public static class GameFilesRepository
 
     /// <summary>
     /// The releases up to v0.4.x say their version in the first line of VERSION.txt ("version 0.4.7"), not in the dll.
+    /// The first ones and our test zips have no number there: they count as 0.0.0, older than every release.
     /// </summary>
     private static string? GetOldModVersion(string gameDirectory)
     {
+        const string UnknownVersion = "0.0.0";
+
         try
         {
             string? firstLine = File.ReadLines(Path.Combine(GetModDirectory(gameDirectory), "VERSION.txt")).FirstOrDefault();
-            return firstLine?.Replace("version ", "").Trim();
+            string? version = firstLine?.Replace("version ", "").Trim();
+            return Version.TryParse(version, out _) ? version : UnknownVersion;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
