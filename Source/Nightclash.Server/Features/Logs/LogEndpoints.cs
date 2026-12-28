@@ -14,7 +14,8 @@ namespace Nightclash.Server.Features.Logs;
 
 /// <summary>
 /// The players' log uploads (POST /v1/logs, CLOUD.md §3-4). The zip is checked while it is unpacked, packed again with only the files
-/// that passed, under flat safe names, and kept on disk; the answer is the code that finds it. Nothing in it is opened, run or served back.
+/// that passed, under flat safe names, and kept on disk; the answer is the code that finds it. Nothing in it is opened or run here;
+/// only an admin can download it again (LogListEndpoints).
 /// </summary>
 public static class LogEndpoints
 {

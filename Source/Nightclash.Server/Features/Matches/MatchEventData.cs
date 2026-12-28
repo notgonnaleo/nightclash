@@ -14,4 +14,11 @@ public sealed class MatchEventData
     [JsonPropertyName("timed")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? Timed { get; init; }
+
+    /// <summary>
+    /// The bot who left, 1 = "Bot 1". Null for a player.
+    /// </summary>
+    [JsonPropertyName("bot")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Bot { get; init; }
 }

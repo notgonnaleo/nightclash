@@ -11,7 +11,7 @@ public static class BotIds
     /// <summary>
     /// The number of "Bot 1". Real Steam ids are far bigger.
     /// </summary>
-    private const ulong FirstId = 900_000_001;
+    private const ulong FirstId = BotSteamId.First;
 
     /// <summary>
     /// Where a player's session id has the number the kill feed knows them by, a bot has this plus its own number. The game gives

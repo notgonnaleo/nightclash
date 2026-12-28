@@ -11,7 +11,7 @@ public sealed class PlayerAccount
     public required long SteamId { get; init; }
 
     /// <summary>
-    /// The player's Steam name. Null until they have played with the mod once.
+    /// The player's Steam name. Null until the mod or Steam told us.
     /// </summary>
     public string? Name { get; init; }
 

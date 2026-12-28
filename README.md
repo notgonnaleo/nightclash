@@ -84,7 +84,7 @@ flowchart LR
 | Nightclash.GameApi | The library that reads and changes the game's memory (players, inventory, menus, HUD). Only the mod uses it | Not written yet |
 | Nightclash.Launcher | The players' desktop app: installs the mod, signs in with Steam and manages saves, loadouts and settings | [LAUNCHER.md](Source/Nightclash.Launcher/LAUNCHER.md) |
 | Nightclash.Server | The API and its database: sign-in, releases, online players, matches and log uploads | [SERVER.md](Source/Nightclash.Server/SERVER.md) |
-| Nightclash.Web | The site (Blazor WebAssembly): the landing page with the players online and the launcher download, the Steam sign-in and the admin's list of players | Not written yet |
+| Nightclash.Web | The site (Blazor WebAssembly): the landing page with the players online and the launcher download, the Steam sign-in and the admin's pages: who is online and in which mode, the matches and what happened in each, the list of players, each player's page to give beta or admin access, and the players' logs to download | Not written yet |
 | Nightclash.Bot | The Discord bot that shows how many players are online | Not written yet |
 | Nightclash.Shared | The models and enums that the other projects share | Not written yet |
 | Nightclash.Gfx | Library that turns our UI files (`Nightclash.Shared/UI`, JSON) into the game's layout files |

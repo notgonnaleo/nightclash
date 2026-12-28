@@ -1,0 +1,115 @@
+@page "/admin/matches"
+@inject MatchFactory MatchList
+@inject NavigationManager Navigation
+
+<PageTitle>Matches · Nightclash</PageTitle>
+
+<h1 class="night-type-heading">Matches</h1>
+<p class="text-night-muted">Finished matches from the queue and the custom rooms. Mods up to v0.4.8 do not send theirs.</p>
+
+<form class="admin-filter" @onsubmit="ShowFiltered">
+    <input class="form-control" type="search" maxlength="64" placeholder="Player name or Steam ID" aria-label="Player name or Steam ID" @bind="search" />
+    <button type="submit" class="btn btn-night-outline">Search</button>
+    <select class="form-select" aria-label="Mode" @bind="mode" @bind:after="ShowFiltered">
+        <option value="">All modes</option>
+        @foreach (MatchMode choice in Modes)
+        {
+            <option value="@choice">@MatchText.GetMode(choice)</option>
+        }
+    </select>
+</form>
+
+@if (response != null)
+{
+    if (response.Matches.Count > 0)
+    {
+        <div class="table-responsive">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Started</th>
+                        <th>Mode</th>
+                        <th>Team</th>
+                        <th>Players</th>
+                        <th>Duration</th>
+                        <th>From</th>
+                        <th>Won by</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (MatchListItem match in response.Matches)
+                    {
+                        <tr @key="match.Id">
+                            <td><a href="admin/matches/@match.Id"><DateText Date="match.StartedAt" /></a></td>
+                            <td>@MatchText.GetMode(match.Mode)</td>
+                            <td>@MatchText.GetTeamSize(match.TeamSize)</td>
+                            <td>@match.PlayerCount</td>
+                            <td>@MatchText.GetDuration(match)</td>
+                            <td>@MatchText.GetOrigin(match.Origin)</td>
+                            <td class="match-text">@MatchText.GetWinners(match)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <Pager Page="CurrentPage" PageCount="PageCount" />
+    }
+    else
+    {
+        <p class="text-night-muted" role="status">No matches found.</p>
+    }
+}
+else if (hasFailed)
+{
+    <p class="text-night-danger" role="alert">The matches could not be loaded.</p>
+}
+else
+{
+    <p class="text-night-muted" role="status">Loading...</p>
+}
+
+@code {
+    private static readonly MatchMode[] Modes = [MatchMode.BattleRoyale, MatchMode.Arena, MatchMode.FreeForAll];
+
+    private MatchListResponse? response;
+    private bool hasFailed;
+
+    // What the form shows. The address says what the list shows, so the browser's back button works.
+    private string? search;
+    private MatchMode? mode;
+
+    [SupplyParameterFromQuery(Name = "page")]
+    public int? RequestedPage { get; set; }
+
+    [SupplyParameterFromQuery(Name = "search")]
+    public string? RequestedSearch { get; set; }
+
+    [SupplyParameterFromQuery(Name = "mode")]
+    public string? RequestedMode { get; set; }
+
+    private int CurrentPage => RequestedPage ?? 1;
+
+    private long PageCount => Math.Max(1, (response!.Total + response.PageSize - 1) / response.PageSize);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        search = RequestedSearch;
+        mode = null;
+        if (Enum.TryParse(RequestedMode, out MatchMode requested) && Modes.Contains(requested))
+        {
+            mode = requested;
+        }
+        response = await MatchList.GetMatches(mode, search, CurrentPage);
+        hasFailed = response == null;
+    }
+
+    private void ShowFiltered()
+    {
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["search"] = string.IsNullOrWhiteSpace(search) ? null : search.Trim(),
+            ["mode"] = mode != null ? mode.Value.ToString() : null,
+            ["page"] = null,
+        }));
+    }
+}

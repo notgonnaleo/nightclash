@@ -1,7 +1,7 @@
 namespace Nightclash.Shared.Models;
 
 /// <summary>
-/// A player in the admin's list.
+/// A player as the admin pages show them, in the list and on their own page.
 /// </summary>
 public sealed class PlayerListItem
 {
@@ -11,7 +11,7 @@ public sealed class PlayerListItem
     public required long SteamId { get; init; }
 
     /// <summary>
-    /// The player's Steam name. Null until they have played with the mod once.
+    /// The player's Steam name. Null until the mod or Steam told us.
     /// </summary>
     public string? Name { get; init; }
 
@@ -24,6 +24,11 @@ public sealed class PlayerListItem
     /// True when the player may play the beta.
     /// </summary>
     public required bool HasBetaAccess { get; init; }
+
+    /// <summary>
+    /// True when the player may open the admin pages of the site.
+    /// </summary>
+    public bool IsAdmin { get; init; }
 
     /// <summary>
     /// When we first saw the player.

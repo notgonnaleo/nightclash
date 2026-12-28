@@ -33,9 +33,30 @@ public sealed class ApiClient(string apiUrl)
     /// <summary>
     /// True when the API did it.
     /// </summary>
-    public async Task<bool> Delete(string path)
+    public Task<bool> Patch(string path, object body)
     {
-        using HttpResponseMessage? response = await GetResponse(new HttpRequestMessage(HttpMethod.Delete, path));
+        return IsDone(new HttpRequestMessage(HttpMethod.Patch, path) { Content = JsonContent.Create(body, options: JsonOptions) });
+    }
+
+    /// <summary>
+    /// True when the API did it.
+    /// </summary>
+    public Task<bool> Delete(string path)
+    {
+        return IsDone(new HttpRequestMessage(HttpMethod.Delete, path));
+    }
+
+    /// <summary>
+    /// The full address of a file, for a link: the browser downloads it by itself, with the sign-in cookie.
+    /// </summary>
+    public string GetUrl(string path)
+    {
+        return new Uri(http.BaseAddress!, path).ToString();
+    }
+
+    private async Task<bool> IsDone(HttpRequestMessage request)
+    {
+        using HttpResponseMessage? response = await GetResponse(request);
         return response != null && response.IsSuccessStatusCode;
     }
 

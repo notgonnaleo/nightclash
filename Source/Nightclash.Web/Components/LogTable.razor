@@ -1,0 +1,52 @@
+@inject LogFactory LogList
+
+<div class="table-responsive">
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Written</th>
+                @if (HasPlayer)
+                {
+                    <th>Player</th>
+                }
+                <th>Type</th>
+                <th>Size</th>
+                <th><span class="visually-hidden">Download</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (LogListItem log in Logs)
+            {
+                <tr @key="log.Id">
+                    <td><DateText Date="log.CreatedAt" /></td>
+                    @if (HasPlayer)
+                    {
+                        <td><a href="admin/players/@log.SteamId">@(log.PlayerName ?? log.SteamId.ToString())</a></td>
+                    }
+                    <td>@(log.IsLauncherCrash ? "Launcher crash" : "Mod")</td>
+                    <td>@GetSizeText(log.SizeBytes)</td>
+                    <td><a href="@LogList.GetFileUrl(log.Id)"><i class="bi bi-download" aria-hidden="true"></i> Download</a></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public required IReadOnlyList<LogListItem> Logs { get; set; }
+
+    /// <summary>
+    /// False on a player's own page, where every log is theirs.
+    /// </summary>
+    [Parameter]
+    public bool HasPlayer { get; set; } = true;
+
+    private static string GetSizeText(int bytes)
+    {
+        const int BytesPerKb = 1024;
+        const int BytesPerMb = 1024 * 1024;
+
+        return bytes >= BytesPerMb ? $"{(double)bytes / BytesPerMb:0.0} MB" : $"{Math.Max(1, bytes / BytesPerKb)} KB";
+    }
+}

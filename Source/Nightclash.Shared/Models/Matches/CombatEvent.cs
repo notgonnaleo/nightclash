@@ -6,7 +6,7 @@ namespace Nightclash.Shared.Models;
 public sealed class CombatEvent
 {
     public required CombatEventType Type { get; init; }
-    /// <summary>The other player: who killed or downed them, or who revived them. Null when not known.</summary>
+    /// <summary>The other player: who killed or downed them, or who revived them. A bot has its number (BotSteamId). Null when not known.</summary>
     public long? BySteamId { get; init; }
     /// <summary>The Arena round (1 = the first fight, a draw counts too). Null in a Battle Royale.</summary>
     public int? Round { get; init; }
