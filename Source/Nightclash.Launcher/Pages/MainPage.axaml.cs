@@ -29,6 +29,11 @@ public partial class MainPage : UserControl
     /// </summary>
     public event EventHandler<bool>? StartingChanged;
 
+    /// <summary>
+    /// The game is on its way.
+    /// </summary>
+    public event EventHandler? GameStarted;
+
     public MainPage()
     {
         InitializeComponent();
@@ -107,8 +112,7 @@ public partial class MainPage : UserControl
         _startProblem = await PlayService.StartGame();
         if (_startProblem == null)
         {
-            // Nothing left to do here: the game does not need the launcher open.
-            _window?.Close();
+            GameStarted?.Invoke(this, EventArgs.Empty);
             return;
         }
 
@@ -125,7 +129,7 @@ public partial class MainPage : UserControl
         PlayButton.IsEnabled = false;
         VersionPicker.IsEnabled = false;
         StatusText.Text = "Starting the game";
-        StatusDetail.Text = "The launcher closes by itself in a few seconds.";
+        StatusDetail.Text = "The launcher stays next to the clock while you play.";
     }
 
     private void ShowModStatus()
