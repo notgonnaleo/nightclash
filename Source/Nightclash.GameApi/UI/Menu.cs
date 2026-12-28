@@ -60,12 +60,17 @@ public class Menu(string title) : IEnumerable<Button>
     /// Mod thread. Asks for the menu: it opens as soon as no other window of the game is open. Another menu of the mod is
     /// closed first. If the game stays busy for a few seconds it gives up and Cancelled runs.
     /// </summary>
-    public void Open() => MenuHost.Open(this, [.. rows]);
+    public void Open() => MenuHost.Open(this, GetRows());
 
     /// <summary>
     /// Mod thread. Closes it, or stops waiting for it. Neither a row nor Cancelled runs. Nothing happens when it is not open.
     /// </summary>
     public void Close() => MenuHost.Close(this);
+
+    /// <summary>
+    /// The rows, top first.
+    /// </summary>
+    internal Button[] GetRows() => [.. rows];
 
     public IEnumerator<Button> GetEnumerator() => rows.GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();

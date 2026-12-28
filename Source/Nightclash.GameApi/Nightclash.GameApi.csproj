@@ -10,6 +10,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- What is on our own screens (ScreenFileRepository). The game's layout files are made from the same JSON. -->
+    <EmbeddedResource Include="..\Nightclash.Shared\UI\Screens\*.json" LogicalName="Screens/%(Filename).json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Nightclash.Shared\Nightclash.Shared.csproj" />
   </ItemGroup>
 

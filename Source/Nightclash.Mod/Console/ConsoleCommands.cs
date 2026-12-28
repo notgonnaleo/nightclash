@@ -9,8 +9,8 @@ internal sealed class ConsoleCommands(Action<string> print, bool areCheatsOn)
     // The commands and variables that change a match, or that only we need. They run with sv_cheats 1.
     static readonly HashSet<string> CheatNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "kill", "deathmatch", "clock", "net_test", "menu_test", "screen_test", "mm_need", "br_enemy_hp", "br_hawk_secs", "br_day1_secs", "br_day2_secs",
-        "br_dm_hold_secs", "br_dm_close_secs",
+        "kill", "deathmatch", "changeteam", "clock", "net_test", "menu_test", "screen_test", "animation_test", "scoreboard_test", "screen_show", "mm_need", "br_enemy_hp", "br_hawk_secs", "br_day1_secs",
+        "br_day2_secs", "br_dm_hold_secs", "br_dm_close_secs",
     };
 
     readonly Dictionary<string, (string Help, Action<string[]> Run)> commands = new(StringComparer.OrdinalIgnoreCase);

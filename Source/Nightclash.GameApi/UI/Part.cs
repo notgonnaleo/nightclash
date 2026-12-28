@@ -8,15 +8,49 @@ public class Part
 {
     volatile bool visible = true;
     bool? shownVisible; // what the game's window has now; null = a new window, not written yet
+    private volatile PartPosition? position; // null = its own place
+    private PartPosition? shownPosition;
 
-    internal Part(string name) => Name = name;
+    internal Part(string name, int x, int y)
+    {
+        Name = name;
+        X = x;
+        Y = y;
+    }
 
+    /// <summary>
+    /// Its name, after the names of the groups it is in ("Row0/Hero").
+    /// </summary>
     public string Name { get; }
+
+    /// <summary>
+    /// Where the screen file has it, from the left of the screen or of its group.
+    /// </summary>
+    public int X { get; }
+
+    /// <summary>
+    /// Where the screen file has it, from the top of the screen or of its group.
+    /// </summary>
+    public int Y { get; }
+
+    /// <summary>
+    /// Where the top left corner of a turned part really is, from X and Y.
+    /// </summary>
+    internal PartPosition Corner { get; init; } = new() { X = 0, Y = 0 };
 
     public bool Visible
     {
         get => visible;
         set => visible = value;
+    }
+
+    /// <summary>
+    /// Puts the top left corner of the part somewhere else, counted as X and Y are; of a turned part, the corner it has before it is turned.
+    /// What is in a group goes with it.
+    /// </summary>
+    public void MoveTo(int x, int y)
+    {
+        position = new PartPosition { X = x + Corner.X, Y = y + Corner.Y };
     }
 
     private protected virtual bool ShouldShow => visible;
@@ -35,9 +69,27 @@ public class Part
     }
 
     /// <summary>
+    /// Where the part goes. Null when the window already has it there.
+    /// </summary>
+    internal PartPosition? TakePosition()
+    {
+        PartPosition? wanted = position;
+        if (wanted == shownPosition)
+        {
+            return null;
+        }
+        shownPosition = wanted;
+        return wanted;
+    }
+
+    /// <summary>
     /// The next window is a new one: nothing is written in it yet.
     /// </summary>
-    internal virtual void Forget() => shownVisible = null;
+    internal virtual void Forget()
+    {
+        shownVisible = null;
+        shownPosition = null;
+    }
 }
 
 /// <summary>
@@ -48,7 +100,7 @@ public sealed class Label : Part
     volatile string text = "";
     string shownText = "";
 
-    internal Label(string name) : base(name) { }
+    internal Label(string name, int x, int y) : base(name, x, y) { }
 
     public string Text
     {
@@ -79,7 +131,7 @@ public sealed class Picture : Part
     volatile Icon? icon;
     Icon? shownIcon;
 
-    internal Picture(string name) : base(name) { }
+    internal Picture(string name, int x, int y) : base(name, x, y) { }
 
     public Icon? Icon
     {

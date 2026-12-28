@@ -87,7 +87,7 @@ public static class MenuHost
         }
 
         long now = Environment.TickCount64;
-        if (texts is null && waiting is not null && now - lastFindMs >= FindTextsEveryMs)
+        if (texts is null && (waiting is not null || ResultScreenHost.IsWaiting) && now - lastFindMs >= FindTextsEveryMs)
         {
             lastFindMs = now;
             texts = FindTexts();
@@ -197,6 +197,7 @@ public static class MenuHost
     /// </summary>
     private static void OnFrame()
     {
+        ResultScreenHost.OnFrame();
         if (waiting is null && shown is null && !holdingPlayer)
             return;
 
@@ -260,7 +261,7 @@ public static class MenuHost
         if (closing)
             return;
         if (answered.Menu is Screen { Appeared: false } screen)
-            Log.Error($"[SCREEN] \"{screen.Title}\" closed without a window: the game refused the layout {screen.Layout.FileName}");
+            Log.Error($"[SCREEN] \"{screen.Title}\" closed without a window: the game refused the layout {screen.Layout.File}");
 
         bool chosen = choice >= 1 && choice <= answered.Rows.Length;
         Log.Info($"[MENU] \"{answered.Menu.Title}\": {(chosen ? $"row {choice}, \"{answered.Rows[choice - 1].Text}\"" : "cancelled")}");
@@ -278,22 +279,17 @@ public static class MenuHost
             waiting = null;
             GiveUp(request, texts is null ? "the game data has no menu texts (build it again)"
                 : !MenuRepository.CanOpenWindow() ? $"the game stayed busy (open windows 0x{MenuRepository.GetOpenWindows():X})"
-                : $"menu/{(request.Menu as Screen)?.Layout.FileName}.gfx did not load: is it in the game data? (build it again)");
+                : $"menu/{(request.Menu as Screen)?.Layout.File}.gfx did not load: is it in the game data? (build it again)");
             return;
         }
-        if (shown is not null || texts is not { } found || !MenuRepository.CanOpenWindow())
+        if (shown is not null || texts is null || !MenuRepository.CanOpenWindow())
             return;
         if (request.Menu is Screen unopened && !ScreenHost.IsLayoutLoaded(unopened))
             return;
 
-        WriteText(found[0], request.Menu.Title);
         Span<int> rowIds = stackalloc int[request.Rows.Length];
         string[] rowTexts = [.. request.Rows.Select(button => button.Text)];
-        for (int row = 0; row < rowIds.Length; row++)
-        {
-            WriteText(found[row + 1], rowTexts[row]);
-            rowIds[row] = MenuTextIds.FirstRow + row;
-        }
+        WriteTexts(request.Menu.Title, rowTexts, rowIds);
 
         uint openWindows = MenuRepository.GetOpenWindows();
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -313,6 +309,27 @@ public static class MenuHost
         shownTexts = rowTexts;
         closing = closeSent = false;
         Log.Info($"[MENU] \"{request.Menu.Title}\" open, {request.Rows.Length} rows, {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:F1} ms, {Environment.TickCount64 - request.AskedMs} ms after it was asked for (open windows 0x{openWindows:X})");
+    }
+
+    /// <summary>
+    /// GAME THREAD, just before a list opens. Writes the title and the rows where the game reads them and puts the rows' text ids in
+    /// `rowIds`. False while the game has not loaded those texts.
+    /// </summary>
+    internal static bool WriteTexts(string title, string[] rowTexts, Span<int> rowIds)
+    {
+        nint[]? found = texts;
+        if (found == null)
+        {
+            return false;
+        }
+
+        WriteText(found[0], title);
+        for (int row = 0; row < rowTexts.Length; row++)
+        {
+            WriteText(found[row + 1], rowTexts[row]);
+            rowIds[row] = MenuTextIds.FirstRow + row;
+        }
+        return true;
     }
 
     private static void GiveUp(Request request, string reason)

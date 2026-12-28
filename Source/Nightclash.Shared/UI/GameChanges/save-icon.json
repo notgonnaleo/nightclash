@@ -1,0 +1,6 @@
+{
+  "kind": "change",
+  "file": "01_002_fe_saveicon",
+  "original": "A5AC4EF85F4055071014D02221510AC9D010C790A915971F2B02B2208DAE54C5",
+  "change": [ { "piece": "AutoSaveIcon", "y": 182 } ]
+}

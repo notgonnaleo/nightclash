@@ -265,20 +265,21 @@ public static class InventoryRepository
     }
 
     /// <summary>
-    /// GAME THREAD. Empties a hand slot; the weapon goes back to the bag. False when it did not happen.
+    /// GAME THREAD. Empties a hand slot, as unequipping in the game's menu does; the weapon goes back to the bag. The hand holds the
+    /// game's "Unarmed" weapon then, which punches need to do damage. False when it did not happen.
     /// </summary>
     public static unsafe bool ClearHand(Player player, int handSlot)
     {
+        const uint Unarmed = 110000;
         nint gameData = GetGameData(player);
         if (gameData == 0 || !HasKnownGameFunctions())
         {
             return false;
         }
 
-        // The same game function as EquipWeapon: "no item" (-1) empties the hand.
-        var equipWeapon = (delegate* unmanaged<nint, int, int, byte, ulong>)(GameMemory.ExeBase + Offsets.GameFunctions.EquipWeapon);
-        equipWeapon(gameData + Offsets.PlayerGameData.Equipment, handSlot, -1, 0);
-        return true;
+        var clearHand = (delegate* unmanaged<nint, int, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.ClearHand);
+        clearHand(gameData + Offsets.PlayerGameData.Equipment, handSlot, 1);
+        return GameMemory.Read<uint>(gameData + Offsets.PlayerGameData.WeaponIds + handSlot * 4) == Unarmed;
     }
 
     /// <summary>

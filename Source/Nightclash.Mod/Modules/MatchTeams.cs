@@ -37,6 +37,40 @@ public static class MatchTeams
     /// </summary>
     public static ulong SideOf(Player player) => SideOf(player, MatchmakingModule.Teams, CustomRoomModule.OwnId);
 
+    /// <summary>
+    /// Console `changeteam`: makes another player a teammate or a rival, in this game only and until the match ends. `asTeammate`
+    /// null = the opposite of what they are now, `slot` null = the first other player. The answer to print.
+    /// </summary>
+    public static string ChangeTeam(GameSnapshot snapshot, bool? asTeammate, int? slot)
+    {
+        if (!MatchmakingModule.InMatch || snapshot.Local == null || snapshot.Local.IsPlayerAtRoundtable)
+        {
+            return "Not in a match.";
+        }
+
+        Player? player = snapshot.Players.FirstOrDefault(other => !other.IsLocalPlayer && (slot == null || other.Slot == slot));
+        if (player == null)
+        {
+            return "No other player there. The slots: status";
+        }
+        if (player.SteamId == 0)
+        {
+            return $"Slot {player.Slot} is still loading. Try again.";
+        }
+
+        bool becomesTeammate = asTeammate ?? !IsTeammate(player);
+        ulong ownId = CustomRoomModule.OwnId;
+        IEnumerable<ulong> playerIds = snapshot.Players.Select(other => other.IsLocalPlayer ? ownId : other.SteamId).Where(id => id != 0);
+        MatchmakingModule.UpdateTeams(GetChangedTeams(MatchmakingModule.Teams, playerIds, ownId, player.SteamId, becomesTeammate));
+        if (becomesTeammate && player.Team == TeamType.Indiscriminate)
+        {
+            PlayerRepository.UpdateTeamType(player, TeamType.Coop); // PvpModule marks a rival, but never takes the mark back
+        }
+
+        Log.Info($"[CONSOLE] slot {player.Slot} (steam {player.SteamId}) is now a {(becomesTeammate ? "teammate" : "rival")}");
+        return $"Slot {player.Slot} is now a {(becomesTeammate ? "teammate" : "rival")} in this game. Type it in the other game too.";
+    }
+
     // The same questions with the teams and the local player's Steam id given: all the rules are here.
 
     internal static (int Team, int Place)? GetTeam(RoomTeams? teams, ulong ownId)
@@ -58,6 +92,25 @@ public static class MatchTeams
         List<ulong> players = [.. teams.Players];
         int place = players.IndexOf(ownId);
         return place < 0 ? null : (place, players.Count);
+    }
+
+    /// <summary>
+    /// The match's teams with one player moved to the local player's team, or to a new one alone. Without teams everyone begins alone.
+    /// </summary>
+    internal static RoomTeams GetChangedTeams(RoomTeams? teams, IEnumerable<ulong> playerIds, ulong ownId, ulong playerId, bool becomesTeammate)
+    {
+        string current = teams != null ? teams.ToString() : string.Join(';', playerIds);
+        RoomTeams changed = RoomTeams.Parse(current); // a copy: the list in use stays whole while this one changes
+        int? ownTeam = changed.TeamOf(ownId);
+        if (!becomesTeammate)
+        {
+            changed.MoveToNewTeam(playerId);
+        }
+        else if (ownTeam != null)
+        {
+            changed.Move(playerId, ownTeam.Value, places: int.MaxValue, swap: false);
+        }
+        return changed;
     }
 
     internal static bool IsTeammate(Player player, RoomTeams? teams, ulong ownId)

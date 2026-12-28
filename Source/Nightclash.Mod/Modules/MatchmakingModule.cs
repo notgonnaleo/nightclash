@@ -27,8 +27,9 @@ namespace Nightclash.Mod.Modules;
 /// The Battle Royale card has its own queue (Leonardo 2026-12-10): the same steps, the departure on the Battle Royale card's row and
 /// no warp (the card's events and the BR modules run the match).
 /// The Arena warp and its recovery belong only to Arena.
-/// Solo, Duo and Trio (Matchmaking Settings > Number of Players) are separate queues of 2 teams each (Leonardo 2026-12-15): 2, 4
-/// and 6 players (mm_need changes it for a test). A Seamless Co-op party queues together: its host searches and publishes the
+/// Solo, Duo and Trio (Matchmaking Settings > Number of Players) are separate queues. An Arena has 2 teams: 2, 4 and
+/// 6 players (Leonardo 2026-12-15). A Battle Royale always has 6 players: 6, 3 and 2 teams (Leonardo 2026-12-24; fewer only in a
+/// custom room). mm_need changes the count for a test. A Seamless Co-op party queues together: its host searches and publishes the
 /// queue lobby on the party's own lobby (KeyPartyQueue), and the other members follow. Each member's ticket (KeyParty, KeySize)
 /// says which party it belongs to; the queue's owner packs the parties into teams (QueuePacking, never splitting one), fills a
 /// short party with players who came alone, and writes the teams into the roster. The host of the match is the host of the
@@ -45,18 +46,23 @@ namespace Nightclash.Mod.Modules;
 public static partial class MatchmakingModule
 {
     /// <summary>
-    /// Players per match for a test (console mm_need), 0 = the mode's own: two teams.
+    /// Players per match for a test (console mm_need), 0 = the mode's own (GetNeed).
     /// </summary>
     internal static int NeedOverride;
 
-    static int NeedFor(int size) => GetNeed(size, NeedOverride);
-
     /// <summary>
-    /// The players of a match of two teams of `size`; `needOverride` (0 = none) changes it for a test, always with room for a rival.
+    /// The players of a match with teams of `size`: a Battle Royale always has 6, an Arena two teams. `needOverride` (0 = none)
+    /// changes it for a test, always with room for a rival.
     /// </summary>
-    internal static int GetNeed(int size, int needOverride)
+    internal static int GetNeed(Queue queue, int size, int needOverride)
     {
-        return needOverride > 0 ? Math.Max(needOverride, size + 1) : 2 * size;
+        const int BattleRoyalePlayers = 6;
+
+        if (needOverride > 0)
+        {
+            return Math.Max(needOverride, size + 1);
+        }
+        return queue == Queue.BattleRoyale ? BattleRoyalePlayers : 2 * size;
     }
 
     /// <summary>
@@ -192,7 +198,7 @@ public static partial class MatchmakingModule
     /// <summary>
     /// The id of the last match this game was matched into, the same in every game of it: drawn by whoever started the match (the
     /// queue lobby's owner, the room's owner) and written into the lobby's state with the start. Null when the start held no
-    /// readable id. Only for our API (CLOUD.md): no rule reads it.
+    /// readable id. For our API (CLOUD.md), and for the draw between Battle Royale teams that end level (BattleRoyaleEndModule).
     /// </summary>
     public static Guid? MatchGuid { get; private set; }
 
@@ -218,6 +224,11 @@ public static partial class MatchmakingModule
     /// closes meanwhile.
     /// </summary>
     internal static RoomTeams? Teams => InMatch ? teams : null;
+
+    /// <summary>
+    /// Console `changeteam`: other teams for the match this game is in. The next match brings its own.
+    /// </summary>
+    internal static void UpdateTeams(RoomTeams newTeams) => teams = newTeams;
 
     /// <summary>
     /// The match this game is in was started by a custom match room (false: by the queue).
@@ -369,6 +380,7 @@ public static partial class MatchmakingModule
             Log.Info($"[MATCHMAKING] Steam: this game entered lobby {entered}");
         }
 
+        NumberOfPlayersService.UpdateVisit(isLoaded: local is not null);
         if (local is not null)
         {
             CommenceService.UpdateCommencePresses();
@@ -439,9 +451,7 @@ public static partial class MatchmakingModule
                         sessionLost = false;
                         ToastRepository.ShowToast(SessionLostNews);
                     }
-                    // A room's party ends once its other players are back too (CustomRoomModule). A queue's party stays only
-                    // when its host was the match's host: the others in that lobby were strangers, and leave it.
-                    if (fromRoom ? host != ownId : !keepsParty)
+                    if (!StaysInParty(fromRoom, keepsParty))
                         LeaveMatchLobby("back from a matchmade match (the others are not party members)");
                     else if (!fromRoom)
                         Log.Info("[MATCHMAKING] back with the own party: staying in its lobby");
@@ -459,6 +469,16 @@ public static partial class MatchmakingModule
             Step.Matched or Step.Departing or Step.InMatch => CommenceService.Phase.Matched,
             _ => CustomRoomModule.IsBusy ? CommenceService.Phase.InRoom : CommenceService.Phase.Idle,
         };
+    }
+
+    /// <summary>
+    /// Back from a match, whether the players stay together at the Roundtable. A room's always do: they leave the party only with
+    /// the room (CustomRoomModule). A queue's party stays only when its host was the match's host: the others in that lobby were
+    /// strangers, and leave it.
+    /// </summary>
+    internal static bool StaysInParty(bool fromRoom, bool keepsParty)
+    {
+        return fromRoom || keepsParty;
     }
 
     static void UpdateSearchMessage(long now, bool show)
@@ -530,7 +550,8 @@ public static partial class MatchmakingModule
         }
         ownId = SteamService.GetLocalInstanceSteamId();
         step = Step.Idle;
-        Log.Info($"[MATCHMAKING] ready (Steam id {ownId}, app {SteamService.AppId}, Solo / Duo / Trio: {NeedFor(1)} / {NeedFor(2)} / {NeedFor(3)} players per match)");
+        Log.Info($"[MATCHMAKING] ready (Steam id {ownId}, app {SteamService.AppId}, players per match: Battle Royale {GetNeed(Queue.BattleRoyale, 1, NeedOverride)}, " +
+                 $"Arena Solo / Duo / Trio {GetNeed(Queue.Arena, 1, NeedOverride)} / {GetNeed(Queue.Arena, 2, NeedOverride)} / {GetNeed(Queue.Arena, 3, NeedOverride)})");
         return true;
     }
 
@@ -577,7 +598,7 @@ public static partial class MatchmakingModule
         partyLeader = ownId;
         partySize = lobby == 0 ? 1 : members;
         partyLobby = lobby;
-        need = freeForAll ? FreeForAllNeed(partySize) : NeedFor(size);
+        need = freeForAll ? FreeForAllNeed(partySize) : GetNeed(from, size, NeedOverride);
         BeginSearch();
         ToastRepository.ShowToast(freeForAll && partySize >= FreeForAllMin ? $"{QueueName}: your party of {partySize} plays on its own, starting..."
             : partySize > 1 ? $"{QueueName}: your party of {partySize} is searching for players..."
@@ -786,10 +807,10 @@ public static partial class MatchmakingModule
     /// </summary>
     static (ulong Lobby, int Members) SeamlessParty()
     {
-        for (int index = enteredLobbies.Count - 1; index >= 0; index--)
+        // A room's next match forgets the lobbies entered before it, but goes on in the last one's party (gameLobby).
+        foreach (ulong lobby in Enumerable.Reverse(enteredLobbies).Append(gameLobby).Distinct())
         {
-            ulong lobby = enteredLobbies[index];
-            if (lobby == queueLobby || SteamService.GetData(lobby, SeamlessLobbyKey) == "" || SteamService.GetData(lobby, "inviteParam") == "")
+            if (lobby == 0 || lobby == queueLobby || SteamService.GetData(lobby, SeamlessLobbyKey) == "" || SteamService.GetData(lobby, "inviteParam") == "")
                 continue;
             List<ulong> inside = SteamService.GetMembers(lobby);
             if (inside.Contains(ownId))
@@ -1937,11 +1958,11 @@ public static partial class MatchmakingModule
     });
 
     /// <summary>
-    /// Back from a match whose other players are not this game's party: leaves the match's lobby. The game's own leave works only
+    /// Leaves the lobby of a match whose other players are not, or no longer, this game's party. The game's own leave works only
     /// for the lobby's owner (only the owner sees the game's lobby as held), so a player who joined it also leaves its Seamless
     /// Co-op lobby on Steam, as the old build did after a match with random teammates.
     /// </summary>
-    static void LeaveMatchLobby(string why)
+    internal static void LeaveMatchLobby(string why)
     {
         LeaveGameLobby(why);
         (ulong lobby, int members) = SeamlessParty();

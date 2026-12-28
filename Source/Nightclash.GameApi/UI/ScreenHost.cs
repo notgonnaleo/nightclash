@@ -45,7 +45,7 @@ public static unsafe class ScreenHost
     /// <summary>
     /// GAME THREAD. Whether the screen's layout file is in memory. The first call starts loading it; ask again the next frame.
     /// </summary>
-    internal static bool IsLayoutLoaded(Screen screen) => IsLayoutLoaded(screen.Layout.FileName);
+    internal static bool IsLayoutLoaded(Screen screen) => IsLayoutLoaded(screen.Layout.File);
 
     private static bool IsLayoutLoaded(string layout)
     {
@@ -75,11 +75,8 @@ public static unsafe class ScreenHost
         string layout = ListLayout;
         if (menu is Screen screen)
         {
-            layout = screen.Layout.FileName;
-            screen.Appeared = false;
-            screen.Question = null;
-            foreach (Part part in screen.Parts)
-                part.Forget();
+            layout = screen.Layout.File;
+            Forget(screen);
         }
         nextFileName = FileName(layout);
         try
@@ -92,6 +89,37 @@ public static unsafe class ScreenHost
         finally
         {
             nextFileName = 0;
+        }
+    }
+
+    /// <summary>
+    /// GAME THREAD, for a Screen once IsLayoutLoaded. MenuRepository.CreateChoiceListJob with the screen's layout. False when the game made
+    /// no window, or one with a layout of its own.
+    /// </summary>
+    internal static bool CreateJob(Screen screen, nint job, nint components, int titleId, ReadOnlySpan<int> rowTextIds)
+    {
+        Forget(screen);
+        nextFileName = FileName(screen.Layout.File);
+        try
+        {
+            return MenuRepository.CreateChoiceListJob(job, components, titleId, rowTextIds) && nextFileName == 0;
+        }
+        finally
+        {
+            nextFileName = 0;
+        }
+    }
+
+    /// <summary>
+    /// The screen's next window is a new one: nothing is written in it yet.
+    /// </summary>
+    private static void Forget(Screen screen)
+    {
+        screen.Appeared = false;
+        screen.Question = null;
+        foreach (Part part in screen.Parts)
+        {
+            part.Forget();
         }
     }
 
@@ -111,7 +139,10 @@ public static unsafe class ScreenHost
     {
         try
         {
-            MenuHost.WithShownMenu(window, &UpdateScreen);
+            if (!ResultScreenHost.UpdateWindow(window))
+            {
+                MenuHost.WithShownMenu(window, &UpdateScreen);
+            }
         }
         catch (Exception error)
         {
@@ -125,6 +156,7 @@ public static unsafe class ScreenHost
     {
         try
         {
+            ResultScreenHost.OnRowChosen(window);
             if (MenuHost.PressStayingButton(window, ListWindowRepository.GetCurrentRow(window)))
                 return;
         }
@@ -135,7 +167,7 @@ public static unsafe class ScreenHost
         ((delegate* unmanaged<nint, nint, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.ChooseListRow))(window, row, close);
     }
 
-    private static void UpdateScreen(Screen screen, nint window)
+    internal static void UpdateScreen(Screen screen, nint window)
     {
         WriteChanges(screen, window);
         if (screen.Question is { } question)
@@ -180,7 +212,7 @@ public static unsafe class ScreenHost
         if (!screen.Appeared)
         {
             screen.Appeared = true;
-            Log.Info($"[SCREEN] \"{screen.Title}\" is on the screen with layout {screen.Layout.FileName}");
+            Log.Info($"[SCREEN] \"{screen.Title}\" is on the screen with layout {screen.Layout.File}");
         }
         foreach (Part part in screen.Parts)
         {
@@ -188,6 +220,15 @@ public static unsafe class ScreenHost
                 WindowPartRepository.UpdatePartIcon(window, part.Name, icon); // first: it also makes the picture visible
             if (part.TakeVisible(out bool visible))
                 WindowPartRepository.UpdatePartVisible(window, part.Name, visible);
+            PartPosition? position = part.TakePosition();
+            if (position != null)
+            {
+                WindowPartRepository.UpdatePartPosition(window, part.Name, position.X, position.Y);
+            }
+            if (part is Animation animation && animation.TakeFrame(out int frame))
+            {
+                WindowPartRepository.UpdatePartFrame(window, part.Name, frame);
+            }
             if (part is Label label && label.TakeText(out string text))
                 WindowPartRepository.UpdatePartText(window, part.Name, MenuHost.CleanText(text, severalLines: true));
         }

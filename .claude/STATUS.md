@@ -32,7 +32,7 @@ Two modes ship together in every release: **Battle Royale** (`MODE-01`) and **Ar
 | Own networking (`net::bus`) | **Built** (NET-1/2); replacing Seamless Co-op is a study ([NETWORKING.md](NETWORKING.md)) |
 
 **Not built yet:** the in-game password field (the launcher tab replaces it for now), Solo die-at-once with a revive
-item (SOLO-REVIVE), the most-kills tiebreak.
+item (SOLO-REVIVE).
 
 **Known bugs:** the game crashes on quit (0xC0000374, heap corruption) on most runs since 2026-10-10, not proven to be Seamless Co-op's
 (runs end with `nro stop`); some Arena ultimates deal no damage to a rival (ARENA-ULT-DMG).

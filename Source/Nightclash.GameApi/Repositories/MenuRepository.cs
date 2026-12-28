@@ -60,6 +60,36 @@ internal static unsafe class MenuRepository
     }
 
     /// <summary>
+    /// The list GameFunctions.CreateListJob makes a window of (so the fields keep this order).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct ListRequest
+    {
+        /// <summary>
+        /// The game's choice list, with the rows already in it.
+        /// </summary>
+        public required nint Choices { get; init; }
+
+        /// <summary>
+        /// The title's text.
+        /// </summary>
+        public required int TitleId { get; init; }
+
+        /// <summary>
+        /// Which text table the title is in.
+        /// </summary>
+        public required byte TitleTable { get; init; }
+
+        /// <summary>
+        /// Whether the game asks a question of its own first.
+        /// </summary>
+        public required byte Kind { get; init; }
+    }
+
+    private const byte TitleFromMenuTexts = 5; // which text table the title's id is looked up in: 5 = the menu texts (CL_MenuText)
+    private const byte PlainList = 0; // 0x0C puts a confirmation question of the game's own in front of the list
+
+    /// <summary>
     /// The game functions the choice list calls are the ones of game 1.03.3. False (and the log says which one) when not: then
     /// no list may be opened.
     /// </summary>
@@ -70,6 +100,7 @@ internal static unsafe class MenuRepository
             (Offsets.GameFunctions.ClearChoices, [0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x6C, 0x24, 0x18, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57]),
             (Offsets.GameFunctions.AddChoice, [0x48, 0x89, 0x5C, 0x24, 0x10, 0x55, 0x56, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xEA, 0x48]),
             (Offsets.GameFunctions.OpenChoiceWindow, [0x4C, 0x8B, 0xDC, 0x53, 0x48, 0x81, 0xEC, 0x80, 0x00, 0x00, 0x00, 0x48, 0x8B, 0x05]),
+            (Offsets.GameFunctions.CreateListJob, [0x48, 0x89, 0x5C, 0x24, 0x20, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57]),
             (Offsets.GameFunctions.CloseWindows, [0x48, 0x8B, 0x0D, 0xF1, 0xE0, 0x3A, 0x03, 0x48, 0x85, 0xC9, 0x74, 0x0A, 0xBA, 0xFF, 0xFF, 0xFF]),
         ];
 
@@ -112,13 +143,46 @@ internal static unsafe class MenuRepository
     /// </summary>
     public static Window? OpenChoiceList(int titleId, ReadOnlySpan<int> rowTextIds)
     {
-        const byte TitleFromMenuTexts = 5; // which text table the title's id is looked up in: 5 = the menu texts (CL_MenuText)
-        const byte PlainList = 0; // 0x0C puts a confirmation question of the game's own in front of the list
+        UpdateChoices(rowTextIds);
+        var open = (delegate* unmanaged<Window*, int, byte, byte, nint>)(GameMemory.ExeBase + Offsets.GameFunctions.OpenChoiceWindow);
+        Window window = default;
+        open(&window, titleId, TitleFromMenuTexts, PlainList);
+        return IsWindowOpen(window) ? window : null;
+    }
 
+    /// <summary>
+    /// GAME THREAD. The same list as a job for another part of the game to run, which then owns it: `job` receives it and `components` is
+    /// what that part gives the windows it makes. False when the game's menus are not there or it made none.
+    /// </summary>
+    public static bool CreateChoiceListJob(nint job, nint components, int titleId, ReadOnlySpan<int> rowTextIds)
+    {
+        nint controller = GetMenuController();
+        if (controller == 0)
+        {
+            return false;
+        }
+
+        UpdateChoices(rowTextIds);
+        ListRequest request = new()
+        {
+            Choices = controller + Offsets.MenuController.Choices,
+            TitleId = titleId,
+            TitleTable = TitleFromMenuTexts,
+            Kind = PlainList,
+        };
+        *(nint*)job = 0;
+        ((delegate* unmanaged<ListRequest*, nint, nint, void>)(GameMemory.ExeBase + Offsets.GameFunctions.CreateListJob))(&request, job, components);
+        return *(nint*)job != 0;
+    }
+
+    /// <summary>
+    /// GAME THREAD. Puts one row per text id in the game's choice list; row 1 is the first.
+    /// </summary>
+    private static void UpdateChoices(ReadOnlySpan<int> rowTextIds)
+    {
         nint choices = GetMenuController() + Offsets.MenuController.Choices;
         var clear = (delegate* unmanaged<nint, nint>)(GameMemory.ExeBase + Offsets.GameFunctions.ClearChoices);
         var add = (delegate* unmanaged<nint, ChoiceRow*, nint>)(GameMemory.ExeBase + Offsets.GameFunctions.AddChoice);
-        var open = (delegate* unmanaged<Window*, int, byte, byte, nint>)(GameMemory.ExeBase + Offsets.GameFunctions.OpenChoiceWindow);
 
         clear(choices);
         for (int index = 0; index < rowTextIds.Length; index++)
@@ -126,10 +190,6 @@ internal static unsafe class MenuRepository
             ChoiceRow row = new() { TextId = rowTextIds[index], Number = index + 1, SortOrder = index, Highlighted = 0 };
             add(choices, &row);
         }
-
-        Window window = default;
-        open(&window, titleId, TitleFromMenuTexts, PlainList);
-        return IsWindowOpen(window) ? window : null;
     }
 
     /// <summary>

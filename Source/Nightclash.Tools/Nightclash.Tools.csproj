@@ -7,29 +7,31 @@
     <Nullable>enable</Nullable>
     <!-- oo2core_9_win64.dll (Oodle, the game's compression) is a 64-bit DLL. -->
     <PlatformTarget>x64</PlatformTarget>
-    <!-- SoulsFormats comes from a Smithbox install; override with -p:SmithboxDir=... if yours is elsewhere. -->
-    <SmithboxDir>Z:\Tools\Smithbox-2.2.6</SmithboxDir>
     <!-- The release command's settings (Server:NightclashApiUrl). -->
     <UserSecretsId>nightclash</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Its own dependencies (DotNext, ZstdNet, ...) are picked up from the same folder by the build. -->
-    <Reference Include="$(SmithboxDir)\Andre.SoulsFormats.dll" />
+    <!-- SoulsFormats. Its own dependencies (DotNext, ZstdNet, ...) are picked up from the same folder by the build. SmithboxDir: Directory.Build.props. -->
+    <Reference Include="$(SmithboxDir)\Libs\Andre.SoulsFormats.dll" />
     <!-- Havok 2018 files (the navmeshes, navgrid command); the type registry is looked up in Res\ next to the program. -->
-    <Reference Include="$(SmithboxDir)\Havok.HKLib.dll" />
-    <Reference Include="$(SmithboxDir)\Havok.HKLib.Serialization.dll" />
-    <Reference Include="$(SmithboxDir)\Havok.HKLib.Reflection.dll" />
+    <Reference Include="$(SmithboxDir)\Libs\Havok.Core.dll" />
+    <Reference Include="$(SmithboxDir)\Libs\Havok.Files.dll" />
+    <Reference Include="$(SmithboxDir)\Libs\Havok.hk2018.dll" />
     <None Include="$(SmithboxDir)\Res\HavokTypeRegistry20180100.xml" Link="Res\HavokTypeRegistry20180100.xml" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(SmithboxDir)\oo2core_9_win64.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(SmithboxDir)\Res\HavokTypeRegistry20180100_NR.xml" Link="Res\HavokTypeRegistry20180100_NR.xml" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Reads the game's textures (uigallery command). -->
+    <Reference Include="$(SmithboxDir)\Libs\Pfim.dll" />
+    <None Include="$(NightreignDir)\oo2core_9_win64.dll" CopyToOutputDirectory="PreserveNewest" />
     <!-- Native zstd, the compression inside regulation.bin (ZstdNet only wraps it). -->
-    <None Include="$(SmithboxDir)\libzstd.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(SmithboxDir)\Libs\libzstd.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Configuration.UserSecrets" Version="10.0.16" />
     <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <ProjectReference Include="..\Nightclash.Gfx\Nightclash.Gfx.csproj" />
     <ProjectReference Include="..\Nightclash.Shared\Nightclash.Shared.csproj" />
   </ItemGroup>
 

@@ -1,3 +1,5 @@
+using Nightclash.GameApi.Models;
+
 namespace Nightclash.GameApi.UI;
 
 /// <summary>
@@ -9,13 +11,17 @@ public sealed record Icon(int Number)
     const int FirstHeroPortrait = 41000, FirstHeroEmblem = 41600, HeroStep = 10;
 
     /// <summary>
-    /// The painted portrait of a Nightfarer. The number is the game's (HeroParam): 1 Wylder, 2 Guardian, 3 Ironeye, 4 Duchess,
-    /// 5 Raider, 6 Revenant, 7 Recluse, 8 Executor. 9 and 10 are in the DLC's textures.
+    /// The scroll and quill next to the title of the game's Result screen.
     /// </summary>
-    public static Icon HeroPortrait(int hero) => new(FirstHeroPortrait + (hero - 1) * HeroStep);
+    public static readonly Icon Result = new(40907);
 
     /// <summary>
-    /// The round emblem of a Nightfarer, numbered like HeroPortrait.
+    /// The painted portrait of a Nightfarer. The Scholar's and the Undertaker's are in the DLC's textures.
     /// </summary>
-    public static Icon HeroEmblem(int hero) => new(FirstHeroEmblem + (hero - 1) * HeroStep);
+    public static Icon HeroPortrait(Hero hero) => new(FirstHeroPortrait + ((int)hero - 1) * HeroStep);
+
+    /// <summary>
+    /// The round emblem of a Nightfarer. The same two are in the DLC's textures.
+    /// </summary>
+    public static Icon HeroEmblem(Hero hero) => new(FirstHeroEmblem + ((int)hero - 1) * HeroStep);
 }

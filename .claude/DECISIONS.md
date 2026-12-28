@@ -395,7 +395,7 @@ new or investigation work on a separate path, so it never blocks the main one.
   game saw the killing blow (bleed, poison, some projectiles), the player who hit last on their own game is paid: losing
   those runes is worse than a rare double payment (to polish later).
 - A respawned player takes no damage from standing up until they are on the hawk (InvincibleFlag).
-- Commence on the Battle Royale card searches through the same Steam queue as the Arena (its own queue, 2 players for now) and
+- Commence on the Battle Royale card searches through the same Steam queue as the Arena (its own queue, 2 players until 2026-12-24) and
   departs on the Battle Royale card; "Invite Members" with a party still takes the game's own party path.
 - (Replaced on 2026-12-12, see "Respawn at the game's own point".) Respawn far is back (it was dropped with RW-7 earlier today): while no circle is closing, a respawn under 300 m from
   another player starts the hawk above the recorded ground place farthest from every other player, as the Rust build did.
@@ -507,6 +507,7 @@ Replaces "Respawn far is back" (2026-12-10).
   rule: CODE_GUIDELINES 23). Uploads use the volume model of his other API (CLOUD §2, "Log files").
 - 2026-12-21: the table `logs` becomes `log_files` (id, file name, path, size, created, uploaded), with no player or match id
   (Leonardo): a log is the player's whole game session, not one match. The file name starts with the Steam ID.
+  Since 2026-12-27 it has a `player_id` (Leonardo), before more people play; still no match id.
 - 2026-12-21: the launcher asks our API which versions exist (Leonardo; details: CLOUD §2 "Releases", §4). Stable zips stay on GitHub,
   which is also the fallback when the API is down; beta zips are kept on our server, for players with `has_beta_access`. Replaces the
   R2 bucket idea of 2026-11-08.
@@ -514,3 +515,69 @@ Replaces "Respawn far is back" (2026-12-10).
   what a player gains from (the beta); the mod's own calls still send an unproven Steam ID.
 - 2026-12-22: version numbers follow VERSION.md, the C# mod starts at `0.5.0-beta.1` (Leonardo). Every release is a row of `releases`
   with its patch notes as plain text, one note per line; only the 3 newest betas keep their zip, older rows stay as history.
+- 2026-12-24: in a Battle Royale the last death always wins (Leonardo), also when the tide takes the last players a moment apart. The
+  victim's game sends when they died on Steam's clock (MessageBus topic 8), and every game compares the same times. Replaces "most
+  kills wins, then most HP" for simultaneous deaths (2026-11-07): kills count only at the very same millisecond, then a draw by lot
+  (Leonardo; the match id picks, so every game draws the same team). Why:
+  each game decided from what it saw, so two deaths close together gave two answers (testing-log 2026-12-23, run 2).
+- 2026-12-24: the Battle Royale queue always waits for 6 players in Solo, Duo and Trio, with no start with fewer after a time (Leonardo):
+  who wants a smaller match opens a custom room. The Arena keeps 2 teams (2 / 4 / 6), Free-for-All 3 to 6.
+- 2026-12-24: every Arena round, the first too, starts together (Leonardo): each game tells the others when its player is ready (on the
+  spawn, loadout given, full HP; MessageBus topic 9), then everyone sees the arena frozen for a 3, 2, 1 and "Fight!" lets them go. The
+  wait gives up after 15 s, 30 s in the first round. Hits count from "Fight!", no longer 1.5 s into the round. Why: a game judged the
+  others by their HP, and a player the game respawned has full HP before they are back on their spawn, so in 6 of 15 round changes
+  the winner started 1.3 to 2.6 s earlier (logs 2026-12-23 and 24).
+- 2026-12-25: finishing a downed player does nothing in the Arena (Leonardo): the hits land, but the down is held until the screen is black
+  and the player's own game stands them up. In a Battle Royale each hit still takes 3 s off the bleed-out. Why: a finished player died and
+  came back through the game's respawn, and in the 3 rounds of the run of 2026-12-25 that made the wait longer. With it the black screen
+  comes 3 s after the round, not 5: as long as the "RIVAL FELLED" banner (3 s) and "YOU DIED" (2.8 s) last.
+- 2026-12-25: the round countdown is in the middle of the screen, "ROUND 2" over a big 3, 2, 1, then "FIGHT!" (Leonardo, picked from three
+  mockups; the others: an emblem as in "DAY 1", a dark strip as in "YOU DIED"). How it is made: re/GFX_UI.md §12.
+- 2026-12-25: between two Arena rounds the score fills the screen, "Leo   1 - 0   Sam", for the 3.9 s a downed player needs to stand up, and the
+  countdown says "MATCH POINT" when one side can win the match with the round, "FINAL ROUND" when both can (Leonardo). Teams are "YOUR TEAM"
+  and "RIVALS"; a Free-for-All names the best rival. With 2 rounds to win, "ROUND 2" is therefore never shown.
+  A rematch at the end of a match waits: Leonardo has his own plan for it.
+- 2026-12-25: in the Arena a player who goes down has lost the round at once, whatever HP they fell with, and the mod never takes a player's HP
+  there (Leonardo). Why: a player fell with 681 of 840 HP, the round went on for 15 s, and when they got up the revive guard killed them. The
+  downed player still stands up instead of dying and respawning, but 0.5 s after the score comes, so nobody sees it. A real death took the same
+  12.5 s from the fall to "FIGHT!" (one case), but goes through the game's loading. "DAY 1" is off in the Arena: it came over the countdown.
+- 2026-12-25: every banner of an Arena round has a sound, all from the game's own menu sounds (Leonardo asked for sounds everywhere; the picks are
+  Claude's, from measurements; he approved them in the game). Which and why: `ArenaCountdown`, `ArenaScoreScreen`, re/GFX_UI.md §12.
+- 2026-12-25: `CompanionRepository` holds what is the same for every character that belongs to a player (the Executor's beast, the Revenant's
+  family). A repository per Nightfarer (`RevenantRepository`, `ExecutorRepository`, `DuchessRepository`) is created with the first thing only
+  that Nightfarer has, not before (Leonardo). He plans such changes soon, e.g. the damage of the Revenant's family and how Duchess's
+  invisibility works. Rules for every player stay in the modules of the mode.
+- 2026-12-25: at every Arena round change the Revenant's family is sent away, whoever won, and comes back to full HP (Leonardo): she starts each
+  round without it and summons it again.
+- 2026-12-26: one Loadouts menu at the Roundtable table makes, edits and selects, always the second row, and the first row is always the main
+  thing to do (Open room in a room). It replaces the separate "Arena loadout" row of 2026-12-21 (Samuel: choosing and editing were in two
+  places; Leonardo agreed). The room screen has a Loadout row too. In a room the choice locks when the match departs, not at Start match.
+  The choice is not kept when the game closes (Leonardo). Layout: CUSTOM_MATCHES §3a, §3d.
+- 2026-12-26: a rival's map marker makes no sound and shows no toast, item markers included; a teammate's marker is vanilla, its toast too
+  (Leonardo). It replaces "a teammate's toast goes too" of 2026-11-02. How: re/TOAST_KILLFEED.md §1.
+- 2026-12-26: the match clock is a text of our own on the combat screen (Leonardo, from a mockup). Arena: in the middle at the top (not at
+  the compass's height: the Arena has no compass), "Round 2 · 1 – 0" and the time left, red in the overtime with the overtime's time left.
+  Battle Royale: under the runes, "Day 2" and the match time; in the deathmatch, red, "Circle closes in" with the time left. The Arena's
+  rune counter shows runes again. It replaces the rune counter as the clock (2026-11-17). Fields: `UI/GameChanges/match-clock.json`.
+  The game's save icon showed right over the corner clock: it moves down, under the clock (`UI/GameChanges/save-icon.json`), in every mode.
+  The letters have a black halo, the effect the game puts on the names over the heads: over a bright scene the plain text was hard to read.
+- 2026-12-27: a match ends with a scoreboard at the Roundtable that stays until Continue (Leonardo, from a mockup of 2026-12-26). It replaces the Rust build's
+  paged dialog. The list is sorted by place, not by kills; the Arena shows the rounds in the title and no places. Details: SCOREBOARD §11.
+- 2026-12-27: the scoreboard takes the place of the game's Result screen in our matches; a normal expedition keeps it (Leonardo). The map with everyone's
+  route is no longer shown after a match. The scoreboard at the Roundtable stays as the fallback.
+- 2026-12-27: the scoreboard takes the whole screen and uses the game's own menu textures and painted portraits, not plain colors (Leonardo, from a mockup). SCOREBOARD §11.
+- 2026-12-27: a drag-and-drop UI editor of our own (Leonardo): a local web page in JavaScript, with JSON files in the repo as the source. `Nightclash.Gfx`
+  turns them into the game's files with Smithbox 3.0's library. The HUD comes before the timeline, and all layouts in C# become JSON at once. UI_EDITOR.md.
+- 2026-12-27: the editor's stage is plain HTML, without the Konva library of the first plan (Claude): it had nothing left to do. UI_EDITOR §6.
+- 2026-12-27: the deathmatch starts with a sound like the one of the night boss (Leonardo). The pick is Claude's, he tested it in the game: the one the game
+  plays when the night arrives at the boss's arena. Which and why: re/GFX_UI.md §12.
+- 2026-12-27: between two rounds of a Free-for-All the score names who won the round and lists every player with their rounds, the same on every
+  screen (Leonardo, from a sketch). "You - best rival" did not change when a second rival drew level. 1x1, 2x2 and 3x3 keep the score of two sides.
+- 2026-12-27: how the code deals with one Nightfarer (Leonardo). Fixed values of the game are data: `Nightclash.Tools/Params/Nightfarers/<Hero>Params.cs`.
+  What depends on the match is a rule: `Nightclash.Mod/Modules/Nightfarers/<Hero>Module.cs`. What any player can have (an active effect, being
+  a lock-on target) goes in `PlayerRepository`, not in a repository of its own (Leonardo). A `<Hero>Repository` still comes only with the first
+  memory that only that Nightfarer has (2026-12-25). No general `NightfarerRepository`: it would repeat `PlayerRepository`. ARCHITECTURE §9.
+- 2026-12-27: the Duchess's clock keeps its vanilla numbers, 3 s remembered (Leonardo: it is already strong). It only has to work on rivals.
+  A first try of the same day with 6 s was taken back. MEMORY_MAP §40.
+- 2026-12-27: the Duchess's ultimate hides her and her allies completely from the rivals, who also cannot lock on to them. She and her allies keep
+  the normal look (Leonardo). The trail of light points stays for now (Leonardo, after the test). MEMORY_MAP §41.

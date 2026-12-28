@@ -198,17 +198,31 @@ public static unsafe class ExpeditionMenuRepository
     }
 
     /// <summary>
-    /// GAME THREAD. Sets Number of Players to `players` (1, 2 or 3): what the game's own list does. False when the menu cannot be
-    /// read.
+    /// GAME THREAD. Sets Number of Players to `players` (1, 2 or 3): what the game's own list does, in the menu and in the choice the
+    /// game remembers for the next time the menu opens. False when either cannot be read.
     /// </summary>
     public static bool UpdateNumberOfPlayers(ExpeditionMenu menu, int players)
     {
         try
         {
             nint settings = GetSettings(menu);
-            if (settings == 0)
+            nint gameDataMan = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.GameDataMan);
+            nint choices = gameDataMan == 0 ? 0 : GameMemory.Read<nint>(gameDataMan + Offsets.GameDataMan.MenuChoices);
+            if (settings == 0 || choices == 0)
+            {
                 return false;
-            GameMemory.Write(settings + Offsets.ExpeditionSettings.NumberOfPlayers, (byte)(players switch { 2 => 1, 3 => 0, _ => 2 }));
+            }
+
+            // Only 0, 1 and 2 exist: anything else is not the remembered choice.
+            const byte HighestValue = 2;
+            if (GameMemory.Read<byte>(choices + Offsets.MenuChoices.NumberOfPlayers) > HighestValue)
+            {
+                return false;
+            }
+
+            byte value = (byte)(players switch { 2 => 1, 3 => 0, _ => 2 });
+            GameMemory.Write(settings + Offsets.ExpeditionSettings.NumberOfPlayers, value);
+            GameMemory.Write(choices + Offsets.MenuChoices.NumberOfPlayers, value);
             return true;
         }
         catch (InvalidOperationException)

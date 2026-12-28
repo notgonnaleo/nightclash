@@ -43,7 +43,7 @@ public static class ArenaLoadoutModule
         {
             try
             {
-                if (!PlayerRepository.UpdateLevel(local, ArenaLevel) || !PlayerRepository.BroadcastLocalPlayerData())
+                if (!PlayerRepository.UpdateLevel(local, ArenaLevel) || !PlayerRepository.BroadcastLocalPlayerLevel(ArenaLevel) || !PlayerRepository.BroadcastLocalPlayerData())
                     Log.Error("[ARENA-LOADOUT] level hold failed");
             }
             catch (Exception error)
@@ -139,6 +139,10 @@ public static class ArenaLoadoutModule
 
             if (!PlayerRepository.UpdateLevel(local, ArenaLevel))
                 throw new InvalidOperationException("the level could not be set");
+
+            // Before the equipment: the other games set the player's starting weapon to the level's upgrade when they get it.
+            if (!PlayerRepository.BroadcastLocalPlayerLevel(ArenaLevel))
+                Log.Error("[ARENA-LOADOUT] the new level could not be sent to the other games");
 
             // The new level changes the max HP: read the player again to hold the new value.
             uint maxHp = PlayerRepository.GetPlayer(0)?.Stats?.MaxHealthPoints

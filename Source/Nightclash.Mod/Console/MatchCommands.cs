@@ -19,6 +19,21 @@ internal static class MatchCommands
         });
         commands.Register("deathmatch", "Start the Battle Royale's deathmatch now, in this game only: from then on a death is a defeat", _ =>
             print(BattleRoyaleModule.StartDeathmatchNow(DeveloperConsole.CurrentSnapshot)));
+        commands.Register("changeteam", "Make another player a teammate or a rival, in this game only: changeteam [ally | rival] [slot]", args =>
+        {
+            string side = args.FirstOrDefault() ?? "";
+            bool sideOk = args.Length == 0 || side == "ally" || side == "rival";
+            int slot = 0;
+            bool slotOk = args.Length < 2 || (args.Length == 2 && int.TryParse(args[1], out slot));
+            if (!sideOk || !slotOk)
+            {
+                print("Usage: changeteam [ally | rival] [slot]");
+                return;
+            }
+            bool? asTeammate = args.Length == 0 ? null : side == "ally";
+            int? slotToChange = args.Length == 2 ? slot : null;
+            print(MatchTeams.ChangeTeam(DeveloperConsole.CurrentSnapshot, asTeammate, slotToChange));
+        });
         commands.Register("score", "Print the K/D scoreboard: the count, then what the pause menu's Status page shows", _ =>
             print($"{ScoreboardModule.Describe()}\n{StatusPageRepository.Describe()}"));
         commands.Register("killfeed", "Print the killfeed: lines shown, the last one, the names read", _ => print(KillFeedModule.Describe()));
@@ -41,7 +56,7 @@ internal static class MatchCommands
 
         commands.RegisterVariable("mm_need", () => MatchmakingModule.NeedOverride.ToString(), value =>
         {
-            // Players per queue match for a test on a few instances (0 = two teams: 2 Solo, 4 Duo, 6 Trio). Every game must use the
+            // Players per queue match for a test on a few instances (0 = the queue's own: Battle Royale 6, Arena 2 Solo, 4 Duo, 6 Trio). Every game must use the
             // same value: it is part of the queue's search filter. Takes effect on the next search. In a Free-for-All it is the most
             // players (3 to 6), with which the match starts at once.
             int players = 0;

@@ -5,7 +5,7 @@ every game gets the numbers, the UI options and their cost, the plan (TASKS "Sco
 The killfeed it builds on is owned by [re/TOAST_KILLFEED.md](re/TOAST_KILLFEED.md); bots by [BOTS.md](BOTS.md); match rules by
 `features/br_match/` and [re/PROJECT_SCOPE.md](re/PROJECT_SCOPE.md). Tags: `[VERIFIED: how]`, `[SOURCE]`, `[HYPOTHESIS]`, `UNKNOWN`.
 
-**Current design (C# port, 2026-12-16): §10**, the scoreboard in the pause menu's Status page. §1–§9 are the Rust-era design and
+**Current design (C# port): §10**, the scoreboard in the pause menu's Status page, and **§11**, the screen at the end of a match. §1–§9 are the Rust-era design and
 history; the in-match options of §5 and the blinking message of §1 are superseded by §10. The counting rules of §3 still hold.
 
 ## 1. What Leonardo asked (2026-11-07)
@@ -202,7 +202,7 @@ equipment. Battle royales (Apex, Fortnite, PUBG, Warzone) keep the full table of
 **What is known for building it** (re/GFX_UI.md §10–11, UI_CATALOG `02_070_status`):
 - The page's player list is `ItemList/ItemList/Item_r_c` x **3** rows, each with `PlayerName/Value_1`, `Level/Value_1` + `Text_0`,
   `PlatformId`, `HeroIcon/Value_1/IconImage`, `BackFrame`, `Cursor` `[VERIFIED: UI_CATALOG, generated from the layout file]`.
-  **A match has up to 6 participants: the layout needs 3 more rows** (a layout patch, as `ScreenLayoutPatch` does for our screens).
+  **A match has up to 6 participants: the layout needs 3 more rows** (copies of the game's row clip, which `Nightclash.Gfx` cannot make yet).
 - The mod can find a part by name, write any text into it and show / hide it (`exe+0x792FA0`, `exe+0x792C70`, `exe+0x777770`), and set
   a hero portrait (`exe+0x794E30`, textures 41000..41070) `[VERIFIED: static; text and icons proven in our own screens in game 2026-12-13]`.
   Writing into **the game's own** Status window from its update is `[HYPOTHESIS]`: the first thing to prove.
@@ -221,8 +221,8 @@ at `+0x240`); `exe+0x8FD5E0(item, row view)`, called from `exe+0xA99E9F`, fills 
 **`exe+0x8FDA20` (PlayerStatusViewItem's slot `exe+0x2C49B18`) is not used by this page** `[VERIFIED: in game 2026-12-16, a hook there
 changed nothing]`. `exe+0xA9ABE0` fills the right panel from the selected item through `FindCharacterByHandle` at `exe+0xA9AD55`;
 `exe+0xA94430` the equipment list (`exe+0xA94515`). The game data override of `02_070_status.gfx` loads `[VERIFIED: me3 log 2026-12-16]`.
-- `Nightclash.Tools StatusScoreboardPatch`: `menu/02_070_status.gfx` = the game's file with 5 empty text fields in the row's Level clip
-  (65; `Nightclash.Shared.StatusScoreboardLayout`: kills, deaths, their labels, a note under the name); compact rows (74 px apart
+- `UI/GameChanges/status-scoreboard.json`: `menu/02_070_status.gfx` = the game's file with 5 empty text fields in the row's Level clip
+  (65: kills, deaths, their labels, a note under the name); compact rows (74 px apart
   instead of 236, frame / highlight / portrait / colour bar scaled to 65 px) and the two equipment grids under the rows moved off
   screen (list clip 110, depths 52 and 141), in and out of a match `[HYPOTHESIS: geometry checked in a JPEXS render, not yet in game]`.
 - `StatusPageRepository` (GameApi): the call at `exe+0xA99E9F` goes to its hook (lets the game fill the row, then writes kills /
@@ -233,3 +233,29 @@ changed nothing]`. `exe+0xA9ABE0` fills the right panel from the selected item t
 - Not yet: 6 rows (the layout has 3: what the game does with a 4th member is UNKNOWN), sorting by kills, the compact rows of the mockup,
   a header with the mode, dimming eliminated rows, Arena's rounds. Not checked yet: that a rival's row shows the local player's equipment
   and right panel, Battle Royale, real Steam.
+
+## 11. The screen at the end of a match (C#, Leonardo approved the look 2026-12-26)
+
+**What the player sees.** When a decided match ends, a screen of our own comes in the place of the game's Result (the map with everyone's route) and stays until
+Continue; then the game goes on to its rewards. A normal expedition keeps the game's Result.
+- "Victory" in gold or "Defeat" in red, in the Arena with the rounds ("Victory   2 – 1"; in a Free-for-All against the best rival). At the
+  right the mode ("Battle Royale Duo"; an Arena room with uneven teams says "Arena 1v3") and the match time, until the decision.
+- One row per player: place, the Nightfarer's portrait, the character's name with the Nightfarer under it, kills, deaths. A blue bar for the own team, red for rivals,
+  the own row in a lit frame, a gap between teams of more than one. The place is on the team's first row; the Arena has none.
+- Who left before the decision stays in the list, with "left" under the name.
+
+**Order:** the winning team, then the team whose last player died later (a Free-for-All: more rounds won), then more kills. In a team, more kills first.
+
+**How.** `MatchResultModule` keeps everyone it saw in the match by Steam id; `BattleRoyaleEndModule` and `ArenaRoundModule` call `DecideMatch`
+where they decide it (who won, when each player died or the rounds each won); kills and deaths count on until the player is back. `ScoreboardMenu` gives
+the screen to `ResultScreenHost` at the decision (GFX_UI §11, "In the Result's place"). If the player did not see it there, it opens at the Roundtable
+after 1 s with no window of the game open, and closes when the player's next match is found. Layout: `UI/Screens/scoreboard.json`
+(GFX_UI §11). Each game shows its own count, as on the Status page. A match left before its decision (also with F10 while
+watching) has no scoreboard and shows the game's Result.
+
+**Look (Leonardo, 2026-12-27):** the whole screen, made of the game's own textures as its Result is: the blue background, the title on its glow, the lit frame on the own row,
+the blue and red player bars, the painted portraits. Which texture is which: GFX_UI §11.
+
+**Limits:** the Scholar and the Undertaker show no portrait (their pictures are in the DLC's textures, GFX_UI §11), only the name.
+**State:** at the Roundtable it works in the Arena `[VERIFIED: two instances, testing-log 2026-12-27]`. In the Result's place it
+works in the Arena too `[VERIFIED: two instances, testing-log 2026-12-27, second test]`. The full-screen look too (third test). A Battle Royale's end not seen yet. Console: `scoreboard_test`.

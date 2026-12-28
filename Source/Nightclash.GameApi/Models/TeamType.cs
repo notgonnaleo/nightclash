@@ -3,7 +3,7 @@ namespace Nightclash.GameApi.Models;
 public enum TeamType : byte
 {
     /// <summary>
-    /// A player at the Roundtable.
+    /// A player at the Roundtable. Also the beast the Executor turns into (MEMORY_MAP §39).
     /// </summary>
     RoundtablePlayer = 1,
 
@@ -27,6 +27,11 @@ public enum TeamType : byte
     Indiscriminate = 29,
 
     Object = 30,
+
+    /// <summary>
+    /// The Revenant's family: Helen, Frederick and Sebastian. A friend of every player (MEMORY_MAP §39).
+    /// </summary>
+    SpiritSummon = 47,
 
     UnknownEnemy = 48,
 }

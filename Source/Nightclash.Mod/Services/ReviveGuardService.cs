@@ -6,7 +6,8 @@ namespace Nightclash.Mod.Services;
 /// 1. The game ignores the blocked players' hits on the revive bar and their revives (DownedRepository.BlockRevivesFrom); each
 ///    blocked hit takes RivalHitSeconds off the bleed-out instead.
 /// 2. Every tick, a drop of the revive bar from a rival's hit is undone the same way (in case one ever gets past layer 1).
-/// 3. A get-up after a rival's revive is put down again at once (HP 0 the moment they stand).
+/// 3. A get-up after a rival's revive is put down again at once (HP 0 the moment they stand). Not in the Arena, where a player who
+///    went down is out of the round however they get up.
 /// Each game guards its own player only (the game's downed values only change for good on this game's own player).
 /// </summary>
 public static class ReviveGuardService
@@ -33,16 +34,20 @@ public static class ReviveGuardService
 
     /// <summary>
     /// Every tick of a match with rivals. Returns the rival who hit the downed local player this tick (0 = a rival hit, the
-    /// attacker unknown), or null when no rival hit them.
+    /// attacker unknown), or null when no rival hit them. `hitsFinish`: such a hit shortens the bleed-out (Battle Royale); in the
+    /// Arena it does nothing to the downed player, and their HP is never taken.
     /// </summary>
-    public static ulong? GuardDownedPlayer(Player local, List<ulong> rivalHandles, bool hasTeammate)
+    public static ulong? GuardDownedPlayer(Player local, List<ulong> rivalHandles, bool hasTeammate, bool hitsFinish)
     {
         DownedRepository.BlockRevivesFrom(local, rivalHandles, blockEveryone: !hasTeammate);
         LogWhatWasBlocked(local);
 
-        ulong? blockedHit = ShortenBleedOutForBlockedHits(local);
-        ulong? missedHit = PutBackReviveBarAfterRivalHit(local, rivalHandles);
-        PutDownAgainAfterRivalRevive(local, rivalHandles, hasTeammate);
+        ulong? blockedHit = ShortenBleedOutForBlockedHits(local, hitsFinish);
+        ulong? missedHit = PutBackReviveBarAfterRivalHit(local, rivalHandles, hitsFinish);
+        if (hitsFinish)
+        {
+            PutDownAgainAfterRivalRevive(local, rivalHandles, hasTeammate);
+        }
         return blockedHit is > 0 ? blockedHit : missedHit ?? blockedHit;
     }
 
@@ -66,7 +71,7 @@ public static class ReviveGuardService
     /// Layer 1: each rival hit the game ignored while the local player is downed costs RivalHitSeconds of the bleed-out.
     /// Returns the attacker when there were such hits.
     /// </summary>
-    private static ulong? ShortenBleedOutForBlockedHits(Player local)
+    private static ulong? ShortenBleedOutForBlockedHits(Player local, bool hitsFinish)
     {
         const int ClearPauseForTicks = 4;
 
@@ -83,9 +88,13 @@ public static class ReviveGuardService
             }
             return null;
         }
+        ulong attacker = GetAttacker(local);
+        if (!hitsFinish)
+        {
+            return attacker;
+        }
         clearPauseTicks = ClearPauseForTicks;
 
-        ulong attacker = GetAttacker(local);
         if (local.CombatState != 1 || local.Downed is not { } downed)
             return attacker;
 
@@ -106,7 +115,7 @@ public static class ReviveGuardService
     /// hit's pause is cleared, so a rival's hits finish the player instead of reviving them. Hits by anyone else are left
     /// alone. Returns the attacker when it undid a hit.
     /// </summary>
-    private static ulong? PutBackReviveBarAfterRivalHit(Player local, List<ulong> rivalHandles)
+    private static ulong? PutBackReviveBarAfterRivalHit(Player local, List<ulong> rivalHandles, bool hitsFinish)
     {
         const int ClearPauseForTicks = 4;
 
@@ -136,6 +145,11 @@ public static class ReviveGuardService
 
         // Keep reviveBarBefore: several rival hits never add up on the bar.
         DownedRepository.UpdateReviveBar(local, reviveBarBefore);
+        if (!hitsFinish)
+        {
+            Log.Info($"[ARENA] downed: a rival's hit got past the revive block: revive bar {bar:F0} -> {reviveBarBefore:F0} put back");
+            return attacker;
+        }
         DownedRepository.UpdateBleedOutClock(local, shorter.Value);
         DownedRepository.UpdateBleedOutPause(local, 0);
         clearPauseTicks = ClearPauseForTicks;

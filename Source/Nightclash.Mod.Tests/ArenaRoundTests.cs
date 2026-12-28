@@ -1,5 +1,7 @@
 using Nightclash.GameApi.Models;
 using Nightclash.Mod.Modules;
+using Nightclash.Shared;
+using Nightclash.Shared.Models;
 
 namespace Nightclash.Mod.Tests;
 
@@ -11,6 +13,26 @@ public class ArenaRoundTests
 {
     private const ulong Rival = 10;
     private const ulong OtherRival = 11;
+
+    [Theory]
+    [InlineData(0, 0, true)] // dead
+    [InlineData(0, 1, true)] // down
+    [InlineData(681, 1, true)] // down with HP left
+    [InlineData(1, 0, false)]
+    public void PlayerWhoGoesDownIsOutWhateverTheirHp(uint healthPoints, byte combatState, bool isBeaten)
+    {
+        Player player = new Player { HealthPoints = healthPoints, MaxHealthPoints = 840, CombatState = combatState };
+
+        Assert.Equal(isBeaten, ArenaRoundModule.IsBeaten(player));
+    }
+
+    [Fact]
+    public void PlayerStandsUpOnlyOnceTheScoreHidesThem()
+    {
+        Assert.False(ArenaRoundModule.IsSceneHidden(coveredSinceMs: 0, now: 5000));
+        Assert.False(ArenaRoundModule.IsSceneHidden(coveredSinceMs: 5000, now: 5499));
+        Assert.True(ArenaRoundModule.IsSceneHidden(coveredSinceMs: 5000, now: 5500));
+    }
 
     [Fact]
     public void RoundGoesOnWhileATeammateFights()
@@ -160,7 +182,17 @@ public class ArenaRoundTests
     {
         Player player = new Player { CombatState = (byte)combatState, HealthPoints = healthPoints, MaxHealthPoints = 1000 };
 
-        Assert.Equal(isReady, ArenaModule.IsReadyForRound(player));
+        Assert.Equal(isReady, ArenaStartModule.IsStandingWithFullHealth(player));
+    }
+
+    [Theory]
+    [InlineData(MatchMode.Arena, MapIds.RaidersTourney, true)]
+    [InlineData(MatchMode.FreeForAll, MapIds.RaidersTourney, true)]
+    [InlineData(MatchMode.Arena, MapIds.Roundtable, false)] // the card is chosen, the match has not started
+    [InlineData(MatchMode.BattleRoyale, MapIds.RaidersTourney, false)]
+    public void StaminaIsAlwaysSpentInTheArena(MatchMode mode, uint mapId, bool hasCost)
+    {
+        Assert.Equal(hasCost, ArenaModule.HasStaminaCostOutOfBattle(mode, new Player { MapId = mapId }));
     }
 
     [Theory]
@@ -178,9 +210,12 @@ public class ArenaRoundTests
     [InlineData(0, 180u)]
     [InlineData(1, 180u)]
     [InlineData(1000, 179u)]
-    [InlineData(180000, 0u)]
-    [InlineData(200000, 0u)] // the overtime
-    public void RoundClockCountsThreeMinutesDown(long foughtMs, uint seconds)
+    [InlineData(179999, 1u)]
+    [InlineData(180000, 60u)] // the overtime has its own minute
+    [InlineData(200000, 40u)]
+    [InlineData(240000, 0u)]
+    [InlineData(250000, 0u)]
+    public void RoundClockCountsThreeMinutesDownThenTheOvertime(long foughtMs, uint seconds)
     {
         Assert.Equal(seconds, ArenaRoundModule.GetSecondsLeft(foughtMs));
     }
@@ -209,14 +244,105 @@ public class ArenaRoundTests
         Assert.Equal((true, 0f, 0f), ArenaRoundModule.GetUltimate(charge: 15, needed: 100, seenFull: true, lowSinceUsed: 0));
     }
 
-    [Theory]
-    [InlineData(0, 0, true)]
-    [InlineData(0, 1000, true)]
-    [InlineData(0, 1001, false)] // the round only just started
-    [InlineData(900, 0, false)] // a team is out: the verdict waits
-    public void HitsCountOnlyWhileTheRoundIsFought(long teamOutSinceMs, long invincibleUntilMs, bool isHurt)
+    [Fact]
+    public void RoundWaitsForEveryPlayerWhoDidNotSayTheyAreReady()
     {
-        Assert.Equal(isHurt, ArenaRoundModule.IsHurtAgain(teamOutSinceMs, invincibleUntilMs, now: 1000));
+        Player ready = new Player { Slot = 1, SteamId = Rival };
+        Player silent = new Player { Slot = 2, SteamId = OtherRival };
+        Player unknown = new Player { Slot = 3 }; // the Steam id is not loaded yet
+        Dictionary<ulong, uint> readyRounds = new Dictionary<ulong, uint> { [Rival] = 1 };
+
+        Assert.Equal([silent, unknown], ArenaStartModule.GetPlayersNotReady([ready, silent, unknown], readyRounds, round: 1));
+        Assert.Empty(ArenaStartModule.GetPlayersNotReady([], readyRounds, round: 1));
+    }
+
+    [Fact]
+    public void ReadyForARoundDoesNotCountForTheNext()
+    {
+        Player rival = new Player { Slot = 1, SteamId = Rival };
+        Dictionary<ulong, uint> readyRounds = new Dictionary<ulong, uint> { [Rival] = 1 };
+
+        Assert.Equal([rival], ArenaStartModule.GetPlayersNotReady([rival], readyRounds, round: 2));
+    }
+
+    [Theory]
+    [InlineData(0, 3)]
+    [InlineData(999, 3)]
+    [InlineData(1000, 2)]
+    [InlineData(2000, 1)]
+    [InlineData(2999, 1)]
+    [InlineData(3000, 0)] // fight
+    [InlineData(9000, 0)]
+    public void CountdownGoesThreeTwoOneFight(long elapsedMs, int count)
+    {
+        Assert.Equal(count, ArenaStartModule.GetCountdown(elapsedMs));
+    }
+
+    [Theory]
+    [InlineData(0, 0, 1, ArenaCountdown.FirstRoundTextId)]
+    [InlineData(1, 0, 2, ArenaCountdown.MatchPointTextId)]
+    [InlineData(0, 1, 2, ArenaCountdown.MatchPointTextId)]
+    [InlineData(1, 1, 3, ArenaCountdown.FinalRoundTextId)]
+    public void CountdownSaysWhenTheRoundCanEndTheMatch(int localWins, int rivalWins, int round, int textId)
+    {
+        Assert.Equal(textId, ArenaRoundModule.GetRoundTitle(round, [localWins, rivalWins]));
+    }
+
+    [Theory]
+    [InlineData(ArenaCountdown.FirstRoundTextId, ArenaCountdown.RoundSoundId)]
+    [InlineData(ArenaCountdown.FirstRoundTextId + 1, ArenaCountdown.RoundSoundId)]
+    [InlineData(ArenaCountdown.MatchPointTextId, ArenaCountdown.DecisiveRoundSoundId)]
+    [InlineData(ArenaCountdown.FinalRoundTextId, ArenaCountdown.DecisiveRoundSoundId)]
+    public void RoundThatCanEndTheMatchHasItsOwnSound(int titleTextId, int soundId)
+    {
+        Assert.Equal(soundId, ArenaRoundModule.GetRoundSound(titleTextId));
+    }
+
+    [Fact]
+    public void FreeForAllRoundIsTheFinalOneOnlyWhenEveryoneCanWin()
+    {
+        Assert.Equal(ArenaCountdown.MatchPointTextId, ArenaRoundModule.GetRoundTitle(3, [1, 1, 0]));
+        Assert.Equal(ArenaCountdown.FinalRoundTextId, ArenaRoundModule.GetRoundTitle(4, [1, 1, 1]));
+    }
+
+    [Fact]
+    public void ScoreNamesTheRivalWithTheMostRounds()
+    {
+        const ulong Other = Rival + 1;
+
+        Assert.Equal(Rival, ArenaRoundModule.GetNamedRival(new() { [Rival] = 0 }));
+        Assert.Equal(Other, ArenaRoundModule.GetNamedRival(new() { [Rival] = 0, [Other] = 1 }));
+        Assert.Equal(0ul, ArenaRoundModule.GetNamedRival(new() { [Rival] = 1, [Other] = 1 }));
+        Assert.Equal(0ul, ArenaRoundModule.GetNamedRival([]));
+    }
+
+    [Fact]
+    public void FreeForAllScoreHasTheSameOrderOnEveryScreen()
+    {
+        const ulong Other = Rival + 1;
+        const ulong Third = Rival + 2;
+
+        Assert.Equal([Other, Third, Rival], ArenaRoundModule.GetPlayersByWins(new() { [Third] = 1, [Rival] = 0, [Other] = 1 }));
+        Assert.Equal([Other, Third, Rival], ArenaRoundModule.GetPlayersByWins(new() { [Other] = 1, [Rival] = 0, [Third] = 1 }));
+    }
+
+    [Fact]
+    public void FreeForAllScoreSplitsManyPlayersInTwoLines()
+    {
+        Assert.Equal(["A 1   ·   B 1   ·   C 0   ·   D 0"], ArenaRoundModule.GetPlayerLines(["A 1", "B 1", "C 0", "D 0"]));
+        Assert.Equal(["A 1   ·   B 1   ·   C 0", "D 0   ·   E 0"], ArenaRoundModule.GetPlayerLines(["A 1", "B 1", "C 0", "D 0", "E 0"]));
+    }
+
+    /// <summary>
+    /// Four players with the longest names the score shows: a line longer than its placeholder would be cut.
+    /// </summary>
+    [Fact]
+    public void LongestFreeForAllLineFitsItsPlaceholder()
+    {
+        string player = $"{ArenaRoundModule.GetShortName(new string('W', 30))} 1";
+        string line = ArenaRoundModule.GetPlayerLines([player, player, player, player]).Single();
+
+        Assert.True(line.Length <= FreeForAllScoreScreen.PlaceholderLength - 2);
     }
 
     [Fact]

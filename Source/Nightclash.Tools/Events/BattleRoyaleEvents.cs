@@ -34,6 +34,23 @@ public static class BattleRoyaleEvents
         [1302] = EndOnCard(), // the boss arena SpEffect 102120, which holds a downed player's bleed-out at 15 s at night
     };
 
+    /// <summary>
+    /// For the common.emevd patch too: an event of this game only, which plays the start of the deathmatch. The game plays this sound
+    /// when the night's enemies arrive before a night boss (common_func 90055000), which never happens in a Battle Royale match. It is
+    /// 11 s long and lowers the game's other sounds for the first 4 s.
+    /// </summary>
+    public static EMEVD.Event DeathmatchSound()
+    {
+        const int nightArrivalSound = 999997310;
+
+        return NewEvent(ModEventIds.BattleRoyale.DeathmatchSoundEvent,
+            NetworkSyncOff(),
+            WaitForFlagOn(GameFlags.BattleRoyale.DeathmatchSoundFlag),
+            SetFlag(GameFlags.BattleRoyale.DeathmatchSoundFlag, on: false),
+            PlayCharacterSound(nightArrivalSound),
+            Restart());
+    }
+
     public static readonly EventFilePatch[] Patches =
     [
         new()

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Nightclash.GameApi.UI;
 using Nightclash.Mod.Console;
 using Nightclash.Mod.Modules;
+using Nightclash.Mod.Modules.Nightfarers;
 using Nightclash.Mod.Network;
 using Nightclash.Mod.Services;
 
@@ -57,17 +58,20 @@ public static class ModThread
                 // Where the island is in this expedition's frame (the Battle Royale respawn uses it).
                 IslandMapService.Update(session.Local);
                 PvpModule.Update(session);
+                DuchessModule.Update();
                 MatchModeModule.Update(session);
                 ArenaLoadoutModule.Update(session);
                 ArenaModule.Update(session);
                 ArenaRoundModule.Update(session);
                 BattleRoyaleModule.Update(session);
+                HudTimerModule.Update(session);
                 BattleRoyaleDifficultyModule.Update(session);
                 BattleRoyaleCombatModule.Update(session);
                 BattleRoyaleLootModule.Update(session);
                 KillFeedModule.Update(session);
                 ScoreboardModule.Update(session);
                 BattleRoyaleEndModule.Update(session);
+                MatchResultModule.Update(session);
                 BattleRoyaleSpectateModule.Update(session);
                 BattleRoyaleRespawnModule.Update(session);
                 RivalHudModule.Update(session);
@@ -80,8 +84,11 @@ public static class ModThread
                 ToastRepository.UpdateWaitingToasts();
                 MenuHost.UpdateMenus();
                 CustomRoomMenu.Update(session);
+                ScoreboardMenu.Update(session);
                 MenuTest.Update();
                 ScreenTest.Update();
+                AnimationTest.Update();
+                ScreenPreview.Update();
 
                 string summary = players.Count == 0
                     ? "players: none"
@@ -233,6 +240,15 @@ public static class ModThread
 
         try
         {
+            HudTimerRepository.InstallHudTimerHook();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[HUD] the combat screen shows no match clock: {e.Message}");
+        }
+
+        try
+        {
             ToastRepository.InstallToastHook();
         }
         catch (Exception e)
@@ -260,6 +276,15 @@ public static class ModThread
 
         try
         {
+            ResultScreenHost.InstallResultScreen();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[RESULT] the game's own Result screen stays after a match: {e.Message}");
+        }
+
+        try
+        {
             ExpeditionMenuRepository.InstallCommenceLock(CommenceService.IsCommenceLocked);
         }
         catch (Exception e)
@@ -274,6 +299,15 @@ public static class ModThread
         catch (Exception e)
         {
             Log.Error($"[RESPAWN] the game's respawn waits stay: {e.Message}");
+        }
+
+        try
+        {
+            DuchessRepository.InstallClockDamageHook();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"[DUCHESS] her clock takes no HP from players: {e.Message}");
         }
 
         try

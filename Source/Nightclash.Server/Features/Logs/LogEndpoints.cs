@@ -1,9 +1,11 @@
+using System.Data.Common;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using Dapper;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using Nightclash.Server.Features.Players;
 using Nightclash.Server.Services;
 using Nightclash.Shared.Models;
 using Npgsql;
@@ -36,8 +38,8 @@ public static class LogEndpoints
         const long SteamId64Max = 76561202255233023;
 
         const string LogSql = """
-            INSERT INTO log_files (file_name, file_path, size_bytes, created_at)
-            VALUES (@FileName, @FilePath, @SizeBytes, @CreatedAt)
+            INSERT INTO log_files (player_id, file_name, file_path, size_bytes, created_at)
+            VALUES (@PlayerId, @FileName, @FilePath, @SizeBytes, @CreatedAt)
             """;
 
         if (!request.HasFormContentType)
@@ -107,11 +109,19 @@ public static class LogEndpoints
 
         try
         {
-            await using var conn = await db.OpenConnectionAsync(ct);
-            await conn.ExecuteAsync(new CommandDefinition(
-                LogSql,
-                new { FileName = fileName, FilePath = filePath, SizeBytes = (int)new FileInfo(fullPath).Length, CreatedAt = meta.CreatedAt.ToUniversalTime() },
-                cancellationToken: ct));
+            await using NpgsqlConnection conn = await db.OpenConnectionAsync(ct);
+            await using DbTransaction transaction = await conn.BeginTransactionAsync(ct);
+            long playerId = await PlayerRepository.UpdatePlayer(conn, transaction, meta.SteamId, null, null, ct);
+            var log = new
+            {
+                PlayerId = playerId,
+                FileName = fileName,
+                FilePath = filePath,
+                SizeBytes = (int)new FileInfo(fullPath).Length,
+                CreatedAt = meta.CreatedAt.ToUniversalTime(),
+            };
+            await conn.ExecuteAsync(new CommandDefinition(LogSql, log, transaction, cancellationToken: ct));
+            await transaction.CommitAsync(ct);
         }
         catch
         {

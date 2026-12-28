@@ -20,19 +20,25 @@ public sealed class RegulationPatch
     /// </summary>
     public required Dictionary<string, Action<ParamTable>> Params { get; init; }
 
-    public void Apply(string unpackedDir, string targetPath)
+    /// <summary>
+    /// Writes every patch into one regulation.bin. Patches that edit the same param change it one after the other.
+    /// </summary>
+    public static void ApplyAll(string unpackedDir, string targetPath, params RegulationPatch[] patches)
     {
         byte[] original = ReadOriginal(unpackedDir);
         BND4 regulation = SFUtil.DecryptNightreignRegulation(original);
 
         var changed = new Dictionary<string, byte[]>();
-        foreach ((string paramName, Action<ParamTable> edit) in Params)
+        foreach (RegulationPatch patch in patches)
         {
-            BinderFile file = FindParam(regulation, paramName);
-            var table = new ParamTable(paramName, file.Bytes.ToArray());
-            edit(table);
-            file.Bytes = table.Bytes;
-            changed[paramName] = table.Bytes;
+            foreach ((string paramName, Action<ParamTable> edit) in patch.Params)
+            {
+                BinderFile file = FindParam(regulation, paramName);
+                var table = new ParamTable(paramName, file.Bytes.ToArray());
+                edit(table);
+                file.Bytes = table.Bytes;
+                changed[paramName] = table.Bytes;
+            }
         }
 
         byte[] output = SFUtil.EncryptNightreignRegulation(regulation, new byte[16]);
@@ -40,7 +46,7 @@ public sealed class RegulationPatch
 
         Directory.CreateDirectory(targetPath);
         File.WriteAllBytes(Path.Combine(targetPath, FileName), output);
-        Console.WriteLine($"{FileName}: {string.Join(", ", Params.Keys)} changed");
+        Console.WriteLine($"{FileName}: {string.Join(", ", changed.Keys)} changed");
     }
 
     /// <summary>

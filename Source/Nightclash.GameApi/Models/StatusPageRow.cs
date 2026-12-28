@@ -1,7 +1,7 @@
 namespace Nightclash.GameApi.Models;
 
 /// <summary>
-/// What one player's row of the pause menu's Status page shows in the fields our game data adds to it (StatusScoreboardLayout),
+/// What one player's row of the pause menu's Status page shows in the fields our game data adds to it (UI/GameChanges/status-scoreboard.json),
 /// all as ready texts. A record: the repository compares the rows it is given with the last ones.
 /// </summary>
 public readonly record struct StatusPageRow

@@ -130,7 +130,7 @@ game (TASKS ARENA-FFA).
 
 1. **Cancel the attacks still in flight at a round end.** A spell cast just before a round ends can land after the reset
    (Leonardo forced it on two instances). Today `ArenaRoundModule` covers this with invincibility (`InvincibleFlag`, event
-   99100911, `Set Character Invincibility` 2004:15) from the round end until 1.5 s into the next round, capped at 15 s.
+   99100911, `Set Character Invincibility` 2004:15) from the round end until the next round's "Fight!" (after the 3 s countdown), capped at 30 s.
    Leonardo wants the real fix: remove every bullet / spell the local player owns at the round end, so nothing carries over.
    - What is known: the NR instruction list (DarkScript3 `nr-common.emedf.json`) has `Shoot Bullet` (2003:5, 2003:125) and
      `Create Bullet Owner` (2004:7), but no instruction that deletes bullets `[SOURCE: emedf]`. So the fix is likely in memory:
@@ -138,10 +138,8 @@ game (TASKS ARENA-FFA).
      and each bullet's owner handle, then the game's own function that ends a bullet). `UNKNOWN`: all of it.
    - Test: two instances, Arena; spam a slow or homing spell at the last second of round 1. Done when the rival starts round 2
      at full HP with the invincibility window removed.
-2. **No damage with empty hands.** In the Arena, punches with an empty hand did not hit the rival. Suspect: the kit apply
-   clears a hand with `EquipWeapon(slot, -1)` (`InventoryRepository.ClearHand`) instead of equipping the game's own Unarmed
-   item (110000), and that state may have no attack hitbox `[HYPOTHESIS]`. First check: unequip the weapon by hand in the
-   game's own menu inside the Arena and punch: a hit means the bug is ours.
+2. **No damage with empty hands: fixed 2026-12-24, confirmed in the game by Leonardo.** `InventoryRepository.ClearHand` left the slot with no
+   weapon at all; it now calls the game's own unequip, which puts Unarmed there (MEMORY_MAP §29).
 
 ## M8: bots and extras
 

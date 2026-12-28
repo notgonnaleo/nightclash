@@ -1,6 +1,7 @@
 using System.Numerics;
-using HKLib.hk2018;
-using HKLib.Serialization.hk2018.Binary;
+using Havok;
+using Havok.Files;
+using Havok.hk2018;
 using SkiaSharp;
 using SoulsFormats;
 
@@ -52,7 +53,6 @@ public static class NavGridCommand
         int height = (int)((maxTileZ - minTileZ + 1) * TileSize / CellSize);
         var grid = new Grid(originX, originZ, width, height);
 
-        // HKLib's type registry is not thread-safe: one bundle at a time.
         int faces = 0;
         var heights = new SortedDictionary<int, (float Low, float High)>();
         foreach (string bundle in bundles)
@@ -64,8 +64,7 @@ public static class NavGridCommand
                 // n = the navmesh, o = a second one (other size or layer); q = small helper meshes, also read.
                 if (!file.Name.EndsWith(".hkx", StringComparison.OrdinalIgnoreCase))
                     continue;
-                using var stream = new MemoryStream(file.Bytes.ToArray());
-                foreach (var navMesh in new HavokBinarySerializer().ReadAllObjects(stream).OfType<hkaiNavMesh>())
+                foreach (var navMesh in HavokFile.Read(file.Bytes.ToArray(), HavokProfile.NR).ObjectsOf<hkaiNavMesh>())
                 {
                     faces += Rasterise(navMesh, offset, grid);
                     if (navMesh.m_vertices.Count == 0)

@@ -10,6 +10,11 @@ public static class ModEventIds
         public const int CardEvent = 99101100; // keeps the GameFlags.MatchMode flag of the expedition's card ON
     }
 
+    public static class BattleRoyale
+    {
+        public const int DeathmatchSoundEvent = 99101200; // DeathmatchSoundFlag: the sound of the night's arrival
+    }
+
     public static class Arena
     {
         public const int WarpEvent = 99100900; // waits for WarpFlag, then warps (aka teleports) this game's player into the arena
@@ -33,6 +38,9 @@ public static class ModEventIds
         public const int CameraYaw270Event = 99100917; // CameraYaw270Flag: a Free-for-All spawn's camera, yaw 270
         public const int DeathBannerEvent = 99100918;  // DeathBannerFlag: the "YOU DIED" banner on this game's screen
         public const int RoundWonBannerEvent = 99100919; // RoundWonBannerFlag: the "RIVAL FELLED" banner on this game's screen
+        public const int CountdownEvent = 99100920;    // CountdownFlag: the round's countdown on this game's screen
+        public const int ScoreEvent = 99100921;        // ScoreFlag: the player frozen, the score on black on this game's screen
+        public const int DismissSummonsEvent = 99100922; // DismissSummonsFlag: the Revenant's family away while the flag is ON
 
         // The Arena map: the Raider's Tourney arena m13_20_00_00 (MEMORY_MAP §31).
         public const uint TourneyStartPoint = 13202100; // the remembrance's start point, given to our warp (it lands at the map's player part, (0, 0, -24))

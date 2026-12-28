@@ -25,6 +25,8 @@ public static class Instructions
 
     public static EMEVD.Instruction WaitForFlagOn(uint flag) => Make(3, 0, MainGroup, On, (byte)0, flag);
 
+    public static EMEVD.Instruction WaitForFlagOff(uint flag) => Make(3, 0, MainGroup, Off, (byte)0, flag);
+
     public static EMEVD.Instruction SetFlag(uint flag, bool on) => Make(2003, 66, (byte)0, flag, on ? On : Off);
 
     public static EMEVD.Instruction WarpPlayer(byte area, byte block, byte region, byte index, uint entity) =>
@@ -82,9 +84,34 @@ public static class Instructions
     public static EMEVD.Instruction SetCharacterInvincibility(int entity, bool on) => Make(2004, 15, entity, on ? On : Off);
 
     /// <summary>
+    /// Gives the character an effect (a SpEffectParam row), or takes it away ("Set SpEffect", "Clear SpEffect").
+    /// </summary>
+    public static EMEVD.Instruction SetCharacterEffect(int entity, int effectId, bool on) => Make(2004, on ? 8 : 21, entity, effectId);
+
+    /// <summary>
     /// Shows a big banner on this game's screen (a TextEffectParam row: 4000 victory, 4010 failure, as the Nightlord maps use them).
     /// </summary>
     public static EMEVD.Instruction ShowBanner(Banner banner) => Make(2007, 19, (int)banner);
+
+    /// <summary>
+    /// Plays one of the game's menu sounds, heard by this game only (m10 1000009203 plays its sound 1100 so).
+    /// </summary>
+    public static EMEVD.Instruction PlayMenuSound(int soundId)
+    {
+        const int LocalPlayerEntity = 10000, MenuSound = 2;
+
+        return Make(2010, 2, LocalPlayerEntity, MenuSound, soundId);
+    }
+
+    /// <summary>
+    /// Plays one of the sounds the game gives to characters, from where this game's player stands and heard by this game only.
+    /// </summary>
+    public static EMEVD.Instruction PlayCharacterSound(int soundId)
+    {
+        const int LocalPlayerEntity = 10000, CharacterSound = 1;
+
+        return Make(2010, 2, LocalPlayerEntity, CharacterSound, soundId);
+    }
 
     public static EMEVD.Instruction ShowBlinkingMessage(int messageId) => Make(2007, 4, messageId);
 

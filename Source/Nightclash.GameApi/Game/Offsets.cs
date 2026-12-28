@@ -37,8 +37,29 @@ internal static class Offsets
         public const int MapItemManager = 0x3C10B68; // "MapItemMan": items lying on the ground (MEMORY_MAP §22, §24)
         public const int ScriptEnvironment = 0x3C1D3D8; // the object behind the action scripts' env(id) calls (MEMORY_MAP §14)
         public const int TitleSteps = 0x39AFD40; // the main menu's step table, entries of {function, name} (MEMORY_MAP §34)
+        public const int GameDataMan = 0x3C078D0; // "GameDataMan": what the character's save holds (MEMORY_MAP §24)
         public const int GameMan = 0x3C13258; // "GameMan": among others, which save slot is loaded (MEMORY_MAP §36, game 1.03.3)
+        public const int NoStaminaCostOutOfBattle = 0x398D332; // u8, the game's "PlayerNoStaminaConsume_onNonBattle": 1 (the game's default) = stamina is not spent out of battle (MEMORY_MAP §37, game 1.03.3)
+        public const int TeamRelationEnemy = 0x398D3F8; // the "only an enemy" rule a cell of the team table can point to (MEMORY_MAP §38, game 1.03.3)
+        public const int TeamRelationFriendAndEnemy = 0x398D400; // the "friend and enemy at once" rule (MEMORY_MAP §38, game 1.03.3)
+        public const int TeamRelationTable = 0x398D410; // 81 x 81 pointers, [owner's team * 81 + target's team]: how each team treats the other (MEMORY_MAP §38, game 1.03.3)
 
+    }
+
+    /// <summary>
+    /// "GameDataMan" in the game (game 1.03.3).
+    /// </summary>
+    public static class GameDataMan
+    {
+        public const int MenuChoices = 0xA8; // pointer to what the menus remember, saved with the character: see MenuChoices
+    }
+
+    /// <summary>
+    /// What the menus remember between visits, saved with the character (game 1.03.3).
+    /// </summary>
+    public static class MenuChoices
+    {
+        public const int NumberOfPlayers = 0x104F; // same values as ExpeditionSettings.NumberOfPlayers; the expedition menu starts with it
     }
 
     /// <summary>
@@ -117,6 +138,8 @@ internal static class Offsets
         public const int Effect = 0x00; // which banner style plays (row 0: 0)
         public const int TextId = 0x04; // a CL_MenuText id (row 0: -1)
         public const int SoundId = 0x08; // the sound with it (row 0: -1)
+        public const int SecondTextId = 0x14; // the text of the part "Text_1", for the styles that have one (-1: none)
+        public const int ThirdTextId = 0x18; // the text of the part "Text_2" (-1: none)
     }
 
     /// <summary>
@@ -145,6 +168,7 @@ internal static class Offsets
         public const int ReviveCheck = 0x675159; // cmp byte [rbx+0x732], 0 in the per-frame downed update: a set flag starts the get-up (MEMORY_MAP §6)
         public const int ReviveNoEvent = 0x67539F; // mov word [rbx+0x731], 0: where that update goes when there is no revive event (MEMORY_MAP §6)
         public const int CharacterOfModule = 0x42C120; // (character module) -> its character: mov rax, [rcx+8]; ret (MEMORY_MAP §21)
+        public const int ControlsCharacter = 0x519EF0; // (WorldChrMan*, session player id*) -> bool: whether this game owns the piece of map the character belongs to; never true for a player (MEMORY_MAP §40, game 1.03.3)
         public const int RuneCredit = 0x668380; // (local player, amount, dying character, flag): adds kill runes to the local player (MEMORY_MAP §21)
         public const int ItemDrop = 0x576110; // GAME THREAD. (MapItemMan, item vector, f32 pos[3], u32* map id, f32 yaw) -> bool: items on the ground (MEMORY_MAP §24)
         public const int ItemDropEntry = 0x578A60; // (0x50-byte entry, u32* item id, u16 count): one entry of the drop vector (MEMORY_MAP §24)
@@ -157,8 +181,10 @@ internal static class Offsets
         public const int ScriptEnvironmentSwitch = 0x408030; // (id, Lua state, character, r9) -> answer: what ScriptEnvironment.Switch holds (MEMORY_MAP §14)
         public const int FrameUpdate = 0x53E600; // (manager, rdx) runs every frame on the game thread: GameThread hooks its call (CallSites.FrameUpdate)
         public const int FeUpdate = 0x7C5710; // (CSFeMan*, float dt in xmm1, r8, r9) -> rax: the menu system's update, every frame on the game thread; ToastRepository hooks its call (CallSites.FeUpdate, MEMORY_MAP §13)
+        public const int HudUpdate = 0x99D860; // GAME THREAD. (HUD, float dt in xmm1): the combat screen's update, every frame while it exists. The HUD starts with its own scene, what FindWindowPart takes: HudTimerRepository hooks its call (CallSites.HudUpdate, MEMORY_MAP §20)
         public const int RemoveItem = 0x1F3E90; // (EquipGameData*, inventory index, signed quantity change, u8)
-        public const int EquipWeapon = 0x1F3430; // (EquipGameData*, hand slot 0..5, inventory index or -1 to clear, bool)
+        public const int EquipWeapon = 0x1F3430; // (EquipGameData*, hand slot 0..5, inventory index, bool)
+        public const int ClearHand = 0x1F1540; // (EquipGameData*, hand slot 0..5, u8): puts Unarmed in the slot, what the game's own menu calls to unequip
         public const int AddItem = 0x1F05F0; // (EquipGameData*, item definition*, quantity, u8, u8, u8) -> inventory index
         public const int FindFreePouchSlot = 0x1F2540; // (EquipGameData*) -> first free pouch slot (32..49), -1 when full
         public const int AssignPouchItem = 0x1F3960; // (EquipGameData*, pouch slot, inventory index)
@@ -167,10 +193,13 @@ internal static class Offsets
         public const int ForceDeath = 0x601410; // GAME THREAD. (PlayerIns*, u8 runes): event 2004[4]; 0 sets PlayerIns+0x1F4 |= 6 first, then the death exe+0x3CE6D0 (MEMORY_MAP §17)
         public const int AddSpEffect = 0x609F40; // GAME THREAD. (character*, i32 SpEffect id) -> bool: event 2004[8] (MEMORY_MAP §17)
         public const int RemoveSpEffect = 0x601210; // GAME THREAD. (character*, i32 SpEffect id) -> bool: event 2004[21] (MEMORY_MAP §17)
-        public const int SendPlayerData = 0xDE20E0; // (): sends the local PlayerGameData to the session, what the other games draw
+        public const int SendPlayerData = 0xDE20E0; // (): sends the local player's equipment to the session, what the other games draw. Not the level
+        public const int SendPacket = 0xDF24D0; // GAME THREAD. (SessionManager, packet type, bytes*, size): sends one message to every other game of the session (MEMORY_MAP §39)
         public const int ClearChoices = 0x85FBE0; // GAME THREAD. (choice list): removes every row (MEMORY_MAP §33)
         public const int AddChoice = 0x85FAA0; // GAME THREAD. (choice list, 16-byte row*): copies the row in and sets the result to -1 (MEMORY_MAP §33)
         public const int OpenChoiceWindow = 0x86BB90; // GAME THREAD. (window* out, title text id, u8 title table, u8 kind): shows the rows as a window (MEMORY_MAP §33)
+        public const int CreateListJob = 0x865960; // GAME THREAD. (ListRequest*, job** out, ComponentStack*): what OpenChoiceWindow runs to make the window, as a job for whoever queues it (GFX_UI §11)
+        public const int CreateResultJob = 0x878070; // GAME THREAD. (job** out, ComponentStack*) -> out: the Result screen after an expedition, 05_100_result (GFX_UI §11)
         public const int LoadLayout = 0xEB87D0; // GAME THREAD. (ScaleformManager, LayoutRequest*): loads menu/(name).gfx in the background, once per name (GFX_UI §11)
         public const int IsLayoutLoaded = 0xEB8630; // GAME THREAD. (ScaleformManager, LayoutRequest*) -> u8 (GFX_UI §11)
         public const int OpenLayout = 0x810430; // GAME THREAD. (job** out, context, LayoutRequest*, window factory) -> out: queues a window with a layout file (GFX_UI §11)
@@ -196,6 +225,8 @@ internal static class Offsets
         public const int SetPartText = 0x792C70; // (part + WindowPart.TextTarget, utf-16 text): does nothing when the part does not exist (GFX_UI §10)
         public const int SetPartVisible = 0x777770; // (part, u8): does nothing when the part does not exist (GFX_UI §10)
         public const int SetPartIcon = 0x794E30; // (part, icon*, u8 1 = keep the part's size): paints the icon over the shape in the part and shows it, or hides the part when the texture is not there (GFX_UI §11)
+        public const int ShowPartFrame = 0x792620; // (part + WindowPart.FrameTarget, edx = frame, the first is 1): stops the part's animation on that frame; does nothing when it already stands there (game 1.03.3, GFX_UI §10)
+        public const int SetPartPosition = 0xED0CC0; // (part + WindowPart.Value, float x in xmm1, float y in xmm2): does nothing when the part does not exist (game 1.03.3, GFX_UI §10)
         public const int CloseWindows = 0x8668E0; // GAME THREAD. (): closes the game's windows, what a dialogue's ForceCloseMenu runs (MEMORY_MAP §33)
         public const int ShowToast = 0x86833F; // (UserDispLogParam row, chr, u8 kind, u32 id, a5, a6): shows that row as a toast
         public const int FindCharacterByMapId = 0x5197E0; // (WorldChrMan*, u32 map id) -> character or null
@@ -203,6 +234,9 @@ internal static class Offsets
         public const int AddMapPin = 0x9040E0; // (view model, out, marker record + 4, a4) -> bool: false = the pin is not added
         public const int AddWorldMarker = 0x7D7030; // (marker list, marker record): collects the marker drawn in the 3D world
         public const int SyncMarkerBeam = 0xEDBBD0; // (context, u32 index, marker record): the marker's beam of light
+        public const int PlayMarkerReceivedSound = 0xB9DD80; // (marker record): plays sound 7300 for a marker another player placed, and starts the time in which it can be answered
+        public const int ShowMarkerToast = 0xBA0990; // (marker record, character, u8 1 = it answers the marker): the toast of a placed marker, a location or an item (rows 6000-6034 and 6100-6130)
+        public const int PlayMenuSound = 0x870290; // (sound request*: i32 sound id first; a negative id plays nothing)
         public const int CommenceChecks = 0x9EEBFB; // first instruction after the prologue of the Commence checks (mov rcx, [rip+..], 7 bytes; ExpeditionMenuRepository's detour); r14 = the expedition menu
         public const int CommenceNotice = 0x9EEC1D; // the Commence checks' own branch that shows an OK dialog with CL_Dialogues text 506040 and returns
         public const int CommencePartyChecks = 0x9ED0AB; // the same instruction in Commence's party path (menu state 2, exe+0x9ED090); rsi = the expedition menu
@@ -310,6 +344,7 @@ internal static class Offsets
     public static class WindowPart
     {
         public const int TextTarget = 0x08;
+        public const int FrameTarget = 0x18;
         public const int Value = 0x28;
     }
 
@@ -357,6 +392,11 @@ internal static class Offsets
         public const int MarkerOnMap = 0x911B13; // AddMapPin, in the view model's pin sync: a placed marker on the map and the compass
         public const int MarkerInWorld = 0x7D9908; // AddWorldMarker, in the 3D marker producer: the placed marker in the world
         public const int MarkerBeam = 0xEE220B; // SyncMarkerBeam, in the marker sfx sync: the placed marker's green beam
+        public const int MarkerReceivedSound = 0xBA0F7C; // PlayMarkerReceivedSound, where a marker placed by another player arrives
+        public const int MarkerToast = 0xBA1061; // ShowMarkerToast, same place: "Ally is showing location", "Ally desires equipment"
+        public const int MarkerSound = 0xBA108D; // PlayMenuSound, same place: the second sound (7320) of a marker with no toast; rbx = the marker record
+        public const int MarkerAnswerToast = 0xBA1133; // ShowMarkerToast, where a player's answer to a marker arrives: "Ally is also showing location"
+        public const int MarkerAnswerToastOwn = 0xBA12DE; // the same call, where the answer goes through the player who placed the marker
     }
 
     /// <summary>
@@ -387,16 +427,19 @@ internal static class Offsets
         public const int CommenceGreyedB = 0x9EA338; // CanCommence, in exe+0x9EA330 = !CanCommence, the same check of the button's other functor table (same read)
         public const int FrameUpdate = 0x637EEE; // GameFunctions.FrameUpdate(rcx manager, rdx), its only direct call: GameThread's per-frame hook (game 1.03.3, static read 2026-12-11)
         public const int OpenListLayout = 0x7F06DA; // GameFunctions.OpenLayout, where every list window is opened: ScreenHost gives it our layout (GFX_UI §11)
+        public const int CreateResult = 0xC299BE; // GameFunctions.CreateResultJob, its only call, in the step after an expedition (exe+0xC29340): ResultScreenHost (game 1.03.3, static read 2026-12-27, GFX_UI §11)
         public const int SideMenuTitle = 0x973258; // GameFunctions.SetPartText, where the dialogues' side menu writes its title: SideMenuRepository (game 1.03.3)
         public const int SideMenuStatusTitle = 0x973295; // GameFunctions.SetPartText, the side menu's second title field (game 1.03.3)
         public const int SideMenuTitleLookup = 0x973241; // GameFunctions.FindWindowPart, where the side menu looks its title up, under the same clip as our summary field (game 1.03.3)
         public const int ListWindowUpdate = 0x973729; // GameFunctions.UpdateListWindow, in the update of the dialogues' side menu (CSEventListDialog): ScreenHost (GFX_UI §11)
         public const int ChooseListRow = 0x7F0F7D; // GameFunctions.ChooseListRow, when the player presses a row (not when the cursor only moves to it): ScreenHost (GFX_UI §11)
         public const int FeUpdate = 0x7B5DD4; // GameFunctions.FeUpdate, its only direct call (in the menu update): ToastRepository shows toasts from here (game 1.03.3, static read 2026-12-11, MEMORY_MAP §13)
+        public const int HudUpdate = 0x9AD36E; // GameFunctions.HudUpdate, its only direct call: HudTimerRepository (game 1.03.3, static read 2026-12-26, MEMORY_MAP §20)
         public const int RespawnFileWait = 0x5CB5F4; // FileQueueIdle, in the death respawn's first wait (ResLoadEnd); RespawnRepository (game 1.03.3, static read 2026-12-12, MEMORY_MAP §17)
         public const int RespawnWorldWait = 0x5CBB73; // WorldReady, in the death respawn's second wait (StableAllEnd) (MEMORY_MAP §17)
         public const int KillRuneCredit = 0x3DE800; // RuneCredit, in the death credit: the dying character's runes to the local player (MEMORY_MAP §21)
         public const int KillingHit = 0x43C11C; // CharacterOfModule, in the hit function exe+0x43BE60, reached only when a hit with damage and an attacker left the victim at HP <= 0; rbx = the attacker's handle; next it is stored at the victim's +0x198 (MEMORY_MAP §21)
+        public const int ClockDamage = 0x430FE9; // GameFunctions.ControlsCharacter, where the Duchess's clock is about to take HP (exe+0x430F50); rbx = the target's damage module: DuchessRepository (MEMORY_MAP §40, game 1.03.3)
         public const int MessageRuneCredit = 0x51DC0B; // RuneCredit, in the received-messages loop: runes for an enemy not loaded on this game (MEMORY_MAP §21)
     }
 
@@ -485,6 +528,7 @@ internal static class Offsets
         public const int MaxHp = 0x14;
         public const int Level = 0x68;
         public const int Name = 0x9C; // 16 UTF-16 units, the character's name; every game holds it for every player it loaded (MEMORY_MAP §5)
+        public const int Hero = 0xC7; // 1 byte, the Nightfarer's number (HeroParam row); the party bar picks its portrait from it (game 1.03.3, MEMORY_MAP §5)
         public const int Runes = 0x6C; // the rune count the HUD shows at the top right
         public const int LevelReached = 0x10C; // what weapon skills check their level requirement against (SetLevel leaves it)
         public const int Equipment = 0x1D8; // "EquipGameData": what the game functions take
@@ -552,9 +596,12 @@ internal static class Offsets
     /// </summary>
     public static class WorldCharacterManager
     {
+        public const int LocalPlayer = 0x174E8; // this game's own player, null while none is loaded (MEMORY_MAP §21, game 1.03.3)
         public const int PlayerListCapacity = 0x9A50;
         public const int PlayerListEntries = 0x9A58;
         public const int PlayerListEntrySize = 0x10;
+        public const int CompanionListCapacity = 0x9B00; // the characters that belong to a player: the Executor's beast, the Revenant's family (MEMORY_MAP §39)
+        public const int CompanionListEntries = 0x9B08; // same entries as the player list
     }
 
     /// <summary>

@@ -62,6 +62,7 @@ public static class CustomRoomModule
 
     static int playedRound; // the last round this game played a match of
     static bool playing; // from the start of a match until this game is back, or the match did not start
+    static bool partyHeld; // this game is in the party of the room's last match: everyone stays in it for the next one
     static bool wentAway; // the match took the player out of the Roundtable
 
     static long aliveSentAtMs, aliveReadAtMs;
@@ -72,7 +73,6 @@ public static class CustomRoomModule
     static bool sizeChosen; // the owner picked the room's size: another mode keeps it
     static int round;
     static int steamLimit; // the lobby's member limit as last told to Steam
-    static bool partyHeld; // this owner's game holds the party of the room's last match: it stays for the next one
     static readonly HashSet<ulong> accepted = [], removed = [], denied = [];
     static readonly HashSet<string> invites = []; // every invite a player of this room gave out
     static readonly Dictionary<ulong, long> seenAtMs = []; // since when a player not accepted yet is in the lobby
@@ -641,7 +641,7 @@ public static class CustomRoomModule
         Log.Info($"[ROOM] left room {lobby}");
         PlayerEventsModule.AddPlayerEvent(PlayerEventType.RoomLeft);
         if (partyHeld)
-            MatchmakingModule.LeaveGameLobby("the room is closed");
+            MatchmakingModule.LeaveMatchLobby("no longer in the room");
         partyHeld = false;
         lobby = 0;
         Current = null;
@@ -842,7 +842,7 @@ public static class CustomRoomModule
         playing = false;
         lostSinceMs = awaySinceMs = 0;
         SteamService.SetMemberData(lobby, KeyPlaying, "");
-        partyHeld |= host == ownId && wentAway;
+        partyHeld |= wentAway;
         Log.Info($"[ROOM] match of round {playedRound} is over for this game ({(wentAway ? "played" : "it did not start")})");
         if (host == ownId && SteamService.GetOwner(lobby) == ownId)
         {

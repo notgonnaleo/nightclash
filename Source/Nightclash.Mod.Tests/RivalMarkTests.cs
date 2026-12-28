@@ -46,6 +46,26 @@ public class RivalMarkTests
         Assert.Null(PvpModule.GetNewTeam(player, isTeammate: false, directArena: false));
     }
 
+    [Theory]
+    [InlineData(TeamType.Coop, TeamType.Indiscriminate, true)] // marked just now
+    [InlineData(TeamType.Indiscriminate, null, true)] // marked before
+    [InlineData(TeamType.Coop, null, false)] // a teammate, or still loading
+    [InlineData(TeamType.RoundtablePlayer, TeamType.Coop, false)] // a teammate arriving in the arena
+    public void OnlyARivalsBeastAndFamilyBecomeRivals(TeamType team, TeamType? newTeam, bool expected)
+    {
+        Assert.Equal(expected, PvpModule.IsRival(GetPlayer(team), newTeam));
+    }
+
+    [Theory]
+    [InlineData(TeamType.RoundtablePlayer, true)] // the Executor's beast
+    [InlineData(TeamType.SpiritSummon, true)] // the Revenant's family
+    [InlineData(TeamType.Indiscriminate, false)] // changed before
+    [InlineData(TeamType.Enemy, false)] // one we do not understand
+    public void CompanionIsChangedOnlyWhileItHasItsFirstTeam(TeamType team, bool expected)
+    {
+        Assert.Equal(expected, PvpModule.IsFriendOfEveryPlayer(team));
+    }
+
     [Fact]
     public void OnlyRivalsAreHiddenFromTheHud()
     {

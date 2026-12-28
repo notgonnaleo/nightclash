@@ -74,6 +74,7 @@ Steam calls, menus and toasts. Those are tested by playing.
 | QueuePacking | A party larger than the team | No match | `PartyLargerThanTheTeamDoesNotFit` |
 | QueuePacking | The parties do not fit | The highest party id is sent away, never the queue owner's | `HighestPartyIsSentAwayButNeverTheOwners` |
 | QueuePacking | A new party wants to come in | Only if it still fits in a team | `QueueTakesOnlyAPartyThatStillFits` |
+| QueuePacking | Battle Royale Duo: two parties of 2 and two solo players | Three teams, the two solo players together | `BattleRoyaleDuoFillsThreeTeams` |
 | QueuePacking | The teams are ready | Every player is in the team of their party | `EveryPlayerGoesToTheTeamOfTheirParty` |
 | QueuePacking | Free-for-All: 7 players for 6 places | The highest party id is sent away | `FreeForAllCountsOnlyPlayers` |
 | QueuePacking | Free-for-All starts | Every player is a team of their own | `FreeForAllPlayersAreEachATeam` |
@@ -95,6 +96,8 @@ Steam calls, menus and toasts. Those are tested by playing.
 | Console | A command that does not exist | A message says so | `UnknownCommandIsToldToThePlayer` |
 | Console | A command that fails | A message says why, the next command runs | `CommandThatFailsDoesNotStopTheNext` |
 | Arena round | One player of a team is out, a teammate still fights | The round goes on | `RoundGoesOnWhileATeammateFights` |
+| Arena round | A player goes down, also with HP left | They are out of the round | `PlayerWhoGoesDownIsOutWhateverTheirHp` |
+| Arena round | A fallen player at the end of a round | Stands up only once the score hides them (0.5 s) | `PlayerStandsUpOnlyOnceTheScoreHidesThem` |
 | Arena round | Every player of a team is out | The other team wins the round | `TeamWithEveryoneOutLosesTheRound` |
 | Arena round | Both teams are out within 0.6 s | Draw: nobody scores, the round is played again | `BothTeamsOutTogetherIsADraw` |
 | Arena round | A player is not seen for 10 s | They left: their team plays on without them | `PlayerNotSeenForTenSecondsLeft` |
@@ -109,15 +112,29 @@ Steam calls, menus and toasts. Those are tested by playing.
 | Arena round | Not everyone arrived | The first round waits 30 s for them | `FirstRoundWaitsThirtySecondsForEveryone` |
 | Arena round | No rival is here, or not marked as one yet | The first round does not start | `FirstRoundNeverStartsWithoutARivalToFight` |
 | Arena round | A player before the round | Ready when standing with at least 99% of their HP | `PlayerStandsWithFullHpBeforeTheRound` |
+| Arena round | Arena or Free-for-All, inside the arena | Stamina is always spent; anywhere else the game's own rule stays | `StaminaIsAlwaysSpentInTheArena` |
 | Arena round | The overtime | Takes 2% of the maximum HP per second, never below 0 | `OvertimeDrainsTheHp` |
 | Arena round | The round's clock | Counts down from 180 s and stays at 0 in the overtime | `RoundClockCountsThreeMinutesDown` |
 | Arena round | The player falls | The killer is who hit last, else the only rival, else nobody | `KillerIsWhoHitLastElseTheOnlyRival` |
 | Arena round | The ultimate | Filled once per round; after it is used it never recharges | `UltimateIsFilledOnceAndNeverRecharges` |
-| Arena round | The round just started, or a team is out | The player takes no damage | `HitsCountOnlyWhileTheRoundIsFought` |
+| Arena round | Not every player said they are ready | The round waits for the ones who did not | `RoundWaitsForEveryPlayerWhoDidNotSayTheyAreReady` |
+| Arena round | A player was ready for the last round | They must say it again for the next one | `ReadyForARoundDoesNotCountForTheNext` |
+| Arena round | Everyone is ready | 3, 2, 1, one second each, then fight | `CountdownGoesThreeTwoOneFight` |
+| Arena round | One side is a round away from winning the match | The countdown says "MATCH POINT", or "FINAL ROUND" when both are | `CountdownSaysWhenTheRoundCanEndTheMatch` |
+| Arena round | The countdown says "MATCH POINT" or "FINAL ROUND" | It has another sound than a normal round | `RoundThatCanEndTheMatchHasItsOwnSound` |
+| Arena round | Free-for-All: some players are a round away | "FINAL ROUND" only when every player is | `FreeForAllRoundIsTheFinalOneOnlyWhenEveryoneCanWin` |
+| Arena round | The score between two rounds | It names the rival with the most rounds, "RIVALS" when several have the same | `ScoreNamesTheRivalWithTheMostRounds` |
 | Arena round | A name with more than 14 letters on the score | It is cut | `LongNameIsCutOnTheScore` |
 | Arena round | The player's level or maximum HP goes below the Arena's | They are given again | `PlayerKeepsTheArenasLevelAndHp` |
 | Battle Royale end | One team is left standing for 2 s | That team wins, also its players who fell before | `LastTeamStandingWinsAlsoForItsFallenPlayers` |
-| Battle Royale end | Nobody is left standing | Everyone loses | `NobodyStandingEndsTheMatchWithoutAWinner` |
+| Battle Royale end | Nobody is left standing | The match ends | `NobodyStandingEndsTheMatch` |
+| Battle Royale end | Nobody is left standing, one player died after the other | Who died last wins | `LastPlayerToDieWinsWhenNobodyStands` |
+| Battle Royale end | Nobody is left standing, who died first has more kills | Who died last still wins | `LastDeathWinsAlsoAgainstMoreKills` |
+| Battle Royale end | Nobody is left standing, with teams | The team of the last player to die wins | `TeamWinsWithTheLastDeathOfAnyOfItsPlayers` |
+| Battle Royale end | Two teams end at the same millisecond | More kills wins | `DeathsAtTheSameMillisecondGoToMoreKills` |
+| Battle Royale end | Two teams end at the same millisecond with the same kills | Drawn by lot, the same team in every game | `LevelTeamsAreDrawnByLotTheSameInEveryGame` |
+| Battle Royale end | A rival's game says they died | They are out at once | `RivalWhoseGameToldTheirDeathIsOutAtOnce` |
+| Battle Royale end | The time of a death goes to the other players | It arrives the same | `DeathTimeArrivesAsItWasSent` |
 | Battle Royale end | The last rival is downed, not dead | The match goes on | `MatchGoesOnWhileTheLastRivalIsDowned` |
 | Battle Royale end | A rival is not seen for 10 s | They are out | `RivalNotSeenForTenSecondsIsOut` |
 | Battle Royale end | A rival is dead for 3 s | They are out | `RivalDeadForThreeSecondsIsOut` |
@@ -197,6 +214,7 @@ Steam calls, menus and toasts. Those are tested by playing.
 | Rival mark | A player whose data has not arrived | Not marked yet | `PlayerStillLoadingIsNotMarkedYet` |
 | Rival mark | A player who is already a rival | Not marked again | `RivalIsMarkedOnlyOnce` |
 | Rival mark | A player arrives with the Roundtable's team | It is replaced only in the arena | `RoundtableTeamIsReplacedOnlyInTheArena` |
+| Rival mark | The Executor's beast and the Revenant's family | They become rivals only when their owner is one | `OnlyARivalsBeastAndFamilyBecomeRivals` |
 | Rival mark | The HUD during a match | Only the rivals are hidden | `OnlyRivalsAreHiddenFromTheHud` |
 | Rival mark | A rival's marker id is not readable, or is the local player's | No marker is hidden by it | `MarkerIdThatIsNotTheRivalsIsNotHidden` |
 | Revive guard | A rival hits the downed player | The bleed-out loses 3 s per hit | `EachRivalHitTakesThreeSecondsOffTheBleedOut` |
@@ -242,7 +260,8 @@ Steam calls, menus and toasts. Those are tested by playing.
 | Presence | The Roundtable, or a normal expedition | The menu | `NormalExpeditionIsTheMenu` |
 | Presence | In a custom room | The room's mode and team size | `RoomHasItsModeAndItsTeamSize` |
 | Presence | When it is sent | On a change (at most every 5 s), or every 2 minutes | `HeartbeatGoesOnAChangeOrEveryTwoMinutes` |
-| Queue search | Solo, Duo and Trio | 2, 4 and 6 players | `MatchHasTwoFullTeams` |
+| Queue search | Arena Solo, Duo and Trio | 2, 4 and 6 players | `ArenaHasTwoFullTeams` |
+| Queue search | Battle Royale Solo, Duo and Trio | Always 6 players: 6, 3 and 2 teams | `BattleRoyaleAlwaysHasSixPlayers` |
 | Queue search | `mm_need` smaller than the team | There is still place for a rival | `TestMatchAlwaysHasPlaceForARival` |
 | Queue search | Free-for-All | 6 players, or a party of 3 or more on its own | `FreeForAllTakesSixPlayersOrAWholeParty` |
 | Queue search | Each mode and team size | A queue of its own | `EachQueueMeetsOnlyItself` |
@@ -303,7 +322,9 @@ Steam calls, menus and toasts. Those are tested by playing.
 | Side menu title | One of our menus | NIGHTCLASH | `OurMenuIsCalledNightclash` |
 | Side menu title | The list of loadouts | LOADOUTS and how many are saved | `ListOfLoadoutsSaysHowManyAreSaved` |
 | Side menu title | The menu of a loadout | Its name and summary | `MenuOfALoadoutHasItsName` |
-| Number of Players | The host of a party of 2 or 3 opens the menu | The choice goes up to the party's size | `PartyOfTwoOrThreeChangesTheChoice` |
+| Number of Players | A player alone, or the host of a party of 2 or 3, opens the menu | The choice follows the party's size | `ChoiceFollowsAPartyOfUpToThree` |
+| Number of Players | The first time in a visit to the Roundtable, or the party's size changed | Solo, Duo or Trio as the party's size | `FirstTimeTheChoiceBecomesThePartySize` |
+| Number of Players | The player changes it after that | More than the party stays, less is put back | `LaterOnlyLessThanThePartyIsPutBack` |
 | Number of Players | A party member, or a search is running | The choice is left alone | `ChoiceIsLeftToAPartyMemberAndToASearch` |
 | Console values | A clock time with and without seconds | Read | `ClockTimeIsReadWithAndWithoutSeconds` |
 | Console values | A clock time that does not exist | Refused | `ClockTimeThatDoesNotExistIsRefused` |

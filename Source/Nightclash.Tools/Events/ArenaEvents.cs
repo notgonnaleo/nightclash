@@ -1,4 +1,5 @@
 using Nightclash.Tools.GameData;
+using Nightclash.Shared;
 using Nightclash.Shared.ModFlags;
 using Nightclash.Tools.Params;
 using SoulsFormats;
@@ -58,6 +59,10 @@ public static class ArenaEvents
                 // A player down in a round: "YOU DIED" on their own screen; a player still up on the side that won the round: "RIVAL FELLED".
                 WhenFlagOn(ModEventIds.Arena.DeathBannerEvent, GameFlags.Arena.DeathBannerFlag, ShowBanner(Banner.YouDied)),
                 WhenFlagOn(ModEventIds.Arena.RoundWonBannerEvent, GameFlags.Arena.RoundWonBannerFlag, ShowBanner(Banner.RivalFelled)),
+                // The mod points these two banner rows at our countdown and our score for the length of an Arena match.
+                WhenFlagOn(ModEventIds.Arena.CountdownEvent, GameFlags.Arena.CountdownFlag, Countdown()),
+                WhenFlagOn(ModEventIds.Arena.ScoreEvent, GameFlags.Arena.ScoreFlag,
+                    FadeScreen(0.0f, 0.0f, freezePlayer: true), ShowBanner((Banner)ArenaScoreScreen.BannerRow)),
 
                 // Immortal (whole match) and invincible (between rounds) while the mod holds the flag ON.
                 WhileFlagOn(ModEventIds.Arena.ImmortalEvent, GameFlags.Arena.ImmortalFlag,
@@ -72,6 +77,9 @@ public static class ArenaEvents
                     off: [SetCharacterCollision(LocalPlayerEntity, on: true), SetCharacterGravity(LocalPlayerEntity, on: true)]),
                 WhileFlagOnOnly(ModEventIds.Arena.HideEvent, GameFlags.Arena.HideFlag,
                     on: [SetCharacterEnabled(LocalPlayerEntity, on: false)], off: [SetCharacterEnabled(LocalPlayerEntity, on: true)]),
+
+                DismissSummons(),
+                BattleRoyaleEvents.DeathmatchSound(),
 
                 // The match ending of this game: frozen, the banner, then the return to the Roundtable.
                 MatchEnding(ModEventIds.Arena.WinEvent, GameFlags.Arena.WinFlag, Banner.Victory, ExpeditionWonFlag),
@@ -189,6 +197,23 @@ public static class ArenaEvents
         ]);
 
     /// <summary>
+    /// An event of this game only: sends the Revenant's family away while the mod holds the flag ON, with the effect the game uses for
+    /// it at the Roundtable (m10 1000002220). When the effect ends the game gives the three full HP, and she can summon them again.
+    /// </summary>
+    private static EMEVD.Event DismissSummons()
+    {
+        const int familyAwayEffect = 9621; // MEMORY_MAP §39
+
+        return NewEvent(ModEventIds.Arena.DismissSummonsEvent,
+            NetworkSyncOff(),
+            WaitForFlagOn(GameFlags.Arena.DismissSummonsFlag),
+            SetCharacterEffect(LocalPlayerEntity, familyAwayEffect, on: true),
+            WaitForFlagOff(GameFlags.Arena.DismissSummonsFlag),
+            SetCharacterEffect(LocalPlayerEntity, familyAwayEffect, on: false),
+            Restart());
+    }
+
+    /// <summary>
     /// An event of this game only: waits for `flag`, freezes the player with the screen clear, shows the banner, and after
     /// BannerSeconds goes back to the Roundtable directly or ends the expedition with `resultFlag`.
     /// </summary>
@@ -209,15 +234,32 @@ public static class ArenaEvents
             Restart());
 
     /// <summary>
-    /// An event of this game only: waits for `flag`, turns it OFF, runs `action`, then waits again.
+    /// An event of this game only: waits for `flag`, turns it OFF, runs `actions`, then waits again.
     /// </summary>
-    static EMEVD.Event WhenFlagOn(long eventId, uint flag, EMEVD.Instruction action) =>
+    static EMEVD.Event WhenFlagOn(long eventId, uint flag, params EMEVD.Instruction[] actions) =>
         NewEvent(eventId,
+        [
             NetworkSyncOff(),
             WaitForFlagOn(flag),
             SetFlag(flag, on: false),
-            action,
-            Restart());
+            .. actions,
+            Restart(),
+        ]);
+
+    /// <summary>
+    /// The countdown's banner, which has the sound of its title, with a sound for each number and one for "FIGHT!".
+    /// </summary>
+    static EMEVD.Instruction[] Countdown()
+    {
+        List<EMEVD.Instruction> lines = [ShowBanner((Banner)ArenaCountdown.BannerRow)];
+        for (int number = ArenaCountdown.Seconds; number >= 1; number--)
+        {
+            lines.Add(PlayMenuSound(ArenaCountdown.NumberSoundId));
+            lines.Add(Wait(number > 1 ? 1.0f : 1.0f - ArenaCountdown.FightSoundLeadSeconds));
+        }
+        lines.Add(PlayMenuSound(ArenaCountdown.FightSoundId));
+        return [.. lines];
+    }
 
     /// <summary>
     /// The match mode flag `on` ON (none for null) and the other two OFF, then wait a second and read the card again.

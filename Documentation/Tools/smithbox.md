@@ -1,24 +1,27 @@
 # Smithbox
 
-> These are the steps we used for **version 2.2.6**, checked on 2026-12-22.
+> These are the steps we used for **version 3.0.0**, checked on 2026-12-27.
 > If something here does not match what you see, follow the official page instead: https://github.com/vawser/Smithbox
 
-`Nightclash.Tools` uses the libraries inside it to build our game data. The program itself is also a good param, map and text editor.
+`Nightclash.Tools` and `Nightclash.Gfx` use the libraries inside it to build our game data. The program itself is also a good param, map and text editor.
 
-**Use version 2.2.6.** We did not test the newer ones, and only this one's writer gave us a `regulation.bin` that the game loads.
+**Use version 3.0.0.** The older ones keep their libraries in other folders and under other names.
 
 ## Install
-1. Open [version 2.2.6](https://github.com/vawser/Smithbox/releases/tag/2.2.6) and download `Smithbox_2_2_6_2026_09_20_b.zip`.
-2. Unpack it into `Z:\Tools\Smithbox-2.2.6`, the folder the project looks for.
+1. Open [version 3.0.0](https://github.com/vawser/Smithbox/releases/tag/3.0.0) and download `Smithbox-3.0.0.zip`.
+2. Unpack it into `Z:\Tools\Smithbox-3.0.0`, the folder the project looks for.
 
-If you use another folder, create `Source/Nightclash.Tools/Nightclash.Tools.csproj.user` with it (git ignores this file):
-```xml
-<Project>
-  <PropertyGroup>
-    <SmithboxDir>C:\Tools\Smithbox-2.2.6</SmithboxDir>
-  </PropertyGroup>
-</Project>
+The build also takes one file from the game's own folder, `oo2core_9_win64.dll`, which Smithbox no longer brings.
+
+The two folders are in `Source/Directory.Build.props`. If yours are others, do not change that file: create environment variables with the same names, then open the terminal or Visual Studio again.
+```powershell
+[Environment]::SetEnvironmentVariable("SmithboxDir", "C:\Tools\Smithbox-3.0.0", "User")
 ```
+```powershell
+[Environment]::SetEnvironmentVariable("NightreignDir", "C:\Games\ELDEN RING NIGHTREIGN\Game", "User")
+```
+
+If you had version 2.2.6 with its folder in `Source/Nightclash.Tools/Nightclash.Tools.csproj.user`, delete the `SmithboxDir` line there.
 
 ## Check
 ```powershell
@@ -26,4 +29,4 @@ dotnet build Source/Nightclash.Tools
 ```
 
 ## Problems
-- **`SoulsFormats` could not be found:** the folder is wrong. `Andre.SoulsFormats.dll` must be directly inside it.
+- **`SoulsFormats` could not be found:** the folder is wrong. `Andre.SoulsFormats.dll` must be in `Libs` inside it.

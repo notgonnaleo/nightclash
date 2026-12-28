@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.Configuration;
+using Nightclash.Gfx.Files;
 using Nightclash.Shared.Models;
 using Nightclash.Tools;
 using Nightclash.Tools.GameData;
@@ -10,6 +11,7 @@ using Nightclash.Tools.Releases;
 // Nightclash.Tools param <ParamName> [--unpacked <folder>] = prints the rows of one param of the original regulation.bin (You can see the options of params by using Smithbox)
 // Nightclash.Tools navgrid [--unpacked <folder>] = builds Source/Nightclash.Mod/Data/island.navgrid (the island's walkable cells and heights, from the game's navmeshes) and a picture in Build/navgrid
 // Nightclash.Tools itemnames [--unpacked <folder>] = writes Source/Nightclash.Launcher/Assets/item-names.json (the names the launcher shows for a loadout)
+// Nightclash.Tools uigallery [--unpacked <folder>] = builds Build/ui-gallery/index.html, a page with the game's menu textures to pick from when making a screen (UI_GUIDE.md)
 // Nightclash.Tools build mod <version | --beta | --stable> [--unpacked <folder>] [--esdtool <esdtool.exe>] [--me3 <folder>] = builds the files of a release in Releases/mod/<version> (Nightclash.zip and release.json); --beta and --stable take the next number from our server; needs the same settings as upload
 // Nightclash.Tools build launcher <version | --beta | --stable> = builds the files of a launcher release in Releases/launcher/<version> (Nightclash-Launcher.exe and release.json); the same settings as build mod
 // Nightclash.Tools upload mod <version | --beta> = uploads the beta in Releases/mod/<version> to our server; --beta takes the last one built; needs the settings Server:NightclashApiUrl, Admin:User and Admin:Password
@@ -20,12 +22,13 @@ const string Usage =
     "       Nightclash.Tools param <ParamName> [--unpacked <unpacked game folder>]\n" + // This reads the params inside the regulation.bin. You need a thirdparty tool to see the options probably
     "       Nightclash.Tools navgrid [--unpacked <unpacked game folder>]\n" +
     "       Nightclash.Tools itemnames [--unpacked <unpacked game folder>]\n" +
+    "       Nightclash.Tools uigallery [--unpacked <unpacked game folder>]\n" +
     "       Nightclash.Tools build mod <version | --beta | --stable> [--unpacked <unpacked game folder>] [--esdtool <esdtool.exe>] [--me3 <me3 folder>]\n" +
     "       Nightclash.Tools build launcher <version | --beta | --stable>\n" +
     "       Nightclash.Tools upload mod <version | --beta>\n" +
     "       Nightclash.Tools upload launcher <version | --beta | --stable>";
 
-if (args.Length == 0 || args[0] is not ("gamedata" or "param" or "navgrid" or "itemnames" or "build" or "upload"))
+if (args.Length == 0 || args[0] is not ("gamedata" or "param" or "navgrid" or "itemnames" or "uigallery" or "build" or "upload"))
 {
     Console.Error.WriteLine(Usage);
     return 2;
@@ -63,7 +66,7 @@ else if (command is "build" or "upload")
 }
 bool isModBuild = command == "build" && productType == ProductType.Mod;
 
-string unpacked = GameDataCommand.DefaultUnpacked;
+string unpacked = UnpackedGame.DefaultFolder;
 string esdTool = EsdTool.DefaultPath;
 string me3 = BuildReleaseCommand.DefaultMe3Directory;
 for (int i = firstOption; i < args.Length; i++)
@@ -107,6 +110,10 @@ try
         NavGridCommand.Run(repoRoot, unpacked);
     else if (command == "itemnames")
         ItemNamesCommand.Run(repoRoot, unpacked);
+    else if (command == "uigallery")
+    {
+        UiGalleryCommand.Run(repoRoot, unpacked);
+    }
     else if (command == "build" && productType == ProductType.Launcher)
     {
         BuildLauncherCommand.Run(repoRoot, name!, settings["Server:NightclashApiUrl"]);

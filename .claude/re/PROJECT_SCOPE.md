@@ -52,11 +52,13 @@ After either mode ends, the winner receives a victory screen. Every participant 
     Runes stay where the player died and must be picked up again, as in vanilla. A downed player revived by an ally did not die: no
     hawk.
   - **The deathmatch.** When Night 2's final circle reaches its vanilla final size (radius 40 m, MEMORY_MAP §16), every player gets the
-    toast **"Deathmatch started, you are on your own now."** From then on **any** death (a rival, the tide, a mob or a fall) is a
+    toast **"Deathmatch started, you are on your own now."** and the game's sound of the night's arrival (2026-12-27). From then on **any** death (a rival, the tide, a mob or a fall) is a
     **defeat** (out for good, no respawn; changed if players complain, 2026-12-10). Relics stay vanilla. The circle
     holds that size for **2 minutes** (5 until 2026-12-11), then closes until the tide covers the whole map, and every player gets the toast **"No mercy, good
     luck"**: the tide forces the end.
 - The match ends the moment one player or team is left. A night is not a round of its own.
+- When the last players die together (the tide), the one who died last wins, even by a moment; in Duo / Trio, the team whose last player
+  died last (Leonardo, 2026-12-24). Kills count only at the very same millisecond; with the same kills too, the winner is drawn by lot.
 - The last player (team) wins (victory screen); everyone else gets the expedition's failure ending (defeat screen).
 - There is no Day 3 and no Nightlord. A night has no boss and no minions.
 - A defeated player becomes a spectator, or leaves for the Roundtable and searches another match.
@@ -106,7 +108,7 @@ When one player (or team) is the last standing:
 
 ### 5. Time limit
 - If the game has a maximum time per expedition, the match uses it and **everyone loses** when it runs out.
-- If the game has none, the mod defines one. **Seen 2026-11-07 (`tide-close-lab`, one PC):** when our night-2 fallback sets 7507 after 600 s, the game does nothing visible: no morning, no Day 3, no ending; the clock stays at 23:59:59 and the circle at its final size, and the expedition goes on. So the game has no limit of its own. **Decision (Leonardo, 2026-11-07, changed 2026-12-10): no timer; the deathmatch circle holds its vanilla final size for 5 minutes, then closes over the whole map (§1), and the tide ends the match.** A most-kills tiebreak for edge cases (simultaneous deaths, a stalemate) is a future investigation. Open: whether the tide still hurts after 7507 (LOCAL lost rain SpEffect 99811 at 7507 while standing outside the circle; god mode was on, so the damage was not seen).
+- If the game has none, the mod defines one. **Seen 2026-11-07 (`tide-close-lab`, one PC):** when our night-2 fallback sets 7507 after 600 s, the game does nothing visible: no morning, no Day 3, no ending; the clock stays at 23:59:59 and the circle at its final size, and the expedition goes on. So the game has no limit of its own. **Decision (Leonardo, 2026-11-07, changed 2026-12-10): no timer; the deathmatch circle holds its vanilla final size for 5 minutes, then closes over the whole map (§1), and the tide ends the match.** Simultaneous deaths: §1. Open: whether the tide still hurts after 7507 (LOCAL lost rain SpEffect 99811 at 7507 while standing outside the circle; god mode was on, so the damage was not seen).
 
 ### 6. Rules about information and fairness
 - **Rivals are invisible on the HUD:** a rival is on no map, compass, party bar or name tag, and the map pins a rival places are hidden too. Teammates stay visible. Life bars stay vanilla; the lock-on target is named only by the game's own enemy bar (no second name tag).
@@ -208,7 +210,7 @@ progress is in `.claude/CSHARP_PORT.md`.
 | Item drop (weapons, talismans, consumables), level kept | **Built** (`mi-rw3-items`); other item types not dropped (accepted); two-PC check left |
 | Runes discarded on defeat | **Built** (nothing drops them) |
 | Team-only rune sharing | **Built** (`mi-rw8-runes`); Duo / Trio teammate case open |
-| HUD hiding of rivals (map, compass, bars, name tags, pins) | **Built** (`mi-rw9-rivals`, `mi-rw9-markers`); pin toast "Ally is showing location" still leaks the area |
+| HUD hiding of rivals (map, compass, bars, name tags, pins) | **Built** (`mi-rw9-rivals`, `mi-rw9-markers`); a rival marker's sounds and toasts are cut too since 2026-12-26 |
 | Enemy strength by team size | **Built**, accepted by Leonardo (2026-11-01) |
 | Hawk crossing | **Built**, on by default; not run in a Friend Session |
 | Solo / Duo / Trio queue, 6-player matches | Solo queue works over real Steam with 2 players; 6 players and Duo / Trio queues only in automated tests (MM-6) |

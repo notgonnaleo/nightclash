@@ -23,19 +23,63 @@ public static class PvpModule
         else if (local.Team != TeamType.Coop)
             return;
 
+        if (PlayerRepository.UpdateRivalsToOnlyEnemies())
+            Log.Info("pvp: rivals are now only enemies, they no longer get what is meant for allies");
+
         foreach (Player player in players)
         {
             if (player.IsLocalPlayer)
                 continue; // never mark ourselves: Sites of Grace stop working
 
             TeamType? team = GetNewTeam(player, MatchTeams.IsTeammate(player), directArena);
-            if (team == null)
-                continue;
+            if (team != null)
+            {
+                PlayerRepository.UpdateTeamType(player, team.Value);
+                if (team == TeamType.Indiscriminate)
+                    Log.Info($"pvp: slot {player.Slot} (steam {player.SteamId}) is now a rival");
+            }
 
-            PlayerRepository.UpdateTeamType(player, team.Value);
-            if (team == TeamType.Indiscriminate)
-                Log.Info($"pvp: slot {player.Slot} (steam {player.SteamId}) is now a rival");
+            if (IsRival(player, team))
+            {
+                int companions = UpdateCompanionsToRivals(player);
+                if (companions > 0)
+                    Log.Info($"pvp: {companions} character(s) of slot {player.Slot} (Executor's beast, Revenant's family) are now rivals");
+            }
         }
+    }
+
+    /// <summary>
+    /// Makes the companions of a rival (the Executor's beast, the Revenant's family) rivals too: the game counts them as friends
+    /// of every player. Returns how many changed.
+    /// </summary>
+    private static int UpdateCompanionsToRivals(Player rival)
+    {
+        int changed = 0;
+        foreach (Companion companion in CompanionRepository.GetCompanions(rival))
+        {
+            if (IsFriendOfEveryPlayer(companion.Team) && CompanionRepository.UpdateTeamType(companion, TeamType.Indiscriminate))
+            {
+                changed++;
+            }
+        }
+        return changed;
+    }
+
+    /// <summary>
+    /// Whether a companion still has the team the game gave it. Any other team is one we already changed or do not understand,
+    /// so it stays.
+    /// </summary>
+    internal static bool IsFriendOfEveryPlayer(TeamType companionTeam)
+    {
+        return companionTeam == TeamType.RoundtablePlayer || companionTeam == TeamType.SpiritSummon;
+    }
+
+    /// <summary>
+    /// Whether another player is a rival: marked before, or just now (`newTeam`).
+    /// </summary>
+    internal static bool IsRival(Player player, TeamType? newTeam)
+    {
+        return newTeam == TeamType.Indiscriminate || player.Team == TeamType.Indiscriminate;
     }
 
     /// <summary>
