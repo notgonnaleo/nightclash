@@ -192,3 +192,9 @@ Read when you touch the area named in a bullet, or before debugging something od
 - **Rows of a talk menu** (`AddTalkListDataAlt`): the game shows them by their number (first argument), not in the order of the calls
   `[VERIFIED: in game 2026-12-26: "Open room", called first with number 7, was not the first row; numbered 3, below the others' numbers, it is
   (Leonardo)]`. Give the rows numbers that go up from top to bottom.
+- **Not seen is not gone** (2026-12-27): the game's player list is empty during a map load, and another player shows in it only seconds after the
+  own load (up to 8.2 s seen). A host that ended the match after 5 s alone threw out a player who came at 6.5 s. Ask whether their mod is still
+  heard (`MessageBus.GetLastHeardMs`), not only whether they are seen.
+- **Two warp flags ON at once** (2026-12-27): the expedition's events run only once everybody is loaded, so the warp into the arena and the way
+  back to the Roundtable were both waiting and went off together; the player ended in the arena, alone. Turn the first flag OFF before asking for the
+  other (`ArenaModule.CancelEntry`).

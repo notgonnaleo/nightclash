@@ -159,9 +159,18 @@ public class ArenaRoundTests
     {
         List<Player> oneRival = [new Player { Slot = 1, Team = TeamType.Indiscriminate }];
 
-        Assert.True(ArenaRoundModule.CanStartFirstRound(oneRival, here: 2, expected: 2, waitedMs: 0));
-        Assert.False(ArenaRoundModule.CanStartFirstRound(oneRival, here: 2, expected: 4, waitedMs: 29999));
-        Assert.True(ArenaRoundModule.CanStartFirstRound(oneRival, here: 2, expected: 4, waitedMs: 30000));
+        Assert.True(ArenaRoundModule.CanStartFirstRound(oneRival, here: 2, expected: 2, waitedMs: 0, isSomeoneLoading: false));
+        Assert.False(ArenaRoundModule.CanStartFirstRound(oneRival, here: 2, expected: 4, waitedMs: 29999, isSomeoneLoading: false));
+        Assert.True(ArenaRoundModule.CanStartFirstRound(oneRival, here: 2, expected: 4, waitedMs: 30000, isSomeoneLoading: false));
+    }
+
+    [Fact]
+    public void FirstRoundWaitsLongerForAPlayerWhoIsLoading()
+    {
+        List<Player> oneRival = [new Player { Slot = 1, Team = TeamType.Indiscriminate }];
+
+        Assert.False(ArenaRoundModule.CanStartFirstRound(oneRival, here: 2, expected: 4, waitedMs: 45000, isSomeoneLoading: true));
+        Assert.True(ArenaRoundModule.CanStartFirstRound(oneRival, here: 4, expected: 4, waitedMs: 45000, isSomeoneLoading: false));
     }
 
     [Fact]
@@ -169,8 +178,8 @@ public class ArenaRoundTests
     {
         List<Player> notMarkedYet = [new Player { Slot = 1, Team = TeamType.Coop }];
 
-        Assert.False(ArenaRoundModule.CanStartFirstRound([], here: 1, expected: 2, waitedMs: 60000));
-        Assert.False(ArenaRoundModule.CanStartFirstRound(notMarkedYet, here: 2, expected: 2, waitedMs: 60000));
+        Assert.False(ArenaRoundModule.CanStartFirstRound([], here: 1, expected: 2, waitedMs: 60000, isSomeoneLoading: false));
+        Assert.False(ArenaRoundModule.CanStartFirstRound(notMarkedYet, here: 2, expected: 2, waitedMs: 60000, isSomeoneLoading: false));
     }
 
     [Theory]

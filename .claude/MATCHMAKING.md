@@ -123,6 +123,17 @@ The SC lobby carries `inviteParam = "0"` (written by the game) plus SC's `nrsc_l
 | Left the Roundtable while searching | dropped from the queue after 3 s (not in MATCH READY: a joiner's world reloads when it joins) |
 | Quiet invite armed | only while host + MATCH READY + no SC lobby yet, plus 5 s after the lobby appears |
 
+**In the match (C# mod, 2026-12-27; `WatchMatchSession`).** Every mod says "I am here" to the match's other players every 3 s, from the match found
+until it is back at the Roundtable, also during a map load `[HYPOTHESIS: the messages arrive during a load; first real test pending]`.
+
+| What a game notices | What it does |
+|---|---|
+| It has no session | After 5 s: back to the Roundtable, "Connection lost: the match ended" |
+| It hosts, sees nobody, but hears somebody | They are loading: it waits, up to 60 s |
+| It hosts, sees nobody and heard nobody for 10 s | They are gone: back to the Roundtable |
+| The way back was asked for and it is still in the expedition 15 s later | It asks again |
+| First Arena round, some players here, one still loading | Waits for them up to 60 s (30 s when they are not heard) |
+
 ## 6. Settings (`<Game>\NightreignPvP\nrpvp.toml`)
 
 | Setting | Player zip | Meaning |

@@ -15,6 +15,7 @@ public class MessageBusTests
     {
         MessageBus.transport = transport;
         MessageBus.SetPlayers([]);
+        MessageBus.UpdateMatchPlayers([]);
         MessageBus.Pump(); // whatever another test left waiting goes to nobody
     }
 
@@ -69,6 +70,35 @@ public class MessageBusTests
         MessageBus.Pump();
 
         Assert.Empty(MessageBus.Take(MessageBus.Topics.Hello));
+    }
+
+    [Fact]
+    public void PlayerOfTheMatchWhoIsNotSeenOnlyGetsTheHello()
+    {
+        const ushort Topic = 105;
+
+        MessageBus.lastHello = 0; // the next hello is due
+        MessageBus.SetPlayers([GetPlayer(2)]);
+        MessageBus.UpdateMatchPlayers([2, 3]);
+        MessageBus.Publish(Topic, key: 7, value: 9);
+        MessageBus.Pump();
+
+        Assert.Equal([2UL, 3UL], transport.Sent.Where(sent => sent.Message.Topic == MessageBus.Topics.Hello).Select(sent => sent.To));
+        Assert.Equal([2UL], transport.Sent.Where(sent => sent.Message.Topic == Topic).Select(sent => sent.To));
+    }
+
+    [Fact]
+    public void HelloDuringAMapLoadTellsWhenThePlayerWasHeard()
+    {
+        const ulong Player = 50;
+        long before = Environment.TickCount64;
+
+        MessageBus.UpdateMatchPlayers([Player]); // the player list is empty: this game is loading
+        Assert.Null(MessageBus.GetLastHeardMs(Player));
+        transport.Arrive(from: Player, new MatchMessage(MessageBus.Topics.Hello, Key: 0, Value: 0));
+        MessageBus.Pump();
+
+        Assert.InRange(MessageBus.GetLastHeardMs(Player) ?? 0, before, Environment.TickCount64);
     }
 
     [Fact]

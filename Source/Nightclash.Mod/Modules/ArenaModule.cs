@@ -61,7 +61,7 @@ public static class ArenaModule
         WaitWarp,       // black screen and warp flag ON, waiting for event 99100900 to take the flag
         WaitArrival,    // warping: waiting for the player to stand at the arrival point
         CheckSpawn,     // moved to the spawn: waiting for the move to hold
-        Failed,         // the entry timed out before reaching a spawn
+        Failed,         // the entry timed out before reaching a spawn, or the match ended before the warp
         Done,           // on the spawn with the loadout, the screen still black: ArenaRoundModule goes on from here
     }
 
@@ -363,6 +363,21 @@ public static class ArenaModule
         EventFlagRepository.UpdateFlag(cameraFlag, true);
         lastMoveMs = now;
         Log.Info($"[ARENA] moved from {Format(local.Position)} to spawn {spawnName} {Format(spawnPosition)}, yaw {spawnYaw:F0}");
+    }
+
+    /// <summary>
+    /// The match ended before this player was warped: no warp into the arena any more. Too late once the warp started.
+    /// </summary>
+    internal static void CancelEntry()
+    {
+        bool isBeforeWarp = step == Step.WaitExpedition || step == Step.WaitWarp;
+        if (!MatchModeModule.Current.IsArena() || !isBeforeWarp)
+        {
+            return;
+        }
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.WarpFlag, false);
+        Log.Info($"[ARENA] entry cancelled (step {step}): the match ended");
+        step = Step.Failed;
     }
 
     /// <summary>
