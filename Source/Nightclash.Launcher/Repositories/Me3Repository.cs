@@ -46,6 +46,20 @@ public static class Me3Repository
     }
 
     /// <summary>
+    /// Waits for the player to close the game. me3 is open before the game is, so a game that still loads counts too.
+    /// </summary>
+    public static async Task WaitForGameToClose()
+    {
+        TimeSpan pause = TimeSpan.FromSeconds(5);
+
+        do
+        {
+            await Task.Delay(pause);
+        }
+        while (GameFilesRepository.IsGameRunning() || Process.GetProcessesByName("me3").Length > 0);
+    }
+
+    /// <summary>
     /// What me3 loads, written again on every start: Seamless Co-op first, then the mod, then our game data.
     /// It never turns the official servers on (start_online), and it sets no save file: Seamless Co-op chooses its own.
     /// </summary>

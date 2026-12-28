@@ -41,4 +41,12 @@ public static class PlayService
             return "Windows did not let the launcher use the game's folder. Close anything that uses it and try again.";
         }
     }
+
+    /// <summary>
+    /// Waits for the player to close the game.
+    /// </summary>
+    public static Task WaitForGameToClose()
+    {
+        return Me3Repository.WaitForGameToClose();
+    }
 }

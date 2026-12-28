@@ -56,7 +56,9 @@
 
 ## Logs
 - The launcher sends the mod's logs to our server by itself (`POST /v1/logs`), in beta and stable, with no way to turn it off. The sign-in page and Settings tell the player.
-- It happens when the launcher opens, and after a sign-in. The launcher closes when the game starts, so the log of a match arrives the next time the launcher opens. Need one now? Ask the player to open it.
+- It happens when the game closes, when the launcher opens, and after a sign-in. While the player is in the game the launcher waits in the system tray. When the game closes it sends the log and closes too.
+- A click on the tray icon opens the launcher. While the game is open, X puts it back in the tray, and Exit in the icon's menu really closes it: that log goes the next time the launcher opens. A launcher the player has open when the game closes stays open.
+- With two launchers open only one sends, so no log goes twice.
 - One zip per log, the oldest first. `launcher.json` keeps how far it got (`LogsSentUntil`), so a log goes only once.
 - With no server or no internet they wait for the next time, up to 7 days. Nothing is sent while the game is open: it still writes in its log.
 - A log over 64 MB is refused by the server and skipped (the biggest we had was 24 MB: 1.1 MB zipped).
@@ -72,7 +74,7 @@
 PLAY is on when the setup has nothing left to install and the game is closed. It starts the game with the me3 that comes in the mod's zip (`Me3Repository`), never through Steam or `start_protected_game.exe`:
 - The launcher writes `nightclash.me3.toml` in the mod's folder on every start: Seamless Co-op first, then the mod, then the game data. The official servers stay blocked, which is me3's default.
 - Then it runs `me3.exe launch -g nightreign -e <nightreign.exe> -p <that file>`.
-- me3 stays open as long as the game does. Still open after 8 seconds: the game is starting and the launcher closes. Stopped with an error before that: the launcher stays open and says so.
+- me3 stays open as long as the game does. Still open after 8 seconds: the game is starting and the launcher goes to the system tray. Stopped with an error before that: the launcher stays open and says so.
 - It does not start, and says why, when the game is already running, when a file is missing, or when `save_file_extension` in Seamless Co-op's `nrsc_settings.ini` is `sl2`: the game would write over the Steam save.
 - me3 keeps a log of every start in `%LOCALAPPDATA%\garyttierney\me3\data\logs`.
 

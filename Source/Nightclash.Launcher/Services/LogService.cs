@@ -29,6 +29,24 @@ public static class LogService
     /// </summary>
     public static async Task SendNewLogs(long steamId)
     {
+        // The player can have two launchers open, one of them next to the clock: only one sends, so no log goes twice.
+        using Semaphore sending = new(1, 1, "Nightclash.Launcher.SendLogs");
+        if (!sending.WaitOne(0))
+        {
+            return;
+        }
+        try
+        {
+            await SendLogsInOrder(steamId);
+        }
+        finally
+        {
+            sending.Release();
+        }
+    }
+
+    private static async Task SendLogsInOrder(long steamId)
+    {
         TimeSpan oldestLog = TimeSpan.FromDays(7);
 
         string? gameDirectory = GameFilesRepository.GetGameDirectory();
