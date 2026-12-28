@@ -140,14 +140,24 @@ public partial class MainWindow : Window
         if (_trayIcon == null)
         {
             NativeMenuItem open = new("Open");
-            open.Click += (_, _) => ShowFromTray();
+            open.Click += OnTrayOpenClick;
             NativeMenuItem exit = new("Exit");
-            exit.Click += (_, _) => Close();
+            exit.Click += OnTrayExitClick;
             _trayIcon = new TrayIcon { Icon = Icon, ToolTipText = "Nightclash", Menu = new NativeMenu { open, exit } };
-            _trayIcon.Clicked += (_, _) => ShowFromTray();
+            _trayIcon.Clicked += OnTrayOpenClick;
             TrayIcon.SetIcons(Application.Current!, [_trayIcon]); // Windows only shows an icon the application has
         }
         _trayIcon.IsVisible = isVisible;
+    }
+
+    private void OnTrayOpenClick(object? sender, EventArgs e)
+    {
+        ShowFromTray();
+    }
+
+    private void OnTrayExitClick(object? sender, EventArgs e)
+    {
+        Close();
     }
 
     /// <summary>
