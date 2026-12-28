@@ -66,33 +66,48 @@ public static class PlayerRepository
     /// GAME THREAD. Kills the player at once, with no downed state, as a fall off a cliff does: the player gets SpEffect 102130
     /// ("die at once": the player script then skips the down and ends one already running, archive/research/M5-8-death.md),
     /// then the game's own "force character death" (event command 2004[4]) takes HP to 0. The SpEffect is taken off again
-    /// about 2 s later, or every later 0 HP would kill at once too. Only works on this game's own player: another player's HP
+    /// a few seconds later, or every later 0 HP would kill at once too. Only works on this game's own player and bots: another player's HP
     /// belongs to their game. False when the player is no longer in the game or the game build does not match (nothing is called).
     /// </summary>
     public static unsafe bool KillPlayer(Player player)
     {
-        // The first bytes of the three game functions on 1.03.3: a patched game moves them, and calling a wrong address crashes.
+        // The first bytes of the game function on 1.03.3: a patched game moves it, and calling a wrong address crashes.
+        if (!HasExpectedBytes(Offsets.GameFunctions.ForceDeath, [0x48, 0x85, 0xC9, 0x74, 0x12, 0x84, 0xD2, 0x75, 0x07, 0x80, 0x89, 0xF4])
+            || !UpdateInstantDeath(player, true))
+        {
+            return false;
+        }
+
+        const byte NormalDeath = 1; // 0 would also mark the death "no runes" on the character
+        const int RemovedAfterMs = 2000; // the player script has long decided by then
+        const int RemovedAfterMsWhenDowned = 6000; // it only looks at the SpEffect after the fall, about 3 s after the down
+
+        ((delegate* unmanaged<nint, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.ForceDeath))(player.Address, NormalDeath);
+
+        // The removal goes back to the game thread, and only if the player is still in the game then.
+        Task.Delay(player.CombatState == 1 ? RemovedAfterMsWhenDowned : RemovedAfterMs).ContinueWith(_ => GameThread.Enqueue(() => UpdateInstantDeath(player, false)));
+        return true;
+    }
+
+    /// <summary>
+    /// GAME THREAD. From now on the player dies at 0 HP instead of being downed (SpEffect 102130), or is downed as usual again. One who
+    /// lies downed dies as soon as the fall is over. Only works on this game's own player and bots. False when the player is no longer
+    /// in the game or the game build does not match (nothing is called).
+    /// </summary>
+    public static unsafe bool UpdateInstantDeath(Player player, bool diesAtOnce)
+    {
+        const int InstantDeathSpEffect = 102130;
+
+        // The first bytes of the two game functions on 1.03.3, as above.
         if (GetPhysicsModuleAddress(player) == 0
-            || !HasExpectedBytes(Offsets.GameFunctions.ForceDeath, [0x48, 0x85, 0xC9, 0x74, 0x12, 0x84, 0xD2, 0x75, 0x07, 0x80, 0x89, 0xF4])
             || !HasExpectedBytes(Offsets.GameFunctions.AddSpEffect, [0x48, 0x89, 0x74, 0x24, 0x18, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x8B, 0xF2])
             || !HasExpectedBytes(Offsets.GameFunctions.RemoveSpEffect, [0x48, 0x89, 0x5C, 0x24, 0x18, 0x56, 0x48, 0x83, 0xEC, 0x20, 0x8B, 0xF2]))
         {
             return false;
         }
 
-        const int InstantDeathSpEffect = 102130;
-        const byte NormalDeath = 1; // 0 would also mark the death "no runes" on the character
-        const int MillisecondsBeforeRemoving = 2000; // the player script has long decided by then
-
-        ((delegate* unmanaged<nint, int, byte>)(GameMemory.ExeBase + Offsets.GameFunctions.AddSpEffect))(player.Address, InstantDeathSpEffect);
-        ((delegate* unmanaged<nint, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.ForceDeath))(player.Address, NormalDeath);
-
-        // The removal goes back to the game thread, and only if the player is still in the game then.
-        Task.Delay(MillisecondsBeforeRemoving).ContinueWith(_ => GameThread.Enqueue(() =>
-        {
-            if (GetPhysicsModuleAddress(player) != 0)
-                ((delegate* unmanaged<nint, int, byte>)(GameMemory.ExeBase + Offsets.GameFunctions.RemoveSpEffect))(player.Address, InstantDeathSpEffect);
-        }));
+        int function = diesAtOnce ? Offsets.GameFunctions.AddSpEffect : Offsets.GameFunctions.RemoveSpEffect;
+        ((delegate* unmanaged<nint, int, byte>)(GameMemory.ExeBase + function))(player.Address, InstantDeathSpEffect);
         return true;
     }
 
@@ -570,7 +585,7 @@ public static class PlayerRepository
     /// Where the player's physics module is (the part of the character that holds its position and facing), or 0 when the
     /// player is no longer in the game or the module is not what we expect.
     /// </summary>
-    private static nint GetPhysicsModuleAddress(Player player)
+    internal static nint GetPhysicsModuleAddress(Player player)
     {
         if (GameMemory.Read<nint>(player.Address) != GameMemory.ExeBase + Offsets.Executable.PlayerClassTable)
         {

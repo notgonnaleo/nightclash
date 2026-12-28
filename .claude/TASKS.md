@@ -382,7 +382,7 @@ Acceptance: a whole Arena 1v1 and an Arena 2v2 with a bot teammate: bots on thei
 their deaths on the killfeed, the match decided. Then a testing-log entry, and MEMORY_MAP §42 from hypothesis to verified.
 
 ### BOTS-3 — Battle Royale with bots
-Owner: OPUS | Status: built 2026-12-28, after BOTS-2 passes
+Owner: OPUS | Status: second run 2026-12-28 played to the end; tide, deathmatch, beaten bots that did not die and the late first fight fixed after it, third run pending
 Acceptance: a whole match against 5 bots: they farm, level up, leave the tide, come back before the deathmatch and not after it, and the match
 is decided. Difficulty set with Leonardo after it.
 

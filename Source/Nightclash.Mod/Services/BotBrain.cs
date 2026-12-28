@@ -39,12 +39,27 @@ internal static class BotBrain
     }
 
     /// <summary>
-    /// Battle Royale, for a bot against the local player: out of the tide first, then a rival it sees, then its own team, then the
-    /// nearest enemy. In the deathmatch only rivals count, however far. With nothing of all that it looks for a rival too.
+    /// The bot has to run up to its opponent now. From 15 to 22 m the game's AI only steps sideways in a fight, for as long as the
+    /// opponent stays there (MEMORY_MAP §42). `isClosingIn`: it is running already, and goes on until it is really close.
+    /// </summary>
+    public static bool ShouldCloseIn(bool isClosingIn, float distance)
+    {
+        const float StartsFrom = 14f;
+        const float StopsAt = 9f;
+        const float ComesByItselfFrom = 25f;
+
+        return distance < ComesByItselfFrom && distance > (isClosingIn ? StopsAt : StartsFrom);
+    }
+
+    /// <summary>
+    /// Battle Royale, for a bot against the local player: out of the tide first, then the local player, from far away, then another
+    /// rival it sees, then its own team, then the nearest enemy. In the deathmatch only rivals count, however far. With nothing of all that it looks for a rival too.
     /// `enemies`: the ones it may farm. `leader`: the first of its team, null when that is the bot itself.
     /// </summary>
     public static BotGoal GetBattleRoyaleGoal(Player bot, List<Player> rivals, List<Character> enemies, Player? leader, TideCircle? circle, bool isDeathmatch, ulong? current)
     {
+        const float HuntsPlayerWithin = 130f;
+        const float LosesPlayerBeyond = 160f;
         const float SeesRivalsWithin = 35f;
         const float FightsBackWithin = 14f;
         const float FarmsWithin = 200f;
@@ -55,6 +70,12 @@ internal static class BotBrain
         if (refuge != null && !(isDeathmatch && isRivalClose))
         {
             return new BotGoal(refuge, null);
+        }
+
+        Player? player = rivals.Find(rival => rival.IsLocalPlayer);
+        if (!isDeathmatch && player != null && Vector3.Distance(player.Position, bot.Position) <= (player.Handle == current ? LosesPlayerBeyond : HuntsPlayerWithin))
+        {
+            return new BotGoal(null, player.Handle);
         }
 
         ulong? rival = GetNearest(bot.Position, rivals, current, isDeathmatch ? float.MaxValue : SeesRivalsWithin);
@@ -125,7 +146,7 @@ internal static class BotBrain
     /// </summary>
     public static Vector3? GetStartPlace(Vector3 local, List<Vector3> others, List<Character> enemies, TideCircle? circle)
     {
-        const float Nearest = 110f;
+        const float Nearest = 150f; // nearer it would go after the player at once
         const float Farthest = 380f;
         const float MostHeight = 60f; // higher or lower is another level of the map
         const float FromOthers = 80f;
@@ -148,5 +169,85 @@ internal static class BotBrain
             }
         }
         return best;
+    }
+
+    /// <summary>
+    /// Where a bot far away is brought to: beside a living enemy near enough to go after the local player, and too far for them to see it
+    /// appear. `ideal`: the metres from the player it should be, a little more or less is fine. At their height and on the side it was on, when there is an enemy: from a ledge above them it finds no way down. Null when there is none in any direction.
+    /// </summary>
+    public static Vector3? GetHuntPlace(Vector3 local, Vector3 bot, List<Character> enemies, TideCircle? circle, float ideal)
+    {
+        float nearest = ideal * 0.7f;
+        float farthest = ideal * 1.4f;
+        const float MostHeight = 60f;
+        const float SameHeight = 8f;
+
+        return enemies.Select(enemy => enemy.Position)
+            .Where(place => GetFlatDistance(local, place) >= nearest && GetFlatDistance(local, place) <= farthest && Math.Abs(local.Y - place.Y) <= MostHeight && IsInside(place, circle))
+            .OrderBy(place => Math.Abs(local.Y - place.Y) <= SameHeight ? 0 : 1)
+            .ThenBy(place => IsOnTheSameSide(local, bot, place) ? 0 : 1)
+            .ThenBy(place => Math.Abs(GetFlatDistance(local, place) - ideal))
+            .Cast<Vector3?>()
+            .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// The bot keeps the local player busy: it fights them, or it is on its way and gets nearer.
+    /// </summary>
+    public static bool IsOnPlayer(float distance, bool isComing)
+    {
+        const float FightsWithin = 30f;
+        const float ComesFromWithin = 130f;
+
+        return distance <= FightsWithin || (isComing && distance <= ComesFromWithin);
+    }
+
+    /// <summary>
+    /// Time to bring another bot to the local player. `onPlayer`: the teams that keep them busy now.
+    /// </summary>
+    public static bool ShouldHunt(int onPlayer, long sinceLastHuntMs, long sinceLastFightMs)
+    {
+        const int MostTeams = 2;
+        const long NextTeamAfterMs = 45000;
+        const long AgainAfterMs = 10000; // the last one was outrun or found no way
+        const long RestAfterFightMs = 25000; // time to loot and heal
+
+        if (onPlayer >= MostTeams)
+        {
+            return false;
+        }
+        return onPlayer == 0 ? sinceLastHuntMs >= AgainAfterMs && sinceLastFightMs >= RestAfterFightMs : sinceLastHuntMs >= NextTeamAfterMs;
+    }
+
+    /// <summary>
+    /// A place in the circle the tide closes to: beside a living enemy, which stands on real ground, away from the other bots when there
+    /// is a choice. Null when no enemy is in it.
+    /// </summary>
+    public static Vector3? GetPlaceInCircle(TideCircle circle, List<Vector3> others, List<Character> enemies)
+    {
+        const float WellInside = 0.9f;
+        const float SmallestRadius = 25f; // the last circle closes to a point
+
+        float radius = Math.Max(circle.EndRadius * WellInside, SmallestRadius);
+        var centre = new Vector3(circle.EndCentre.X, 0f, circle.EndCentre.Y);
+        return enemies.Select(enemy => enemy.Position)
+            .Where(place => GetFlatDistance(place, centre) <= radius && IsInside(place, circle))
+            .OrderByDescending(place => others.Count == 0 ? 0f : others.Min(other => GetFlatDistance(other, place)))
+            .Cast<Vector3?>()
+            .FirstOrDefault();
+    }
+
+    public static float GetFlatDistance(Vector3 one, Vector3 other)
+    {
+        return Vector2.Distance(new Vector2(one.X, one.Z), new Vector2(other.X, other.Z));
+    }
+
+    private static bool IsOnTheSameSide(Vector3 local, Vector3 bot, Vector3 place)
+    {
+        const float SameSide = 0.7f; // the cosine of 45 degrees
+
+        Vector2 toBot = Vector2.Normalize(new Vector2(bot.X - local.X, bot.Z - local.Z));
+        Vector2 toPlace = Vector2.Normalize(new Vector2(place.X - local.X, place.Z - local.Z));
+        return Vector2.Dot(toBot, toPlace) >= SameSide;
     }
 }

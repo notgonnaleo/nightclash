@@ -10,12 +10,15 @@ namespace Nightclash.Mod.Modules;
 /// own players: it creates them, gives them their level, sends them after somebody, says who killed them and brings them back.
 /// Every tick it adds them to the snapshot's players, so the rules of the match treat them like any other player.
 /// - Arena and Free-for-All: a new character on its spawn for every round, at the players' level. It stands still until the round starts.
-/// - Battle Royale: it starts far from the others, beside an enemy, farms, levels up with time and comes back after a death. In the
-///   deathmatch it goes after the nearest rival, and a death is final. A teammate stays with the local player.
+/// - Battle Royale: it starts far from the others, beside an enemy, farms, levels up with time and comes back after a death. The first
+///   one starts near the local player. They go after the local player from far away, and when none keeps them busy the farthest is
+///   brought near (Hunt). Far away they do not walk out of the tide: they are put into the circle (EscapeTide). In the deathmatch
+///   they go after the nearest rival, and a death is final. A teammate stays with the local player.
 /// </summary>
 public static class BotsModule
 {
     private const int ArenaLevel = 15;
+    private const float FarFromPlayer = 150f; // farther away the game hardly moves a bot (MEMORY_MAP §42), and nobody sees it
 
     private static readonly ConcurrentQueue<(Bot Bot, ulong? Handle)> created = new(); // answers from the game thread
     private static List<Bot> bots = [];
@@ -26,6 +29,10 @@ public static class BotsModule
     private static List<Character> enemies = [];
     private static long enemiesReadMs;
     private static long lastThoughtMs;
+    private static long lastHuntMs; // 0 = the local player has not landed yet
+    private static long lastFightMs; // a rival bot was close to the local player, 0 = not since they came to the island
+    private static bool hasStartedNearPlayer; // the match's first rival bot did
+    private static int hitsOnDownedSeen;
     private static long lastLoggedMs;
 
     /// <summary>
@@ -75,7 +82,7 @@ public static class BotsModule
 
         bool isArena = MatchmakingModule.MatchedMode.IsArena();
         TakeCreated(now);
-        UpdateSeen(now);
+        UpdateSeen(local, isArena, now);
         if (isArena)
         {
             UpdateArena(now);
@@ -90,13 +97,13 @@ public static class BotsModule
             snapshot.Players.Add(bot.LastSeen!);
         }
         Think(snapshot.Players, local, isArena, now);
-        LogBots(now);
+        LogBots(local, now);
     }
 
     /// <summary>
     /// Where every bot is and what it does, a few times a minute: nobody can see in the log otherwise why one does nothing.
     /// </summary>
-    private static void LogBots(long now)
+    private static void LogBots(Player local, long now)
     {
         const long EveryMs = 5000;
 
@@ -116,7 +123,7 @@ public static class BotsModule
             }
 
             string goal = bot.Goal?.Destination != null ? $"goes to {bot.Goal.Destination:F0}" : $"after {bot.Goal?.Opponent:X}";
-            Log.Info($"[BOTS] {BotIds.GetName(bot.Id)}: at {player.Position:F0}, HP {player.HealthPoints}/{player.MaxHealthPoints}, state {player.CombatState}, team {player.Team}, {goal}{(bot.IsGoalTaken ? "" : " (not taken)")}, {BotRepository.GetDrawState(player.Handle)}");
+            Log.Info($"[BOTS] {BotIds.GetName(bot.Id)}: at {player.Position:F0}, {Vector3.Distance(player.Position, local.Position):F0} m from the player, level {player.Stats?.Level} (given {bot.Level}), HP {player.HealthPoints}/{player.MaxHealthPoints}, state {player.CombatState}, team {player.Team}, {goal}{(bot.IsGoalTaken ? "" : " (not taken)")}, {BotRepository.GetDrawState(player.Handle)}");
         }
     }
 
@@ -138,6 +145,10 @@ public static class BotsModule
         failedInARow = 0;
         enemies = [];
         enemiesReadMs = 0;
+        lastHuntMs = 0;
+        lastFightMs = 0;
+        hasStartedNearPlayer = false;
+        hitsOnDownedSeen = DownedRepository.GetReviveBlockCounts()?.HitsOnBlockedPlayers ?? 0;
         created.Clear();
         Log.Info($"[BOTS] match with {bots.Count} bot(s): {string.Join(", ", bots.Select(bot => $"{BotIds.GetName(bot.Id)} = {bot.Character}"))}");
     }
@@ -164,6 +175,10 @@ public static class BotsModule
         bot.BeatenSinceMs = 0;
         bot.Goal = null;
         bot.HoldAt = position;
+        bot.DiesAtOnce = false;
+        bot.ReviveBar = null;
+        bot.IsComing = true;
+        bot.ComingSinceMs = 0;
         bot.FarmedEnemy = 0;
         bot.GivenUpEnemies.Clear();
         Log.Info($"[BOTS] {BotIds.GetName(bot.Id)}: new character at ({position.X:F0}, {position.Y:F0}, {position.Z:F0})");
@@ -201,7 +216,7 @@ public static class BotsModule
             {
                 UpdateStep(bot, BotStep.Waiting, now);
                 failedInARow++;
-                Log.Error($"[BOTS] {BotIds.GetName(bot.Id)}: the game made no character ({failedInARow} in a row)");
+                Log.Error($"[BOTS] {BotIds.GetName(bot.Id)}: the game made no character ({failedInARow} in a row), {BotRepository.GetTakenPlaces()}");
                 if (failedInARow == GiveUpAfter)
                 {
                     ToastRepository.ShowToast("The bots could not enter the match");
@@ -224,7 +239,7 @@ public static class BotsModule
     /// <summary>
     /// Reads every character: who finished loading, who fell, who is gone.
     /// </summary>
-    private static void UpdateSeen(long now)
+    private static void UpdateSeen(Player local, bool isArena, long now)
     {
         const long LoadsWithinMs = 20000;
         const long GoneAfterMs = 1000;
@@ -237,6 +252,12 @@ public static class BotsModule
             identities[bot.Handle!.Value] = BotIds.GetIdentity(bot.Id);
         }
         Dictionary<ulong, Player> seen = BotRepository.GetBots(identities).ToDictionary(player => player.SteamId);
+
+        int hitsOnDowned = DownedRepository.GetReviveBlockCounts()?.HitsOnBlockedPlayers ?? 0;
+        int newHitsOnDowned = hitsOnDowned - hitsOnDownedSeen;
+        hitsOnDownedSeen = hitsOnDowned;
+        Bot? hitByLocal = newHitsOnDowned <= 0 ? null : bots.Where(bot => bot.Step == BotStep.Playing && bot.LastSeen?.CombatState == 1 && !MatchTeams.IsTeammate(bot.Id))
+            .MinBy(bot => Vector3.Distance(bot.LastSeen!.Position, local.Position));
 
         foreach (Bot bot in bots.Where(bot => bot.Handle != null))
         {
@@ -251,7 +272,11 @@ public static class BotsModule
             {
                 if (bot.Step is BotStep.Playing or BotStep.Dead && now - bot.LastSeenMs >= GoneAfterMs)
                 {
-                    bot.Handle = null;
+                    if (!BotRepository.IsBotListed(bot.Handle!.Value))
+                    {
+                        bot.Handle = null;
+                    }
+                    // Only its body is gone otherwise: the bot keeps the number, so that Create takes the rest out of the game too.
                     OnGone(bot, now);
                 }
                 continue;
@@ -272,20 +297,71 @@ public static class BotsModule
                 continue;
             }
 
+            bool canBeRevived = !isArena && HasTeammateStanding(player, [local, .. seen.Values]);
+            if (bot.Step == BotStep.Playing && bot.DiesAtOnce == canBeRevived)
+            {
+                bot.DiesAtOnce = !canBeRevived;
+                GameThread.Enqueue(() => PlayerRepository.UpdateInstantDeath(player, !canBeRevived));
+            }
+
             bool isBeaten = player.HealthPoints == 0 || player.CombatState == 1;
             if (bot.Step != BotStep.Playing || !isBeaten)
             {
                 bot.BeatenSinceMs = 0;
+                bot.ReviveBar = null;
                 continue;
             }
             if (bot.BeatenSinceMs == 0)
             {
                 bot.BeatenSinceMs = now;
             }
-            if (now - bot.BeatenSinceMs >= (player.CombatState == 1 ? BleedsOutAfterMs : DeadAfterMs))
+
+            bool isDown = player.CombatState == 1;
+            if (isDown && canBeRevived)
+            {
+                ShortenBleedOut(bot, player, [local, .. seen.Values], bot == hitByLocal ? newHitsOnDowned : 0);
+            }
+            if (now - bot.BeatenSinceMs >= (isDown && canBeRevived ? BleedsOutAfterMs : DeadAfterMs))
             {
                 OnDeath(bot, now);
+                if (isDown)
+                {
+                    // Its last teammate fell, or nobody came. Left on the ground it would get up again: hits fill its revive bar.
+                    GameThread.Enqueue(() => PlayerRepository.KillPlayer(player));
+                }
             }
+        }
+    }
+
+    /// <summary>
+    /// A rival's hits on a downed bot finish it, as they do a downed player: they take time off the bleed-out and never fill the revive
+    /// bar. `hitsByLocal`: the local player's own, which the game already kept off the bar.
+    /// </summary>
+    private static void ShortenBleedOut(Bot bot, Player player, List<Player> players, int hitsByLocal)
+    {
+        if (player.Downed == null)
+        {
+            return;
+        }
+
+        List<ulong> rivals = [.. players.Where(other => MatchTeams.SideOf(other) != MatchTeams.SideOf(player)).Select(other => other.Handle)];
+        int hits = hitsByLocal;
+        if (ReviveGuardService.IsRivalHitOnReviveBar(bot.ReviveBar ?? float.NaN, player.Downed.ReviveBar, player.LastAttacker ?? 0, rivals))
+        {
+            DownedRepository.UpdateReviveBar(player, bot.ReviveBar!.Value);
+            hits++;
+        }
+        else
+        {
+            bot.ReviveBar = player.Downed.ReviveBar;
+        }
+
+        float? clock = hits == 0 ? null : ReviveGuardService.GetBleedOutAfterRivalHits(player.Downed.BleedOutClock, hits);
+        if (clock != null)
+        {
+            DownedRepository.UpdateBleedOutClock(player, clock.Value);
+            DownedRepository.UpdateBleedOutPause(player, 0);
+            Log.Info($"[BOTS] {BotIds.GetName(bot.Id)} is down: {hits} rival hit(s), bleed-out {player.Downed.BleedOutClock:F1} -> {clock:F1} s");
         }
     }
 
@@ -313,6 +389,11 @@ public static class BotsModule
             OnDeath(bot, now);
         }
         bot.LastSeen = GetFallen(bot.LastSeen);
+    }
+
+    private static bool HasTeammateStanding(Player fallen, List<Player> players)
+    {
+        return players.Any(player => player.Handle != fallen.Handle && player.HealthPoints > 0 && player.CombatState != 1 && MatchTeams.SideOf(player) == MatchTeams.SideOf(fallen));
     }
 
     private static void OnDeath(Bot bot, long now)
@@ -433,7 +514,7 @@ public static class BotsModule
         if (now - enemiesReadMs >= ReadEnemiesEveryMs)
         {
             enemiesReadMs = now;
-            enemies = EnemyRepository.GetLivingEnemies();
+            enemies = [.. EnemyRepository.GetLivingEnemies().Where(IsReachable)];
         }
 
         TideCircle? circle = NightTideRepository.GetCircle(local);
@@ -459,7 +540,7 @@ public static class BotsModule
                 {
                     UpdateLevel(bot, bot.LastSeen!, level, now);
                 }
-                if (Vector3.Distance(bot.LastSeen!.Position, local.Position) > KeptWithin && !bot.LastSeen.IsDead)
+                if (!EscapeTide(bot, local, circle, now) && Vector3.Distance(bot.LastSeen!.Position, local.Position) > KeptWithin && !bot.LastSeen.IsDead)
                 {
                     Log.Info($"[BOTS] {BotIds.GetName(bot.Id)} is too far from the player: it gets another place");
                     UpdateStep(bot, BotStep.Waiting, now - RetryMs);
@@ -487,6 +568,149 @@ public static class BotsModule
                 }
             }
         }
+        Hunt(local, circle, now);
+    }
+
+    /// <summary>
+    /// Puts a bot that has to leave the tide into the circle at once when nobody sees it: far from the local player, or when they are
+    /// defeated and only watch. True when it was moved.
+    /// </summary>
+    private static bool EscapeTide(Bot bot, Player local, TideCircle? circle, long now)
+    {
+        const long AgainAfterMs = 3000;
+        const long NextBotAfterMs = 500; // each one's place counts on where the others are by then
+        const float NearEnoughToRun = 40f;
+
+        Player player = bot.LastSeen!;
+        bool isUnseen = BattleRoyaleEndModule.IsDefeated || BotBrain.GetFlatDistance(player.Position, local.Position) > FarFromPlayer;
+        if (!isUnseen || now - bot.MovedMs < AgainAfterMs || bots.Any(other => now - other.MovedMs < NextBotAfterMs) || bot.BeatenSinceMs != 0 || MatchTeams.IsTeammate(bot.Id))
+        {
+            return false;
+        }
+
+        Vector3? refuge = BotBrain.GetRefuge(player.Position, circle, BattleRoyaleModule.IsDeathmatch);
+        if (refuge == null || BotBrain.GetFlatDistance(player.Position, refuge.Value) <= NearEnoughToRun)
+        {
+            return false;
+        }
+
+        List<Vector3> others = [.. bots.Where(other => other != bot).Select(GetPosition).Where(position => position != null).Select(position => position!.Value)];
+        Vector3? place = BotBrain.GetPlaceInCircle(circle!, others, enemies);
+        if (place == null)
+        {
+            return false; // it runs, as far as the game lets it
+        }
+
+        Log.Info($"[BOTS] {BotIds.GetName(bot.Id)} leaves the tide: from {player.Position:F0} to {place.Value:F0}");
+        Move(bot, place.Value + new Vector3(3f, 0f, 0f), now);
+        return true;
+    }
+
+    /// <summary>
+    /// Puts a bot at a place at once. What it did there is over.
+    /// </summary>
+    private static void Move(Bot bot, Vector3 place, long now)
+    {
+        Player player = bot.LastSeen!;
+        Vector3 target = place + new Vector3(0f, 2f, 0f); // the ground there may be a little higher
+        bot.MovedMs = now;
+        bot.Goal = null;
+        bot.FarmedEnemy = 0;
+        GameThread.Enqueue(() => BotRepository.UpdatePosition(player, target));
+    }
+
+    /// <summary>
+    /// Keeps the local player busy: when no rival bot fights them or is on its way, the farthest one is brought near them, with its
+    /// team. While one team is there a second one joins it later (BotBrain.ShouldHunt).
+    /// </summary>
+    private static void Hunt(Player local, TideCircle? circle, long now)
+    {
+        const float OutOfSight = 50f;
+        const float FromPlayer = 80f;
+
+        if (local.HealthPoints == 0 || local.CombatState == 1 || BattleRoyaleEndModule.IsDefeated)
+        {
+            lastFightMs = 0; // the next one may come as soon as they are back
+            return;
+        }
+        if (!IsPlayerOnTheIsland(local, now))
+        {
+            return;
+        }
+        if (lastHuntMs == 0)
+        {
+            lastHuntMs = now;
+        }
+
+        List<Bot> rivals = [.. bots.Where(bot => bot.Step == BotStep.Playing && bot.BeatenSinceMs == 0 && !MatchTeams.IsTeammate(bot.Id))];
+        foreach (Bot bot in rivals)
+        {
+            UpdateComing(bot, BotBrain.GetFlatDistance(bot.LastSeen!.Position, local.Position), now);
+        }
+        if (rivals.Any(bot => BotBrain.IsOnPlayer(BotBrain.GetFlatDistance(bot.LastSeen!.Position, local.Position), isComing: false)))
+        {
+            lastFightMs = now;
+        }
+
+        List<Bot> onPlayer = [.. rivals.Where(bot => BotBrain.IsOnPlayer(BotBrain.GetFlatDistance(bot.LastSeen!.Position, local.Position), bot.IsComing))];
+        if (!BotBrain.ShouldHunt(onPlayer.Select(bot => MatchTeams.SideOf(bot.LastSeen!)).Distinct().Count(), now - lastHuntMs, now - lastFightMs))
+        {
+            return;
+        }
+
+        List<Bot> far = [.. rivals.Where(bot => !onPlayer.Contains(bot) && BotBrain.GetFlatDistance(bot.LastSeen!.Position, local.Position) > OutOfSight)];
+        Bot? farthest = far.MaxBy(bot => BotBrain.GetFlatDistance(bot.LastSeen!.Position, local.Position));
+        if (farthest == null)
+        {
+            return;
+        }
+
+        Vector3? place = BotBrain.GetHuntPlace(local.Position, farthest.LastSeen!.Position, enemies, circle, FromPlayer);
+        if (place == null)
+        {
+            return; // no enemy there now: the next tick looks again
+        }
+
+        lastHuntMs = now;
+        Vector3 position = place.Value;
+        foreach (Bot bot in far.Where(bot => bot == farthest || MatchTeams.AreTeammates(bot.Id, farthest.Id)))
+        {
+            position += new Vector3(3f, 0f, 0f);
+            Log.Info($"[BOTS] {BotIds.GetName(bot.Id)} hunts: from {BotBrain.GetFlatDistance(bot.LastSeen!.Position, local.Position):F0} m to {BotBrain.GetFlatDistance(position, local.Position):F0} m from the player");
+            Move(bot, position, now);
+            bot.IsComing = true;
+            bot.ComingFrom = BotBrain.GetFlatDistance(position, local.Position);
+            bot.ComingSinceMs = now;
+        }
+    }
+
+    /// <summary>
+    /// Looks every few seconds whether the bot got nearer to the local player.
+    /// </summary>
+    private static void UpdateComing(Bot bot, float distance, long now)
+    {
+        const long EveryMs = 10000;
+        const float Nearer = 10f;
+
+        if (bot.ComingSinceMs != 0 && now - bot.ComingSinceMs < EveryMs)
+        {
+            return;
+        }
+
+        bot.IsComing = bot.ComingSinceMs == 0 || distance < bot.ComingFrom - Nearer;
+        bot.ComingFrom = distance;
+        bot.ComingSinceMs = now;
+    }
+
+    /// <summary>
+    /// The enemy stands where one can walk, not on a roof or a tower: a bot falls off there, and never gets back up to it.
+    /// </summary>
+    private static bool IsReachable(Character enemy)
+    {
+        const float GroundWithin = 5f;
+
+        bool isGroundKnown = IslandMapService.Centre != null;
+        return !isGroundKnown || IslandMapService.IsOnWalkableGround(enemy.Position, GroundWithin);
     }
 
     /// <summary>
@@ -514,7 +738,8 @@ public static class BotsModule
     }
 
     /// <summary>
-    /// A teammate starts beside the local player, a rival beside the first of its team, and that one far from everybody.
+    /// A teammate starts beside the local player, a rival beside the first of its team, and that one far from everybody. The match's first
+    /// rival starts near the local player: somebody to fight right after the landing.
     /// </summary>
     private static Vector3? GetStartPlace(Bot bot, Player local, TideCircle? circle)
     {
@@ -533,12 +758,25 @@ public static class BotsModule
             return position == null ? null : position.Value + beside;
         }
 
+        if (!hasStartedNearPlayer)
+        {
+            const float FromPlayer = 55f;
+
+            hasStartedNearPlayer = true; // without an enemy there, Hunt brings one a few seconds later
+            Vector3? near = BotBrain.GetHuntPlace(local.Position, local.Position, enemies, circle, FromPlayer);
+            if (near != null)
+            {
+                Log.Info($"[BOTS] {BotIds.GetName(bot.Id)} starts {BotBrain.GetFlatDistance(near.Value, local.Position):F0} m from the player");
+                return near.Value + beside;
+            }
+        }
+
         List<Vector3> others = [.. playing.Where(other => !MatchTeams.IsTeammate(other.Id)).Select(GetPosition).Where(position => position != null).Select(position => position!.Value)];
         Vector3? place = BotBrain.GetStartPlace(local.Position, others, enemies, circle);
         if (place == null && circle != null && BattleRoyaleModule.IsDeathmatch)
         {
-            // The last circle is too small to be far from anybody.
-            return local.Position + beside * 5f;
+            // The last circle is too small to be far from anybody. The local player may be out of it, watching.
+            return (BotBrain.GetPlaceInCircle(circle, others, enemies) ?? local.Position) + beside;
         }
         return place == null ? null : place.Value + beside;
     }
@@ -587,6 +825,12 @@ public static class BotsModule
         foreach (Bot bot in bots.Where(bot => bot.Step == BotStep.Playing && bot.BeatenSinceMs == 0))
         {
             BotGoal goal = GetGoal(bot, standing, circle, isArena, now);
+            Vector3? opponentAt = goal.Destination == null ? GetPositionOf(goal.Opponent, standing) : null;
+            bot.IsClosingIn = opponentAt != null && BotBrain.ShouldCloseIn(bot.IsClosingIn, Vector3.Distance(opponentAt.Value, bot.LastSeen!.Position));
+            if (bot.IsClosingIn)
+            {
+                goal = goal with { Destination = opponentAt };
+            }
             if (!IsNewGoal(bot.Goal, goal) && bot.IsGoalTaken)
             {
                 continue;
@@ -597,6 +841,12 @@ public static class BotsModule
             bot.IsGoalTaken = false;
             GameThread.Enqueue(() => bot.IsGoalTaken = BotRepository.UpdateOpponent(player, goal.Opponent) && BotRepository.UpdateDestination(player, goal.Destination));
         }
+    }
+
+    private static Vector3? GetPositionOf(ulong? opponent, List<Player> standing)
+    {
+        Character? player = standing.Find(other => other.Handle == opponent);
+        return (player ?? enemies.Find(enemy => enemy.Handle == opponent))?.Position;
     }
 
     private static BotGoal GetGoal(Bot bot, List<Player> standing, TideCircle? circle, bool isArena, long now)

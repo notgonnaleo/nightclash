@@ -55,7 +55,7 @@ or drop loot, server stats. The difficulty is set with Leonardo after he plays i
 | Step | What | State |
 |---|---|---|
 | 1 | Arena and Free-for-All with bots, from the custom room ("Fill with bots") | Built 2026-12-28. First run: two failed runs, then a whole Arena 3v3 **PASS** (testing-log/2026-12-28-arena-bots.md); Free-for-All not run |
-| 2 | Battle Royale with bots | Built 2026-12-28, **not run in the game**; after 1 passes |
+| 2 | Battle Royale with bots | Built 2026-12-28. Second run: a whole match, decided; the tide and the deathmatch need one more run (testing-log) |
 | 3 | Difficulty (damage, HP, level per minute), with Leonardo | After he plays 1 and 2 |
 | Phase 2 | Friends + bots | After 3 |
 
@@ -65,8 +65,10 @@ MEMORY_MAP §42. The log lines start with `[BOTS]`.
 **Code:** `BotsModule` (characters, levels, deaths, comebacks, adds the bots to the snapshot's players), `BotBrain` (whom they go after),
 `BotIds` (their numbers in the room and the match), `BotRepository` and `EnemyRepository` (GameApi), `MatchTeams.GetRivalTeamType`.
 
-**Numbers to tune:** level 1 to 12, one every 75 s (`BotBrain.GetBattleRoyaleLevel`); sees a rival within 35 m; comes back 14 s after a death;
-starts 110 to 380 m from the player and 80 m from the others; more than 450 m away it gets a new place near the player.
+**Numbers to tune:** level 1 to 12, one every 75 s (`BotBrain.GetBattleRoyaleLevel`); goes after the local player within 130 m (until 160 m), another
+rival within 35 m; runs up to an opponent from 14 m until 9 m; comes back 14 s after a death;
+starts 150 to 380 m from the player and 80 m from the others; the match's first
+rival starts 38 to 77 m from the player instead. When no rival bot fights the player (30 m) or gets nearer (10 m in 10 s, within 130 m), the farthest one is brought, with its team, beside an enemy about 80 m (56 to 112) away: 10 s after the last one, 25 s after a fight; a second team joins after 45 s, never a third. A bot dies at 0 HP when nobody can revive it; with a teammate standing it is downed, and each rival hit takes 3 s off its bleed-out, as for a player; more than 450 m away it gets a new place near the player.
 
 **Limits of this version:** no Revenant and no Executor among the bots (their family and beast count as friends of every player); weapons stay at
 +0; a downed local player is not promised a revive by a bot teammate.
@@ -103,3 +105,10 @@ starts 110 to 380 m from the player and 80 m from the others; more than 450 m aw
 - 2026-12-28, Arena 3v3 alone with 5 bots: room, teams, spawns and rounds work; the bots were created but Leonardo saw nobody. Our code changed them before their body was loaded and never asked for the animation they appear with.
 - 2026-12-28, second run: waiting for the body showed that it never loads. A custom room is a session, and there the game loads no body for a character nobody owns (MEMORY_MAP §42). `CreateBot` now registers this game as the owner.
 - 2026-12-28, third run: PASS. All 5 loaded in under half a second and fought two rounds, 2-0. Leonardo got all 6 kills; the ally Bot 2 stayed out of round 1 (720/720 HP, 15 to 20 m from its opponent).
+- 2026-12-28, fourth and fifth matches: two Arena 3v3 won 2-0, the black screen at the end is gone, first kill by a bot (Bot 4). A downed bot got up again and fought on although it was out of the round: other bots' hits fill its revive bar. Now a downed bot dies after 0.8 s when nobody can revive it (always in the Arena; in a Battle Royale when no teammate stands). Not run.
+- 2026-12-28, first Battle Royale: FAIL. All 5 bots loaded; after 3 s the game took the bodies of the 4 far ones away (its own distance limit), the mod forgot those characters without removing them, and the game soon made no more. The one left stood 30 m under an enemy on a roof it could not reach. Now a bot stays loaded up to 1000 m away, a lost character is removed first, and only enemies on walkable ground count. Not run.
+- Open, for the difficulty review: a bot has the same HP at every level (600 to 840), 3 times what a player has at level 1.
+- 2026-12-28, Leonardo: bots must be aggressive against the player, and far ones brought near as in the older build. Written: both numbers above, and closing in (the game's script only steps sideways from 15 to 22 m in a fight, MEMORY_MAP §42, which is why a bot stayed out of a whole Arena round). Not run.
+- 2026-12-28, second Battle Royale: a whole match (882 s), Leonardo 4 kills, Bot 4 won. The hunts work: 11 of them, then the bot walks up, closes in and fights. Bots stay loaded at any distance, come back after a death, and the game took every level given. **Far from the player they hardly move** (beyond about 200 m only 2 to 4 of 10 moved in 5 s), so they neither farm there nor leave the tide: all 5 were outside when the deathmatch began. Now a bot nobody sees is put into the circle beside an enemy, and a hunt prefers a place at the player's height (Bot 4 spent 2 minutes on a ledge). Not run.
+- Same match, for the difficulty review: a hit of a bot took 11 to 94 HP, mostly 20 to 45; HP did not grow with the level (Wylder 720 at level 1 and 10).
+- 2026-12-28, Leonardo on that match: life and damage felt right (leave them); a beaten bot did not die however often it was hit; the first bot came too late (4 min 40 s after the landing: hunted bots were outrun, or stood on a ledge without a way down). **Cause of the first:** SpEffect 102130 was taken off again after 2 s, but the player script only looks at it after the fall, about 3 s after the down, so the body stayed downed (hits pause its bleed-out) until the replacement 14 s later. Now the bot has 102130 all the time while nobody can revive it. Both changes not run.

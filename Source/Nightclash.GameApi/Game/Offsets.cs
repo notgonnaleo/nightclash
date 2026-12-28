@@ -53,6 +53,8 @@ internal static class Offsets
     /// </summary>
     public static class GameDataMan
     {
+        public const int NpcPlayerRecords = 0x28; // pointer to NpcPlayerRecordCount pointers, 0 = free: the player data of each Nightfarer a computer plays (exe+0x1FE590, MEMORY_MAP §42)
+        public const int NpcPlayerRecordCount = 40;
         public const int MenuChoices = 0xA8; // pointer to what the menus remember, saved with the character: see MenuChoices
     }
 
@@ -658,7 +660,9 @@ internal static class Offsets
         public const byte BodyLoadedBit = 0x40; // the last step of the loading sets it (exe+0x3C7A65): only then there is a body to draw (MEMORY_MAP §42)
         public const int Flags = 0x1F0; // 12 bytes of bits, the two above among them; for the log
         public const int LoadReasons = 0x1D8; // u32 bits: what allows the body to load (exe+0x3E1570, MEMORY_MAP §42); for the log
-        public const int UpdateRate = 0xB8; // i32, -2 = the game does not update the character (MEMORY_MAP §42)
+        public const int LoadsWithin = 0x1D0; // f32, metres squared from this game's own player: nearer the body loads; -1 = as the character's param says (exe+0x3D3400, MEMORY_MAP §42)
+        public const int UnloadsBeyond = 0x1D4; // f32, the same for a loaded body: farther it is taken away
+        public const int UpdateRate = 0xB8; // i32, meaning UNKNOWN: -2 also on a bot that walks (MEMORY_MAP §42); for the log
         public const int Opacities = 0x268; // 6 x f32 multiplied into the opacity of the body (exe+0x66BE60, MEMORY_MAP §41, §42)
     }
 

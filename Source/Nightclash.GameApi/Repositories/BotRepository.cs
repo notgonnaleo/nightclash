@@ -133,6 +133,12 @@ public static unsafe class BotRepository
 
         *(byte*)(bot + Offsets.Character.CreatedByBotManager) |= Offsets.Character.BotManagerBit; // as the game does with its own
 
+        // The game takes the body of a character far from the local player away. A bot plays its match wherever that player is. Where
+        // the ground itself is not loaded it still loses its body.
+        const float KeptWithin = 1000f;
+        *(float*)(bot + Offsets.Character.LoadsWithin) = KeptWithin * KeptWithin;
+        *(float*)(bot + Offsets.Character.UnloadsBeyond) = KeptWithin * KeptWithin;
+
         // In a session the game loads no body for a character that nobody plays. Offline it does this step by itself.
         nint owners = GameMemory.Read<nint>(worldCharacterManager + Offsets.WorldCharacterManager.CharacterOwners);
         if (owners != 0)
@@ -180,17 +186,7 @@ public static unsafe class BotRepository
 
         try
         {
-            nint address = 0;
-            nint worldCharacterManager = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldChrManSlot);
-            nint entries = GameMemory.Read<nint>(worldCharacterManager + Offsets.WorldCharacterManager.CompanionListEntries);
-            for (int place = 0; place < BotPlaces; place++)
-            {
-                nint character = GameMemory.Read<nint>(entries + place * Offsets.WorldCharacterManager.PlayerListEntrySize);
-                if (character != 0 && GameMemory.Read<ulong>(character + Offsets.Character.Handle) == handle)
-                {
-                    address = character;
-                }
-            }
+            nint address = GetListedAddress(handle);
             if (address == 0)
             {
                 return "gone";
@@ -222,6 +218,76 @@ public static unsafe class BotRepository
     }
 
     /// <summary>
+    /// The game still has this bot in its list, with or without a body. One without a body keeps its place until RemoveBot.
+    /// </summary>
+    public static bool IsBotListed(ulong handle)
+    {
+        try
+        {
+            return GetListedAddress(handle) != 0;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// How many places for bots are taken, and how many of the records every computer-played Nightfarer needs, for the log when the game
+    /// creates no bot.
+    /// </summary>
+    public static string GetTakenPlaces()
+    {
+        try
+        {
+            nint worldCharacterManager = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldChrManSlot);
+            nint entries = GameMemory.Read<nint>(worldCharacterManager + Offsets.WorldCharacterManager.CompanionListEntries);
+            int places = 0;
+            for (int place = 0; place < BotPlaces; place++)
+            {
+                if (GameMemory.Read<nint>(entries + place * Offsets.WorldCharacterManager.PlayerListEntrySize) != 0)
+                {
+                    places++;
+                }
+            }
+
+            nint gameDataManager = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.GameDataMan);
+            nint npcRecords = GameMemory.Read<nint>(gameDataManager + Offsets.GameDataMan.NpcPlayerRecords);
+            int records = 0;
+            for (int index = 0; index < Offsets.GameDataMan.NpcPlayerRecordCount; index++)
+            {
+                if (GameMemory.Read<nint>(npcRecords + index * sizeof(long)) != 0)
+                {
+                    records++;
+                }
+            }
+            return $"{places} of {BotPlaces} places and {records} of {Offsets.GameDataMan.NpcPlayerRecordCount} records taken";
+        }
+        catch (InvalidOperationException)
+        {
+            return "places unknown";
+        }
+    }
+
+    /// <summary>
+    /// Where the bot with this Handle is in the game's list of bots, 0 when it is not in it. Only reads memory: from any thread.
+    /// </summary>
+    private static nint GetListedAddress(ulong handle)
+    {
+        nint worldCharacterManager = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldChrManSlot);
+        nint entries = GameMemory.Read<nint>(worldCharacterManager + Offsets.WorldCharacterManager.CompanionListEntries);
+        for (int place = 0; place < BotPlaces; place++)
+        {
+            nint character = GameMemory.Read<nint>(entries + place * Offsets.WorldCharacterManager.PlayerListEntrySize);
+            if (character != 0 && GameMemory.Read<ulong>(character + Offsets.Character.Handle) == handle)
+            {
+                return character;
+            }
+        }
+        return 0;
+    }
+
+    /// <summary>
     /// GAME THREAD. Takes the bot with this Handle out of the game at once, also one that never finished loading. False when it is no
     /// longer there or the game build does not match.
     /// </summary>
@@ -246,6 +312,30 @@ public static unsafe class BotRepository
             Volatile.Write(ref opponentAis[index], 0);
         }
         ((delegate* unmanaged<nint, nint, void>)(GameMemory.ExeBase + Offsets.GameFunctions.DestroyCharacter))(worldCharacterManager, address);
+        return true;
+    }
+
+    /// <summary>
+    /// GAME THREAD. Puts a bot at a position at once, in the same meters as Player.Position. False when it is no longer in the game.
+    /// </summary>
+    public static bool UpdatePosition(Player bot, Vector3 position)
+    {
+        if (GetBotAddress(bot.Handle) != bot.Address)
+        {
+            return false;
+        }
+
+        nint worldCharacterManager = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldChrManSlot);
+        nint localPlayer = GameMemory.Read<nint>(worldCharacterManager + Offsets.WorldCharacterManager.LocalPlayer);
+        nint physicsModule = PlayerRepository.GetPhysicsModuleAddress(bot);
+        if (localPlayer == 0 || physicsModule == 0)
+        {
+            return false;
+        }
+
+        // Every position counts from the origin of this game's own player, a bot's too (see GetBots).
+        Vector3 gridOrigin = GameMemory.Read<Vector3>(localPlayer + Offsets.Character.GridOrigin);
+        GameMemory.Write(physicsModule + Offsets.CharacterPhysicsModule.Position, position + gridOrigin);
         return true;
     }
 

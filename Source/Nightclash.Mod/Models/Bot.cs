@@ -26,7 +26,7 @@ internal enum BotStep
 
 /// <summary>
 /// What a bot does now. With a destination it walks there, fights nobody on the way and stays there. Without one it goes after its
-/// opponent, or after this game's own player when it has none.
+/// opponent, or after this game's own player when it has none. With both it runs up to the opponent before it fights.
 /// </summary>
 internal sealed record BotGoal(Vector3? Destination, ulong? Opponent);
 
@@ -66,6 +66,16 @@ internal sealed class Bot
     /// </summary>
     public long BeatenSinceMs { get; set; }
 
+    /// <summary>
+    /// Nobody could revive it: at 0 HP it dies instead of being downed.
+    /// </summary>
+    public bool DiesAtOnce { get; set; }
+
+    /// <summary>
+    /// Its revive bar while it is downed, before the hits a rival may have landed since. Null while it is not.
+    /// </summary>
+    public float? ReviveBar { get; set; }
+
     public int Level { get; set; }
 
     public long LevelSinceMs { get; set; }
@@ -80,7 +90,29 @@ internal sealed class Bot
     /// </summary>
     public bool IsOut { get; set; }
 
+    /// <summary>
+    /// When the mod put it at another place last. The position read right after that is still the old one.
+    /// </summary>
+    public long MovedMs { get; set; }
+
+    /// <summary>
+    /// It got clearly nearer to the local player lately. A bot that finds no way to them, or that they outrun, does not.
+    /// </summary>
+    public bool IsComing { get; set; }
+
+    /// <summary>
+    /// How far from the local player it was at the last look at that, and when that was.
+    /// </summary>
+    public float ComingFrom { get; set; }
+
+    public long ComingSinceMs { get; set; }
+
     public BotGoal? Goal { get; set; }
+
+    /// <summary>
+    /// It runs up to its opponent (BotBrain.ShouldCloseIn).
+    /// </summary>
+    public bool IsClosingIn { get; set; }
 
     /// <summary>
     /// Where it stands still while nobody may fight, null while it may.

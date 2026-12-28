@@ -179,6 +179,76 @@ public class BotTests
     }
 
     [Fact]
+    public void BotGoesAfterThePlayerFromFarAway()
+    {
+        List<Character> enemies = [new Character { Handle = 50, Position = new Vector3(5, 0, 0) }];
+        List<Player> near = [GetLocalPlayer(120), GetPlayer(2, 10)];
+        List<Player> far = [GetLocalPlayer(150)];
+
+        Assert.Equal(1ul, BotBrain.GetBattleRoyaleGoal(GetPlayer(9, 0), near, enemies, null, null, isDeathmatch: false, null).Opponent);
+        Assert.Equal(50ul, BotBrain.GetBattleRoyaleGoal(GetPlayer(9, 0), far, enemies, null, null, isDeathmatch: false, null).Opponent);
+        Assert.Equal(1ul, BotBrain.GetBattleRoyaleGoal(GetPlayer(9, 0), far, enemies, null, null, isDeathmatch: false, current: 1).Opponent);
+    }
+
+    [Theory]
+    [InlineData(false, 18, true)]
+    [InlineData(false, 11, false)]
+    [InlineData(true, 11, true)]
+    [InlineData(true, 8, false)]
+    [InlineData(false, 60, false)]
+    public void BotRunsUpToAnOpponentItWouldOnlyCircle(bool isClosingIn, float distance, bool expected)
+    {
+        Assert.Equal(expected, BotBrain.ShouldCloseIn(isClosingIn, distance));
+    }
+
+    [Fact]
+    public void HuntingBotComesFromTheSideItWasOn()
+    {
+        List<Character> enemies = [GetEnemy(30), GetEnemy(100), GetEnemy(-80), GetEnemy(-120), GetEnemy(-300)];
+
+        Assert.Equal(new Vector3(100, 0, 0), BotBrain.GetHuntPlace(Vector3.Zero, new Vector3(400, 0, 0), enemies, null, 100));
+        Assert.Equal(-80, BotBrain.GetHuntPlace(Vector3.Zero, new Vector3(-400, 0, 0), [GetEnemy(100), GetEnemy(-80)], null, 100)!.Value.X);
+        Assert.Equal(100, BotBrain.GetHuntPlace(Vector3.Zero, new Vector3(-400, 0, 0), [GetEnemy(100)], null, 100)!.Value.X);
+        Assert.Null(BotBrain.GetHuntPlace(Vector3.Zero, new Vector3(400, 0, 0), [GetEnemy(30), GetEnemy(300)], null, 100));
+
+        var onALedge = new Character { Handle = 2, Position = new Vector3(100, 15, 0) };
+        Assert.Equal(-80, BotBrain.GetHuntPlace(Vector3.Zero, new Vector3(400, 0, 0), [onALedge, GetEnemy(-80)], null, 100)!.Value.X);
+    }
+
+    [Theory]
+    [InlineData(25, false, true)]
+    [InlineData(97, true, true)]
+    [InlineData(97, false, false)] // stands on a ledge without a way down
+    [InlineData(200, true, false)]
+    public void BotKeepsThePlayerBusyWhenItFightsOrComesNearer(float distance, bool isComing, bool expected)
+    {
+        Assert.Equal(expected, BotBrain.IsOnPlayer(distance, isComing));
+    }
+
+    [Theory]
+    [InlineData(0, 10000, 60000, true)] // nobody comes
+    [InlineData(0, 5000, 60000, false)] // the last one was only just brought
+    [InlineData(0, 60000, 10000, false)] // a fight just ended
+    [InlineData(1, 30000, 0, false)]
+    [InlineData(1, 45000, 0, true)] // a second team joins
+    [InlineData(2, 90000, 0, false)]
+    public void NextBotIsBroughtWhenThePlayerHasNobodyToFight(int onPlayer, long sinceLastHuntMs, long sinceLastFightMs, bool expected)
+    {
+        Assert.Equal(expected, BotBrain.ShouldHunt(onPlayer, sinceLastHuntMs, sinceLastFightMs));
+    }
+
+    [Fact]
+    public void BotIsPutBesideAnEnemyInTheCircleAwayFromTheOthers()
+    {
+        var circle = new TideCircle { Centre = Vector2.Zero, Radius = 200, EndCentre = new Vector2(50, 0), EndRadius = 60 };
+        List<Character> enemies = [GetEnemy(-100), GetEnemy(10), GetEnemy(90)];
+
+        Assert.Equal(90, BotBrain.GetPlaceInCircle(circle, [new Vector3(20, 0, 0)], enemies)!.Value.X);
+        Assert.Equal(10, BotBrain.GetPlaceInCircle(circle, [new Vector3(80, 0, 0)], enemies)!.Value.X);
+        Assert.Null(BotBrain.GetPlaceInCircle(circle, [], [GetEnemy(-100)]));
+    }
+
+    [Fact]
     public void SameGoalIsNotSentAgain()
     {
         var before = new BotGoal(Vector3.Zero, null);
@@ -197,6 +267,11 @@ public class BotTests
         Assert.Equal(1ul, BotsModule.GetKiller(fallen, [GetPlayer(1, 0), GetPlayer(2, 0)])?.Handle);
         Assert.Null(BotsModule.GetKiller(fallen, [GetPlayer(2, 0)])); // a mob's hit
         Assert.Null(BotsModule.GetKiller(new Player { Slot = 6 }, [GetPlayer(1, 0)]));
+    }
+
+    private static Player GetLocalPlayer(float x)
+    {
+        return new Player { Slot = 0, Handle = 1, SessionId = 1, HealthPoints = 100, Position = new Vector3(x, 0, 0) };
     }
 
     private static Player GetPlayer(ulong handle, float x, TeamType team = TeamType.Indiscriminate)
