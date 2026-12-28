@@ -55,6 +55,7 @@ public static class ModThread
 
                 // Who the other players are, for the network thread (it sends and receives the messages between the mods).
                 MessageBus.SetPlayers(players);
+                MessageBus.UpdateMatchPlayers(MatchmakingModule.OtherPlayers);
                 // Where the island is in this expedition's frame (the Battle Royale respawn uses it).
                 IslandMapService.Update(session.Local);
                 PvpModule.Update(session);

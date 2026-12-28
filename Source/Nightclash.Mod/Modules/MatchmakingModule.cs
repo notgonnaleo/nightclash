@@ -1,6 +1,7 @@
 using Nightclash.GameApi.UI;
 using System.Runtime.InteropServices;
 using Nightclash.Mod.Models;
+using Nightclash.Mod.Network;
 using Nightclash.Mod.Services;
 using Nightclash.Shared.ModFlags;
 
@@ -180,7 +181,7 @@ public static partial class MatchmakingModule
     const long PartyPauseMs = 3000; // from leaving a party to making the next one: every game notices that the old one is gone
 
     const long DepartureTimeoutMs = 120000;
-    const long LostSessionMs = 5000; // in the match, the session lost this long = the match ended for this game
+    private const long SilentPlayerMs = 10000; // a player of the match not heard this long (three hellos) is gone, not loading
     const string SessionLostNews = "Connection lost: the match ended";
     const long ReadyRetryMs = 5000;
     const int ReadyAttempts = 3;
@@ -249,6 +250,25 @@ public static partial class MatchmakingModule
     /// From the match found until the players are back at the Roundtable.
     /// </summary>
     internal static bool InMatch => step is Step.Matched or Step.Departing or Step.InMatch;
+
+    /// <summary>
+    /// The Steam ids of the match's other players, also while they load and are not seen; empty outside a match.
+    /// </summary>
+    internal static ulong[] OtherPlayers => InMatch ? rivals : [];
+
+    /// <summary>
+    /// A player of the match is not among the players seen here, but their game still says it is there: they are loading.
+    /// </summary>
+    internal static bool IsSomeoneLoading(List<Player> seen)
+    {
+        long now = Environment.TickCount64;
+        return OtherPlayers.Any(id => seen.All(player => player.SteamId != id) && IsHeard(MessageBus.GetLastHeardMs(id), now));
+    }
+
+    internal static bool IsHeard(long? lastHeardMs, long now)
+    {
+        return lastHeardMs != null && now - lastHeardMs.Value < SilentPlayerMs;
+    }
 
     /// <summary>
     /// What this game does in the matchmaking, for the heartbeat: the mode, the players per team (a room's match: its biggest team),
@@ -343,6 +363,7 @@ public static partial class MatchmakingModule
     static bool ownReady, gatheredTold, missingTold;
     static long sessionLostSinceMs; // in the match, since when the session looks lost (0 = it does not)
     static bool sessionLost; // the match ended for a lost session: the player is on the way back to the Roundtable
+    private static long returnAskedAtMs; // when that way back was last asked for
     static bool matchEnded; // the match was over for this player before they left it: the way back is no lost session
     static string sharedReady = ""; // what this game last told the others
     static readonly HashSet<ulong> othersReady = [];
@@ -1793,6 +1814,8 @@ public static partial class MatchmakingModule
         {
             step = Step.InMatch;
             matchEnded = false;
+            sessionLost = false; // still on when the player quit to the main menu after the last match's lost session
+            sessionLostSinceMs = 0;
             LeaveQueueLobby();
             Log.Info($"[MATCHMAKING] {name} expedition loaded");
             return;
@@ -1845,7 +1868,7 @@ public static partial class MatchmakingModule
     }
 
     /// <summary>
-    /// In the match: a game that lost its link to the host, or a host that lost everybody, for LostSessionMs is sent back to the
+    /// In the match: a game that lost its link to the host, or a host that lost everybody (GetLostSession), is sent back to the
     /// Roundtable and told so. Without this, a session that broke apart kept playing in pieces: lone players, teams from whoever
     /// stayed, no damage (2026-12-15, six games on one PC dropped at the arena warp).
     /// </summary>
@@ -1854,29 +1877,77 @@ public static partial class MatchmakingModule
         // Once the match is over, the session ends on the way back to the Roundtable, which is no lost session.
         bool isOver = ArenaRoundModule.IsMatchOver || BattleRoyaleEndModule.IsDecided || BattleRoyaleSpectateModule.HasLeft;
         matchEnded = IsMatchEnded(matchEnded, isOver);
-        if (sessionLost || matchEnded ||
+        if (sessionLost)
+        {
+            AskReturnAgain(now);
+            return;
+        }
+        if (matchEnded ||
             EventFlagRepository.IsFlagOn(GameFlags.Arena.ReturnToRoundtableFlag) != false) // unreadable (loading): no lost-session count
         {
             sessionLostSinceMs = 0;
             return;
         }
         int others = snapshot.Players.Count(p => !p.IsLocalPlayer);
-        string? lost = GetLostSession(snapshot.Role, rivals.Length, others);
-        if (lost is null)
+        if (!LooksLost(snapshot.Role, rivals.Length, others))
         {
+            if (sessionLostSinceMs != 0)
+            {
+                Log.Info($"[MATCHMAKING] the session is whole again after {now - sessionLostSinceMs} ms ({DescribeLastHeard(now)})");
+            }
             sessionLostSinceMs = 0;
             return;
         }
         if (sessionLostSinceMs == 0)
+        {
             sessionLostSinceMs = now;
-        if (now - sessionLostSinceMs < LostSessionMs)
+            Log.Info($"[MATCHMAKING] nobody of the match here (role {snapshot.Role}): waiting ({DescribeLastHeard(now)})");
+        }
+
+        long lostMs = now - sessionLostSinceMs;
+        long lastHeardMs = rivals.Select(id => MessageBus.GetLastHeardMs(id) ?? 0).DefaultIfEmpty().Max();
+        // Counted from when the session looked lost: silence during this game's own load says nothing.
+        long silentMs = now - Math.Max(sessionLostSinceMs, lastHeardMs);
+        string? lost = GetLostSession(snapshot.Role, lostMs, silentMs);
+        if (lost == null)
+        {
             return;
+        }
 
         sessionLost = true;
-        Log.Info($"[MATCHMAKING] match ended: {lost} for {LostSessionMs / 1000} s (role {snapshot.Role}, {others} of {rivals.Length} " +
-                 "other player(s) here): back to the Roundtable");
+        returnAskedAtMs = now;
+        Log.Info($"[MATCHMAKING] match ended after {lostMs} ms: {lost} (role {snapshot.Role}, {others} of {rivals.Length} " +
+                 $"other player(s) here, {DescribeLastHeard(now)}): back to the Roundtable");
+        ArenaModule.CancelEntry(); // both warps at once left a host alone in the arena (2026-12-27)
         EventFlagRepository.UpdateFlag(GameFlags.Arena.ReturnToRoundtableFlag, true);
         ToastRepository.ShowToast(SessionLostNews);
+    }
+
+    /// <summary>
+    /// The way back was asked for and the player is still in the expedition: another warp took its place, so it is asked for again.
+    /// </summary>
+    private static void AskReturnAgain(long now)
+    {
+        const long AskAgainMs = 15000; // the way back takes 2 to 3 s
+
+        // ON: the game did not take it yet. Unreadable: loading, which may be the way back.
+        if (now - returnAskedAtMs < AskAgainMs || EventFlagRepository.IsFlagOn(GameFlags.Arena.ReturnToRoundtableFlag) != false)
+        {
+            return;
+        }
+        returnAskedAtMs = now;
+        Log.Info("[MATCHMAKING] still in the expedition of an ended match: back to the Roundtable, asked again");
+        EventFlagRepository.UpdateFlag(GameFlags.Arena.ReturnToRoundtableFlag, true);
+    }
+
+    private static string DescribeLastHeard(long now)
+    {
+        IEnumerable<string> players = rivals.Select(id =>
+        {
+            long? heardMs = MessageBus.GetLastHeardMs(id);
+            return heardMs == null ? $"{id} never heard" : $"{id} heard {now - heardMs.Value} ms ago";
+        });
+        return string.Join(", ", players);
     }
 
     /// <summary>
@@ -1889,20 +1960,33 @@ public static partial class MatchmakingModule
     }
 
     /// <summary>
-    /// How this game lost the match's session, null when it did not. `expected`: the other players of the match; `here`: how many of
+    /// This game has no session, or hosts one where it sees nobody. `expected`: the other players of the match; `here`: how many of
     /// them this game sees. Only the host can lose everybody and still have its session.
     /// </summary>
-    internal static string? GetLostSession(SessionRole role, int expected, int here)
+    internal static bool LooksLost(SessionRole role, int expected, int here)
     {
+        return role == SessionRole.None || (role == SessionRole.Host && expected > 0 && here == 0);
+    }
+
+    /// <summary>
+    /// How this game lost the match's session, null while it may still come back. `lostMs`: how long it looks lost (LooksLost);
+    /// `silentMs`: how long nothing arrived from any other player meanwhile. A host who sees nobody waits as long as it hears
+    /// somebody: they are loading (2026-12-27: a player who loaded in 6.5 s was taken for gone after 5 s).
+    /// </summary>
+    internal static string? GetLostSession(SessionRole role, long lostMs, long silentMs)
+    {
+        const long NoSessionMs = 5000;
+        const long LoadingMs = 60000; // heard but never seen: their game runs, outside this session
+
         if (role == SessionRole.None)
         {
-            return "this game lost its link to the match's host";
+            return lostMs >= NoSessionMs ? "this game lost its link to the match's host" : null;
         }
-        if (role == SessionRole.Host && expected > 0 && here == 0)
+        if (silentMs >= SilentPlayerMs)
         {
-            return "this host lost every other player";
+            return "every other player is gone";
         }
-        return null;
+        return lostMs >= LoadingMs ? "the other players never came" : null;
     }
 
     static void MissMatch(string reason, string? news = null)

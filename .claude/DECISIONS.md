@@ -581,3 +581,6 @@ Replaces "Respawn far is back" (2026-12-10).
   A first try of the same day with 6 s was taken back. MEMORY_MAP §40.
 - 2026-12-27: the Duchess's ultimate hides her and her allies completely from the rivals, who also cannot lock on to them. She and her allies keep
   the normal look (Leonardo). The trail of light points stays for now (Leonardo, after the test). MEMORY_MAP §41.
+- 2026-12-27: the mods tell each other "I am here" during a map load too, and a host only ends a match when it neither sees nor hears the others
+  (Leonardo chose this over only a longer wait). Silence of 10 s = gone; heard but never seen = 60 s. Replaces the flat 5 s, and the 30 s of the
+  first round for a player who is still loading. MATCHMAKING §5.

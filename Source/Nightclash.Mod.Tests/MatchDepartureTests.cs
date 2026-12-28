@@ -109,8 +109,35 @@ public class MatchDepartureTests
     [InlineData(SessionRole.Host, 2, 1, false)]
     [InlineData(SessionRole.Host, 0, 0, false)] // nobody else was in the match
     [InlineData(SessionRole.Client, 1, 0, false)] // the others may still be loading
-    public void MatchIsLostWithoutTheHostOrWithoutEveryPlayer(SessionRole role, int expected, int here, bool isLost)
+    public void SessionLooksLostWithoutTheHostOrWithoutEveryPlayer(SessionRole role, int expected, int here, bool looksLost)
     {
-        Assert.Equal(isLost, MatchmakingModule.GetLostSession(role, expected, here) != null);
+        Assert.Equal(looksLost, MatchmakingModule.LooksLost(role, expected, here));
+    }
+
+    [Theory]
+    [InlineData(6500, 2900, false)] // still loading, heard 2.9 s ago (2026-12-27: this match was ended after 5 s)
+    [InlineData(59999, 0, false)] // a slow PC
+    [InlineData(60000, 0, true)] // heard, but outside this session
+    [InlineData(9999, 9999, false)]
+    [InlineData(10000, 10000, true)] // gone
+    public void HostWaitsForThePlayersItStillHears(long lostMs, long silentMs, bool isLost)
+    {
+        Assert.Equal(isLost, MatchmakingModule.GetLostSession(SessionRole.Host, lostMs, silentMs) != null);
+    }
+
+    [Theory]
+    [InlineData(4999, false)]
+    [InlineData(5000, true)] // hearing the others does not bring the session back
+    public void GameWithoutASessionLeavesAfterFiveSeconds(long lostMs, bool isLost)
+    {
+        Assert.Equal(isLost, MatchmakingModule.GetLostSession(SessionRole.None, lostMs, silentMs: 0) != null);
+    }
+
+    [Fact]
+    public void PlayerIsHeardUntilTenSecondsOfSilence()
+    {
+        Assert.True(MatchmakingModule.IsHeard(lastHeardMs: 1000, now: 10999));
+        Assert.False(MatchmakingModule.IsHeard(lastHeardMs: 1000, now: 11000));
+        Assert.False(MatchmakingModule.IsHeard(lastHeardMs: null, now: 1000));
     }
 }

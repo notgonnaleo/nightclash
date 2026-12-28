@@ -25,6 +25,9 @@ public readonly record struct ReceivedMessage(ulong From, MatchMessage Message);
 /// The publisher does not receive its own message: it applies it itself. Who the other players are comes from the player list
 /// (their Steam ids, SetPlayers), so there is nothing to set up.
 ///
+/// The hello also goes to the players of the match this game does not see (UpdateMatchPlayers): the player list is empty during a
+/// map load, and the others must still hear that this game is there (GetLastHeardMs).
+///
 /// Threads: two mailboxes between the features and the network thread (NetworkThread), so a feature never waits for Steam.
 /// Publish, Take, SetPlayers and Describe are safe from any thread; Pump runs on the network thread only, and only it talks
 /// to Steam (open, send, receive).
@@ -38,7 +41,10 @@ public static class MessageBus
     /// </summary>
     public static class Topics
     {
-        /// <summary>"I am here": sent to every player every HelloSeconds. Steam only accepts messages from a player we sent to.</summary>
+        /// <summary>
+        /// "I am here": sent every HelloSeconds to every player seen and to every player of the match, also during a map load.
+        /// Steam only accepts messages from a player we sent to.
+        /// </summary>
         public const ushort Hello = 0;
 
         /// <summary>A line of the killfeed, from the victim's game (key and value: the killfeed's encoding).</summary>
@@ -72,15 +78,18 @@ public static class MessageBus
     static readonly object inboxLock = new();
     static readonly Dictionary<ushort, Queue<ReceivedMessage>> inbox = [];
     static volatile ulong[] playerSteamIds = [];
+    private static volatile ulong[] matchSteamIds = [];
+    /// <summary>When something last arrived from each player (Environment.TickCount64). Written by the network thread only.</summary>
+    private static readonly ConcurrentDictionary<ulong, long> lastHeardMs = new();
     static volatile string status = "net: not started";
 
     // Network thread only.
     internal static IMatchTransport? transport;
     static bool openFailed;
     static readonly List<ulong> peers = [];
-    static readonly HashSet<ulong> heard = [];
+    private static readonly List<ulong> helloPeers = []; // the peers and the match's players
     static readonly List<(ulong From, byte[] Data)> incoming = [];
-    static long lastHello;
+    internal static long lastHello;
     static int sent, received, failed, undecodable, unsent;
     static string lastError = "";
 
@@ -94,6 +103,22 @@ public static class MessageBus
             if (!player.IsLocalPlayer && player.SteamId != 0 && !ids.Contains(player.SteamId))
                 ids.Add(player.SteamId);
         playerSteamIds = [.. ids];
+    }
+
+    /// <summary>
+    /// Mod thread, every tick: the Steam ids of the match's other players, seen or not; empty outside a match.
+    /// </summary>
+    public static void UpdateMatchPlayers(ulong[] steamIds)
+    {
+        matchSteamIds = steamIds;
+    }
+
+    /// <summary>
+    /// Any thread: when something last arrived from this player (Environment.TickCount64), null when nothing ever did.
+    /// </summary>
+    public static long? GetLastHeardMs(ulong steamId)
+    {
+        return lastHeardMs.TryGetValue(steamId, out long heardMs) ? heardMs : null;
     }
 
     /// <summary>
@@ -158,7 +183,7 @@ public static class MessageBus
         SendPublished();
         SayHello();
         ReceiveAll();
-        status = $"net: local {transport.LocalSteamId}, players [{string.Join(", ", peers.Select(p => heard.Contains(p) ? $"{p} (heard)" : $"{p} (silent)"))}]\n" +
+        status = $"net: local {transport.LocalSteamId}, players [{string.Join(", ", helloPeers.Select(p => lastHeardMs.ContainsKey(p) ? $"{p} (heard)" : $"{p} (silent)"))}]\n" +
                  $"sent {sent}, received {received}, failed sends {failed}, unsent (no player) {unsent}, undecodable {undecodable}" +
                  (lastError.Length > 0 ? $", last error {lastError}" : "");
     }
@@ -170,6 +195,16 @@ public static class MessageBus
         foreach (ulong id in playerSteamIds)
             if (id != local)
                 peers.Add(id);
+
+        helloPeers.Clear();
+        helloPeers.AddRange(peers);
+        foreach (ulong id in matchSteamIds)
+        {
+            if (id != 0 && id != local && !helloPeers.Contains(id))
+            {
+                helloPeers.Add(id);
+            }
+        }
     }
 
     static void SendPublished()
@@ -191,12 +226,12 @@ public static class MessageBus
 
     static void SayHello()
     {
-        if (peers.Count == 0 || Stopwatch.GetElapsedTime(lastHello).TotalSeconds < HelloSeconds)
+        if (helloPeers.Count == 0 || Stopwatch.GetElapsedTime(lastHello).TotalSeconds < HelloSeconds)
             return;
         lastHello = Stopwatch.GetTimestamp();
         Span<byte> wire = stackalloc byte[WireSize];
         Encode(new MatchMessage(Topics.Hello, 0, 0), wire);
-        foreach (ulong peer in peers)
+        foreach (ulong peer in helloPeers)
             SendTo(peer, wire);
     }
 
@@ -226,8 +261,11 @@ public static class MessageBus
                 continue;
             }
             received++;
-            if (heard.Add(from))
+            if (!lastHeardMs.ContainsKey(from))
+            {
                 Log.Info($"[NET] hearing {from}");
+            }
+            lastHeardMs[from] = Environment.TickCount64;
             if (message.Topic == Topics.Hello)
                 continue;
             if (message.Topic == Topics.Test)

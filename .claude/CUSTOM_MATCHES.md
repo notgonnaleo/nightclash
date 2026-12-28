@@ -245,6 +245,7 @@ In the Arena the team picks the spawn: Team A takes spawn A, Team B spawn B. In 
 | A guest's game closes, at any time | The same within 20 s. Reopened, they can enter again |
 | Same, during the departure | The start is cancelled (the queue's 3 s rule), everyone leaves the match lobby, the room is back to waiting: "The match did not start" |
 | Same, during the match | The match's own rules decide; the room goes on without them |
+| Somebody loads the expedition slowly | The host waits for them as long as their game is heard (MATCHMAKING §5) |
 | The owner leaves, or their game closes | Every mod sees another Steam owner than `host`, or no sign of life of the owner for 20 s, and leaves: "The owner left: the room is closed". In a match, the match goes on and this is said back at the Roundtable |
 | Somebody is in the match lobby but their game does not see everybody | A new party after 25 s, up to 120 s in all (§5.4) |
 | The players do not meet in 120 s, or the match does not load in 120 s | Back to waiting: "The match did not start", the owner can start again |

@@ -73,8 +73,10 @@ public static class ArenaRoundModule
     /// <summary>
     /// The first round waits this long for every player of the match to be here and ready, then starts with who is. With no rival to
     /// fight the screen comes back meanwhile. The later rounds, with everyone loaded, wait WaitForReadyMs.
+    /// A player whose game still says it is there while nobody sees them is loading: they are waited for up to WaitForLoadingMs.
     /// </summary>
     const long WaitForEveryoneMs = 30000;
+    private const long WaitForLoadingMs = 60000;
     const long WaitForReadyMs = 15000;
 
     /// <summary>
@@ -161,6 +163,7 @@ public static class ArenaRoundModule
         : $"{step}  {localWins}-{rivalWins}  ({GetSecondsLeft(GetFoughtMs(Environment.TickCount64))}s)";
     static bool everyoneSeenUp; // every player was up since this round started
     static long waitingSinceMs; // on the spawn, waiting for every player to be ready
+    private static long lastLoadingMs; // when a player of the match was last still loading
     static bool screenBackAlone; // no rival came to the first round in time: the screen is back meanwhile
     static long countdownSinceMs;
     static int countdownShown; // the last number shown as a toast
@@ -351,15 +354,23 @@ public static class ArenaRoundModule
         List<Player> others = [.. rivals, .. team];
         long waited = now - waitingSinceMs;
         long limit = WaitForReadyMs;
+        long readySinceMs = waitingSinceMs;
 
         if (roundsPlayed == 0 && MatchmakingModule.MatchedMode.IsArena())
         {
             limit = WaitForEveryoneMs;
             int here = 1 + others.Count;
             int expected = MatchTeams.PlayerCount ?? 2;
-            if (!CanStartFirstRound(rivals, here, expected, waited))
+            bool isSomeoneLoading = waited < WaitForLoadingMs && MatchmakingModule.IsSomeoneLoading(others);
+            if (isSomeoneLoading)
             {
-                if (waited >= WaitForEveryoneMs && !screenBackAlone)
+                lastLoadingMs = now;
+            }
+            readySinceMs = Math.Max(waitingSinceMs, lastLoadingMs); // who came last still has to reach their spawn
+            if (!CanStartFirstRound(rivals, here, expected, waited, isSomeoneLoading))
+            {
+                bool isWaitingForMore = rivals.Count > 0 && isSomeoneLoading;
+                if (waited >= WaitForEveryoneMs && !screenBackAlone && !isWaitingForMore)
                 {
                     screenBackAlone = true;
                     EventFlagRepository.UpdateFlag(GameFlags.Arena.FadeInFlag, true);
@@ -378,19 +389,19 @@ public static class ArenaRoundModule
             }
             if (here < expected && waited >= WaitForEveryoneMs)
             {
-                Log.Info($"[ROUND] only {here} of {expected} players after {WaitForEveryoneMs / 1000} s: starting without the others");
+                Log.Info($"[ROUND] only {here} of {expected} players after {waited / 1000} s: starting without the others");
             }
         }
 
         List<Player> notReady = ArenaStartModule.GetPlayersNotReady(local, others, roundsPlayed + 1, now);
-        if (notReady.Count > 0 && waited < limit)
+        if (notReady.Count > 0 && now - readySinceMs < limit)
         {
             return;
         }
         if (notReady.Count > 0)
         {
             string names = string.Join(", ", notReady.Select(player => player.IsLocalPlayer ? "this player" : player.SteamId.ToString()));
-            Log.Error($"[ROUND] not ready after {limit / 1000} s: {names}. Going on anyway");
+            Log.Error($"[ROUND] not ready after {waited / 1000} s: {names}. Going on anyway");
         }
         else
         {
@@ -869,16 +880,16 @@ public static class ArenaRoundModule
     }
 
     /// <summary>
-    /// The first round of a found match starts: every rival here is marked as one, and everyone came or WaitForEveryoneMs is over.
-    /// `here` and `expected`: how many players of the match are here, the local one too, and how many it has.
+    /// The first round of a found match starts: every rival here is marked as one, and everyone came or WaitForEveryoneMs is over
+    /// and nobody is still loading. `here` and `expected`: how many players of the match are here, the local one too, and how many it has.
     /// </summary>
-    internal static bool CanStartFirstRound(List<Player> rivals, int here, int expected, long waitedMs)
+    internal static bool CanStartFirstRound(List<Player> rivals, int here, int expected, long waitedMs, bool isSomeoneLoading)
     {
         if (rivals.Count == 0 || rivals.Any(rival => rival.Team != TeamType.Indiscriminate))
         {
             return false;
         }
-        return here >= expected || waitedMs >= WaitForEveryoneMs;
+        return here >= expected || (waitedMs >= WaitForEveryoneMs && !isSomeoneLoading);
     }
 
     /// <summary>
