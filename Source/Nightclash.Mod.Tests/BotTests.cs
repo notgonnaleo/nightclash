@@ -55,6 +55,145 @@ public class BotTests
     }
 
     [Fact]
+    public void FriendWhoEntersTakesABotsPlace()
+    {
+        const ulong Friend = 76561190000000002;
+        var teams = new RoomTeams();
+        teams.Update(CustomRoomModule.GetPlayersWithBots([OwnId], 4), 2, 3);
+        teams.Update(CustomRoomModule.GetPlayersWithBots([OwnId, Friend], 4), 2, 3);
+
+        Assert.Equal(4, teams.Players.Count());
+        Assert.Equal([OwnId, Friend, Bots[0], Bots[1]], teams.Players.OrderByDescending(player => player == OwnId).ThenBy(BotIds.IsBot).ThenBy(player => player));
+        Assert.Equal(2, CustomRoomModule.CountPeople(teams));
+    }
+
+    [Fact]
+    public void RoomFullOfBotsTakesAnotherPlayer()
+    {
+        RoomTeams seated = RoomTeams.Parse($"{OwnId};{Bots[0]}");
+
+        Assert.False(CustomRoomModule.IsFullWithout(player: 2, seated, size: 2));
+        Assert.True(CustomRoomModule.IsFullWithout(player: 2, RoomTeams.Parse($"{OwnId};3"), size: 2));
+    }
+
+    [Fact]
+    public void GuestChangesPlacesWithABotButNotWithAPlayer()
+    {
+        RoomTeams withBot = RoomTeams.Parse($"{OwnId},{Bots[0]};2,{Bots[1]}");
+        RoomTeams withPlayer = RoomTeams.Parse($"{OwnId};2");
+
+        Assert.Equal(0, CustomRoomModule.GetFreeTeam(withBot, [0], places: 2));
+        Assert.True(withBot.Move(2, 0, places: 2, swap: false));
+        Assert.Equal(0, withBot.TeamOf(2));
+        Assert.Equal(1, withBot.TeamOf(Bots[0]));
+        Assert.Equal(0, withBot.TeamOf(OwnId));
+
+        Assert.Null(CustomRoomModule.GetFreeTeam(withPlayer, [0], places: 1));
+        Assert.False(withPlayer.Move(2, 0, places: 1, swap: false));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FriendsAndBotsPlayTogether(bool isBattleRoyale)
+    {
+        RoomMode mode = isBattleRoyale ? RoomMode.Duo : RoomMode.Arena;
+        RoomTeams teams = RoomTeams.Parse($"{OwnId},{Bots[0]};2,{Bots[1]}");
+        List<RoomPlayer> players = [.. teams.Players.Select(id => new RoomPlayer(id, "", teams.TeamOf(id)!.Value, id == OwnId))];
+
+        Assert.Null(new CustomRoom(100, OwnId, "", false, mode, 4, teams, players, []).Missing());
+    }
+
+    [Fact]
+    public void EachPlayersGamePlaysSomeOfTheBots()
+    {
+        RoomTeams solo = RoomTeams.Parse($"{OwnId};2;{Bots[0]};{Bots[1]};{Bots[2]};{Bots[3]}");
+
+        Dictionary<ulong, ulong> dealt = BotDealer.GetPlayers(solo, [2, OwnId]);
+
+        Assert.Equal([OwnId, 2, OwnId, 2], Bots.Take(4).Select(bot => dealt[bot]));
+        Assert.All(BotDealer.GetPlayers(solo, [2]).Values, player => Assert.Equal(2ul, player)); // the other one left
+        Assert.Empty(BotDealer.GetPlayers(solo, []));
+    }
+
+    [Fact]
+    public void BotTeammateIsPlayedByItsPlayersGameAndABotTeamStaysTogether()
+    {
+        RoomTeams duos = RoomTeams.Parse($"{Bots[0]},{Bots[1]};2,{Bots[2]};{OwnId},{Bots[3]}");
+
+        Dictionary<ulong, ulong> dealt = BotDealer.GetPlayers(duos, [OwnId, 2]);
+
+        Assert.Equal(2ul, dealt[Bots[2]]);
+        Assert.Equal(OwnId, dealt[Bots[3]]);
+        Assert.Equal(dealt[Bots[0]], dealt[Bots[1]]);
+        Assert.Equal(OwnId, BotDealer.GetPlayers(duos, [OwnId])[Bots[2]]); // its player left
+    }
+
+    [Fact]
+    public void PositionArrivesToTheMeter()
+    {
+        var sent = new BotPosition { BotIndex = 4, Birth = 0x1007, OnIsland = new Vector3(-812.4f, -35.6f, 1490.2f) };
+
+        (uint key, uint value) = sent.Encode();
+
+        Assert.Equal(new BotPosition { BotIndex = 4, Birth = 7, OnIsland = new Vector3(-812, -36, 1490) }, BotPosition.Decode(key, value));
+    }
+
+    [Fact]
+    public void DefeatOfABotNamesTheBot()
+    {
+        const long DiedAt = 1798477200123;
+
+        (uint key, uint value) = BattleRoyaleEndModule.GetDefeatMessage(DiedAt, Bots[4]);
+
+        Assert.Equal(Bots[4], BattleRoyaleEndModule.GetDefeatedBot(key));
+        Assert.Equal(DiedAt, BattleRoyaleEndModule.GetDeathTime(key, value));
+        Assert.Null(BattleRoyaleEndModule.GetDefeatedBot(BattleRoyaleEndModule.GetDefeatMessage(DiedAt).Key)); // the sender
+    }
+
+    [Fact]
+    public void AnnouncementArrivesAsItWasSent()
+    {
+        var sent = new BotAnnouncement { BotIndex = 4, Birth = 300, Round = 7, Level = 15, Character = 90006, PlayerNumber = 3 };
+
+        (uint key, uint value) = sent.Encode();
+
+        Assert.Equal(sent, BotAnnouncement.Decode(key, value));
+    }
+
+    [Fact]
+    public void EveryBotHasItsOwnPlaceWhereTheGameSendsHealth()
+    {
+        List<int> places = [];
+        for (byte number = 1; number <= SharedBotPlace.LastPlayerNumber; number++)
+        {
+            places.AddRange(Bots.Select(bot => BotsModule.GetPlace(bot, number, isPlayedHere: true).ListIndex));
+        }
+
+        Assert.Equal(places.Count, places.Distinct().Count());
+        Assert.All(places, place => Assert.InRange(place, 20, 59));
+        Assert.All(places, place => Assert.InRange(place % 10, 4, 9)); // below: the Revenant's family and the Executor's beast
+    }
+
+    [Fact]
+    public void BotAndPlayerOfOneTeamGetTheSameTeamType()
+    {
+        RoomTeams mixed = RoomTeams.Parse($"{OwnId},{Bots[0]};2,{Bots[1]}");
+
+        Assert.Equal(TeamType.FirstBotTeam, MatchTeams.GetRivalTeamType(2, mixed, OwnId));
+        Assert.Equal(TeamType.FirstBotTeam, MatchTeams.GetRivalTeamType(Bots[1], mixed, OwnId));
+    }
+
+    [Fact]
+    public void OnlyRivalThereIsKilledTheBotOfAnArenaRound()
+    {
+        var fallen = new Player { Slot = 6, SessionId = 60 };
+
+        Assert.Equal(1ul, BotsModule.GetArenaKiller(fallen, [GetPlayer(1, 0)])?.Handle);
+        Assert.Null(BotsModule.GetArenaKiller(fallen, [GetPlayer(1, 0), GetPlayer(2, 0)]));
+    }
+
+    [Fact]
     public void BotsOfOneTeamGetATeamTypeThatIsItsOwnFriend()
     {
         RoomTeams duos = RoomTeams.Parse($"{OwnId},{Bots[0]};{Bots[1]},{Bots[2]};{Bots[3]},{Bots[4]}");
@@ -87,7 +226,7 @@ public class BotTests
     {
         var local = new Player { MapId = 1, Team = TeamType.Coop };
 
-        Assert.True(MatchmakingModule.IsExpeditionLoaded(local, SessionRole.None, hasBots: true));
+        Assert.True(MatchmakingModule.IsExpeditionLoaded(local, SessionRole.None, isAloneWithBots: true));
         Assert.False(MatchmakingModule.IsExpeditionLoaded(local, SessionRole.None));
     }
 

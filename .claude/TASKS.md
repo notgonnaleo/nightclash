@@ -386,6 +386,21 @@ Owner: OPUS | Status: second run 2026-12-28 played to the end; tide, deathmatch,
 Acceptance: a whole match against 5 bots: they farm, level up, leave the tide, come back before the deathmatch and not after it, and the match
 is decided. Difficulty set with Leonardo after it.
 
+### BOTS-5 — Arena with friends and bots
+Owner: OPUS | Status: four runs passed 2026-12-28 (testing-log/2026-12-28-arena-friends-bots.md); left: a round that ends before a beaten player has anybody to watch, and a real friend
+Goal: "Fill with bots" in a room with friends: the bots take the free places and are the same for everybody. Design: [BOTS.md](BOTS.md) §2.
+Acceptance: two instances, a whole Arena 2v2, each player with a bot. On both screens the same bots at the same places, the same HP and deaths, the
+same kill feed, K/D and score, rounds that start together. From the technical test: the host's game keeps every bot (no `[BOTS] ... taken back` line
+that repeats), and the hits of the other game's player hurt a bot and are named as its killer. Then a room of 3 to 6 with one real friend.
+
+### BOTS-6 — Battle Royale with friends and bots
+Owner: OPUS | Status: first run 2026-12-28 FAIL (testing-log/2026-12-28-br-friends-bots.md): the copies stand in other places, the match does not end, a player dead when the deathmatch begins comes back "defeated". Corrected; second run PASS in Solo (same places, same winner). Left: Duo with a bot teammate, a player who leaves, a match with the normal clock
+Goal: "Fill with bots" in a Battle Royale room with friends. Each game plays some of the bots around its own player. Design: [BOTS.md](BOTS.md) §2.
+Acceptance: two instances, Duo, each player with a bot, one team of two bots. Log: each bot `is played here` on exactly one game; near a player both games
+show the bot at the same place with the same HP; with the players more than 500 m apart each still has bots coming, and no bot is lost and made again every few
+seconds; the same kill feed and K/D; nobody wins while a bot stands that a game does not see; the same winner on both. Then one player leaves the match: the
+other game says `is played here ... by another game until now` for their bots, and the match can be decided.
+
 ## Match flow: nights with no boss (M5; research `archive/research/M5-no-boss-nights.md`, `archive/research/M5-8-death.md`)
 
 **Built earlier, since replaced by the RW rules (2026-10-24, below):** M5-1..M5-4 (no boss, no minions, clock console; engine facts TECHNICAL_NOTES §4e/§4f, MEMORY_MAP §16/§17), the elimination rounds M5-5 / M5-6 / M6-1, M5-8 research and M5-9 Solo real death. What stays: `features/br_match/` (match state), `game/deathhold.rs` (keeps a defeated player dead; SpEffect 102130 = die at once, the comeback can be held and released). Rule decisions: `DECISIONS.md`. A Solo die-at-once rule is open again: see "Solo night death" below.

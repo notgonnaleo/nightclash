@@ -71,7 +71,7 @@ public static class KillFeedModule
         active = true;
         me = ShortId(local!.SessionId);
 
-        ReadNames(players);
+        ReadNames([.. players, .. BotsModule.GetBotsElsewhere()]);
         teammates.UnionWith(players.Where(MatchTeams.IsTeammate).Select(player => ShortId(player.SessionId)));
         teammates.ExceptWith(players.Where(MatchTeams.IsRival).Select(player => ShortId(player.SessionId)));
         if (battleRoyale)
@@ -154,12 +154,18 @@ public static class KillFeedModule
         Report(new KillEvent(KillEventType.Killed, ShortId(local.SessionId), killer is null ? null : ShortId(killer.SessionId)));
 
     /// <summary>
-    /// A bot of this game died. Nobody else has it, so nothing is sent. `killer` is null when no player or bot killed it.
+    /// A bot this game plays died: shown here and told to the other games. `killer` is null when no player or bot killed it.
     /// </summary>
     public static void ReportBotDeath(Player bot, Player? killer, bool byTide)
     {
         KillEventType type = killer != null ? KillEventType.Killed : byTide ? KillEventType.Tide : KillEventType.Died;
-        Show(new KillEvent(type, ShortId(bot.SessionId), killer == null ? null : ShortId(killer.SessionId)));
+        var kill = new KillEvent(type, ShortId(bot.SessionId), killer == null ? null : ShortId(killer.SessionId));
+        if (MatchmakingModule.OtherPlayers.Length > 0)
+        {
+            (uint key, uint value) = Encode(kill, sequence++);
+            MessageBus.Publish(MessageBus.Topics.KillFeed, key, value);
+        }
+        Show(kill);
     }
 
     /// <summary>

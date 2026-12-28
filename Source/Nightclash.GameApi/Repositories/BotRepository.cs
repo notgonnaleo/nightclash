@@ -12,7 +12,8 @@ namespace Nightclash.GameApi.Repositories;
 /// the game's bot manager, so there can be more than two and each one where we want.
 /// Its script (030000_logic) does one of two things: it follows an order to walk to a place and ignores everything else, or it
 /// follows "the host player" and fights the enemies near it. Here the mod gives the order and says who that player is.
-/// A bot only exists on the game that created it: other games of the session never see it.
+/// A bot of CreateBot only exists on the game that created it. For CreateSharedBot every game of the session creates its own copy in the
+/// same place, one game plays it, and the games keep its position and HP the same.
 /// </summary>
 public static unsafe class BotRepository
 {
@@ -86,6 +87,54 @@ public static unsafe class BotRepository
     /// </summary>
     public static ulong? CreateBot(int character, Vector3 position, float facingDegrees)
     {
+        return CreateBot(character, position, facingDegrees, null);
+    }
+
+    /// <summary>
+    /// GAME THREAD. Creates a bot that is the same character on every game of the session: each game calls this with the same place, and
+    /// the game that plays it says so. The place is among the companions of the player whose game plays the bot, the only ones whose HP
+    /// the games keep the same. Null as in CreateBot, and when the place is taken.
+    /// `bornAt`: where the game that plays the bot created it (UpdateBirthplace).
+    /// </summary>
+    public static ulong? CreateSharedBot(int character, Vector3 position, float facingDegrees, SharedBotPlace place, Vector3 bornAt)
+    {
+        ulong? handle = CreateBot(character, position, facingDegrees, place);
+        nint address = handle == null ? 0 : GetListedAddress(handle.Value);
+        if (address != 0 && !place.IsPlayedHere)
+        {
+            WriteBirthplace(address, bornAt);
+        }
+        return handle;
+    }
+
+    /// <summary>
+    /// GAME THREAD. Tells the game where a bot that another game plays was created there, in the same meters as Player.Position. The games
+    /// send each other how far a bot is from its birthplace: with another one here it would stand somewhere else than in the other game.
+    /// False when the bot is no longer in the game.
+    /// </summary>
+    public static bool UpdateBirthplace(Player bot, Vector3 bornAt)
+    {
+        if (GetBotAddress(bot.Handle) != bot.Address)
+        {
+            return false;
+        }
+        WriteBirthplace(bot.Address, bornAt);
+        return true;
+    }
+
+    private static void WriteBirthplace(nint address, Vector3 bornAt)
+    {
+        nint worldCharacterManager = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldChrManSlot);
+        nint localPlayer = GameMemory.Read<nint>(worldCharacterManager + Offsets.WorldCharacterManager.LocalPlayer);
+        if (localPlayer != 0)
+        {
+            Vector3 gridOrigin = GameMemory.Read<Vector3>(localPlayer + Offsets.Character.GridOrigin);
+            GameMemory.Write(address + Offsets.Character.Birthplace, bornAt + gridOrigin);
+        }
+    }
+
+    private static ulong? CreateBot(int character, Vector3 position, float facingDegrees, SharedBotPlace? place)
+    {
         const int BotParam = 600040000; // the row of NpcParam and NpcThinkParam the game made for its bots
         const string ModelName = "c0000"; // every Nightfarer's
         const int Scales = 8;
@@ -123,8 +172,17 @@ public static unsafe class BotRepository
         fixed (char* modelName = ModelName)
         {
             *(char**)(request + Offsets.CharacterRequest.ModelName) = modelName;
-            var createCharacter = (delegate* unmanaged<nint, byte*, nint>)(GameMemory.ExeBase + Offsets.GameFunctions.CreateCharacter);
-            bot = createCharacter(worldCharacterManager + Offsets.WorldCharacterManager.BotList, request);
+            nint list = worldCharacterManager + Offsets.WorldCharacterManager.BotList;
+            if (place == null)
+            {
+                var createCharacter = (delegate* unmanaged<nint, byte*, nint>)(GameMemory.ExeBase + Offsets.GameFunctions.CreateCharacter);
+                bot = createCharacter(list, request);
+            }
+            else
+            {
+                var createCompanion = (delegate* unmanaged<nint, byte*, byte, int, nint>)(GameMemory.ExeBase + Offsets.GameFunctions.CreateCompanion);
+                bot = createCompanion(list, request, place.PlayerNumber, place.Slot);
+            }
         }
         if (bot == 0)
         {
@@ -141,14 +199,145 @@ public static unsafe class BotRepository
 
         // In a session the game loads no body for a character that nobody plays. Offline it does this step by itself.
         nint owners = GameMemory.Read<nint>(worldCharacterManager + Offsets.WorldCharacterManager.CharacterOwners);
-        if (owners != 0)
+        if (owners != 0 && (place == null || place.IsPlayedHere))
         {
             const byte PlayedByThisGame = 1;
             var registerOwner = (delegate* unmanaged<nint, nint, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.RegisterOwner);
             registerOwner(owners, bot + Offsets.Character.SessionId, PlayedByThisGame);
         }
+        if (owners != 0 && place != null && place.IsPlayedHere)
+        {
+            const uint HighestPriority = 0xFFF; // what the game uses for the companions it creates in a match
+            var claimCharacter = (delegate* unmanaged<nint, nint, uint, void>)(GameMemory.ExeBase + Offsets.GameFunctions.ClaimCharacter);
+            claimCharacter(owners, bot + Offsets.Character.SessionId, HighestPriority);
+        }
+        if (place != null && !place.IsPlayedHere)
+        {
+            // The games of a session keep handing characters to each other. This one never asks for the bot, as with a player's companions.
+            *(byte*)(bot + Offsets.Character.ClaimMarks) &= unchecked((byte)~Offsets.Character.MayClaimBit);
+            *(byte*)(bot + Offsets.Character.CompanionMarks) |= Offsets.Character.CompanionBit;
+        }
 
         return GameMemory.Read<ulong>(bot + Offsets.Character.Handle);
+    }
+
+    /// <summary>
+    /// The bot CreateSharedBot made in this place, or null while its body is not loaded.
+    /// </summary>
+    public static Player? GetSharedBot(SharedBotPlace place, BotIdentity identity)
+    {
+        try
+        {
+            nint worldCharacterManager = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldChrManSlot);
+            nint localPlayer = GameMemory.Read<nint>(worldCharacterManager + Offsets.WorldCharacterManager.LocalPlayer);
+            nint entries = GameMemory.Read<nint>(worldCharacterManager + Offsets.WorldCharacterManager.CompanionListEntries);
+            nint address = GameMemory.Read<nint>(entries + place.ListIndex * Offsets.WorldCharacterManager.PlayerListEntrySize);
+            if (localPlayer == 0 || address == 0 || (GameMemory.Read<byte>(address + Offsets.Character.LoadState) & Offsets.Character.BodyLoadedBit) == 0)
+            {
+                return null;
+            }
+
+            Vector3 gridOrigin = GameMemory.Read<Vector3>(localPlayer + Offsets.Character.GridOrigin);
+            return PlayerRepository.GetPlayer(Player.FirstBotSlot + place.ListIndex, address, gridOrigin, identity);
+        }
+        catch (InvalidOperationException)
+        {
+            return null; // still loading, or it left the game while we were reading it
+        }
+    }
+
+    /// <summary>
+    /// GAME THREAD. This game plays the bot again. For one that must be played here and is not: the games settle the owners every few
+    /// seconds, and until the first time after its creation nobody plays it, so it stands still. False when it is no longer in the game.
+    /// </summary>
+    public static bool UpdateOwnerToThisGame(Player bot)
+    {
+        if (!HasKnownGameFunctions() || GetBotAddress(bot.Handle) != bot.Address)
+        {
+            return false;
+        }
+
+        nint worldCharacterManager = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldChrManSlot);
+        nint owners = GameMemory.Read<nint>(worldCharacterManager + Offsets.WorldCharacterManager.CharacterOwners);
+        if (owners == 0)
+        {
+            return false;
+        }
+
+        const byte PlayedByThisGame = 1;
+        var registerOwner = (delegate* unmanaged<nint, nint, byte, void>)(GameMemory.ExeBase + Offsets.GameFunctions.RegisterOwner);
+        registerOwner(owners, bot.Address + Offsets.Character.SessionId, PlayedByThisGame);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether this game plays the bot in this place now. False also when it cannot be read.
+    /// </summary>
+    public static bool IsPlayedHere(SharedBotPlace place)
+    {
+        try
+        {
+            return GetOwnerFlags(place) is uint flags && (flags & Offsets.CharacterOwnerGroup.PlayedHereBit) != 0;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The bits of Offsets.CharacterOwnerGroup of the bot in this place, null when it is not in the table of the owners.
+    /// </summary>
+    private static uint? GetOwnerFlags(SharedBotPlace place)
+    {
+        nint worldCharacterManager = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldChrManSlot);
+        nint entries = GameMemory.Read<nint>(worldCharacterManager + Offsets.WorldCharacterManager.CompanionListEntries);
+        nint address = GameMemory.Read<nint>(entries + place.ListIndex * Offsets.WorldCharacterManager.PlayerListEntrySize);
+        nint owners = GameMemory.Read<nint>(worldCharacterManager + Offsets.WorldCharacterManager.CharacterOwners);
+        if (address == 0 || owners == 0)
+        {
+            return null;
+        }
+
+        // The upper half of the id: the number of the list from bit 11 up, the place in it below.
+        int list = (int)(GameMemory.Read<ulong>(address + Offsets.Character.SessionId) >> 43) & 0x7F;
+        if (list >= GameMemory.Read<int>(owners + Offsets.CharacterOwnerTable.GroupCount))
+        {
+            return null;
+        }
+
+        nint group = GameMemory.Read<nint>(owners + Offsets.CharacterOwnerTable.Groups + list * sizeof(long));
+        if (group == 0 || place.ListIndex >= GameMemory.Read<int>(group + Offsets.CharacterOwnerGroup.CharacterCount))
+        {
+            return null;
+        }
+        return GameMemory.Read<uint>(GameMemory.Read<nint>(group + Offsets.CharacterOwnerGroup.Flags) + place.ListIndex * sizeof(uint));
+    }
+
+    /// <summary>
+    /// Which game plays the bot in this place, as this game sees it, for the log.
+    /// </summary>
+    public static string GetOwnerState(SharedBotPlace place)
+    {
+        try
+        {
+            nint worldCharacterManager = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldChrManSlot);
+            nint entries = GameMemory.Read<nint>(worldCharacterManager + Offsets.WorldCharacterManager.CompanionListEntries);
+            nint address = GameMemory.Read<nint>(entries + place.ListIndex * Offsets.WorldCharacterManager.PlayerListEntrySize);
+            uint? flags = GetOwnerFlags(place);
+            if (address == 0 || flags == null)
+            {
+                return address == 0 ? "no character" : "not in the owners";
+            }
+
+            bool isKnown = (flags.Value & Offsets.CharacterOwnerGroup.KnownBit) != 0;
+            bool isPlayedHere = (flags.Value & Offsets.CharacterOwnerGroup.PlayedHereBit) != 0;
+            return $"known {isKnown}, played here {isPlayedHere}, AI {(GetAiAddress(address) != 0 ? "yes" : "no")}";
+        }
+        catch (InvalidOperationException)
+        {
+            return "unreadable";
+        }
     }
 
     /// <summary>
@@ -270,13 +459,15 @@ public static unsafe class BotRepository
     }
 
     /// <summary>
-    /// Where the bot with this Handle is in the game's list of bots, 0 when it is not in it. Only reads memory: from any thread.
+    /// Where the bot with this Handle is in the game's list of bots and companions, 0 when it is not in it. Only reads memory: from any
+    /// thread.
     /// </summary>
     private static nint GetListedAddress(ulong handle)
     {
         nint worldCharacterManager = GameMemory.Read<nint>(GameMemory.ExeBase + Offsets.Executable.WorldChrManSlot);
         nint entries = GameMemory.Read<nint>(worldCharacterManager + Offsets.WorldCharacterManager.CompanionListEntries);
-        for (int place = 0; place < BotPlaces; place++)
+        uint capacity = GameMemory.Read<uint>(worldCharacterManager + Offsets.WorldCharacterManager.CompanionListCapacity);
+        for (int place = 0; place < capacity; place++)
         {
             nint character = GameMemory.Read<nint>(entries + place * Offsets.WorldCharacterManager.PlayerListEntrySize);
             if (character != 0 && GameMemory.Read<ulong>(character + Offsets.Character.Handle) == handle)
@@ -525,6 +716,8 @@ public static unsafe class BotRepository
         return PlayerRepository.HasExpectedBytes(Offsets.GameFunctions.CreateCharacter, [0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x55, 0x57, 0x41, 0x54, 0x41, 0x56])
             && PlayerRepository.HasExpectedBytes(Offsets.GameFunctions.DestroyCharacter, [0x48, 0x85, 0xD2, 0x0F, 0x84, 0x28, 0x02, 0x00, 0x00, 0x48, 0x89, 0x5C, 0x24, 0x08])
             && PlayerRepository.HasExpectedBytes(Offsets.GameFunctions.RegisterOwner, [0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x30, 0x41, 0x0F, 0xB6, 0xF0])
+            && PlayerRepository.HasExpectedBytes(Offsets.GameFunctions.CreateCompanion, [0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x20, 0x55, 0x57, 0x41, 0x54, 0x41, 0x56])
+            && PlayerRepository.HasExpectedBytes(Offsets.GameFunctions.ClaimCharacter, [0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x30, 0x41, 0x8B, 0xD8])
             && PlayerRepository.HasExpectedBytes(Offsets.GameFunctions.PlayAnimation, [0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xFA, 0x48, 0x8B, 0xD9])
             && PlayerRepository.HasExpectedBytes(Offsets.GameFunctions.FindCharacterByHandle, [0x48, 0x89, 0x5C, 0x24, 0x18, 0x56, 0x48, 0x83, 0xEC, 0x20, 0x83, 0x3A, 0xFF]);
     }

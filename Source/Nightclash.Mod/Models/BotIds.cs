@@ -45,6 +45,14 @@ public static class BotIds
         return (int)(bot - FirstId);
     }
 
+    /// <summary>
+    /// The bot with this number, 0 = "Bot 1".
+    /// </summary>
+    public static ulong GetId(int index)
+    {
+        return FirstId + (ulong)index;
+    }
+
     public static string GetName(ulong bot)
     {
         return $"Bot {GetIndex(bot) + 1}";

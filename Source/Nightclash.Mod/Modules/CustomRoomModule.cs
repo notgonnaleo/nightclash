@@ -11,8 +11,8 @@ namespace Nightclash.Mod.Modules;
 /// - The owner's game writes the lobby data: mode, size, access, teams, who was removed. It is the only judge, so two players can
 ///   never take the same place.
 /// - Each player's game writes its own member data: the invite it came with, the team it asks for.
-/// - An owner who is alone can fill the free places with bots (BotIds). Bots exist only in the owner's game, so nobody enters
-///   then. They are in the teams like players; a match against them is not sent to our API.
+/// - The owner can fill the free places with bots (BotIds). They are in the teams like players, and give their place to a player who
+///   enters. The owner's game plays them (BotsModule); a match with bots is not sent to our API.
 /// The owner starts the match by writing it in the lobby's state; from there MatchmakingModule does in each game what it does for
 /// the queue, with the players getting ready at the owner's Roundtable, and once it is done each game is back in the room and the owner's opens it for the next round.
 /// A room whose lobby no longer belongs to the player who made it is closed: every game leaves it.
@@ -24,7 +24,7 @@ public static class CustomRoomModule
     // Lobby data. `proto` changes whenever this format changes, so different builds never meet.
     internal const string KeyTag = "nrpvp", KeyProto = "proto", KeyAccess = "access", KeyMode = "mode", KeyState = "state";
     internal const string KeyHost = "host", KeyName = "name", KeyTeams = "teams", KeyRemoved = "removed", KeyDenied = "denied", KeySize = "size";
-    internal const string KeyBots = "bots"; // "1" = bots take the free places, and nobody else enters
+    internal const string KeyBots = "bots"; // "1" = bots have the free places; a player who enters takes one from them
     internal const string KeyAlive = "alive"; // the owner's sign of life, Steam's clock in seconds; the others write theirs as member data
     internal const string Tag = "room", Public = "public", Private = "private", Waiting = "waiting";
     // The mod's version: a game of another version cannot enter the room.
@@ -295,7 +295,7 @@ public static class CustomRoomModule
     }
 
     /// <summary>
-    /// Owner: bots take the free places, or leave them again. Only for an owner who is alone.
+    /// Owner: bots take the free places, or leave them again.
     /// </summary>
     public static string? ChangeBots()
     {
@@ -303,12 +303,11 @@ public static class CustomRoomModule
             return reason;
 
         bool wanted = !HasBots();
-        if (wanted && PresentMembers().Count > 1)
+        if (accepted.Count >= Size())
         {
-            return "Bots only play in a room where you are alone";
+            return "There is no free place for bots: make the room bigger";
         }
         SteamService.SetData(lobby, KeyBots, wanted ? "1" : "");
-        SteamService.SetJoinable(lobby, !wanted);
         SeatPlayers(accepted);
         Log.Info($"[ROOM] bots {(wanted ? "take" : "leave")} the free places");
         return null;
@@ -325,14 +324,14 @@ public static class CustomRoomModule
     /// </summary>
     static void UpdateSteamLimit(int size)
     {
-        int players = HasBots() ? PresentMembers().Count : size;
-        int limit = players + SteamService.GetMembers(lobby).Count(member => !IsRunning(member));
+        int limit = size + SteamService.GetMembers(lobby).Count(member => !IsRunning(member));
         if (limit != steamLimit && SteamService.SetMemberLimit(lobby, limit))
             steamLimit = limit;
     }
 
     /// <summary>
-    /// Goes to the next team with a free place. When there is none the owner changes places with somebody; the others cannot.
+    /// Goes to the next team with a free place, or changes places with a bot there. When there is neither the owner changes places with
+    /// somebody; the others cannot.
     /// </summary>
     public static string? ChangeTeam()
     {
@@ -365,13 +364,20 @@ public static class CustomRoomModule
     }
 
     /// <summary>
-    /// The first of these teams with a free place, null when all are full.
+    /// The first of these teams with a free place, else the first with a bot to change places with, null when all are full of players.
     /// </summary>
     internal static int? GetFreeTeam(RoomTeams seated, int[] others, int places)
     {
         foreach (int team in others)
         {
             if (seated.HasPlace(team, places))
+            {
+                return team;
+            }
+        }
+        foreach (int team in others)
+        {
+            if (seated.Team(team).Any(BotIds.IsBot))
             {
                 return team;
             }
@@ -435,8 +441,6 @@ public static class CustomRoomModule
     {
         if (WhyNot() is { } reason)
             return reason;
-        if (HasBots())
-            return "Take the bots out to invite friends";
         if (friend == 0 && !SteamService.OverlayEnabled)
             return "Turn on the Steam overlay to invite friends";
 
@@ -637,7 +641,15 @@ public static class CustomRoomModule
 
     internal static bool IsFullWithout(ulong player, RoomTeams seated, int size)
     {
-        return !seated.Has(player) && seated.Players.Count() >= size;
+        return !seated.Has(player) && CountPeople(seated) >= size;
+    }
+
+    /// <summary>
+    /// The players in the teams without the bots, who give their place to whoever enters.
+    /// </summary>
+    internal static int CountPeople(RoomTeams seated)
+    {
+        return seated.Players.Count(player => !BotIds.IsBot(player));
     }
 
     static void EnterRoom(ulong maker)
@@ -876,7 +888,7 @@ public static class CustomRoomModule
         {
             round++;
             SteamService.SetData(lobby, KeyState, Waiting);
-            SteamService.SetJoinable(lobby, !HasBots());
+            SteamService.SetJoinable(lobby, true);
         }
         if (wentAway && !OwnerIsGone && !atMainMenu)
             Tell("Your room is still open: Open room, at the table");
@@ -902,7 +914,7 @@ public static class CustomRoomModule
         {
             if (accepted.Contains(member) || removed.Contains(member) || denied.Contains(member))
                 continue;
-            if (accepted.Count >= Size() || HasBots())
+            if (accepted.Count >= Size())
                 break; // no place left: their own game leaves (IsFullWithoutUs)
             seenAtMs.TryAdd(member, now);
             bool sameVersion = SteamService.GetMemberData(lobby, member, KeyProto) == Proto;
@@ -1051,7 +1063,7 @@ public static class CustomRoomModule
             ulong room = SteamService.GetLobbyByIndex(index);
             if (room == 0 || room == lobby || IsAbandoned(room) || RoomMode.Find(SteamService.GetData(room, KeyMode)) is not { } mode)
                 continue;
-            int players = RoomTeams.Parse(SteamService.GetData(room, KeyTeams)).Players.Count();
+            int players = CountPeople(RoomTeams.Parse(SteamService.GetData(room, KeyTeams)));
             if (players < SizeOf(room, mode))
                 found.Add(new RoomListing(room, CleanName(SteamService.GetData(room, KeyName)), mode, players, SizeOf(room, mode)));
         }

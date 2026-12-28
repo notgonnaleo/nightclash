@@ -166,7 +166,7 @@ how many are in, what wins, and what is missing ("Waiting for a rival", "Everyon
 | Loadout: <selected one> | All, always the second row | Opens the list of saved loadouts and comes back; Battle Royale uses none and says so. Loadouts are made and edited at the table, whose menu opens the game's own equipment window |
 | Teams: Solo / Duo / Trio | Owner | Battle Royale only; the Arena always has two teams and says so |
 | Room size: 2 to 6 | Owner | Next size, never under the players inside |
-| Fill with bots: yes / no | Owner, only while alone in the room | Bots take every free place ("Bot 1" to "Bot 5") and the match can start with one player. Nobody enters and nobody can be invited until it is off again. "Players" moves a bot to another team; a smaller room has fewer bots. Rules and limits: BOTS.md |
+| Fill with bots: yes / no | Owner | Bots take every free place ("Bot 1" to "Bot 5") and the match can start with one player. A player who enters takes a bot's place, and "Change team" changes places with a bot when that team is full. Works with friends in every mode. "Players" moves a bot to another team; a smaller room has fewer bots. Rules and limits: BOTS.md |
 | Change team | All | Goes to the next team with a place. The owner swaps places with a player when all are full (in 1v1, always). In Solo it only says there are no teams |
 | Invite friends | All | Steam's invite window |
 | Mode: Arena / Battle Royale | Owner | The other mode; guests are told |

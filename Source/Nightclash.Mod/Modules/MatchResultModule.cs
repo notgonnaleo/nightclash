@@ -77,7 +77,7 @@ public static class MatchResultModule
         {
             if (decision == null)
             {
-                GetParticipants(snapshot.Players);
+                GetParticipants([.. snapshot.Players, .. BotsModule.GetBotsElsewhere()]);
             }
             GetScores();
         }

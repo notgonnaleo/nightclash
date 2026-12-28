@@ -57,9 +57,10 @@ public static class PvpModule
     private static int UpdateCompanionsToRivals(Player rival)
     {
         int changed = 0;
+        TeamType team = MatchTeams.GetRivalTeamType(rival); // the rival's own: a bot of their team must not fight them
         foreach (Companion companion in CompanionRepository.GetCompanions(rival))
         {
-            if (IsFriendOfEveryPlayer(companion.Team) && CompanionRepository.UpdateTeamType(companion, TeamType.Indiscriminate))
+            if (IsFriendOfEveryPlayer(companion.Team) && CompanionRepository.UpdateTeamType(companion, team))
             {
                 changed++;
             }

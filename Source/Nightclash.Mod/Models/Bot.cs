@@ -41,9 +41,56 @@ internal sealed class Bot
     public required ulong Id { get; init; }
 
     /// <summary>
-    /// The row of CharaInitParam: its Nightfarer at level 1, with the Nightfarer's own weapons.
+    /// The player whose game plays the bot (Steam id): the match host in the Arena, BotDealer.GetPlayers in a Battle Royale.
     /// </summary>
-    public required int Character { get; init; }
+    public ulong PlayedBy { get; set; }
+
+    /// <summary>
+    /// This game plays it. The others only show it.
+    /// </summary>
+    public bool IsPlayedHere { get; set; }
+
+    /// <summary>
+    /// The row of CharaInitParam: its Nightfarer at level 1, with the Nightfarer's own weapons. 0 = the game that plays the bot did not
+    /// say it yet.
+    /// </summary>
+    public int Character { get; set; }
+
+    /// <summary>
+    /// Its place in every game of the match. Null for the bots of a player alone, which only this game has.
+    /// </summary>
+    public SharedBotPlace? Place { get; set; }
+
+    /// <summary>
+    /// How many characters it had in this match, and the Arena round the last one is for.
+    /// </summary>
+    public int Birth { get; set; }
+
+    public int Round { get; set; }
+
+    /// <summary>
+    /// The last character the game that plays the bot told of. Null in that game.
+    /// </summary>
+    public BotAnnouncement? Announced { get; set; }
+
+    public long AnnouncedMs { get; set; }
+
+    /// <summary>
+    /// Battle Royale: where that game said the character is, null while it did not. Not in that game.
+    /// </summary>
+    public Vector3? AnnouncedAt { get; set; }
+
+    /// <summary>
+    /// Where the game that plays it created its character. Null while this game was not told.
+    /// </summary>
+    public Vector3? BornAt { get; set; }
+
+    /// <summary>
+    /// When the tide took HP from it last, and whether it took the last of it.
+    /// </summary>
+    public long TideMs { get; set; }
+
+    public bool IsKilledByTide { get; set; }
 
     public BotStep Step { get; set; } = BotStep.Waiting;
 
@@ -106,6 +153,13 @@ internal sealed class Bot
     public float ComingFrom { get; set; }
 
     public long ComingSinceMs { get; set; }
+
+    /// <summary>
+    /// When this game took it back last from another one, and how often with this character.
+    /// </summary>
+    public long TakenBackMs { get; set; }
+
+    public int TimesTakenBack { get; set; }
 
     public BotGoal? Goal { get; set; }
 

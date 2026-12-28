@@ -237,6 +237,8 @@ internal static class Offsets
         public const int CreateCharacter = 0x4ABC40; // GAME THREAD. (character list, CharacterRequest*) -> character or null when its first 20 places are taken (MEMORY_MAP §18, §42)
         public const int DestroyCharacter = 0x51B2B0; // GAME THREAD. (WorldChrMan*, character): takes it out of its list and frees it (MEMORY_MAP §18)
         public const int RegisterOwner = 0x4EAFE0; // GAME THREAD. ([WorldChrMan + CharacterOwners], Character.SessionId*, u8 1 = this game plays the character): what the game calls on each character it adds in a session (MEMORY_MAP §42)
+        public const int CreateCompanion = 0x4ABDF0; // GAME THREAD. (character list, CharacterRequest*, u8 the owner's player number, i32 slot 0 to 9 of that player) -> character, or null when the slot is taken (game 1.03.3, MEMORY_MAP §39, §42)
+        public const int ClaimCharacter = 0x4EA470; // GAME THREAD. ([WorldChrMan + CharacterOwners], Character.SessionId*, u32 priority): tells the other games of the session that this game plays the character (game 1.03.3, MEMORY_MAP §42)
         public const int PlayAnimation = 0x42A5E0; // GAME THREAD. (CharacterModule.Event, i32* animation): the character plays it at once (MEMORY_MAP §42)
         public const int IsInParty = 0xAED340; // (party information) -> bool: whether "the host player" of the AI is looked up in the session; false = this game's own player (MEMORY_MAP §42)
         public const int FindCharacterByHandle = 0x518F30; // (WorldChrMan*, u64* handle) -> character or null
@@ -619,6 +621,26 @@ internal static class Offsets
     }
 
     /// <summary>
+    /// [WorldCharacterManager + CharacterOwners]: which game of the session plays each character, by character list (MEMORY_MAP §42, game 1.03.3).
+    /// </summary>
+    public static class CharacterOwnerTable
+    {
+        public const int GroupCount = 0x08; // i32
+        public const int Groups = 0x10; // a pointer to a CharacterOwnerGroup per character list, 0 = none
+    }
+
+    /// <summary>
+    /// The owners of the characters of one list (MEMORY_MAP §42, game 1.03.3).
+    /// </summary>
+    public static class CharacterOwnerGroup
+    {
+        public const int CharacterCount = 0x10; // i32
+        public const int Flags = 0x18; // pointer to a u32 per character, see the two bits below
+        public const uint KnownBit = 1; // some game of the session plays it
+        public const uint PlayedHereBit = 2; // this game does
+    }
+
+    /// <summary>
     /// A character's place in its list, what Character.ListEntry points to (MEMORY_MAP §42).
     /// </summary>
     public static class CharacterListEntry
@@ -648,6 +670,7 @@ internal static class Offsets
         public const int Team = 0x74;
         public const int SessionId = 0x78;
         public const int Modules = 0x1B8;
+        public const int Birthplace = 0x80; // a bot's: 3 f32, where it was created, in the physics frame. The games send positions from here (MEMORY_MAP §42, 1.03.3)
         public const int GridOrigin = 0x80;
         public const int DowningAttacker = 0x198; // u64 handle of the attacker whose hit took the HP to 0 (stored by exe+0x43C121; MEMORY_MAP §21)
         public const int LastAttacker = 0x1A0; // u64 handle of whoever hit this character last; only valid on the victim's own game (MEMORY_MAP §7, §21)
@@ -656,6 +679,10 @@ internal static class Offsets
         public const byte NoMovement = 0x20; // nor move the character
         public const int CreatedByBotManager = 0x1F8; // u8 bits, see the one below
         public const byte BotManagerBit = 0x40; // set by the game's bot manager on each bot it creates (what it changes: UNKNOWN, MEMORY_MAP §42)
+        public const int CompanionMarks = 0x1F9; // u8 bits, see the one below
+        public const byte CompanionBit = 0x40; // a player's companion: a game does not claim it from the game that plays it, unless MayClaimBit is set too (exe+0x4EDC00, game 1.03.3, MEMORY_MAP §42)
+        public const int ClaimMarks = 0x1F7; // u8 bits, see the one below
+        public const byte MayClaimBit = 0x10; // the game sets it on its own companions only
         public const int LoadState = 0x1F6; // u8 bits, see the one below
         public const byte BodyLoadedBit = 0x40; // the last step of the loading sets it (exe+0x3C7A65): only then there is a body to draw (MEMORY_MAP §42)
         public const int Flags = 0x1F0; // 12 bytes of bits, the two above among them; for the log

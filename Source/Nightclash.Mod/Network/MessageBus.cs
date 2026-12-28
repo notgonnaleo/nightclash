@@ -51,7 +51,7 @@ public static class MessageBus
         public const ushort KillFeed = 6;
 
         /// <summary>
-        /// Battle Royale: the sender is defeated. Key and value: when they died, on Steam's clock (Unix ms, upper and lower half).
+        /// Battle Royale: the sender is defeated, or a bot their game plays (BattleRoyaleEndModule.GetDefeatMessage: who, and when they died).
         /// </summary>
         public const ushort Defeat = 8;
 
@@ -59,6 +59,21 @@ public static class MessageBus
         /// Arena: the sender's player is ready for a round (ArenaStartModule). Key: which round start of the match (1 = the first). Value: 0.
         /// </summary>
         public const ushort ArenaReady = 9;
+
+        /// <summary>
+        /// A character the sender's game made for a bot it plays, for the other games to make the same one (BotAnnouncement).
+        /// </summary>
+        public const ushort Bots = 10;
+
+        /// <summary>
+        /// Battle Royale: where a bot is that the sender's game plays (BotPosition).
+        /// </summary>
+        public const ushort BotPositions = 11;
+
+        /// <summary>
+        /// Where the game that plays a bot created its character (BotPosition).
+        /// </summary>
+        public const ushort BotBirthplaces = 12;
 
         /// <summary>Console `net_test`: key 1, value = the number typed.</summary>
         public const ushort Test = 0xF000;

@@ -38,7 +38,10 @@ public static class MatchTeams
     /// <summary>
     /// The team type the game has to give a rival, so that everybody of another side can hurt them.
     /// </summary>
-    public static TeamType GetRivalTeamType(Player rival) => GetRivalTeamType(rival.SteamId, MatchmakingModule.Teams, CustomRoomModule.OwnId);
+    public static TeamType GetRivalTeamType(Player rival)
+    {
+        return BotsModule.PlaysBots ? GetRivalTeamType(rival.SteamId, MatchmakingModule.Teams, CustomRoomModule.OwnId) : TeamType.Indiscriminate;
+    }
 
     /// <summary>
     /// Whether this is a team type of our rivals. Nobody else in an expedition has one of them.
@@ -102,25 +105,33 @@ public static class MatchTeams
     }
 
     /// <summary>
-    /// Indiscriminate, which is an enemy of its own kind too. The bots of a team are all in this game, where they must not hurt each
-    /// other: each of their teams gets a type that is its own friend. There are two of those.
+    /// In the game that plays the bots: Indiscriminate, which is an enemy of its own kind too. A bot must not fight its own team, the
+    /// players in it included: each team with a bot gets a type that is its own friend. There are two of those.
     /// </summary>
     internal static TeamType GetRivalTeamType(ulong rival, RoomTeams? teams, ulong ownId)
     {
         int? team = teams?.TeamOf(rival);
-        if (teams == null || team == null || !BotIds.IsBot(rival) || teams.Team(team.Value).Count < 2)
+        if (teams == null || team == null || !IsTeamWithBots(teams, team.Value))
         {
             return TeamType.Indiscriminate;
         }
 
         List<int> botTeams = [.. teams.Players.Select(player => teams.TeamOf(player)!.Value).Distinct()
-            .Where(number => number != teams.TeamOf(ownId) && teams.Team(number).Count >= 2)];
+            .Where(number => number != teams.TeamOf(ownId) && IsTeamWithBots(teams, number))];
         return botTeams.IndexOf(team.Value) switch
         {
             0 => TeamType.FirstBotTeam,
             1 => TeamType.SecondBotTeam,
             _ => TeamType.Indiscriminate,
         };
+    }
+
+    /// <summary>
+    /// Two or more, at least one of them a bot.
+    /// </summary>
+    private static bool IsTeamWithBots(RoomTeams teams, int team)
+    {
+        return teams.Team(team).Count >= 2 && teams.Team(team).Any(BotIds.IsBot);
     }
 
     internal static (int Place, int Count)? GetPlace(RoomTeams? teams, ulong ownId)

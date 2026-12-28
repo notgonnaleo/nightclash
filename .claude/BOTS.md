@@ -32,7 +32,7 @@ free places, as rivals or as teammates.
 | Battle Royale Solo / Duo / Trio | Start spread over the island, fight enemies, level up with time, run from the tide, hunt at the end. They come back after a death until the deathmatch, and are out for good after it |
 | Arena up to 3v3, Free-for-All | Level 15 like the player, new ones every round |
 
-Not in the first version: friends + bots (phase 2: bots exist only on the host's game, §4 BOT-0), the public queue, the hawk, bots that pick up
+Friends + bots: every mode since 2026-12-28 (what is not run yet: TASKS BOTS-5 and BOTS-6). Not in the first version: the public queue, the hawk, bots that pick up
 or drop loot, server stats. The difficulty is set with Leonardo after he plays it.
 
 **How it works** (engine facts: MEMORY_MAP §42, §15, §18)
@@ -46,6 +46,26 @@ or drop loot, server stats. The difficulty is set with Leonardo after he plays i
   A bot teammate has no opponent in a Battle Royale: it follows the local player, as the game made it to.
 - **Teams:** a rival bot alone is Indiscriminate, like a rival player. The bots of a team of two or more get team type 80 or 21, which are
   enemies of everybody else and friends of themselves (MEMORY_MAP §4).
+- **Friends + bots** (Arena, Free-for-All): bots have the free places of the room, and a player who enters takes one from them. The match host's
+  game plays every bot (`BotsModule.PlaysBots`): goals, HP, overtime drain, who killed it. Each second it tells the others which character
+  each bot has (`BotAnnouncement`, message topic 10: bot, number of the character, round, Nightfarer, the host's player number). They create the
+  same one in the same place of the game's list, give it the same level and only show it; the game itself sends its position and HP (MEMORY_MAP
+  §42). The place is one of the host's companion places, 9 for Bot 1 down to 5 for Bot 5, so that a raised copy of a Revenant host finds the first
+  ones free. The host's player number has to be 1 to 3, or the HP would not be sent: the log says so and the match goes on without bots.
+  A game says "ready" for a round only once it has every bot of it. A bot's death goes over the kill feed, so everybody counts the same.
+- **Friends + bots in a Battle Royale:** a game moves a bot well only near its own player (MEMORY_MAP §42), and friends are far apart on the island. So
+  each game plays some of the bots, around its own player: start place, hunts, tide, level, death. `BotDealer` says which, the same in every game:
+  a bot teammate goes to its (first) player, the teams of bots alone go to the players in turn. The bot's place is one of *that* player's companions,
+  because the game sends HP by the place. A player whose number in the game is above 3 plays none.
+  - Another game only makes its copy while the bot is within 300 m of its own player (it needs the ground there). The bot's game says where it is once a
+    second (topic 11, in the frame of the island, which every game shares) and which level it has (topic 10). It also says where it created the bot (topic
+    12): the copy gets that birthplace, or it would stand somewhere else (MEMORY_MAP §42).
+  - In the deathmatch the mod takes 34 HP a second from a bot outside the circle, as the tide does from a player. The game's tide does nothing to bots, and
+    without it a bot that never reaches the circle keeps the match open.
+  - Who is still in the match does not depend on seeing the bot: its game says that it stands (topic 10) and when it is out for good (topic 8, as for a player).
+  - A player who leaves: after 10 s of silence their bots go to other games, which give them a new character.
+- **Teams with players and bots:** on a game that plays bots a rival player with a bot in their team gets the bots' team type too (80 or 21), or the
+  bot would fight its own teammate. The other games only need to know who is a rival: Indiscriminate.
 - **Loadout:** CharaInitParam rows 90000 to 90006, the Nightfarers at level 1 with their own weapons, then `UpdateLevel`.
 - **Level:** the function the Arena uses on the player (`PlayerRepository.UpdateLevel`).
 - **If creating them this way fails in the game:** create through the bot manager (§1), move bots out of sight, levels from the CharaInitParam rows (at most 13).
@@ -57,13 +77,13 @@ or drop loot, server stats. The difficulty is set with Leonardo after he plays i
 | 1 | Arena and Free-for-All with bots, from the custom room ("Fill with bots") | Built 2026-12-28. First run: two failed runs, then a whole Arena 3v3 **PASS** (testing-log/2026-12-28-arena-bots.md); Free-for-All not run |
 | 2 | Battle Royale with bots | Built 2026-12-28. Second run: a whole match, decided; the tide and the deathmatch need one more run (testing-log) |
 | 3 | Difficulty (damage, HP, level per minute), with Leonardo | After he plays 1 and 2 |
-| Phase 2 | Friends + bots | After 3 |
+| Phase 2 | Friends + bots. First a technical test, one bot on two games, then Arena, then Battle Royale | Technical test **PASS** 2026-12-28 (testing-log/2026-12-28-shared-bot.md). Arena **PASS** 2026-12-28, four runs (testing-log/2026-12-28-arena-friends-bots.md; what is open: TASKS BOTS-5); Free-for-All not run; Battle Royale built 2026-12-28, second run **PASS** in Solo (testing-log/2026-12-28-br-friends-bots.md; what is open: TASKS BOTS-6) |
 
 There is no separate technical test any more (DECISIONS 2026-12-28): the first match with bots is also the first run of the game calls in
 MEMORY_MAP §42. The log lines start with `[BOTS]`.
 
 **Code:** `BotsModule` (characters, levels, deaths, comebacks, adds the bots to the snapshot's players), `BotBrain` (whom they go after),
-`BotIds` (their numbers in the room and the match), `BotRepository` and `EnemyRepository` (GameApi), `MatchTeams.GetRivalTeamType`.
+`BotDealer` (whose game plays which), `BotIds` (their numbers in the room and the match), `BotRepository` and `EnemyRepository` (GameApi), `MatchTeams.GetRivalTeamType`.
 
 **Numbers to tune:** level 1 to 12, one every 75 s (`BotBrain.GetBattleRoyaleLevel`); goes after the local player within 130 m (until 160 m), another
 rival within 35 m; runs up to an opponent from 14 m until 9 m; comes back 14 s after a death;
