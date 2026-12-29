@@ -7,6 +7,111 @@ The product of a release is **one file, `dist\Nightclash.zip`**. Players drop tw
 `nrpvp_launcher.exe`. They need the game (Steam) and Seamless Co-op v1.1.3 already installed. Nothing else is required: me3 is bundled.
 Never use the Steam Play button with the mod, and never start `start_protected_game.exe` (CLAUDE.md hard rule 2).
 
+## 0. The C# mod's release files
+
+Everything below this section is the old mod's release. For the C# one:
+
+```powershell
+dotnet run --project Source/Nightclash.Tools -- build mod --beta
+```
+
+Or, in VS Code, the profile **Nightclash.Tools: build mod beta**. `--beta` and `--stable` take the next number from the `releases` table
+([VERSION.md](../VERSION.md)); a number can also be written, such as `build mod 0.6.0-beta.1`. It builds the game data and the mod from zero and writes `Releases/mod/<version>/`:
+
+| File | What it is |
+|---|---|
+| `Nightclash.zip` | `Nightclash\`: the mod's dll, `gamedata\`, `me3\` (0.11.0, checked by hash) and the licenses |
+| `release.json` | version, channel, date, patch notes, the zip's size and SHA-256, the Seamless Co-op version: the `meta` of the upload |
+| `Nightclash.Mod.pdb` | never sent to players: keep it, it is what reads a crash report of that version |
+
+- Before: write the patch notes in `Source/Nightclash.Mod/PATCH_NOTES.txt`.
+- `--beta` and `--stable` also need the secrets of the upload below, and a server with `GET /v1/releases/newest`.
+- Once per PC: `dotnet user-secrets set "Server:NightclashApiUrl" "https://<our server>" --project Source/Nightclash.Tools` (on GitHub, the env var
+  `Server__NightclashApiUrl`). The address goes inside the mod; localhost is refused. It never goes in this repository, which is public.
+- It publishes nothing, and it does not touch the F5 build in `bin\Release`.
+
+To upload the last beta built, run this or the profile **Nightclash.Tools: upload mod beta**:
+
+```powershell
+dotnet run --project Source/Nightclash.Tools -- upload mod --beta
+```
+
+- It sends `release.json` and the zip to `POST /v1/releases/beta`, with Basic Auth. Betas only.
+- Once per PC: the user secrets `Admin:User` and `Admin:Password`, the same values as the server's `Admin__User` and
+  `Admin__Password`.
+- A version is uploaded only once: the server answers 409 the second time.
+
+### The launcher
+
+```powershell
+dotnet run --project Source/Nightclash.Tools -- build launcher --beta
+```
+
+Or, in VS Code, the profile **Nightclash.Tools: build launcher beta**. `--stable` and a number written by hand (`build launcher 1.0.0-beta.1`)
+work like the mod's; the first one is always by hand, because the server has none to count from. It writes `Releases/launcher/<version>/`:
+
+| File | What it is |
+|---|---|
+| `Nightclash-Launcher.exe` | the launcher in one file, with .NET inside: the player installs nothing else |
+| `release.json` | version, channel, date, patch notes, the exe's size and SHA-256 |
+| `Nightclash.Launcher.pdb` | never sent to players: keep it, it reads a crash report of that version |
+
+- Before: write the patch notes in `Source/Nightclash.Launcher/PATCH_NOTES.txt`.
+- To upload the last one built: `upload launcher --beta`, or the profile **Nightclash.Tools: upload launcher beta**. It sends `release.json` and
+  the exe to `POST /v1/launcher/releases/beta`, with the same secrets and rules as the mod's upload.
+- It uses the same secrets as the mod's build. `--beta` and `--stable` need a server with `GET /v1/launcher/releases/newest`.
+- An upload reaches the testers by itself: their launcher updates the next time it opens ([LAUNCHER.md](../Source/Nightclash.Launcher/LAUNCHER.md)).
+
+### A stable launcher
+
+Same as a beta, with `--stable`:
+
+```powershell
+dotnet run --project Source/Nightclash.Tools -- build launcher --stable
+```
+
+```powershell
+dotnet run --project Source/Nightclash.Tools -- upload launcher --stable
+```
+
+- Build it after the commit is on GitHub: the release's tag goes on the commit the exe was built from.
+- The upload publishes the exe on GitHub as the pre-release `launcher-v<version>`, then tells our server (`POST /v1/launcher/releases`), and
+  every launcher updates the next time it opens. When it stops in the middle, run it again.
+- It stays a pre-release: the old launcher and the site's download read the "Latest" release, which has to hold the mod.
+- Once per PC: `gh auth login`, with an account that can publish in this repository. The other secrets are the ones of the beta upload.
+
+### A stable mod
+
+```powershell
+dotnet run --project Source/Nightclash.Tools -- build mod --stable
+```
+
+```powershell
+dotnet run --project Source/Nightclash.Tools -- upload mod --stable
+```
+
+- Publish the stable launcher first: the upload puts the newest one next to the zip.
+- Build it after the commit is on GitHub. The upload makes `v<version>` the "Latest" release, with the zip, the launcher and a
+  `release.json` the old launcher can read too, then tells our server (`POST /v1/releases`). When it stops in the middle, run it again.
+- Once per PC: the user secret `Release:PublishKey`, the server's `Release__PublishKey`, besides what the stable launcher needs.
+
+### Players on the old (Rust) launcher
+
+When it opens, the old launcher reads `release.json` of the "Latest" GitHub release. A version above its own makes it replace its own exe
+with the launcher of that release and open it. It cannot tell a beta tester from anybody else: it is everybody at once.
+[VERIFIED: 2026-12-24, the published v0.4.7 launcher with a local v0.4.8, fake game folder]
+
+- So v0.4.8 is the mod of v0.4.7 with the new launcher. The first `upload launcher --stable` makes it, as a **draft**.
+- Before publishing it, open the exe of `launcher-v1.0.0` once and play with it. The launchers up to `1.0.0-beta.4` delete the mod
+  right after installing v0.4.8, so the upload has to finish first: it is what updates them.
+- Publish the draft as the "Latest" release: from then on every old launcher changes the next time it opens.
+- Something is wrong: delete the v0.4.8 release. v0.4.7 is the "Latest" again and nobody else changes. Who already changed stays on the
+  new launcher.
+- The player signs in with Steam once, and has to press UPDATE for v0.4.8. The code of a private room is lost: the new launcher has no
+  screen for it.
+- Every stable mod release also carries the new launcher, for who did not open the old one until then. `upload mod --stable` adds to its
+  `release.json` what only the old launcher reads: `schema` (1), `tag`, `game` and `launcher`.
+
 ## 1. What you need on the build PC (once)
 
 | Thing | Where / version | Check |

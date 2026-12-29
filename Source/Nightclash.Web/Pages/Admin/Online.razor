@@ -1,0 +1,221 @@
+@page "/admin/online"
+@implements IDisposable
+@inject PlayerFactory PlayerList
+
+<PageTitle>Online · Nightclash</PageTitle>
+
+<h1 class="night-type-heading">Online</h1>
+<p class="text-night-muted">Updates every 30 seconds. A player leaves the list a few minutes after closing the game.</p>
+
+@if (hasFailed)
+{
+    <p class="text-night-danger" role="alert">@(players == null ? "The players could not be loaded." : "The last update did not work. This is what we knew before it.")</p>
+}
+
+@if (players != null)
+{
+    <dl class="online-totals">
+        <div><dt>Online</dt><dd>@players.Count</dd></div>
+        @foreach (PresenceState state in States)
+        {
+            <div><dt>@GetStateText(state)</dt><dd>@players.Count(player => player.State == state)</dd></div>
+        }
+    </dl>
+
+    <h2 class="admin-section">In a match, by mode</h2>
+    <div class="table-responsive">
+        <table class="table online-modes">
+            <thead>
+                <tr>
+                    <th>Mode</th>
+                    @foreach (int? teamSize in GetTeamSizes())
+                    {
+                        <th>@MatchText.GetTeamSize(teamSize)</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (MatchMode? mode in GetModes())
+                {
+                    <tr>
+                        <td>@MatchText.GetMode(mode)</td>
+                        @foreach (int? teamSize in GetTeamSizes())
+                        {
+                            int inMatch = CountPlayers(PresenceState.InMatch, mode, teamSize);
+                            string waiting = GetWaitingText(mode, teamSize);
+                            <td>
+                                @(inMatch > 0 || waiting != "" ? inMatch : "-")
+                                @if (waiting != "")
+                                {
+                                    <span class="text-night-muted ms-1">(+ @waiting)</span>
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <h2 class="admin-section">Players</h2>
+    @if (players.Count == 0)
+    {
+        <p class="text-night-muted">Nobody is online.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Character</th>
+                        <th>Doing</th>
+                        <th>Mode</th>
+                        <th>Team</th>
+                        <th>Version</th>
+                        <th>Last seen</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (OnlinePlayer player in players)
+                    {
+                        <tr @key="player.SteamId">
+                            <td><a href="admin/players/@player.SteamId">@(player.Name ?? player.SteamId.ToString())</a></td>
+                            <td>@(player.CharacterName ?? "-")</td>
+                            <td>@GetStateText(player.State)</td>
+                            <td>@(player.State == PresenceState.Menu ? "-" : MatchText.GetMode(player.Mode))</td>
+                            <td>@(player.State == PresenceState.Menu ? "-" : MatchText.GetTeamSize(GetKnownTeamSize(player)))</td>
+                            <td>@(player.ModVersion ?? "-")</td>
+                            <td><DateText Date="player.LastSeenAt" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+else if (!hasFailed)
+{
+    <p class="text-night-muted" role="status">Loading...</p>
+}
+
+@code {
+    // In the order of the page: the players in a match come first, the ones in the menu last.
+    private static readonly PresenceState[] States =
+        [PresenceState.InMatch, PresenceState.Searching, PresenceState.InRoom, PresenceState.Bots, PresenceState.Menu];
+
+    private readonly PeriodicTimer timer = new(TimeSpan.FromSeconds(30));
+    private List<OnlinePlayer>? players;
+    private bool hasFailed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        do
+        {
+            List<OnlinePlayer>? online = await PlayerList.GetOnlinePlayers();
+            hasFailed = online == null;
+            if (online != null)
+            {
+                players = online
+                    .OrderBy(player => Array.IndexOf(States, player.State))
+                    .ThenBy(player => GetKnownMode(player) ?? (MatchMode)short.MaxValue)
+                    .ThenBy(player => GetKnownTeamSize(player) ?? int.MaxValue)
+                    .ThenBy(player => player.Name ?? "", StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
+            StateHasChanged();
+        }
+        while (await timer.WaitForNextTickAsync());
+    }
+
+    public void Dispose()
+    {
+        timer.Dispose();
+    }
+
+    /// <summary>
+    /// Our modes, and null when somebody is in one we do not know.
+    /// </summary>
+    private List<MatchMode?> GetModes()
+    {
+        List<MatchMode?> modes = [MatchMode.BattleRoyale, MatchMode.Arena, MatchMode.FreeForAll];
+        if (players!.Any(player => player.State != PresenceState.Menu && GetKnownMode(player) == null))
+        {
+            modes.Add(null);
+        }
+        return modes;
+    }
+
+    /// <summary>
+    /// Solo, Duo and Trio, then the bigger teams of the custom rooms when there are any, and null when somebody's team size is not known.
+    /// </summary>
+    private List<int?> GetTeamSizes()
+    {
+        const int BiggestQueueTeam = 3;
+
+        List<OnlinePlayer> busy = players!.Where(player => player.State != PresenceState.Menu).ToList();
+        List<int?> teamSizes = [1, 2, 3];
+        teamSizes.AddRange(busy.Select(GetKnownTeamSize).Where(size => size > BiggestQueueTeam).Distinct().Order());
+        if (busy.Any(player => GetKnownTeamSize(player) == null))
+        {
+            teamSizes.Add(null);
+        }
+        return teamSizes;
+    }
+
+    private int CountPlayers(PresenceState state, MatchMode? mode, int? teamSize)
+    {
+        return players!.Count(player => player.State == state && GetKnownMode(player) == mode && GetKnownTeamSize(player) == teamSize);
+    }
+
+    /// <summary>
+    /// The players of that mode and team size who are not in a match against others, such as "2 searching, 1 in a room".
+    /// </summary>
+    private string GetWaitingText(MatchMode? mode, int? teamSize)
+    {
+        int searching = CountPlayers(PresenceState.Searching, mode, teamSize);
+        int inRoom = CountPlayers(PresenceState.InRoom, mode, teamSize);
+        int bots = CountPlayers(PresenceState.Bots, mode, teamSize);
+
+        List<string> parts = [];
+        if (searching > 0)
+        {
+            parts.Add($"{searching} searching");
+        }
+        if (inRoom > 0)
+        {
+            parts.Add($"{inRoom} in a room");
+        }
+        if (bots > 0)
+        {
+            parts.Add($"{bots} against bots");
+        }
+        return string.Join(", ", parts);
+    }
+
+    private static MatchMode? GetKnownMode(OnlinePlayer player)
+    {
+        return player.Mode == MatchMode.None ? null : player.Mode;
+    }
+
+    /// <summary>
+    /// The Free-for-All has no teams: everyone is alone, also in a custom room's match, which does not say its team size.
+    /// </summary>
+    private static int? GetKnownTeamSize(OnlinePlayer player)
+    {
+        return player.Mode == MatchMode.FreeForAll ? 1 : player.TeamSize;
+    }
+
+    private static string GetStateText(PresenceState state)
+    {
+        return state switch
+        {
+            PresenceState.InMatch => "In a match",
+            PresenceState.Searching => "Searching",
+            PresenceState.InRoom => "In a room",
+            PresenceState.Bots => "Against bots",
+            _ => "Menu",
+        };
+    }
+}

@@ -1,0 +1,36 @@
+:root { color-scheme: dark; --back: #10131a; --panel: #191e29; --line: #2c3445; --text: #e3e0d6; --dim: #9aa5b8; --accent: #8fb0ea; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--back); color: var(--text); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+button, input, select { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 11px; }
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+header { position: sticky; top: 0; z-index: 1; background: var(--back); border-bottom: 1px solid var(--line); padding: 14px 20px 12px; }
+h1 { font-size: 19px; font-weight: 600; margin: 0 0 10px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#search { flex: 1 1 220px; min-width: 0; }
+#screen { flex: 0 1 260px; min-width: 0; }
+#groups { margin-top: 10px; }
+#groups button[aria-pressed="true"] { background: #2b3a5c; border-color: var(--accent); }
+#count { color: var(--dim); margin: 14px 20px 0; }
+#grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; padding: 12px 20px 40px; }
+.card { display: flex; flex-direction: column; padding: 0; overflow: hidden; text-align: left; content-visibility: auto; contain-intrinsic-size: 190px 200px; }
+.card img { width: 100%; height: 130px; object-fit: contain; padding: 8px; }
+.card span { padding: 7px 10px 0; overflow-wrap: anywhere; font-size: 13px; }
+.card small { padding: 0 10px 9px; color: var(--dim); }
+.behind { background-color: #5a5f69; }
+.behind.dark { background-color: #0b0e14; }
+.behind.light { background-color: #e9e9e9; }
+.behind.checks { background: repeating-conic-gradient(#6b707a 0 25%, #4a4f59 0 50%) 0 0 / 20px 20px; }
+dialog { width: min(1100px, 94vw); max-height: 92vh; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+dialog::backdrop { background: rgb(0 0 0 / 65%); }
+dialog h2 { font-size: 17px; margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.title { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
+#picture { display: block; margin: 0 auto; max-width: 100%; max-height: 52vh; }
+#frame { padding: 14px; border-radius: 6px; }
+.copy { display: flex; gap: 8px; align-items: center; margin: 12px 0; }
+code { flex: 1; min-width: 0; background: var(--back); border: 1px solid var(--line); border-radius: 6px; padding: 8px 11px; font: 14px Consolas, monospace; overflow-wrap: anywhere; }
+#screens { display: flex; flex-wrap: wrap; gap: 6px; }
+#screens button { padding: 3px 9px; font-size: 13px; }
+.note { color: var(--dim); margin: 4px 0 8px; }
+@media (max-width: 760px) { header { position: static; } }

@@ -1,0 +1,30 @@
+namespace Nightclash.GameApi.Models;
+
+/// <summary>
+/// What the game looks like this tick: the players, which of them is ours, and our role in the online session.
+/// The mod thread reads one per tick and hands it to every module. A job that runs later (on the game thread) asks
+/// GameSnapshotRepository.GetGameSnapshot for its own.
+/// </summary>
+public class GameSnapshot
+{
+    /// <summary>
+    /// Every player loaded, ours included.
+    /// </summary>
+    public List<Player> Players { get; init; } = [];
+
+    /// <summary>
+    /// Our player, null at the title screen and while loading.
+    /// </summary>
+    public Player? Local => Players.FirstOrDefault(player => player.IsLocalPlayer);
+
+    /// <summary>
+    /// Whether this game hosts the session, joined one, or is in none. Known as soon as the session exists, before the
+    /// other players' characters load.
+    /// </summary>
+    public SessionRole Role { get; init; }
+
+    /// <summary>
+    /// Names the loaded world, 0 = none. A new value means everything was loaded again (a new Roundtable, an expedition).
+    /// </summary>
+    public long WorldId { get; init; }
+}

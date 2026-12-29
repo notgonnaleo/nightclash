@@ -1,0 +1,166 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Nightclash.Launcher.Pages.SetupPage">
+
+    <Border Classes="panel" Width="900" Height="540" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,24">
+        <Grid RowDefinitions="2,*" ColumnDefinitions="250,*">
+            <Border Grid.ColumnSpan="2" Background="{StaticResource PanelTopLineBrush}" />
+
+            <!-- The steps -->
+            <Border Grid.Row="1" Classes="side">
+                <StackPanel Margin="28,36,18,0" Spacing="30">
+                    <Grid ColumnDefinitions="30,*">
+                        <TextBlock x:Name="GameMark" Classes="mark" Text="◆" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Classes="step" Text="Game folder" />
+                            <TextBlock Classes="hint" Text="Find ELDEN RING NIGHTREIGN" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="30,*">
+                        <TextBlock x:Name="CoopMark" Classes="mark" Text="◆" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Classes="step" Text="Seamless Co-op" />
+                            <TextBlock Classes="hint" Text="The online layer, by Yui" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="30,*">
+                        <TextBlock x:Name="ModMark" Classes="mark" Text="◆" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Classes="step" Text="Nightclash" />
+                            <TextBlock Classes="hint" Text="The mod itself" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="30,*">
+                        <TextBlock x:Name="SaveMark" Classes="mark" Text="◆" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Classes="step" Text="Your save" />
+                            <TextBlock Classes="hint" Text="The characters you play with" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="30,*">
+                        <TextBlock x:Name="DoneMark" Classes="mark" Text="◆" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Classes="step" Text="Ready" />
+                            <TextBlock Classes="hint" Text="Into the night" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="*,Auto,68">
+                <Panel Margin="40,36,40,0">
+                    <!-- 1: the game's folder -->
+                    <StackPanel x:Name="GamePanel" Spacing="16">
+                        <TextBlock Classes="label" Text="STEP 1 OF 4" />
+                        <TextBlock Classes="heading" Text="Where is the game?" />
+                        <TextBlock Classes="body" Text="Nightclash is installed next to nightreign.exe." />
+                        <Border Classes="field">
+                            <StackPanel Spacing="4">
+                                <TextBlock x:Name="GameText" Classes="step" />
+                                <TextBlock x:Name="GameDetail" Classes="hint" />
+                            </StackPanel>
+                        </Border>
+                        <Button x:Name="ChooseGameButton" Classes="action" Content="CHOOSE FOLDER" Click="OnChooseGameClick" />
+                        <TextBlock Classes="hint" Text="In Steam: right-click ELDEN RING NIGHTREIGN › Manage › Browse local files, then open Game." />
+                    </StackPanel>
+
+                    <!-- 2: Seamless Co-op -->
+                    <StackPanel x:Name="CoopPanel" Spacing="16">
+                        <TextBlock Classes="label" Text="STEP 2 OF 4" />
+                        <TextBlock Classes="heading" Text="Seamless Co-op" />
+                        <TextBlock Classes="body" Text="Nightclash runs on top of Yui's Seamless Co-op. It is a separate mod with its own author, so you get it from its official page." />
+                        <Border x:Name="CoopField" Classes="field">
+                            <StackPanel Spacing="4">
+                                <TextBlock x:Name="CoopText" Classes="step" />
+                                <TextBlock x:Name="CoopDetail" Classes="hint" />
+                            </StackPanel>
+                        </Border>
+                        <StackPanel x:Name="CoopInstall" Spacing="16">
+                            <StackPanel Spacing="6">
+                                <TextBlock x:Name="CoopFirst" Classes="body" />
+                                <TextBlock Classes="body" Text="2.  Come back here and press Find in Downloads." />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Button Classes="action" Content="OPEN NEXUS MODS" Click="OnOpenNexusClick" />
+                                <Button Classes="action gold" Content="FIND IN DOWNLOADS" Click="OnFindCoopClick" />
+                                <Button Classes="action" Content="CHOOSE ZIP" Click="OnChooseCoopClick" />
+                            </StackPanel>
+                            <TextBlock Classes="hint" Text="Your Seamless Co-op settings are kept." />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- 3: Nightclash -->
+                    <StackPanel x:Name="ModPanel" Spacing="16">
+                        <TextBlock Classes="label" Text="STEP 3 OF 4" />
+                        <TextBlock Classes="heading" Text="Install Nightclash" />
+                        <Border Classes="field">
+                            <StackPanel Spacing="4">
+                                <TextBlock x:Name="ReleaseText" Classes="step" />
+                                <TextBlock x:Name="ReleaseDetail" Classes="hint" />
+                            </StackPanel>
+                        </Border>
+                        <ScrollViewer x:Name="ReleaseNotesScroll" MaxHeight="190">
+                            <TextBlock x:Name="ReleaseNotes" Classes="body" Margin="0,0,14,0" />
+                        </ScrollViewer>
+                        <Button x:Name="RetryButton" Classes="action" Content="TRY AGAIN" Click="OnRetryClick" />
+                    </StackPanel>
+
+                    <!-- 4: the save -->
+                    <StackPanel x:Name="SavePanel" Spacing="16">
+                        <TextBlock Classes="label" Text="STEP 4 OF 4" />
+                        <TextBlock Classes="heading" Text="Choose your save" />
+                        <Border x:Name="SaveField" Classes="field">
+                            <StackPanel Spacing="4">
+                                <TextBlock Classes="step" Text="You already have a Nightclash save" />
+                                <TextBlock x:Name="SaveDetail" Classes="hint" />
+                            </StackPanel>
+                        </Border>
+                        <StackPanel x:Name="SaveChoice" Spacing="12">
+                            <Border Classes="field">
+                                <StackPanel Spacing="4">
+                                    <TextBlock x:Name="SteamSaveText" Classes="step" />
+                                    <TextBlock x:Name="SteamSaveDetail" Classes="hint" />
+                                </StackPanel>
+                            </Border>
+                            <Border Classes="field">
+                                <StackPanel Spacing="10">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Classes="step" Text="Or a save with everything unlocked" />
+                                        <TextBlock Classes="hint" Text="Made by Iron Reich. Download it from its Nexus Mods page, then choose the file here." />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <Button Classes="action" Content="OPEN NEXUS MODS" Click="OnOpenSavePageClick" />
+                                        <Button Classes="action" Content="CHOOSE FILE" Click="OnChooseSaveClick" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <Button Classes="link" Content="START A NEW GAME INSTEAD" Click="OnNewSaveClick" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Done -->
+                    <StackPanel x:Name="DonePanel" Spacing="16">
+                        <TextBlock Classes="label" Text="ALL SET" />
+                        <TextBlock Classes="heading" Text="The night awaits." />
+                        <TextBlock Classes="body" Text="◆  Always start the game from this launcher, never with Steam's Play button." />
+                        <TextBlock Classes="body" Text="◆  Everyone you play with needs the same version of Nightclash and of Seamless Co-op." />
+                    </StackPanel>
+                </Panel>
+
+                <!-- What is going on, or what went wrong -->
+                <StackPanel Grid.Row="1" Margin="40,0,40,16" Spacing="8">
+                    <TextBlock x:Name="Message" Classes="message" />
+                    <ProgressBar x:Name="Progress" Classes="thin" Maximum="1" IsVisible="False" />
+                </StackPanel>
+
+                <Border Grid.Row="2" Classes="dock">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10" Margin="40,0" VerticalAlignment="Center">
+                        <Button x:Name="BackButton" Classes="action" Content="BACK" Click="OnBackClick" />
+                        <Button x:Name="CloseButton" Grid.Column="2" Classes="action" Content="CLOSE" Click="OnCloseClick" />
+                        <Button x:Name="NextButton" Grid.Column="3" Classes="action gold" MinWidth="110" Click="OnNextClick" />
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>

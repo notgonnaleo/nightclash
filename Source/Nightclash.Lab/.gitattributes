@@ -1,0 +1,2 @@
+# The Steam emulator nclab copies into each instance: its bytes are checked by hash, never converted.
+gbe_fork/*.dll binary

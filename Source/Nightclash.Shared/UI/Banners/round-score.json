@@ -1,0 +1,63 @@
+{
+  "kind": "banner",
+  "file": "01_002_fe_notice",
+  "original": "DF2EA156AC5D114B8D37A5F8A9CBBB6CCEF7A36CC1308D7FA8FFFC2AA388DBC8",
+  "replaces": "TextEffect_6",
+  "frames": 124,
+  "pieces": [
+    {
+      "type": "fill",
+      "x": -1920,
+      "y": -1080,
+      "width": 5760,
+      "height": 3240,
+      "color": "#000000",
+      "animate": { "opacity": [ { "frame": -1, "value": 0 }, { "frame": 4, "value": 1 }, { "frame": 122, "value": 1 }, { "frame": 123, "value": 0 } ] }
+    },
+    {
+      "type": "text",
+      "name": "Text_0",
+      "x": 10,
+      "y": 509,
+      "width": 720,
+      "height": 84,
+      "size": 56,
+      "color": "#D8BE82",
+      "align": "center",
+      "halo": { "blur": 10, "strength": 2 },
+      "sample": "Leo",
+      "animate": { "opacity": [ { "frame": 5, "value": 0 }, { "frame": 13, "value": 1 }, { "frame": 106, "value": 1 }, { "frame": 114, "value": 0 } ] }
+    },
+    {
+      "type": "text",
+      "name": "Text_1",
+      "x": 0,
+      "y": 376,
+      "width": 1920,
+      "height": 420,
+      "size": 280,
+      "color": "#F4EEDD",
+      "align": "center",
+      "halo": { "blur": 10, "strength": 2 },
+      "sample": "1 – 0",
+      "animate": {
+        "scale": [ { "frame": 5, "value": 1.5 }, { "frame": 11, "value": 1, "ease": "out" } ],
+        "opacity": [ { "frame": 5, "value": 0 }, { "frame": 11, "value": 1 }, { "frame": 106, "value": 1 }, { "frame": 114, "value": 0 } ]
+      }
+    },
+    {
+      "type": "text",
+      "name": "Text_2",
+      "x": 1190,
+      "y": 509,
+      "width": 720,
+      "height": 84,
+      "size": 56,
+      "color": "#D8BE82",
+      "align": "center",
+      "halo": { "blur": 10, "strength": 2 },
+      "sample": "Sam",
+      "animate": { "opacity": [ { "frame": 5, "value": 0 }, { "frame": 13, "value": 1 }, { "frame": 106, "value": 1 }, { "frame": 114, "value": 0 } ] }
+    }
+  ]
+}

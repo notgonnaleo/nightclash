@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="using:Nightclash.Launcher.Models"
+             x:Class="Nightclash.Launcher.Pages.SavesPage">
+
+    <Border Classes="panel" Width="900" Height="540" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,24">
+        <Grid RowDefinitions="2,*,Auto,68">
+            <Border Background="{StaticResource PanelTopLineBrush}" />
+
+            <!-- The mod's save -->
+            <Grid Grid.Row="1" RowDefinitions="Auto,*" Margin="40,32,40,16" RowSpacing="16">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="label" Text="YOUR CHARACTERS" />
+                    <TextBlock Classes="heading" Text="Nightclash save" />
+                    <TextBlock x:Name="AccountText" Classes="hint" />
+                </StackPanel>
+                <Panel Grid.Row="1">
+                    <TextBlock x:Name="ProblemText" Classes="body" />
+                    <ScrollViewer>
+                        <ItemsControl x:Name="CharacterList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:SaveCharacter">
+                                    <Border Classes="field" Margin="0,0,0,8">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Classes="step" Text="{Binding Name}" VerticalAlignment="Center" />
+                                            <Button Grid.Column="1" Classes="link" Content="RENAME" Click="OnRenameClick" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Panel>
+            </Grid>
+
+            <TextBlock x:Name="Message" Grid.Row="2" Classes="message" Margin="40,0,40,14" />
+
+            <!-- One of four: the saves to pick from, a new name, the unlocked save to download, or the question before a save is replaced -->
+            <Border Grid.Row="3" Classes="dock">
+                <Panel Margin="40,0" VerticalAlignment="Center">
+                    <Grid x:Name="ActionPanel" ColumnDefinitions="*,Auto">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button Classes="action gold" Content="ADD AN UNLOCKED CHARACTER" Click="OnUnlockedClick" />
+                            <Button x:Name="SteamSaveButton" Classes="action" Content="IMPORT MY STEAM SAVE" Click="OnSteamSaveClick" />
+                            <Button Classes="action" Content="IMPORT A FILE" Click="OnImportFileClick" />
+                        </StackPanel>
+                        <Button x:Name="FolderButton" Grid.Column="1" Classes="link" Content="OPEN FOLDER" Click="OnOpenFolderClick" />
+                    </Grid>
+                    <Grid x:Name="RenamePanel" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                        <TextBox x:Name="NameInput" Classes="input" />
+                        <Button Grid.Column="1" Classes="action" Content="CANCEL" Click="OnCancelClick" />
+                        <Button Grid.Column="2" Classes="action gold" Content="SAVE NAME" IsDefault="True" Click="OnSaveNameClick" />
+                    </Grid>
+                    <Grid x:Name="UnlockedPanel" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="10">
+                        <TextBlock Classes="message" Text="Download Iron Reich's save, then choose the file." VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Classes="action" Content="CANCEL" Click="OnCancelClick" />
+                        <Button Grid.Column="2" Classes="action" Content="OPEN NEXUS MODS" Click="OnOpenSavePageClick" />
+                        <Button Grid.Column="3" Classes="action gold" Content="CHOOSE FILE" Click="OnChooseUnlockedClick" />
+                    </Grid>
+                    <Grid x:Name="ConfirmPanel" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                        <TextBlock x:Name="ConfirmText" Classes="message" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Classes="action" Content="CANCEL" Click="OnCancelClick" />
+                        <Button Grid.Column="2" Classes="action gold" Content="REPLACE" Click="OnConfirmClick" />
+                    </Grid>
+                </Panel>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

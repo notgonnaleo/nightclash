@@ -5,11 +5,145 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "C#: Nightclash.Api [http]",
+            "name": "Nightclash.Mod",
+            "type": "cppvsdbg",
+            "request": "attach",
+            "program": "Z:\\SteamLibrary\\steamapps\\common\\ELDEN RING NIGHTREIGN\\Game\\nightreign.exe",
+            "preLaunchTask": "Nightclash.Mod: Launch"
+        },
+        {
+            "name": "Nightclash.Mod (Without Attach)",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "noDebug": true,
+            "program": "${env:SystemRoot}\\System32\\cmd.exe",
+            "args": ["/d", "/c", "me3", "launch", "-g", "nightreign", "-p", "Source/Nightclash.Mod/Profiles/me3-loader.leo.toml"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "preLaunchTask": "Nightclash.Mod: Release Build"
+        },
+        {
+            // The players' launcher (Avalonia).
+            "name": "Nightclash.Launcher",
+            "type": "coreclr",
+            "request": "launch",
+            "program": "${workspaceFolder}/Source/Nightclash.Launcher/bin/Debug/net10.0-windows/Nightclash.Launcher.dll",
+            "cwd": "${workspaceFolder}",
+            "console": "internalConsole",
+            "preLaunchTask": "Nightclash.Launcher: Build"
+        },
+        {
+            // The UI editor (.claude/UI_EDITOR.md). It runs in a window of its own, so F5 is free to start the game. Close the window to stop it.
+            "name": "Nightclash.Editor",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "noDebug": true,
+            "program": "${env:SystemRoot}\\System32\\cmd.exe",
+            "args": ["/d", "/c", "start", "Source\\Nightclash.Editor\\bin\\Release\\net10.0\\Nightclash.Editor.exe"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "preLaunchTask": "Nightclash.Editor: Build"
+        },
+        {
+            // Opens a cmd window with the Nightclash Lab prompt (nclab>): start 2, add 2, stop all, ... (.claude/LAB.md).
+            "name": "Nightclash.Lab",
+            "type": "coreclr",
+            "request": "launch",
+            "program": "${workspaceFolder}/Source/Nightclash.Lab/bin/Debug/net10.0-windows/nclab.dll",
+            "cwd": "${workspaceFolder}",
+            "console": "externalTerminal",
+            "preLaunchTask": "Nightclash.Lab: Build"
+        },
+        {
+            // Opens a cmd window that lists the commands of Nightclash.Tools and stays open to type them.
+            "name": "Nightclash.Tools",
+            "type": "cppvsdbg",
+            "request": "launch",
+            "noDebug": true,
+            "program": "${env:SystemRoot}\\System32\\cmd.exe",
+            "args": ["/d", "/k", "Nightclash.Tools"],
+            "cwd": "${workspaceFolder}",
+            "environment": [{ "name": "PATH", "value": "${workspaceFolder}\\Source\\Nightclash.Tools\\bin\\Debug\\net10.0;${env:PATH}" }],
+            "console": "externalTerminal",
+            "preLaunchTask": "Nightclash.Tools: Build"
+        },
+        {
+            // Makes Build/gamedata. Breakpoints in Nightclash.Tools work here.
+            "name": "Nightclash.Tools: gamedata",
+            "type": "coreclr",
+            "request": "launch",
+            "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
+            "args": ["gamedata"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "preLaunchTask": "Nightclash.Tools: Build"
+        },
+        {
+            // Builds the files of the next beta in Releases/mod/<version>. It publishes nothing.
+            "name": "Nightclash.Tools: build mod beta",
+            "type": "coreclr",
+            "request": "launch",
+            "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
+            "args": ["build", "mod", "--beta"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "preLaunchTask": "Nightclash.Tools: Build"
+        },
+        {
+            // Builds the files of the launcher's next beta in Releases/launcher/<version>. It publishes nothing.
+            "name": "Nightclash.Tools: build launcher beta",
+            "type": "coreclr",
+            "request": "launch",
+            "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
+            "args": ["build", "launcher", "--beta"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "preLaunchTask": "Nightclash.Tools: Build"
+        },
+        {
+            // Uploads the last beta built to our server.
+            "name": "Nightclash.Tools: upload mod beta",
+            "type": "coreclr",
+            "request": "launch",
+            "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
+            "args": ["upload", "mod", "--beta"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "preLaunchTask": "Nightclash.Tools: Build"
+        },
+        {
+            // Uploads the launcher's last beta built to our server.
+            "name": "Nightclash.Tools: upload launcher beta",
+            "type": "coreclr",
+            "request": "launch",
+            "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
+            "args": ["upload", "launcher", "--beta"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "preLaunchTask": "Nightclash.Tools: Build"
+        },
+        {
+            "name": "Nightclash.Server",
             "type": "dotnet",
             "request": "launch",
-            "projectPath": "${workspaceFolder}\\cloud\\Nightclash.Api\\Nightclash.Api.csproj",
+            "projectPath": "${workspaceFolder}\\Source\\Nightclash.Server\\Nightclash.Server.csproj",
             "launchConfigurationId": "TargetFramework=;http"
+        },
+        {
+            // The site at http://localhost:5290. Without the server it only shows the landing page.
+            "name": "Nightclash.Web",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "${workspaceFolder}\\Source\\Nightclash.Web\\Nightclash.Web.csproj",
+            "launchConfigurationId": "TargetFramework=;http"
+        }
+    ],
+    "compounds": [
+        {
+            // The site with the server and its local database: the sign-in and the admin pages work. Stopping one stops both.
+            "name": "Nightclash.Web + Server",
+            "configurations": ["Nightclash.Server", "Nightclash.Web"],
+            "stopAll": true
         }
     ]
 }

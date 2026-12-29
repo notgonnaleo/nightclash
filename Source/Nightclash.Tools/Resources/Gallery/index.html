@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nightreign UI gallery</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>Nightreign UI gallery</h1>
+  <div class="controls">
+    <input id="search" type="search" placeholder="Name, such as Cursor or 41000" aria-label="Search by name">
+    <select id="screen" aria-label="Only the textures of one screen"></select>
+    <select id="backdrop" aria-label="Color behind the pictures">
+      <option value="">Gray behind</option>
+      <option value="dark">Dark behind</option>
+      <option value="light">Light behind</option>
+      <option value="checks">Checks behind</option>
+    </select>
+  </div>
+  <div class="controls" id="groups"></div>
+</header>
+<p id="count" role="status"></p>
+<main id="grid"></main>
+
+<dialog id="details" aria-labelledby="name">
+  <div class="title"><h2 id="name"></h2><button id="close">Close</button></div>
+  <div id="frame" class="behind"><img id="picture" alt=""></div>
+  <div class="copy"><code id="code"></code><button id="copy">Copy</button></div>
+  <p class="note" id="usage"></p>
+  <div id="screens"></div>
+</dialog>
+
+<script src="textures.js"></script>
+<script src="groups.js"></script>
+<script src="scripts.js"></script>
+</body>
+</html>

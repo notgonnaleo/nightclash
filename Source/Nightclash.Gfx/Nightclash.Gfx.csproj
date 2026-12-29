@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Turns our UI files (Nightclash.Shared/UI/*.json) into the game's layout files (.gfx). UI_EDITOR.md. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Nightclash.Mod.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- SmithboxDir: Directory.Build.props. -->
+    <Reference Include="$(SmithboxDir)\Libs\Andre.SoulsFormats.dll" />
+    <ProjectReference Include="..\Nightclash.Shared\Nightclash.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

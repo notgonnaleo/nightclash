@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nightclash UI editor</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="shared/base.css">
+<link rel="stylesheet" href="screens/screens.css">
+</head>
+<body>
+<header>
+  <select id="screen" aria-label="Screen"></select>
+  <button id="new-screen">New screen</button>
+  <button id="game-screens">Game's screens...</button>
+  <span class="gap"></span>
+  <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
+  <button id="redo" title="Redo (Ctrl+Y)">Redo</button>
+  <span class="gap"></span>
+  <button id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+  <button id="zoom-fit" title="Fit the whole stage (Ctrl+0)">100%</button>
+  <button id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+  <label class="check"><input type="checkbox" id="snap" checked> Snap</label>
+  <label class="check" id="menu-choice"><input type="checkbox" id="menu" checked> Game's menu</label>
+  <button id="toggle-timeline" title="Show or hide the timeline" aria-controls="timeline">Timeline</button>
+  <select id="backdrop" aria-label="Behind the screen">
+    <option value="scene">Scene behind</option>
+    <option value="dark">Black behind</option>
+    <option value="light">Light behind</option>
+  </select>
+  <span id="message" role="status"></span>
+  <button id="save" class="main" title="Save (Ctrl+S)">Save</button>
+</header>
+
+<aside id="left">
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tab-pieces" aria-controls="pieces" aria-selected="true">Pieces</button>
+    <button role="tab" id="tab-textures" aria-controls="textures" aria-selected="false">Textures</button>
+  </div>
+  <section id="pieces" role="tabpanel" aria-labelledby="tab-pieces">
+    <div class="buttons" id="add">
+      <button data-add="text">+ Text</button>
+      <button data-add="picture">+ Picture</button>
+      <button data-add="box">+ Box</button>
+      <button data-add="fill">+ Color</button>
+    </div>
+    <p class="note">The first one is in front. Drag to change the order.</p>
+    <ul id="piece-list"></ul>
+    <section id="game-pieces" aria-label="The game's pieces" hidden>
+      <h3>The game's own</h3>
+      <input id="game-search" type="search" placeholder="Search a name, a texture or a text" aria-label="Search the game's pieces">
+      <ul id="game-list"></ul>
+    </section>
+  </section>
+  <section id="textures" role="tabpanel" aria-labelledby="tab-textures" hidden>
+    <input id="texture-search" type="search" placeholder="Name, such as Line or Cursor" aria-label="Search the textures">
+    <select id="texture-group" aria-label="Kind of texture"></select>
+    <p class="note" id="texture-note"></p>
+    <div id="texture-grid"></div>
+  </section>
+</aside>
+
+<main id="view" tabindex="0" aria-label="The screen">
+  <div id="canvas">
+    <div id="stage"><div id="game"></div><div id="ours"></div></div>
+    <div id="overlay"></div>
+  </div>
+</main>
+
+<aside id="right" aria-label="Properties"></aside>
+
+<section id="timeline" aria-label="Timeline" hidden></section>
+
+<script src="gallery/textures.js"></script>
+<script src="gallery/groups.js"></script>
+<script type="module" src="screens/main.js"></script>
+</body>
+</html>

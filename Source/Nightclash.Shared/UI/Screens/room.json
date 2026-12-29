@@ -1,0 +1,39 @@
+{
+  "kind": "screen",
+  "file": "99_000_room",
+  "pieces": [
+    { "type": "box", "name": "TeamABox", "x": 740, "y": 200, "width": 500, "height": 400 },
+    { "type": "box", "name": "TeamBBox", "x": 1280, "y": 200, "width": 500, "height": 400 },
+    { "type": "box", "name": "ThirdABox", "x": 740, "y": 200, "width": 320, "height": 400, "hidden": true },
+    { "type": "box", "name": "ThirdBBox", "x": 1100, "y": 200, "width": 320, "height": 400, "hidden": true },
+    { "type": "box", "name": "ThirdCBox", "x": 1460, "y": 200, "width": 320, "height": 400, "hidden": true },
+    { "type": "box", "name": "EveryoneBox", "x": 740, "y": 200, "width": 1040, "height": 400, "hidden": true },
+    { "type": "box", "name": "InfoBox", "x": 740, "y": 640, "width": 1040, "height": 160 },
+    { "type": "picture", "name": "TeamAHero", "x": 1090, "y": 440, "width": 140, "height": 140 },
+    { "type": "picture", "name": "TeamBHero", "x": 1630, "y": 440, "width": 140, "height": 140 },
+    { "type": "text", "name": "TeamATitle", "x": 770, "y": 220, "width": 440, "height": 50, "size": 30, "color": "#B9C6EC", "sample": "TEAM A   2/3" },
+    { "type": "text", "name": "TeamAPlayers", "x": 770, "y": 290, "width": 440, "height": 290, "size": 26, "color": "#C4C9CE", "sample": "* Player\nOpen" },
+    { "type": "text", "name": "TeamBTitle", "x": 1310, "y": 220, "width": 440, "height": 50, "size": 30, "color": "#B9C6EC", "sample": "TEAM B   1/3" },
+    { "type": "text", "name": "TeamBPlayers", "x": 1310, "y": 290, "width": 440, "height": 290, "size": 26, "color": "#C4C9CE", "sample": "* Player\nOpen" },
+    { "type": "text", "name": "ThirdATitle", "x": 765, "y": 220, "width": 270, "height": 50, "size": 30, "color": "#B9C6EC", "sample": "TEAM A   2/2", "hidden": true },
+    { "type": "text", "name": "ThirdAPlayers", "x": 765, "y": 290, "width": 270, "height": 290, "size": 26, "color": "#C4C9CE", "sample": "* Player\nOpen", "hidden": true },
+    { "type": "text", "name": "ThirdBTitle", "x": 1125, "y": 220, "width": 270, "height": 50, "size": 30, "color": "#B9C6EC", "sample": "TEAM B   1/2", "hidden": true },
+    { "type": "text", "name": "ThirdBPlayers", "x": 1125, "y": 290, "width": 270, "height": 290, "size": 26, "color": "#C4C9CE", "sample": "* Player\nOpen", "hidden": true },
+    { "type": "text", "name": "ThirdCTitle", "x": 1485, "y": 220, "width": 270, "height": 50, "size": 30, "color": "#B9C6EC", "sample": "TEAM C   1/2", "hidden": true },
+    { "type": "text", "name": "ThirdCPlayers", "x": 1485, "y": 290, "width": 270, "height": 290, "size": 26, "color": "#C4C9CE", "sample": "* Player\nOpen", "hidden": true },
+    { "type": "text", "name": "EveryoneTitle", "x": 770, "y": 220, "width": 980, "height": 50, "size": 30, "color": "#B9C6EC", "sample": "PLAYERS   4/6", "hidden": true },
+    { "type": "text", "name": "EveryonePlayers", "x": 770, "y": 290, "width": 980, "height": 290, "size": 26, "color": "#C4C9CE", "sample": "* Player\nOpen", "hidden": true },
+    {
+      "type": "text",
+      "name": "Info",
+      "x": 770,
+      "y": 660,
+      "width": 980,
+      "height": 130,
+      "size": 26,
+      "color": "#C4C9CE",
+      "align": "center",
+      "sample": "Player's room   Arena 3x3   Public   3/6 players\nFirst to 2 rounds\nYou can start the match"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The only project that knows the game's memory: addresses, hooks and raw reads are internal to it. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- What is on our own screens (ScreenFileRepository). The game's layout files are made from the same JSON. -->
+    <EmbeddedResource Include="..\Nightclash.Shared\UI\Screens\*.json" LogicalName="Screens/%(Filename).json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Nightclash.Shared\Nightclash.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

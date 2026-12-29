@@ -1,0 +1,40 @@
+@implements IDisposable
+@inject NavigationManager Navigation
+
+<nav class="pager" aria-label="Pages">
+    @if (Page > 1)
+    {
+        <a class="btn btn-night-outline" href="@Navigation.GetUriWithQueryParameter("page", Page - 1)">Previous</a>
+    }
+    <span class="text-night-muted">Page @Page of @PageCount</span>
+    @if (Page < PageCount)
+    {
+        <a class="btn btn-night-outline" href="@Navigation.GetUriWithQueryParameter("page", Page + 1)">Next</a>
+    }
+</nav>
+
+@code {
+    [Parameter, EditorRequired]
+    public required int Page { get; set; }
+
+    [Parameter, EditorRequired]
+    public required long PageCount { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += UpdateLinks;
+    }
+
+    /// <summary>
+    /// The links keep the list's filters, so they change with the address, also when the page and the page count stay the same.
+    /// </summary>
+    private void UpdateLinks(object? sender, LocationChangedEventArgs change)
+    {
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= UpdateLinks;
+    }
+}

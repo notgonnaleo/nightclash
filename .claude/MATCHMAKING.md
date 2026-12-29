@@ -50,6 +50,24 @@ All Steam calls run on our own worker thread through the game's `steam_api64.dll
 | 9 | each mod | 2 s later marks its player ready, the host sending the settings first (Battle Royale card, row 9). All ready: the game departs by itself, about a minute to the expedition | `In match` |
 | 10 | everyone | Back at the Roundtable after the expedition: the match is over, queue idle again | `Not in a queue` |
 
+C# mod, step 8 and 9 (2026-12-14): a game counts everybody as there from the Steam lobby, the loaded players and, on the host, the game's own member count,
+**never from the session role** (TRAPS). 2 s later each game writes `arena_ready=go`, the host `arena_start=go`, and every game marks itself ready.
+Custom match rooms use the same steps, with the players pressing Ready first (CUSTOM_MATCHES §5).
+
+C# mod, Duo / Trio (2026-12-15, not yet seen in game): Number of Players picks the queue (`mode` = `battleroyale-N` / `arena-N`, `proto` = the mod's version since 2026-12-20, in the queue and in rooms),
+players per match: Arena 2 teams (2 / 4 / 6), Battle Royale always 6 (6 x 1, 3 x 2, 2 x 3; since 2026-12-24, before it 2 teams too; fewer only in a custom room; not seen in the game yet with 6; dev console `mm_need <n>` for a test, the same on every game). A party's host publishes its search as member data
+`nrpvp_q` = `queue lobby;queue;team size;need` on the party's Seamless Co-op lobby and the members follow; each member writes its ticket (`party`, `size`)
+on the queue lobby; the owner packs with `QueuePacking` (the §4 packing, `fit`, `bounce`) and writes the teams into `roster` (`id,id;id,id`). The host of
+the largest party hosts the match in its own lobby; other parties leave theirs. After the match only the host's party stays. `mm_search br|arena [1-3]`
+searches without Commence. Number of Players reads Solo / Duo / Trio (texts 99100100..102 in the game data, swapped in at the CL_MenuText getter, MEMORY_MAP).
+It is set to the party's size (1 / 2 / 3) once per visit to the Roundtable and when the party's size changes; the player may choose more after that (Solo confirmed in the game by Leonardo 2026-12-24; Duo and Trio not seen yet).
+
+C# mod, Free-for-All (2026-12-16, not yet seen in game): its own card and queue (`mode` = `ffa`), Number of Players ignored, 3 to 6 players, everyone
+alone. Up to 6 (`need`; a party of 3 has need 3 and starts at once). From 3 players the owner writes `start_at` (Unix ms, UTC) 40 s ahead; at that
+time the match starts with whoever is there (at once with `need`), and under 3 the owner takes `start_at` back. Parties are split into rivals
+(`fit` = places left, at most 3; `bounce` while over `need`); `roster` = one team per player, by Steam id. A party that came in while the owner
+closed the lobby is not in `roster`: it leaves and searches again. The match departs on the Arena card's row. `mm_search ffa`. Rules: TASKS ARENA-FFA.
+
 Teams (MM-FILL part B): in the match the teams come from the roster's `team` numbers (via `nrpvp_pid`, §4), not from sorting the session ids.
 After the match (part C): a player who queued Duo / Trio **alone** leaves that match's Seamless Co-op lobby once back at the Roundtable
 (log `back from a Duo match with random teammates: leaving its Seamless Co-op lobby`); its members are randoms and rivals, who would
@@ -76,7 +94,7 @@ after the second Commence. The Commence paths are in `re/MEMORY_MAP.md` §13.
 | `merge_to` | owner | lobby id this one dissolves into (step 3) |
 | `fit` | owner | MM-FILL: the biggest party size (0..=team size) the lobby can still take and still pack into teams; rewritten when the tickets change. Missing on a fresh lobby = team size. Not a search filter: a searcher reads it from the candidate and skips a lobby with `fit` < its party size |
 | `bounce` | owner | MM-FILL: party ids whose tickets no longer pack (two parties joined at once); those parties leave and search again. `none` once nobody is bounced. The highest party id goes first; the owner's own party never |
-| `host`, `roster`, `state=go` | owner | host Steam id; `id:party:team` entries (`team` is 0-based, from the packing); the match is on |
+| `host`, `roster`, `state=go:<match id>` | owner | host Steam id; `id:party:team` entries (`team` is 0-based, from the packing); the match is on, with a GUID the owner draws for our API (C#, since 2026-12-20) |
 | `sc_lobby`, `present`, `invited` | host | the SC lobby to join; `n/N` in it; who was invited |
 | member `nrpvp_party`, `nrpvp_size` | each member | party leader and size (Duo/Squad tickets; size 1 for a lone player, or a pair in Squad) |
 | member `nrpvp_pid` (on **Seamless Co-op's** lobby) | each member | MM-FILL part B: the player's own session id (`ChrIns+0x78`, decimal), written while MATCH READY and cleared when the match ends. Every game maps `pid -> roster team` through the members' Steam ids and uses it in the match instead of chunking sorted ids; a partial map keeps players it does not know yet **neutral** (never rivals; log `teams (roster map k/n, others neutral)`), an empty one = the old chunking. The ids are local at the Roundtable (every game is `0x6001…`, re/MEMORY_MAP) and shared only in the expedition, so two members with the same id = no map; in the expedition each game republishes and the map is complete ~1–4 s after the load `[VERIFIED: mi-duo-fill 2026-11-08]` |
@@ -104,6 +122,17 @@ The SC lobby carries `inviteParam = "0"` (written by the game) plus SC's `nrsc_l
 | Joiner gives up | 120 s after `state=go` without being in the host's lobby: `match missed - queue again` |
 | Left the Roundtable while searching | dropped from the queue after 3 s (not in MATCH READY: a joiner's world reloads when it joins) |
 | Quiet invite armed | only while host + MATCH READY + no SC lobby yet, plus 5 s after the lobby appears |
+
+**In the match (C# mod, 2026-12-27; `WatchMatchSession`).** Every mod says "I am here" to the match's other players every 3 s, from the match found
+until it is back at the Roundtable, also during a map load `[HYPOTHESIS: the messages arrive during a load; first real test pending]`.
+
+| What a game notices | What it does |
+|---|---|
+| It has no session | After 5 s: back to the Roundtable, "Connection lost: the match ended" |
+| It hosts, sees nobody, but hears somebody | They are loading: it waits, up to 60 s |
+| It hosts, sees nobody and heard nobody for 10 s | They are gone: back to the Roundtable |
+| The way back was asked for and it is still in the expedition 15 s later | It asks again |
+| First Arena round, some players here, one still loading | Waits for them up to 60 s (30 s when they are not heard) |
 
 ## 6. Settings (`<Game>\NightreignPvP\nrpvp.toml`)
 
