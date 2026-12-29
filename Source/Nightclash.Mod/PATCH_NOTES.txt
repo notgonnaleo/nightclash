@@ -1,2 +1,9 @@
-- Developer Console has a lock for sv_cheats commands now
-- New landing page & Admin panel
+- The whole mod was rebuilt from zero
+- Custom matches: open a room, pick the mode and the teams, and invite friends or let anyone join from the list
+- Bots: fill the free places of a custom match, alone or with friends
+- Loadouts: make, edit and choose your loadouts at the Roundtable
+- Arena: rounds start together with a countdown, and the score shows between rounds
+- Arena: stamina is now spent, and going down loses the round
+- New match clock, and a scoreboard at the end of every match
+- More ultimates and summons now work against rivals
+- The Battle Royale queue now waits for 6 players

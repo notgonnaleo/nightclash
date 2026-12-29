@@ -17,8 +17,8 @@ public static class VersionService
     }
 
     /// <summary>
-    /// The release to show first: the beta to a player who has one installed, else the stable. Null when the player stays with what is
-    /// installed: there is no release to be reached, or nothing newer for a player who cannot choose.
+    /// The release to show first: the stable, or the beta to a player who has one installed, until its stable comes out. Null when the
+    /// player stays with what is installed: there is no release to be reached, or nothing newer for a player who cannot choose.
     /// </summary>
     public static ModRelease? GetDefaultRelease(List<ModRelease> releases)
     {
@@ -26,8 +26,14 @@ public static class VersionService
         ModRelease? stable = releases.FirstOrDefault(release => release.Channel == ReleaseChannel.Stable);
         if (CanChoose(releases))
         {
+            ModRelease beta = releases.First(release => release.Channel == ReleaseChannel.Beta);
+            if (stable == null)
+            {
+                return beta;
+            }
             bool hasBeta = installedVersion != null && installedVersion.Contains("-beta.");
-            return hasBeta || stable == null ? releases.First(release => release.Channel == ReleaseChannel.Beta) : stable;
+            bool isBetaNewest = GetVersionNumber(beta.Version) > GetVersionNumber(stable.Version); // 0.5.0 comes after 0.5.0-beta.9
+            return hasBeta && isBetaNewest ? beta : stable;
         }
         if (stable == null || installedVersion == null)
         {

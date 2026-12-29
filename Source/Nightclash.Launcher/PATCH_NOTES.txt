@@ -1,1 +1,2 @@
-- First version of the new launcher
+- The launcher stays next to the clock while you play, and closes with the game
+- Beta testers now go to the stable version when it comes out

@@ -14,7 +14,7 @@ using Nightclash.Tools.Releases;
 // Nightclash.Tools uigallery [--unpacked <folder>] = builds Build/ui-gallery/index.html, a page with the game's menu textures to pick from when making a screen (UI_GUIDE.md)
 // Nightclash.Tools build mod <version | --beta | --stable> [--unpacked <folder>] [--esdtool <esdtool.exe>] [--me3 <folder>] = builds the files of a release in Releases/mod/<version> (Nightclash.zip and release.json); --beta and --stable take the next number from our server; needs the same settings as upload
 // Nightclash.Tools build launcher <version | --beta | --stable> = builds the files of a launcher release in Releases/launcher/<version> (Nightclash-Launcher.exe and release.json); the same settings as build mod
-// Nightclash.Tools upload mod <version | --beta> = uploads the beta in Releases/mod/<version> to our server; --beta takes the last one built; needs the settings Server:NightclashApiUrl, Admin:User and Admin:Password
+// Nightclash.Tools upload mod <version | --beta | --stable> = a beta: uploads Releases/mod/<version> to our server; a stable: publishes it on GitHub as the "Latest" release and tells our server; --beta and --stable take the last one built; needs the settings Server:NightclashApiUrl, Admin:User and Admin:Password, a stable also Release:PublishKey and gh signed in
 // Nightclash.Tools upload launcher <version | --beta | --stable> = a beta: the same, from Releases/launcher/<version>; a stable: publishes the exe on GitHub and tells our server; needs gh signed in
 
 const string Usage =
@@ -25,7 +25,7 @@ const string Usage =
     "       Nightclash.Tools uigallery [--unpacked <unpacked game folder>]\n" +
     "       Nightclash.Tools build mod <version | --beta | --stable> [--unpacked <unpacked game folder>] [--esdtool <esdtool.exe>] [--me3 <me3 folder>]\n" +
     "       Nightclash.Tools build launcher <version | --beta | --stable>\n" +
-    "       Nightclash.Tools upload mod <version | --beta>\n" +
+    "       Nightclash.Tools upload mod <version | --beta | --stable>\n" +
     "       Nightclash.Tools upload launcher <version | --beta | --stable>";
 
 if (args.Length == 0 || args[0] is not ("gamedata" or "param" or "navgrid" or "itemnames" or "uigallery" or "build" or "upload"))
@@ -57,11 +57,6 @@ else if (command is "build" or "upload")
     }
     productType = args[1] == "launcher" ? ProductType.Launcher : ProductType.Mod;
     name = args[2];
-    if (command == "upload" && productType == ProductType.Mod && name == "--stable")
-    {
-        Console.Error.WriteLine("a stable of the mod cannot be uploaded from here yet");
-        return 2;
-    }
     firstOption = 3;
 }
 bool isModBuild = command == "build" && productType == ProductType.Mod;
@@ -134,6 +129,11 @@ try
     {
         string? version = name == "--stable" ? null : name; // null = the last stable built
         await UploadStableLauncherCommand.Run(repoRoot, version, GetServer(settings));
+    }
+    else if (command == "upload" && name != "--beta" && (name == "--stable" || ReleaseBuild.GetChannel(name!) == ReleaseChannel.Stable))
+    {
+        string? version = name == "--stable" ? null : name; // null = the last stable built
+        await UploadStableModCommand.Run(repoRoot, version, GetServer(settings), settings["Release:PublishKey"]);
     }
     else if (command == "upload")
     {

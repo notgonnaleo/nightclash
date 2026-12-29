@@ -59,7 +59,7 @@ public static class GitHubClient
     }
 
     /// <summary>
-    /// Makes a release on that commit. Never the "Latest" one: `type` is "--prerelease" or "--draft".
+    /// Makes a release on that commit. `type` is "--prerelease", "--draft" or "--latest".
     /// </summary>
     public static void AddRelease(string tag, string title, string notes, string commit, string type, string[] files)
     {

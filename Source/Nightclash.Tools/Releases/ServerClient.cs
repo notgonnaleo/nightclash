@@ -24,11 +24,16 @@ public sealed class ServerClient
 
     /// <summary>
     /// Sends the request and returns the text of the answer. Throws when the server does not answer with the expected status.
+    /// `publishKey` is only for the route of a stable of the mod, which asks for it instead of the password.
     /// </summary>
-    public async Task<string> Send(HttpMethod method, string route, HttpContent? content, HttpStatusCode expected)
+    public async Task<string> Send(HttpMethod method, string route, HttpContent? content, HttpStatusCode expected, string? publishKey = null)
     {
         using HttpRequestMessage request = new(method, new Uri(_address, route)) { Content = content };
         request.Headers.Authorization = _credentials;
+        if (publishKey != null)
+        {
+            request.Headers.Add("X-Publish-Key", publishKey);
+        }
         request.Headers.ExpectContinue = content != null; // a zip is only sent after the server takes the password
 
         // No redirects: the password only goes to the address in the setting.
@@ -37,6 +42,10 @@ public sealed class ServerClient
         string text = await response.Content.ReadAsStringAsync();
         if (response.StatusCode == HttpStatusCode.Unauthorized)
         {
+            if (publishKey != null)
+            {
+                throw new InvalidOperationException("wrong publish key: Release:PublishKey must be the server's Release__PublishKey");
+            }
             throw new InvalidOperationException("wrong user or password: they must be the server's Admin__User and Admin__Password");
         }
         if (response.StatusCode != expected)
