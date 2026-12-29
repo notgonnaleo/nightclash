@@ -79,6 +79,7 @@ public partial class MainPage : UserControl
         VersionPicker.ItemsSource = releases;
         VersionPicker.SelectedItem = release;
         _release = release;
+        ShowPatchNotes();
         ShowModStatus();
         await VersionService.UpdateServerVersion();
     }
@@ -88,7 +89,23 @@ public partial class MainPage : UserControl
         if (!_isStarting && VersionPicker.SelectedItem is ModRelease release)
         {
             _release = release;
+            ShowPatchNotes();
             ShowModStatus();
+        }
+    }
+
+    /// <summary>
+    /// Shows the patch notes of the chosen version.
+    /// </summary>
+    private void ShowPatchNotes()
+    {
+        if (_release != null && _release.Notes != "")
+        {
+            PatchNotes.Text = _release.Notes;
+        }
+        else
+        {
+            PatchNotes.Text = "No patch notes yet.";
         }
     }
 

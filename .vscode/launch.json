@@ -123,6 +123,50 @@
             "preLaunchTask": "Nightclash.Tools: Build"
         },
         {
+            // Builds the files of the launcher's next stable. It publishes nothing.
+            "name": "Nightclash.Tools: build launcher stable",
+            "type": "coreclr",
+            "request": "launch",
+            "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
+            "args": ["build", "launcher", "--stable"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "preLaunchTask": "Nightclash.Tools: Build"
+        },
+        {
+            // Publishes the launcher's last stable built, for every player: GitHub, then our server.
+            "name": "Nightclash.Tools: upload launcher stable",
+            "type": "coreclr",
+            "request": "launch",
+            "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
+            "args": ["upload", "launcher", "--stable"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "preLaunchTask": "Nightclash.Tools: Build"
+        },
+        {
+            // Builds the files of the mod's next stable. It publishes nothing.
+            "name": "Nightclash.Tools: build mod stable",
+            "type": "coreclr",
+            "request": "launch",
+            "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
+            "args": ["build", "mod", "--stable"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "preLaunchTask": "Nightclash.Tools: Build"
+        },
+        {
+            // Publishes the mod's last stable built, for every player: GitHub, then our server. The launcher's goes first.
+            "name": "Nightclash.Tools: upload mod stable",
+            "type": "coreclr",
+            "request": "launch",
+            "program": "${workspaceFolder}/Source/Nightclash.Tools/bin/Debug/net10.0/Nightclash.Tools.dll",
+            "args": ["upload", "mod", "--stable"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "preLaunchTask": "Nightclash.Tools: Build"
+        },
+        {
             "name": "Nightclash.Server",
             "type": "dotnet",
             "request": "launch",
